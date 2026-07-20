@@ -1,3 +1,17 @@
+This repository is mixed-licensed. Read both sections before reusing anything.
+
+SOFTWARE — MIT (below).
+Covers everything except src/content/.
+
+CURRICULUM — all rights reserved.
+Everything under src/content/ (lesson prose, challenges, stubs, solutions,
+tests, hints, predicted output) is copyright 2026 Randall Whitlock. It is
+published here so the app can be built and audited, not for reuse. No licence
+is granted to copy, adapt, translate, redistribute, or train on it. See
+src/content/LICENSE. Ask if you want to use it; the answer is often yes.
+
+---
+
 MIT License
 
 Copyright (c) 2026 Randall Whitlock

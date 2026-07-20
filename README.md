@@ -1,18 +1,35 @@
 # CodeRetain
 
-A tiny spaced-repetition trainer for JavaScript mechanics. You learn a concept
-(closures, array-method return contracts, the microtask queue), solve a
-sandboxed challenge, and then the app schedules review variants as your memory
-hardens. Everything runs and grades locally — no accounts, state lives in your
-browser.
+A spaced-repetition trainer for developers. You read a two-minute lesson on one
+concept, solve a real challenge that's graded by tests in your browser, and then
+the app brings the concept back as *review variants* — different code, same
+idea — on a schedule that stretches as your recall holds up.
 
-The idea: most "I know this" JS knowledge is actually fragile. You read about
-the microtask queue once, nod, and forget the ordering a week later. Spaced
-repetition is the boring, proven fix — recall it just as you're about to forget,
-and the interval stretches each time. CodeRetain applies that to *code you write*
-rather than flashcards you flip.
+The idea: most "I know this" knowledge is fragile. You read about the microtask
+queue once, nod, and lose the ordering a week later. Spaced repetition is the
+boring fix. CodeRetain applies it to code you write rather than flashcards you
+flip.
+
+No account. Your code and progress stay in your browser. Limited anonymous usage
+stats help improve the lessons — opt out anytime, and see `docs/PRIVACY.md` or
+the in-app privacy page for exactly what's collected.
 
 ![the challenge screen](docs/challenge.png)
+
+## What's in it
+
+23 concepts across 4 tracks, 69 graded items:
+
+| Track | Concepts | What it covers |
+| --- | --- | --- |
+| JavaScript | 6 | the deep track — the mechanics under every framework |
+| React | 6 | starter set: hooks, renders, and the closure problem in a new outfit |
+| Vue | 6 | starter set: refs, reactivity, and where it silently disconnects |
+| TypeScript | 5 | starter set: what the types actually do at runtime |
+
+Each concept is a lesson, one intro challenge, and two review variants. CSS,
+HTML, and accessibility tracks exist only as outlines — grading them needs a DOM
+harness, which is a different engine.
 
 ## Run it
 
@@ -21,17 +38,45 @@ npm install
 npm run dev
 ```
 
-`npm test` runs the scheduler unit tests and the content self-test (every stub
-must fail its suite, every solution must pass — the regression net for content
-edits). `npm run build` produces the static bundle.
+`npm test` runs the scheduler unit tests, the export/import round-trip, the
+sandbox hardening checks, and the content self-test — which executes all 69
+items and asserts every stub fails its suite, every solution passes, and every
+predicted output matches what actually runs. That last one is the regression net
+for content edits. `npm run build` produces the static bundle.
+
+Optional environment variables, all off by default:
+
+| Variable | Effect when unset |
+| --- | --- |
+| `VITE_POSTHOG_KEY` | analytics is a complete no-op |
+| `VITE_POSTHOG_HOST` | defaults to `https://us.i.posthog.com` |
+| `VITE_TALLY_FORM_URL` | the email prompt never renders |
+| `VITE_REPO_URL` | the footer's source link is hidden |
+
+Append `?demo=1` to get the time-travel clock and the wipe button, which are
+useful for recording the loop but aren't part of the shipped UI.
+
+## How the code runs
+
+Challenge code runs in a Web Worker with a 2-second execution timeout, in a
+fresh worker per submission, with the networking globals shadowed and a CSP that
+pins `connect-src` to this origin. `docs/SANDBOX.md` lists each guarantee next
+to the code that enforces it. It's isolation for your own benefit, not a
+security boundary against hostile code — the only code that runs is code you
+typed yourself.
 
 ## Layout
 
-- `src/engine` — the review scheduler, pure functions, no React.
-- `src/sandbox` — the Web Worker that runs and grades user code off the main thread.
-- `src/content` — the concepts, ported verbatim; calibrated so stubs fail and solutions pass.
-- `src/state` — the app store + localStorage persistence.
-- `src/components` — home / lesson / challenge / skill-map views.
+- `src/engine` — the review scheduler, pure functions, no React. SM-2-inspired.
+- `src/sandbox` — the worker that runs and grades code off the main thread.
+- `src/content` — the curriculum, one file per track. **Separately licensed.**
+- `src/state` — the store, localStorage persistence, export/import.
+- `src/components` — home / lesson / challenge / skill-map / privacy views.
 
-Migrated out of a single-file prototype (kept at `public/legacy.html` during the
-move, since deleted). Decisions worth remembering are in `docs/decisions.md`.
+Decisions worth remembering are in `docs/decisions.md`.
+
+## Licence
+
+Mixed, deliberately. The code is MIT. The curriculum under `src/content/` is all
+rights reserved — source-visible so the app builds and the grading can be
+audited, not licensed for reuse. See `LICENSE` and `src/content/LICENSE`.

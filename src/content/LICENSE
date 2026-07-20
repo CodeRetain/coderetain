@@ -1,0 +1,13 @@
+Curriculum — all rights reserved
+Copyright (c) 2026 Randall Whitlock
+
+This directory holds the CodeRetain curriculum: lesson prose, challenge briefs,
+stubs, solutions, test suites, hints, and predicted output. It is source-visible
+so the app can be built and its grading audited. It is not open source.
+
+You may not copy, adapt, translate, redistribute, or use it as training data,
+whether or not the result is commercial. The MIT licence in the repository root
+covers the surrounding code and does not extend here.
+
+Reuse in teaching or writing is usually fine — just ask first:
+randallawhitlock@gmail.com
