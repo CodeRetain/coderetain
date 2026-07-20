@@ -9,7 +9,7 @@ export function ExampleRunner({ example }: { example: string }) {
   return (
     <div style={st("margin-top:22px;background:#0d1117;border:1px solid #232a34;border-radius:9px;overflow:hidden")}>
       <div style={st("display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid #1c222b;background:#11161d")}>
-        <span style={st(`font-family:${MONO};font-size:11px;color:#6e7681`)}>example.js · runs in the sandbox</span>
+        <span style={st(`font-family:${MONO};font-size:11px;color:#6e7681`)}>example.js · runs in the worker</span>
         <span style={st("flex:1")} />
         <button className="hbtn" onClick={store.runExample} disabled={s.exampleRunning} style={st("display:inline-flex;align-items:center;gap:8px;background:#161c24;border:1px solid #2c3440;color:#dbe4ee;border-radius:6px;padding:4px 12px;font-size:12px;font-weight:500")}>
           Run example <span style={st(`font-family:${MONO};font-size:10px;color:#6e7681;border:1px solid #2c3440;border-radius:4px;padding:0 5px;line-height:1.6`)}>⌘/Ctrl ↩</span>

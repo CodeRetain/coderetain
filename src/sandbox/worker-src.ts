@@ -2,7 +2,22 @@
 // Kept verbatim from the prototype; see sandbox/runner.ts for the host side.
 /* eslint-disable */
 export const WORKER_SRC = String.raw`'use strict';
+// Defense in depth alongside the deploy-layer CSP: challenge code should not
+// be able to reach the network or persist anything, even if a header is
+// missing or a browser ignores worker-src. Assignments are guarded because
+// this same source runs against a plain object in selftest under node.
+(function () {
+  var blocked = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'indexedDB', 'caches'];
+  for (var bi = 0; bi < blocked.length; bi++) {
+    try { self[blocked[bi]] = undefined; } catch (e) { /* non-configurable: CSP still covers it */ }
+  }
+})();
 var AF = Object.getPrototypeOf(async function () {}).constructor;
+// Console caps: a runaway loop that logs can allocate faster than the 2s
+// terminate fires, and shipping a million rows to the main thread freezes the
+// UI. Truncate at both axes and say so in the output.
+var MAX_LOGS = 500;
+var MAX_LOG_CHARS = 2000;
 function inner(v, d) {
   if (d > 4) return '...';
   if (v === null) return 'null';
@@ -44,7 +59,16 @@ function deepEq(a, b) {
   return true;
 }
 function mkConsole(logs) {
-  var push = function () { logs.push(Array.prototype.slice.call(arguments).map(fmt).join(' ')); };
+  var capped = false;
+  var push = function () {
+    if (logs.length >= MAX_LOGS) {
+      if (!capped) { capped = true; logs.push('... output truncated at ' + MAX_LOGS + ' lines'); }
+      return;
+    }
+    var line = Array.prototype.slice.call(arguments).map(fmt).join(' ');
+    if (line.length > MAX_LOG_CHARS) line = line.slice(0, MAX_LOG_CHARS) + '... (truncated)';
+    logs.push(line);
+  };
   return { log: push, info: push, warn: push, error: push, debug: push };
 }
 function errStr(e) {

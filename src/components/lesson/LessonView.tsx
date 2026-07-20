@@ -26,7 +26,7 @@ export function LessonView() {
         <button autoFocus className="hbright" onClick={store.startChallenge} style={st("display:inline-flex;align-items:center;gap:9px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:8px 18px;font-size:13.5px;font-weight:650")}>
           {label} <span style={st(`font-family:${MONO};font-size:10px;border:1px solid rgba(11,16,22,0.4);border-radius:4px;padding:0 5px;line-height:1.6`)}>↩</span>
         </button>
-        <span style={st(`font-family:${MONO};font-size:11px;color:#6e7681`)}>graded in a sandboxed worker · 2s budget</span>
+        <span style={st(`font-family:${MONO};font-size:11px;color:#6e7681`)}>graded in an isolated Web Worker · 2s execution timeout</span>
       </div>
     </div>
   );

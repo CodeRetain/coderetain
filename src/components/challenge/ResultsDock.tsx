@@ -32,7 +32,7 @@ export function ResultsDock({ item }: { item: Item }) {
   const showRate = s.passed && s.mode === "review" && !s.sessionDone && !s.outcome;
   const noRun = !res && !s.fatal;
   const noRunText = isPredict
-    ? "type your prediction, then Check output (⌘/Ctrl ↩) — it runs the code once in the sandbox and compares line by line"
+    ? "type your prediction, then Check output (⌘/Ctrl ↩) — it runs the code once in the worker and compares line by line"
     : "⌘/Ctrl ↩ runs the suite · the stub fails as-is — that is the point";
   const continueLabel = s.mode === "review" && due.length ? `Next review (${due.length} due)` : "Done";
 
@@ -41,7 +41,7 @@ export function ResultsDock({ item }: { item: Item }) {
       <div style={st("flex:none;display:flex;align-items:center;gap:12px;padding:8px 16px;border-bottom:1px solid #161c24")}>
         <span style={st(`font-family:${MONO};font-size:11.5px;font-weight:600;color:${headColor}`)}>{head}</span>
         <span style={st("flex:1")} />
-        <span style={st(`font-family:${MONO};font-size:10px;color:#3d4550`)}>web worker sandbox · 2s budget · console captured</span>
+        <span style={st(`font-family:${MONO};font-size:10px;color:#3d4550`)}>isolated Web Worker · 2s execution timeout · console captured</span>
       </div>
 
       {showRate && <RateBar />}
