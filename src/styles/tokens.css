@@ -1,0 +1,6 @@
+/* Design tokens. Defaults hardcoded from the prototype; the prop-editor
+   variants (other accents, editor font sizes) aren't exposed in the UI. */
+:root {
+  --ac: #56d4c8; /* accent */
+  --efs: 13px; /* editor font size */
+}

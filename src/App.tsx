@@ -1,0 +1,51 @@
+import { useEffect, useRef } from "react";
+import { store, useStore } from "./state/store";
+import { useKeyboard } from "./hooks/useKeyboard";
+import { st, MONO } from "./lib/style";
+import { Header } from "./components/Header";
+import { Footer } from "./components/Footer";
+import { HelpModal } from "./components/HelpModal";
+import { HomeView } from "./components/home/HomeView";
+import { LessonView } from "./components/lesson/LessonView";
+import { ChallengeView } from "./components/challenge/ChallengeView";
+import { SkillMapDrawer } from "./components/map/SkillMapDrawer";
+
+export default function App() {
+  const s = useStore();
+  useKeyboard();
+
+  useEffect(() => {
+    store.init();
+  }, []);
+
+  // reset scroll when the view changes
+  const content = useRef<HTMLDivElement>(null);
+  const lastView = useRef(s.view);
+  useEffect(() => {
+    if (lastView.current !== s.view) {
+      lastView.current = s.view;
+      if (content.current) content.current.scrollTop = 0;
+    }
+  }, [s.view]);
+
+  const ready = s.ready;
+
+  return (
+    <div style={st(`height:100vh;display:flex;flex-direction:column;overflow:hidden;background:#0d1117;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px`)}>
+      <Header />
+      <div style={st("flex:1;min-height:0;position:relative;display:flex")}>
+        <div ref={content} style={st("flex:1;min-width:0;overflow-y:auto;overflow-x:hidden")}>
+          {!ready && (
+            <div style={st(`padding:80px 32px;text-align:center;font-family:${MONO};font-size:12px;color:#6e7681`)}>loading concepts…</div>
+          )}
+          {ready && s.view === "home" && <HomeView />}
+          {ready && s.view === "lesson" && <LessonView />}
+          {ready && s.view === "challenge" && <ChallengeView />}
+        </div>
+        {ready && s.mapOpen && <SkillMapDrawer />}
+      </div>
+      <Footer />
+      {s.helpOpen && <HelpModal />}
+    </div>
+  );
+}

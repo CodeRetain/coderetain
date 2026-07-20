@@ -1,0 +1,78 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: #0d1117;
+  color: #e6edf3;
+  -webkit-font-smoothing: antialiased;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+a {
+  color: var(--ac, #56d4c8);
+}
+a:hover {
+  color: #8ce6dc;
+}
+::selection {
+  background: rgba(86, 212, 200, 0.28);
+}
+:focus-visible {
+  outline: 2px solid var(--ac, #56d4c8);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+button {
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #2a313c;
+  border-radius: 6px;
+  border: 2px solid #0d1117;
+}
+.cm-editor {
+  height: 100%;
+  font-size: inherit;
+}
+.cm-editor.cm-focused {
+  outline: none;
+}
+@keyframes crFloat {
+  0% { opacity: 0; transform: translateY(5px); }
+  12% { opacity: 1; }
+  68% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-16px); }
+}
+@keyframes crSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* hover states ported from the prototype's style-hover attributes. !important so
+   they win over the inline base styles the components still carry. */
+.hbright:hover { filter: brightness(1.08) !important; }
+.hghost:hover { color: #dbe4ee !important; border-color: #3a4452 !important; }
+.hbtn:hover { background: #1d2530 !important; border-color: #3a4452 !important; }
+.hicon:hover { background: #1d2530 !important; color: #dbe4ee !important; }
+.hpillghost:hover { border-color: #3a4452 !important; color: #adb8c2 !important; }
+.hpractice:hover { border-color: #3a4452 !important; background: #161c24 !important; }
+.hlearn:hover { background: rgba(86, 212, 200, 0.16) !important; }
+.hreveal:hover { border-color: var(--ac, #56d4c8) !important; color: var(--ac, #56d4c8) !important; }
+.hgiveup:hover { background: rgba(248, 81, 73, 0.12) !important; }
+.hclock:hover { border-color: var(--ac, #56d4c8) !important; color: var(--ac, #56d4c8) !important; }
+.hresetclock:hover { color: #adb8c2 !important; border-color: #2c3440 !important; }
+.hwipe:hover { color: #f85149 !important; border-color: rgba(248, 81, 73, 0.4) !important; }
+.hcardtitle:hover { color: var(--ac, #56d4c8) !important; }
+.hmapnode:hover { background: #11161d !important; border-color: #232a34 !important; }
