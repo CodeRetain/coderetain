@@ -5,6 +5,9 @@ import { st, MONO } from "./lib/style";
 import { Header } from "./components/Header";
 import { Footer } from "./components/Footer";
 import { HelpModal } from "./components/HelpModal";
+import { SettingsPanel } from "./components/SettingsPanel";
+import { PrivacyView } from "./components/PrivacyView";
+import { EmailPrompt } from "./components/EmailPrompt";
 import { HomeView } from "./components/home/HomeView";
 import { LessonView } from "./components/lesson/LessonView";
 import { ChallengeView } from "./components/challenge/ChallengeView";
@@ -31,7 +34,9 @@ export default function App() {
   const ready = s.ready;
 
   return (
-    <div style={st(`height:100vh;display:flex;flex-direction:column;overflow:hidden;background:#0d1117;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px`)}>
+    // 100dvh, not 100vh: on mobile Safari/Chrome the URL bar makes 100vh taller
+    // than the visible area, which pushes the footer off screen.
+    <div style={st(`height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:#0d1117;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px`)}>
       <Header />
       <div style={st("flex:1;min-height:0;position:relative;display:flex")}>
         <div ref={content} style={st("flex:1;min-width:0;overflow-y:auto;overflow-x:hidden")}>
@@ -41,9 +46,12 @@ export default function App() {
           {ready && s.view === "home" && <HomeView />}
           {ready && s.view === "lesson" && <LessonView />}
           {ready && s.view === "challenge" && <ChallengeView />}
+          {ready && s.view === "privacy" && <PrivacyView />}
         </div>
         {ready && s.mapOpen && <SkillMapDrawer />}
+        {ready && s.settingsOpen && <SettingsPanel />}
       </div>
+      {ready && s.emailPromptOpen && <EmailPrompt />}
       <Footer />
       {s.helpOpen && <HelpModal />}
     </div>

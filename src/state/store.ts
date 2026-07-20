@@ -15,9 +15,10 @@ import {
   type Outcome,
 } from "../engine/scheduler";
 import { Sandbox } from "../sandbox/runner";
+import { track as trackEvent } from "../lib/analytics";
 import * as persistence from "./persistence";
 
-export type View = "home" | "lesson" | "challenge";
+export type View = "home" | "lesson" | "challenge" | "privacy";
 export type Mode = "intro" | "practice" | "review";
 
 export interface AppState {
@@ -39,6 +40,18 @@ export interface AppState {
   helpOpen: boolean;
   wipeArmed: boolean;
   sandboxOk: boolean;
+  /** prototype time-travel + wipe tooling; only mounted with ?demo=1 */
+  demoTools: boolean;
+  settingsOpen: boolean;
+  /** epoch ms of the last localStorage write, for the "saved locally" line */
+  savedAt: number | null;
+  /** first click arms, second confirms — no one-click wipe */
+  resetArmed: boolean;
+  importError: string | null;
+  importNotice: string | null;
+  /** shown inline after the first challenge is completed, never on load */
+  emailPromptOpen: boolean;
+  emailPromptDone: boolean;
   mem: Record<string, MemoryState>;
   clockOffset: number;
   streak: Streak;
@@ -47,6 +60,33 @@ export interface AppState {
   sessionDone: boolean;
   // bumped to force the editor to re-seed its document (reset-to-stub)
   editorEpoch: number;
+}
+
+const EMAIL_PROMPT_KEY = "coderetain-email-prompt";
+
+/** Prototype clock + wipe tooling stays out of the shipped UI unless asked for. */
+function readDemoFlag(): boolean {
+  try {
+    return new URLSearchParams(window.location.search).get("demo") === "1";
+  } catch {
+    return false;
+  }
+}
+
+function readEmailDone(): boolean {
+  try {
+    return localStorage.getItem(EMAIL_PROMPT_KEY) != null;
+  } catch {
+    return false;
+  }
+}
+
+function markEmailDone(how: "submitted" | "dismissed"): void {
+  try {
+    localStorage.setItem(EMAIL_PROMPT_KEY, how);
+  } catch {
+    /* private mode: the prompt may reappear next session */
+  }
 }
 
 const initial = (): AppState => {
@@ -69,6 +109,14 @@ const initial = (): AppState => {
     helpOpen: false,
     wipeArmed: false,
     sandboxOk: true,
+    demoTools: false,
+    settingsOpen: false,
+    savedAt: null,
+    resetArmed: false,
+    importError: null,
+    importNotice: null,
+    emailPromptOpen: false,
+    emailPromptDone: false,
     mem: {},
     clockOffset: 0,
     streak: { count: 0, last: null },
@@ -92,6 +140,7 @@ class Store {
   private lastRun = 0;
   private gainTimer: ReturnType<typeof setTimeout> | undefined;
   private wipeTimer: ReturnType<typeof setTimeout> | undefined;
+  private resetTimer: ReturnType<typeof setTimeout> | undefined;
 
   subscribe = (cb: () => void) => {
     this.listeners.add(cb);
@@ -107,20 +156,27 @@ class Store {
     if (persist) this.persist();
     this.emit();
   }
-  private persist() {
-    if (this.state.storage !== "local") return;
-    persistence.save({
+  private snapshot(): persistence.Snapshot {
+    return {
       mem: this.state.mem,
       clockOffset: this.state.clockOffset,
       streak: this.state.streak,
       drafts: this.drafts,
-    });
+    };
+  }
+  private persist() {
+    if (this.state.storage !== "local") return;
+    const savedAt = persistence.save(this.snapshot());
+    // set() emits right after this, so folding savedAt in here is enough to
+    // keep the footer's timestamp live without a second render.
+    if (savedAt !== null) this.state = { ...this.state, savedAt };
   }
 
   private inited = false;
   init() {
     if (this.inited) return; // StrictMode double-invokes effects in dev
     this.inited = true;
+    this.state = { ...this.state, demoTools: readDemoFlag(), emailPromptDone: readEmailDone() };
     if (persistence.probe()) {
       const loaded = persistence.load();
       this.state = { ...this.state, storage: "local" };
@@ -129,8 +185,12 @@ class Store {
         this.state = {
           ...this.state,
           mem: loaded.mem,
-          clockOffset: loaded.clockOffset,
+          // The demo clock is prototype tooling. Without ?demo=1 there's no way
+          // to change or see the offset, so a stale one from an earlier demo
+          // session would silently skew every due date. Start at real time.
+          clockOffset: this.state.demoTools ? loaded.clockOffset : 0,
           streak: loaded.streak,
+          savedAt: loaded.savedAt ?? null,
         };
       }
     }
@@ -174,9 +234,16 @@ class Store {
   };
 
   // ---- navigation ----
-  openLesson = (id: string) =>
+  openLesson = (id: string) => {
+    trackEvent("lesson_open", { concept: id, track: this.trackOf(id) });
     this.set({ view: "lesson", conceptId: id, exampleOut: null, mapOpen: false });
+  };
+  private trackOf = (id: string) => this.concepts.find((c) => c.id === id)?.track;
   private enterItem(id: string, mode: Mode, vIdx: number) {
+    const c = this.concepts.find((x) => x.id === id);
+    const item = mode === "review" ? c?.variants[vIdx] : c?.intro;
+    trackEvent("challenge_start", { concept: id, track: c?.track, mode, kind: item?.kind });
+    if (mode === "review") trackEvent("review_return", { concept: id, track: c?.track });
     this.set({
       view: "challenge",
       conceptId: id,
@@ -247,14 +314,16 @@ class Store {
         results: it.tests.map((t) => ({
           name: t.name,
           pass: false,
-          error: "not run — sandbox terminated at 2s",
+          error: "not run — execution terminated at 2s",
         })),
       });
+      this.trackOutcome(false);
       return;
     }
     const results = r.results || [];
     const passed = results.length > 0 && results.every((t) => t.pass);
     this.set({ running: false, results, passed });
+    this.trackOutcome(passed);
     if (passed) this.onPass();
   };
 
@@ -294,13 +363,31 @@ class Store {
       });
     const passed = n > 0 && results.every((t) => t.pass);
     this.set({ running: false, results, passed });
+    this.trackOutcome(passed);
     if (passed) this.onPass();
+  }
+
+  // Pass/fail only — never the code that produced it, and never how many hints
+  // were opened. See src/lib/analytics.ts for the full allowlist.
+  private trackOutcome(passed: boolean) {
+    const c = this.concept();
+    trackEvent(passed ? "challenge_pass" : "challenge_fail", {
+      concept: c?.id,
+      track: c?.track,
+      mode: this.state.mode,
+      kind: this.item()?.kind,
+    });
   }
 
   private onPass() {
     if (this.state.sessionDone) return;
     const c = this.concept();
     if (!c) return;
+    // Ask for an email only once the product has actually done something for
+    // them — first completed challenge, never on load.
+    if (!this.state.emailPromptDone && !this.state.emailPromptOpen) {
+      this.set({ emailPromptOpen: true }, false);
+    }
     if (this.state.mode === "intro") {
       const { mem, outcome } = applyIntro(memOf(this.state.mem, c.id), this.now());
       this.commitMem(c.id, mem, outcome);
@@ -369,23 +456,102 @@ class Store {
       return;
     }
     clearTimeout(this.wipeTimer);
+    this.wipeAll();
+    this.set({ wipeArmed: false }, false);
+  };
+
+  // ---- progress export / import / reset ----
+  exportProgress = () => {
+    const env = persistence.toEnvelope(this.snapshot(), Date.now());
+    const blob = new Blob([JSON.stringify(env, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `coderetain-progress-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // Revoking synchronously can race the download in some browsers.
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    this.set({ importError: null, importNotice: "Progress downloaded." }, false);
+  };
+
+  /**
+   * Replace all progress with a backup file. Destructive, so the caller is
+   * expected to have confirmed first — this does the work, not the asking.
+   */
+  importProgress = (raw: string) => {
+    const parsed = persistence.parseEnvelope(raw);
+    if (!parsed.ok) {
+      this.set({ importError: parsed.error, importNotice: null }, false);
+      return false;
+    }
+    const { state } = parsed;
+    this.drafts = state.drafts;
+    this.set({
+      mem: state.mem,
+      streak: state.streak,
+      clockOffset: this.state.demoTools ? state.clockOffset : 0,
+      view: "home",
+      conceptId: null,
+      results: null,
+      passed: false,
+      outcome: null,
+      lastGain: null,
+      importError: null,
+      importNotice: `Imported ${Object.keys(state.mem).length} progress records.`,
+    });
+    return true;
+  };
+
+  /** Two-step: the first call arms, the second wipes. Auto-disarms after 4s. */
+  resetProgress = () => {
+    if (!this.state.resetArmed) {
+      this.set({ resetArmed: true, importError: null, importNotice: null }, false);
+      clearTimeout(this.resetTimer);
+      this.resetTimer = setTimeout(() => this.set({ resetArmed: false }, false), 4000);
+      return;
+    }
+    clearTimeout(this.resetTimer);
+    this.wipeAll();
+    this.set({ resetArmed: false, importNotice: "Progress reset." }, false);
+  };
+
+  private wipeAll() {
     this.drafts = {};
     persistence.clear();
     this.set({
       mem: {},
       streak: { count: 0, last: null },
       clockOffset: 0,
-      wipeArmed: false,
       view: "home",
       outcome: null,
       results: null,
       passed: false,
       conceptId: null,
       lastGain: null,
+      savedAt: null,
     });
+  }
+
+  dismissNotice = () => this.set({ importError: null, importNotice: null }, false);
+
+  // ---- email capture ----
+  dismissEmailPrompt = () => {
+    markEmailDone("dismissed");
+    this.set({ emailPromptOpen: false, emailPromptDone: true }, false);
+  };
+  completeEmailPrompt = () => {
+    markEmailDone("submitted");
+    trackEvent("email_submit");
+    this.set({ emailPromptOpen: false, emailPromptDone: true }, false);
   };
 
   // ---- panel toggles ----
+  openPrivacy = () => this.set({ view: "privacy", mapOpen: false, settingsOpen: false }, false);
+  toggleSettings = () =>
+    this.set({ settingsOpen: !this.state.settingsOpen, importError: null, importNotice: null }, false);
+  closeSettings = () => this.set({ settingsOpen: false, resetArmed: false }, false);
   toggleMap = () => this.set({ mapOpen: !this.state.mapOpen }, false);
   closeMap = () => this.set({ mapOpen: false }, false);
   toggleHelp = () => this.set({ helpOpen: !this.state.helpOpen }, false);
