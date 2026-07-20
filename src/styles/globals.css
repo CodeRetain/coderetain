@@ -60,6 +60,37 @@ button {
   to { transform: rotate(360deg); }
 }
 
+/* The challenge layout lives here rather than inline because it needs a media
+   query: two columns on desktop, stacked prose-over-editor on a phone. */
+.crChallengeGrid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(340px, 420px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.crChallengeBrief {
+  border-right: 1px solid #1c222b;
+  overflow-y: auto;
+  padding: 22px 22px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+@media (max-width: 700px) {
+  .crChallengeGrid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(320px, 1fr);
+    overflow-y: auto;
+  }
+  .crChallengeBrief {
+    border-right: none;
+    border-bottom: 1px solid #1c222b;
+    overflow-y: visible;
+    padding: 18px 16px 22px;
+  }
+}
+
 /* hover states ported from the prototype's style-hover attributes. !important so
    they win over the inline base styles the components still carry. */
 .hbright:hover { filter: brightness(1.08) !important; }

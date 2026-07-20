@@ -5,6 +5,65 @@ import { st, MONO } from "../../lib/style";
 import { ConceptCard } from "./ConceptCard";
 import { DueBanner } from "./DueBanner";
 
+// Five steps, stated plainly. The claim we can defend is "shaky concepts come
+// back sooner" — not that a review lands the moment before you'd forget.
+const STEPS = [
+  ["learn", "a two-minute lesson on one concept"],
+  ["write code", "a real challenge, not a quiz"],
+  ["test feedback", "graded by tests in your browser"],
+  ["rate it", "hard or easy, once you've passed"],
+  ["it comes back", "a different variant, on a schedule"],
+] as const;
+
+function Hero() {
+  const counts = TRACKS.map((t) => {
+    const n = store.concepts.filter((c) => c.track === t.id).length;
+    return `${t.label} ${n}`;
+  }).join(" · ");
+  const total = store.concepts.length;
+
+  return (
+    <div style={st("padding:8px 0 34px")}>
+      <h1 style={st("margin:0;font-size:30px;font-weight:700;letter-spacing:-0.6px;line-height:1.15")}>
+        Learn once. Keep it.
+      </h1>
+      <p style={st("max-width:660px;margin:12px 0 0;font-size:15px;line-height:1.6;color:#9fb0c0;text-wrap:pretty")}>
+        Deep JavaScript mechanics plus starter tracks for React, Vue, and TypeScript. A two-minute
+        lesson, a real challenge graded by tests, then review variants scheduled with spaced
+        repetition — shaky concepts come back sooner, solid ones later.
+      </p>
+
+      <ol style={st("display:flex;flex-wrap:wrap;gap:10px;list-style:none;margin:20px 0 0;padding:0")}>
+        {STEPS.map(([label, detail], i) => (
+          <li
+            key={label}
+            style={st("flex:1 1 180px;min-width:170px;border:1px solid #1c222b;border-radius:8px;padding:10px 12px")}
+          >
+            <div style={st(`font-family:${MONO};font-size:10.5px;color:#6e7681`)}>{i + 1}</div>
+            <div style={st("font-size:13px;font-weight:600;margin-top:2px")}>{label}</div>
+            <div style={st("font-size:12px;line-height:1.5;color:#8b949e;margin-top:3px")}>{detail}</div>
+          </li>
+        ))}
+      </ol>
+
+      <div style={st(`margin-top:16px;font-family:${MONO};font-size:11px;color:#6e7681;line-height:1.8`)}>
+        <div>
+          {total} concepts across 4 tracks — {counts} — each with a lesson, an intro challenge, and 2
+          review variants.
+        </div>
+        <div>
+          No account. Your code and progress stay in your browser. Limited anonymous usage stats help
+          improve the lessons — opt out anytime.
+        </div>
+      </div>
+
+      <p style={st("max-width:660px;margin:14px 0 0;font-size:12.5px;line-height:1.6;color:#6e7681")}>
+        Early experiment; the scheduler is SM-2-inspired and will evolve with real learning data.
+      </p>
+    </div>
+  );
+}
+
 export function HomeView() {
   const s = useStore();
   const concepts = store.concepts;
@@ -19,15 +78,7 @@ export function HomeView() {
 
   return (
     <div style={st("max-width:1180px;margin:0 auto;padding:36px 32px 56px")}>
-      {!anyReps && (
-        <div style={st("padding:8px 0 34px")}>
-          <div style={st("font-size:30px;font-weight:700;letter-spacing:-0.6px;line-height:1.15")}>Learn once. Keep it.</div>
-          <div style={st("max-width:660px;margin-top:12px;font-size:15px;line-height:1.6;color:#9fb0c0;text-wrap:pretty")}>
-            Deep JavaScript mechanics plus starter tracks for React, Vue, and TypeScript. A two-minute lesson, a challenge graded in a sandbox, then scheduled review variants as your memory hardens.
-          </div>
-          <div style={st(`margin-top:14px;font-family:${MONO};font-size:11px;color:#6e7681`)}>no accounts · runs and grades locally · state stays in this browser</div>
-        </div>
-      )}
+      {!anyReps && <Hero />}
 
       {due.length > 0 && <DueBanner due={due} />}
 

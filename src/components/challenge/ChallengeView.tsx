@@ -30,8 +30,8 @@ export function ChallengeView() {
         )}
       </div>
 
-      <div style={st("flex:1;min-height:0;display:grid;grid-template-columns:minmax(340px,420px) minmax(0,1fr);grid-template-rows:minmax(0,1fr)")}>
-        <div style={st("border-right:1px solid #1c222b;overflow-y:auto;padding:22px 22px 28px;display:flex;flex-direction:column;gap:4px")}>
+      <div className="crChallengeGrid">
+        <div className="crChallengeBrief">
           <h2 style={st("margin:0 0 12px;font-size:19px;font-weight:700;letter-spacing:-0.3px;line-height:1.3")}>{it.title}</h2>
           <RichText
             paras={it.paras}
@@ -51,7 +51,7 @@ export function ChallengeView() {
         <div style={st("display:flex;flex-direction:column;min-width:0")}>
           <div style={st("flex:1;min-height:0;padding:14px 16px;display:flex;flex-direction:column;gap:12px")}>
             {!s.sandboxOk && (
-              <div style={st(`flex:none;font-family:${MONO};font-size:11.5px;color:#d29922;border:1px solid rgba(210,153,34,0.4);border-radius:6px;padding:8px 12px`)}>sandbox unavailable — this browser blocked the worker; code cannot be graded</div>
+              <div style={st(`flex:none;font-family:${MONO};font-size:11.5px;color:#d29922;border:1px solid rgba(210,153,34,0.4);border-radius:6px;padding:8px 12px`)}>code runner unavailable — this browser blocked Web Workers, so nothing can be graded</div>
             )}
             {it.kind === "predict" ? <PredictPane item={it} /> : <Editor item={it} />}
           </div>
