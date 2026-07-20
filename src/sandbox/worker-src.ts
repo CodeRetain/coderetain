@@ -6,10 +6,19 @@ export const WORKER_SRC = String.raw`'use strict';
 // be able to reach the network or persist anything, even if a header is
 // missing or a browser ignores worker-src. Assignments are guarded because
 // this same source runs against a plain object in selftest under node.
+// Some of these (indexedDB, caches) are getter-only accessors inherited from
+// WorkerGlobalScope, so a plain assignment throws under 'use strict' and leaves
+// them reachable. defineProperty plants an own property that shadows the
+// accessor; assignment is the fallback for hosts that reject that.
 (function () {
   var blocked = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'indexedDB', 'caches'];
   for (var bi = 0; bi < blocked.length; bi++) {
-    try { self[blocked[bi]] = undefined; } catch (e) { /* non-configurable: CSP still covers it */ }
+    var name = blocked[bi];
+    try {
+      Object.defineProperty(self, name, { value: undefined, writable: true, configurable: true });
+    } catch (e) {
+      try { self[name] = undefined; } catch (e2) { /* pinned down: CSP still covers it */ }
+    }
   }
 })();
 var AF = Object.getPrototypeOf(async function () {}).constructor;

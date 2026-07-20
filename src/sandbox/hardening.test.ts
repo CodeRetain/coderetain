@@ -57,6 +57,27 @@ describe("sandbox hardening", () => {
     });
   }
 
+  // Regression: indexedDB and caches are getter-only accessors inherited from
+  // WorkerGlobalScope in a real browser. Plain assignment throws under strict
+  // mode and silently leaves them reachable, which is exactly what shipped
+  // before this test existed.
+  it("shadows getter-only globals inherited from the prototype chain", () => {
+    const proto = {};
+    for (const name of ["indexedDB", "caches"]) {
+      Object.defineProperty(proto, name, { get: () => ({ real: true }), configurable: false });
+    }
+    const scope = Object.create(proto) as Scope & Record<string, unknown>;
+    scope.onmessage = null;
+    scope.postMessage = () => {};
+    expect(scope.indexedDB).toBeDefined();
+
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval
+    new Function("self", WORKER_SRC)(scope);
+
+    expect(scope.indexedDB).toBeUndefined();
+    expect(scope.caches).toBeUndefined();
+  });
+
   it("caps console output at 500 lines", async () => {
     const r = await runWorker("for (var i = 0; i < 5000; i++) console.log(i)");
     expect(r.logs).toHaveLength(501);

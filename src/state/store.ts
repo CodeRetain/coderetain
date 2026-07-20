@@ -487,6 +487,7 @@ class Store {
       return false;
     }
     const { state } = parsed;
+    const n = Object.keys(state.mem).length;
     this.drafts = state.drafts;
     this.set({
       mem: state.mem,
@@ -499,7 +500,7 @@ class Store {
       outcome: null,
       lastGain: null,
       importError: null,
-      importNotice: `Imported ${Object.keys(state.mem).length} progress records.`,
+      importNotice: `Imported ${n} progress record${n === 1 ? "" : "s"}.`,
     });
     return true;
   };
