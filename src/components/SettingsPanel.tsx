@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { store, useStore } from "../state/store";
 import { hasOptedOut, setOptOut } from "../lib/analytics";
+import { shortcutsEnabled, setShortcutsEnabled } from "../lib/prefs";
 import { st, MONO } from "../lib/style";
 
 // Data safety lives here: download a backup, restore one, or reset. Every
@@ -13,13 +14,24 @@ function fmtSaved(ts: number | null): string {
     " " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 
-const btn = `background:#161c24;border:1px solid #2c3440;color:#dbe4ee;border-radius:6px;padding:6px 12px;font-size:12.5px;font-family:${MONO}`;
+const btn = `background:#161c24;border:1px solid #5f6a79;color:#dbe4ee;border-radius:6px;padding:6px 12px;font-size:12.5px;font-family:${MONO}`;
 const danger = `background:transparent;border:1px solid rgba(248,81,73,0.4);color:#f85149;border-radius:6px;padding:6px 12px;font-size:12.5px;font-family:${MONO}`;
 
 export function SettingsPanel() {
   const s = useStore();
   const fileInput = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const [optedOut, setOptedOut] = useState(hasOptedOut);
+  const [keysOn, setKeysOn] = useState(shortcutsEnabled);
+
+  // Non-modal dialog focus contract: focus moves into the panel on open and
+  // back to the opener on close (Esc closes via the global handler). No trap —
+  // tabbing past the edge intentionally returns to the page.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    panel.current?.focus();
+    return () => opener?.focus?.();
+  }, []);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -36,20 +48,22 @@ export function SettingsPanel() {
 
   return (
     <div
+      ref={panel}
+      tabIndex={-1}
       role="dialog"
-      aria-label="Progress and privacy settings"
+      aria-labelledby="settings-title"
       style={st(
         "position:absolute;right:16px;bottom:52px;z-index:40;width:min(420px,calc(100vw - 32px));background:#0f141b;border:1px solid #2c3440;border-radius:10px;padding:16px;box-shadow:0 18px 44px rgba(0,0,0,0.5)",
       )}
     >
       <div style={st("display:flex;align-items:baseline;gap:10px;margin-bottom:12px")}>
-        <div style={st("font-size:14px;font-weight:650")}>Your progress</div>
+        <h2 id="settings-title" style={st("margin:0;font-size:14px;font-weight:650")}>Your progress</h2>
         <span style={st("flex:1")} />
         <button
           className="hghost"
           onClick={store.closeSettings}
           aria-label="Close settings"
-          style={st(`background:transparent;border:1px solid #2c3440;color:#8b949e;border-radius:6px;padding:2px 9px;font-size:12px;font-family:${MONO}`)}
+          style={st(`background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:2px 9px;font-size:12px;font-family:${MONO}`)}
         >
           close
         </button>
@@ -113,13 +127,33 @@ export function SettingsPanel() {
           />
           <span>
             Share anonymous usage stats. Which lessons get opened and whether challenges pass — never
-            your code, your answers, or anything you type.{" "}
-            <button
-              onClick={store.openPrivacy}
-              style={st("background:none;border:none;padding:0;color:var(--ac,#56d4c8);font-size:12.5px;text-decoration:underline;cursor:pointer")}
-            >
-              What's collected
-            </button>
+            your code, your answers, or anything you type.
+          </span>
+        </label>
+        {/* outside the label: an interactive control nested in a label toggles
+            the checkbox in some browsers */}
+        <button
+          onClick={store.openPrivacy}
+          style={st("margin:4px 0 0 26px;background:none;border:none;padding:0;color:var(--ac,#56d4c8);font-size:12.5px;text-decoration:underline;cursor:pointer")}
+        >
+          What's collected
+        </button>
+      </div>
+
+      <div style={st("border-top:1px solid #1c222b;margin-top:12px;padding-top:12px")}>
+        <label style={st("display:flex;align-items:flex-start;gap:9px;font-size:12.5px;line-height:1.6;color:#9fb0c0;cursor:pointer")}>
+          <input
+            type="checkbox"
+            checked={keysOn}
+            onChange={(e) => {
+              setKeysOn(e.target.checked);
+              setShortcutsEnabled(e.target.checked);
+            }}
+            style={st("margin-top:3px")}
+          />
+          <span>
+            Single-key shortcuts (?, m, 1–3). Turn off if you use speech input or hit them by
+            accident — Esc and ⌘/Ctrl ↩ always work.
           </span>
         </label>
       </div>

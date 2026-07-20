@@ -22,7 +22,7 @@ export default function App() {
   }, []);
 
   // reset scroll when the view changes
-  const content = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLElement>(null);
   const lastView = useRef(s.view);
   useEffect(() => {
     if (lastView.current !== s.view) {
@@ -37,17 +37,18 @@ export default function App() {
     // 100dvh, not 100vh: on mobile Safari/Chrome the URL bar makes 100vh taller
     // than the visible area, which pushes the footer off screen.
     <div style={st(`height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:#0d1117;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px`)}>
+      <a href="#main" className="skipLink">Skip to content</a>
       <Header />
       <div style={st("flex:1;min-height:0;position:relative;display:flex")}>
-        <div ref={content} style={st("flex:1;min-width:0;overflow-y:auto;overflow-x:hidden")}>
+        <main id="main" tabIndex={-1} ref={content} style={st("flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;outline:none")}>
           {!ready && (
-            <div style={st(`padding:80px 32px;text-align:center;font-family:${MONO};font-size:12px;color:#6e7681`)}>loading concepts…</div>
+            <div style={st(`padding:80px 32px;text-align:center;font-family:${MONO};font-size:12px;color:#7a848e`)}>loading concepts…</div>
           )}
           {ready && s.view === "home" && <HomeView />}
           {ready && s.view === "lesson" && <LessonView />}
           {ready && s.view === "challenge" && <ChallengeView />}
           {ready && s.view === "privacy" && <PrivacyView />}
-        </div>
+        </main>
         {ready && s.mapOpen && <SkillMapDrawer />}
         {ready && s.settingsOpen && <SettingsPanel />}
       </div>

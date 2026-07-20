@@ -17,13 +17,13 @@ export function PrivacyView() {
       <button
         className="hghost"
         onClick={store.goHome}
-        style={st(`background:transparent;border:1px solid #2c3440;color:#8b949e;border-radius:6px;padding:3px 10px;font-size:12px;font-family:${MONO}`)}
+        style={st(`background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:3px 10px;font-size:12px;font-family:${MONO}`)}
       >
         ← back
       </button>
 
       <h1 style={st("margin:20px 0 6px;font-size:26px;font-weight:700;letter-spacing:-0.5px")}>Privacy</h1>
-      <div style={st(`font-family:${MONO};font-size:11px;color:#6e7681`)}>last updated 2026-07-19</div>
+      <div style={st(`font-family:${MONO};font-size:11px;color:#7a848e`)}>last updated 2026-07-19</div>
 
       <p style={st(`${P};margin-top:18px`)}>
         No account, no login. Your code and your progress stay in this browser. CodeRetain does send
@@ -78,7 +78,7 @@ export function PrivacyView() {
         sends Do Not Track, CodeRetain treats that as opted out and never initialises analytics at
         all, whatever the toggle says.
       </p>
-      <label style={st("display:inline-flex;align-items:center;gap:9px;font-size:13.5px;color:#b6c2cd;cursor:pointer;border:1px solid #2c3440;border-radius:8px;padding:10px 14px")}>
+      <label style={st("display:inline-flex;align-items:center;gap:9px;font-size:13.5px;color:#b6c2cd;cursor:pointer;border:1px solid #5f6a79;border-radius:8px;padding:10px 14px")}>
         <input
           type="checkbox"
           checked={!optedOut}

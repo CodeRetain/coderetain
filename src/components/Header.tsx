@@ -15,7 +15,7 @@ export function Header() {
           cr
         </div>
         <div style={st("font-size:14.5px;font-weight:650;letter-spacing:-0.2px")}>CodeRetain</div>
-        <div style={st(`font-family:${MONO};font-size:10.5px;color:#6e7681;margin-top:1px`)}>retention prototype</div>
+        <div style={st(`font-family:${MONO};font-size:10.5px;color:#7a848e;margin-top:1px`)}>retention prototype</div>
       </div>
       <div style={st("flex:1")} />
       <div style={st("display:flex;align-items:center;gap:10px")}>
@@ -24,16 +24,16 @@ export function Header() {
             Reviews due · {due.length}
           </button>
         ) : (
-          <button className="hpillghost" onClick={store.toggleMap} title="Nothing due — open the skill map" style={st("display:inline-flex;align-items:center;gap:8px;background:transparent;border:1px solid #2c3440;color:#8b949e;border-radius:999px;padding:5px 14px;font-size:12.5px;font-weight:500")}>
+          <button className="hpillghost" onClick={store.toggleMap} aria-expanded={s.mapOpen} title="Nothing due — open the skill map" style={st("display:inline-flex;align-items:center;gap:8px;background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:999px;padding:5px 14px;font-size:12.5px;font-weight:500")}>
             Reviews due · 0
           </button>
         )}
         <span style={st(`font-family:${MONO};font-size:11.5px;color:#8b949e`)}>streak {streakN}d</span>
         <div style={st("width:1px;height:20px;background:#232a34")} />
-        <button className="hbtn" onClick={store.toggleMap} style={st("display:inline-flex;align-items:center;gap:7px;background:#161c24;border:1px solid #2c3440;color:#dbe4ee;border-radius:6px;padding:5px 12px;font-size:12.5px;font-weight:500")}>
-          Skill map <span style={st(`font-family:${MONO};font-size:10px;color:#6e7681;border:1px solid #2c3440;border-radius:4px;padding:0 5px;line-height:1.6`)}>m</span>
+        <button className="hbtn" onClick={store.toggleMap} aria-expanded={s.mapOpen} style={st("display:inline-flex;align-items:center;gap:7px;background:#161c24;border:1px solid #5f6a79;color:#dbe4ee;border-radius:6px;padding:5px 12px;font-size:12.5px;font-weight:500")}>
+          Skill map <span style={st(`font-family:${MONO};font-size:10px;color:#7a848e;border:1px solid #5f6a79;border-radius:4px;padding:0 5px;line-height:1.6`)}>m</span>
         </button>
-        <button className="hicon" onClick={store.toggleHelp} aria-label="Keyboard shortcuts" style={st("width:30px;height:30px;background:#161c24;border:1px solid #2c3440;color:#8b949e;border-radius:6px;font-size:13px;font-weight:600")}>
+        <button className="hicon" onClick={store.toggleHelp} aria-label="Keyboard shortcuts" style={st("width:30px;height:30px;background:#161c24;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;font-size:13px;font-weight:600")}>
           ?
         </button>
       </div>

@@ -39,14 +39,14 @@ function Hero() {
             key={label}
             style={st("flex:1 1 180px;min-width:170px;border:1px solid #1c222b;border-radius:8px;padding:10px 12px")}
           >
-            <div style={st(`font-family:${MONO};font-size:10.5px;color:#6e7681`)}>{i + 1}</div>
+            <div style={st(`font-family:${MONO};font-size:10.5px;color:#7a848e`)}>{i + 1}</div>
             <div style={st("font-size:13px;font-weight:600;margin-top:2px")}>{label}</div>
             <div style={st("font-size:12px;line-height:1.5;color:#8b949e;margin-top:3px")}>{detail}</div>
           </li>
         ))}
       </ol>
 
-      <div style={st(`margin-top:16px;font-family:${MONO};font-size:11px;color:#6e7681;line-height:1.8`)}>
+      <div style={st(`margin-top:16px;font-family:${MONO};font-size:11px;color:#7a848e;line-height:1.8`)}>
         <div>
           {total} concepts across 4 tracks — {counts} — each with a lesson, an intro challenge, and 2
           review variants.
@@ -57,7 +57,7 @@ function Hero() {
         </div>
       </div>
 
-      <p style={st("max-width:660px;margin:14px 0 0;font-size:12.5px;line-height:1.6;color:#6e7681")}>
+      <p style={st("max-width:660px;margin:14px 0 0;font-size:12.5px;line-height:1.6;color:#7a848e")}>
         Early experiment; the scheduler is SM-2-inspired and will evolve with real learning data.
       </p>
     </div>
@@ -78,7 +78,9 @@ export function HomeView() {
 
   return (
     <div style={st("max-width:1180px;margin:0 auto;padding:36px 32px 56px")}>
+      {/* the hero carries the h1; when it hides, a visually-hidden one keeps the heading tree rooted */}
       {!anyReps && <Hero />}
+      {anyReps && <h1 className="visually-hidden">CodeRetain</h1>}
 
       {due.length > 0 && <DueBanner due={due} />}
 
@@ -96,10 +98,10 @@ export function HomeView() {
         return (
           <div key={t.id} style={st("margin-bottom:34px")}>
             <div style={st("display:flex;align-items:baseline;gap:12px;margin-bottom:14px")}>
-              <div style={st("font-size:17px;font-weight:700;letter-spacing:-0.2px")}>{t.label}</div>
-              <div style={st(`font-family:${MONO};font-size:11px;color:#6e7681`)}>{t.blurb}</div>
+              <h2 style={st("margin:0;font-size:17px;font-weight:700;letter-spacing:-0.2px")}>{t.label}</h2>
+              <div style={st(`font-family:${MONO};font-size:11px;color:#7a848e`)}>{t.blurb}</div>
             </div>
-            <div style={st("display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px")}>
+            <div style={st("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px")}>
               {list.map((c) => (
                 <ConceptCard key={c.id} concept={c} isDue={due.some((d) => d.id === c.id)} />
               ))}

@@ -15,8 +15,10 @@
 ## before launch
 
 - [ ] buy coderetain.dev (coderetain.com is taken; .app/.io as alternates)
-- [ ] keyboard-nav pass over the whole app end to end: visible focus, accessible
-      names on every control, no traps in the settings panel or skill map
+- [x] keyboard-nav + WCAG 2.2 AA pass — audited, fixed, and verified in-browser;
+      see docs/A11Y.md for what's covered and what's honestly not
+- [ ] screen-reader session with a real JAWS/NVDA/VoiceOver user (the one a11y
+      check code can't do)
 - [ ] fresh-clone check: `npm install && npx vitest run` on a clean machine
 - [ ] ~10 observed usability sessions
 - [ ] record the loop GIF: complete a challenge, see it scheduled, then a later

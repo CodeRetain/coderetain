@@ -66,7 +66,7 @@ export function EmailPrompt() {
         <button
           className="hghost"
           onClick={store.dismissEmailPrompt}
-          style={st(`flex:none;background:transparent;border:1px solid #2c3440;color:#8b949e;border-radius:6px;padding:6px 12px;font-size:12.5px;font-family:${MONO}`)}
+          style={st(`flex:none;background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:6px 12px;font-size:12.5px;font-family:${MONO}`)}
         >
           No thanks
         </button>

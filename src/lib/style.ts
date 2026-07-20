@@ -29,5 +29,5 @@ export const acKbd = st(
   `font-family:${MONO};font-size:10px;border:1px solid rgba(11,16,22,0.4);border-radius:4px;padding:0 5px;line-height:1.6`,
 );
 export const ghKbd = st(
-  `font-family:${MONO};font-size:10px;color:#6e7681;border:1px solid #2c3440;border-radius:4px;padding:0 5px;line-height:1.6`,
+  `font-family:${MONO};font-size:10px;color:#7a848e;border:1px solid #2c3440;border-radius:4px;padding:0 5px;line-height:1.6`,
 );

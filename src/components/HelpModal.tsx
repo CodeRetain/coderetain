@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { store } from "../state/store";
 import { st, MONO } from "../lib/style";
 
@@ -7,17 +8,33 @@ const ROWS = [
   { keys: "1 2 3", desc: "reveal hint tiers, in order" },
   { keys: "m", desc: "toggle the skill map" },
   { keys: "?", desc: "this panel" },
-  { keys: "esc", desc: "close panels · leave the challenge" },
+  { keys: "esc", desc: "leave the editor · close panels · leave the challenge" },
 ];
 
 export function HelpModal() {
+  const closeBtn = useRef<HTMLButtonElement>(null);
+
+  // Modal focus contract: focus moves in on open, cycles inside (the close
+  // button is the only stop), and returns to the opener on close.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    closeBtn.current?.focus();
+    return () => opener?.focus?.();
+  }, []);
+
+  const trapTab = (e: React.KeyboardEvent) => {
+    if (e.key !== "Tab") return;
+    e.preventDefault();
+    closeBtn.current?.focus();
+  };
+
   return (
-    <div onClick={store.closeHelp} role="dialog" aria-label="Keyboard shortcuts" style={st("position:fixed;inset:0;background:rgba(1,4,9,0.72);z-index:60;display:flex;align-items:center;justify-content:center")}>
+    <div onClick={store.closeHelp} onKeyDown={trapTab} role="dialog" aria-modal="true" aria-labelledby="help-title" style={st("position:fixed;inset:0;background:rgba(1,4,9,0.72);z-index:60;display:flex;align-items:center;justify-content:center")}>
       <div onClick={(e) => e.stopPropagation()} style={st("width:480px;max-width:calc(100vw - 48px);background:#11161d;border:1px solid #2c3440;border-radius:12px;padding:22px 24px;box-shadow:0 24px 64px rgba(0,0,0,0.55)")}>
         <div style={st("display:flex;align-items:center;gap:10px;margin-bottom:14px")}>
-          <div style={st("font-size:15px;font-weight:700")}>Keyboard</div>
+          <h2 id="help-title" style={st("margin:0;font-size:15px;font-weight:700")}>Keyboard</h2>
           <span style={st("flex:1")} />
-          <button className="hghost" onClick={store.closeHelp} aria-label="Close" style={st("width:26px;height:26px;background:transparent;border:1px solid #2c3440;color:#8b949e;border-radius:6px;font-size:12px")}>✕</button>
+          <button ref={closeBtn} className="hghost" onClick={store.closeHelp} aria-label="Close keyboard help" style={st("width:26px;height:26px;background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;font-size:12px")}>✕</button>
         </div>
         <div style={st("display:flex;flex-direction:column;gap:9px")}>
           {ROWS.map((row, i) => (
@@ -27,7 +44,7 @@ export function HelpModal() {
             </div>
           ))}
         </div>
-        <div style={st(`margin-top:14px;font-family:${MONO};font-size:10.5px;color:#57606a;line-height:1.6`)}>while typing in the editor only ⌘/Ctrl ↩ and esc apply</div>
+        <div style={st(`margin-top:14px;font-family:${MONO};font-size:10.5px;color:#7a848e;line-height:1.6`)}>while typing in the editor only ⌘/Ctrl ↩ and esc apply · single-key shortcuts can be turned off under Progress &amp; privacy</div>
       </div>
     </div>
   );

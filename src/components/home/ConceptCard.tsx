@@ -4,7 +4,7 @@ import type { Concept } from "../../types";
 import { st, MONO } from "../../lib/style";
 
 const STATUS_COLOR = {
-  new: "#6e7681",
+  new: "#7a848e",
   learning: "#d29922",
   fragile: "#6cb6ff",
   durable: "#3fb950",
@@ -20,7 +20,7 @@ export function ConceptCard({ concept, isDue }: { concept: Concept; isDue: boole
 
   let meta: string;
   let dueText = "";
-  let dueColor = "#6e7681";
+  let dueColor = "#7a848e";
   if (status === "new") {
     meta = "not started · lesson ≈ 2 min";
   } else {
@@ -41,7 +41,7 @@ export function ConceptCard({ concept, isDue }: { concept: Concept; isDue: boole
   return (
     <div style={st("display:flex;flex-direction:column;gap:10px;background:#11161d;border:1px solid #232a34;border-radius:10px;padding:18px 18px 16px;min-height:172px")}>
       <div style={st("display:flex;align-items:center;gap:10px")}>
-        <span style={st(`font-family:${MONO};font-size:11px;color:#6e7681`)}>{concept.num}</span>
+        <span style={st(`font-family:${MONO};font-size:11px;color:#7a848e`)}>{concept.num}</span>
         <span style={st("flex:1")} />
         <span style={st(`width:8px;height:8px;border-radius:50%;background:${color}`)} />
         <span style={st(`font-family:${MONO};font-size:10.5px;letter-spacing:0.8px;text-transform:uppercase;color:${color}`)}>{status}</span>
@@ -51,16 +51,16 @@ export function ConceptCard({ concept, isDue }: { concept: Concept; isDue: boole
       </button>
       <div style={st("font-size:13px;line-height:1.55;color:#9fb0c0;text-wrap:pretty")}>{concept.short}</div>
       <div style={st("flex:1")} />
-      <div style={st(`font-family:${MONO};font-size:11px;color:#6e7681`)}>{meta}</div>
+      <div style={st(`font-family:${MONO};font-size:11px;color:#7a848e`)}>{meta}</div>
       <div style={st("display:flex;align-items:center;gap:10px;margin-top:2px")}>
         {status === "new" && (
-          <button className="hlearn" onClick={openLesson} style={st("background:rgba(86,212,200,0.08);border:1px solid var(--ac,#56d4c8);color:var(--ac,#56d4c8);border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:600")}>Learn</button>
+          <button className="hlearn" onClick={openLesson} aria-label={`Learn: ${concept.title}`} style={st("background:rgba(86,212,200,0.08);border:1px solid var(--ac,#56d4c8);color:var(--ac,#56d4c8);border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:600")}>Learn</button>
         )}
         {isDue && (
-          <button className="hbright" onClick={() => store.reviewNow(concept.id)} style={st("background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:650")}>Review now</button>
+          <button className="hbright" onClick={() => store.reviewNow(concept.id)} aria-label={`Review now: ${concept.title}`} style={st("background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:650")}>Review now</button>
         )}
         {!isDue && status !== "new" && (
-          <button className="hpractice" onClick={openLesson} style={st("background:transparent;border:1px solid #2c3440;color:#adb8c2;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:500")}>Practice again</button>
+          <button className="hpractice" onClick={openLesson} aria-label={`Practice again: ${concept.title}`} style={st("background:transparent;border:1px solid #5f6a79;color:#adb8c2;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:500")}>Practice again</button>
         )}
         <span style={st("flex:1")} />
         <span style={st(`font-family:${MONO};font-size:11px;color:${dueColor}`)}>{dueText}</span>

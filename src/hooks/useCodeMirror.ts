@@ -59,8 +59,22 @@ export function useCodeMirror({ itemKey, epoch, doc, onRun, onChange }: Args) {
           doc: cbs.current.doc,
           extensions: [
             Prec.high(
-              keymap.of([{ key: "Mod-Enter", run: () => (cbs.current.onRun(), true) }]),
+              keymap.of([
+                { key: "Mod-Enter", run: () => (cbs.current.onRun(), true) },
+                // Tab indents (indentWithTab below), so Esc is the documented
+                // way out of the editor — blur, then Tab moves normally. This
+                // is what keeps Tab-as-indent from being a WCAG 2.1.2 keyboard
+                // trap. The global handler ignores Esc while typing, so this
+                // never also exits the challenge view.
+                { key: "Escape", run: (view) => (view.contentDOM.blur(), true) },
+              ]),
             ),
+            // The app's primary input needs a name (WCAG 4.1.2); tabindex is
+            // pinned to 0 so the editor is unambiguously in the tab order.
+            EditorView.contentAttributes.of({
+              "aria-label": "Code editor. Tab indents; press Escape to leave the editor.",
+              tabindex: "0",
+            }),
             lineNumbers(),
             highlightActiveLineGutter(),
             highlightSpecialChars(),

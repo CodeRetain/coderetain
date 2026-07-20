@@ -26,8 +26,8 @@ export function OutcomeBar({ outcome, continueLabel }: { outcome: Outcome; conti
       )}
       <span style={st("flex:1")} />
       {bad ? (
-        <button autoFocus className="hbtn" onClick={store.continueAfter} style={st("display:inline-flex;align-items:center;gap:8px;background:#161c24;border:1px solid #2c3440;color:#dbe4ee;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:600")}>
-          {continueLabel} <span style={st(`font-family:${MONO};font-size:10px;color:#6e7681;border:1px solid #2c3440;border-radius:4px;padding:0 5px;line-height:1.6`)}>↩</span>
+        <button autoFocus className="hbtn" onClick={store.continueAfter} style={st("display:inline-flex;align-items:center;gap:8px;background:#161c24;border:1px solid #5f6a79;color:#dbe4ee;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:600")}>
+          {continueLabel} <span style={st(`font-family:${MONO};font-size:10px;color:#7a848e;border:1px solid #5f6a79;border-radius:4px;padding:0 5px;line-height:1.6`)}>↩</span>
         </button>
       ) : (
         <button autoFocus className="hbright" onClick={store.continueAfter} style={st("display:inline-flex;align-items:center;gap:8px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:650")}>

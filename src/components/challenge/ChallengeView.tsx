@@ -20,8 +20,8 @@ export function ChallengeView() {
   return (
     <div style={st("height:100%;display:flex;flex-direction:column")}>
       <div style={st("flex:none;display:flex;align-items:center;gap:12px;height:42px;padding:0 20px;border-bottom:1px solid #1c222b;background:#0d1117")}>
-        <button className="hghost" onClick={store.goHome} style={st("background:transparent;border:1px solid #2c3440;color:#8b949e;border-radius:6px;padding:3px 10px;font-size:12px")}>← esc</button>
-        <span style={st(`font-family:${MONO};font-size:11px;color:#6e7681;white-space:nowrap`)}>{c.num} · {c.title}</span>
+        <button className="hghost" onClick={store.goHome} style={st("background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:3px 10px;font-size:12px")}>← esc</button>
+        <span style={st(`font-family:${MONO};font-size:11px;color:#7a848e;white-space:nowrap`)}>{c.num} · {c.title}</span>
         <span style={st(`font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:var(--ac,#56d4c8);border:1px solid rgba(86,212,200,0.4);border-radius:4px;padding:1px 7px;white-space:nowrap`)}>{MODE_LABEL[s.mode]}</span>
         <span style={st(`font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:#8b949e;border:1px solid #2c3440;border-radius:4px;padding:1px 7px;white-space:nowrap`)}>{it.kindLabel}</span>
         <span style={st("flex:1")} />
@@ -43,7 +43,7 @@ export function ChallengeView() {
           {giveUpVisible && (
             <div style={st("margin-top:18px;border-top:1px solid #1c222b;padding-top:12px")}>
               <button className="hgiveup" onClick={store.giveUp} style={st("background:rgba(248,81,73,0.06);border:1px solid rgba(248,81,73,0.4);color:#f85149;border-radius:6px;padding:6px 12px;font-size:12px;font-weight:500")}>Mark lapsed — reschedule</button>
-              <div style={st(`margin-top:6px;font-family:${MONO};font-size:10.5px;color:#57606a;line-height:1.6`)}>counts as a failed review: stability ×0.4 (min 0.5d) · difficulty +0.15 · due tomorrow</div>
+              <div style={st(`margin-top:6px;font-family:${MONO};font-size:10.5px;color:#7a848e;line-height:1.6`)}>counts as a failed review: stability ×0.4 (min 0.5d) · difficulty +0.15 · due tomorrow</div>
             </div>
           )}
         </div>

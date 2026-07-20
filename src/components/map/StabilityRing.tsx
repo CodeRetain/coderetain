@@ -5,7 +5,7 @@ const CIRC = 100.5;
 export function StabilityRing({ color, p }: { color: string; p: number }) {
   const offset = Math.round(CIRC * (1 - p) * 10) / 10;
   return (
-    <svg width="46" height="46" viewBox="0 0 46 46" style={{ flex: "none" }}>
+    <svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true" style={{ flex: "none" }}>
       <circle cx="23" cy="23" r="16" fill="none" stroke="#1c222b" strokeWidth="4" />
       <circle
         cx="23"
