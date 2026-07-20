@@ -50,9 +50,13 @@ export interface PredictItem extends ItemBase {
 
 export type Item = EditorItem | PredictItem;
 
+/** Which track a concept belongs to. Drives the grouped home view. */
+export type TrackId = "js" | "react" | "vue" | "ts";
+
 export interface Concept {
   id: string;
   num: string;
+  track: TrackId;
   title: string;
   short: string;
   lessonTitle: string;

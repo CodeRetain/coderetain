@@ -1,0 +1,938 @@
+// Curriculum content, ported verbatim from the prototype (content.js).
+// Do not hand-edit prose/stubs/tests here — they are calibrated so every
+// stub fails its suite and every solution passes. Edits go through the
+// (future) content pipeline, not this file.
+import type { Concept } from '../../types';
+import { P, H, T } from '../parse';
+
+export const JS_CONCEPTS: Concept[] = [
+  // ── 01 · Closures ─────────────────────────────────────────────
+  {
+    id: 'closures', num: '01', track: 'js', title: 'Closures & stale values',
+    short: 'Bindings vs. values — why state leaks across instances and snapshots go stale.',
+    lessonTitle: 'Closures capture bindings, not values',
+    lessonParas: P([
+      "A closure carries a live reference to the variables around it — the binding, not the value. Reading a captured variable gives whatever it holds at call time, and every function created in the same scope shares the same bindings.",
+      "That one fact explains both classic failure modes. First: state declared in a shared scope leaks — two counters closing over one module-level `count` are one counter with two faces. Second: `var` in a loop creates a single binding for the whole loop, so every callback pushed inside sees the final value; `let` mints a fresh binding per iteration.",
+      "The inverse bug is the stale snapshot: you copy a value out of a binding once — into a parameter, or a `const` inside a factory — and keep serving the copy while the source moves on. Function parameters always snapshot: `f(value)` hands over the value as of the call.",
+      "For every captured variable, decide which you mean: live (capture the binding, read late — reads track updates) or frozen (copy at creation — reads are stable). Most closure bugs are a mismatch between that intent and the mechanism.",
+    ]),
+    example: `function build() {
+  const fns = [];
+  for (var i = 0; i < 3; i++) fns.push(() => console.log('var i =', i));
+  for (let j = 0; j < 3; j++) fns.push(() => console.log('let j =', j));
+  return fns;
+}
+build().forEach((f) => f());
+
+let mode = 'draft';
+const live = () => console.log('live reads:', mode);
+const frozen = ((m) => () => console.log('frozen reads:', m))(mode);
+mode = 'published';
+live();
+frozen();`,
+    intro: {
+      key: 'closures.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the counter factory', fileLabel: 'counter.js',
+      paras: P([
+        "`makeCounter()` should mint independent counters. As written, every counter closes over the same module-level `count` — one binding, many faces. Two counters increment each other, and `reset` is a broadcast.",
+        "Fix it so each call creates its own state. Keep the returned shape — `{ inc, get, reset }` — and the semantics: `inc()` returns the new count.",
+      ]),
+      stub: `let count = 0; // shared by every counter -- this is the bug
+
+function makeCounter() {
+  return {
+    inc() { count += 1; return count; },
+    get() { return count; },
+    reset() { count = 0; },
+  };
+}`,
+      solution: `function makeCounter() {
+  let count = 0; // one fresh binding per call
+  return {
+    inc() { count += 1; return count; },
+    get() { return count; },
+    reset() { count = 0; },
+  };
+}`,
+      tests: [
+        T('inc() returns the updated count', "const c = makeCounter(); assertEqual(c.inc(), 1, 'first inc'); assertEqual(c.inc(), 2, 'second inc');"),
+        T('two counters are independent', "const a = makeCounter(), b = makeCounter(); a.inc(); a.inc(); b.inc(); assertEqual(a.get(), 2, 'a.get()'); assertEqual(b.get(), 1, 'b.get()');"),
+        T('get() is a pure read', "const c = makeCounter(); c.inc(); c.get(); c.get(); assertEqual(c.get(), 1);"),
+        T('reset() only touches its own counter', "const a = makeCounter(), b = makeCounter(); a.inc(); b.inc(); b.inc(); a.reset(); assertEqual(a.get(), 0, 'a after reset'); assertEqual(b.get(), 2, 'b untouched');"),
+        T('fresh counters start at 0', "makeCounter().inc(); assertEqual(makeCounter().get(), 0);"),
+      ],
+      hints: [
+        H('Nudge', ["Count the `count` bindings. Create three counters in your head — how many variables named `count` exist?"]),
+        H('Approach', ["The state has to be born inside `makeCounter`, so each call mints a fresh binding for the three methods to close over. Moving one line is enough."]),
+        H('Solution', ["Declare `count` inside the factory. Each call creates a new binding; the returned methods share it, and nothing else can reach it."],
+          `function makeCounter() {
+  let count = 0; // one fresh binding per call
+  return {
+    inc() { count += 1; return count; },
+    get() { return count; },
+    reset() { count = 0; },
+  };
+}`),
+      ],
+    },
+    variants: [
+      {
+        key: 'closures.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: bindings and snapshots', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
+        ]),
+        code: `function counterPair() {
+  let n = 0;
+  return [() => ++n, () => n];
+}
+const [incA, getA] = counterPair();
+const [incB, getB] = counterPair();
+incA(); incA(); incB();
+console.log(getA(), getB());
+
+var handlers = [];
+for (var k = 0; k < 2; k++) {
+  handlers.push(function () { console.log('k =', k); });
+}
+handlers.forEach(function (h) { h(); });
+
+function snapshot(x) {
+  return function () { console.log('snap:', x); };
+}
+let value = 1;
+const s = snapshot(value);
+value = 99;
+s();
+console.log('value is now', value);`,
+        expected: ['2 1', 'k = 2', 'k = 2', 'snap: 1', 'value is now 99'],
+        tests: [],
+        hints: [
+          H('Nudge', ["Settle two counts before typing anything: how many `n` bindings exist, and how many `k` bindings?"]),
+          H('Approach', ["`counterPair()` runs twice — two independent `n`s. The `var k` loop has exactly one binding, and both callbacks read it after the loop finished. `snapshot(value)` copies the number into parameter `x` at call time."]),
+          H('Solution', ["Two separate counters give `2 1`. One shared `k` ended at `2` — both callbacks agree. The parameter froze `1`; the binding itself moved on to `99`."],
+            `2 1
+k = 2
+k = 2
+snap: 1
+value is now 99`),
+        ],
+      },
+      {
+        key: 'closures.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the stale poller', fileLabel: 'poller.js',
+        paras: P([
+          "`makePoller(store).report()` should reflect the store's current state. Test 1 passes; the rest fail — the poller keeps reporting whatever the store held when the poller was created.",
+          "Classic stale snapshot. Find the line that freezes the value and make the read live instead. `createStore` stays as is; keep the `{ report }` API.",
+        ]),
+        stub: `function createStore(initial) {
+  let state = initial;
+  return {
+    get: () => state,
+    set: (next) => { state = next; },
+  };
+}
+
+function makePoller(store) {
+  const current = store.get();
+  return {
+    report() { return 'status: ' + current; },
+  };
+}`,
+        solution: `function createStore(initial) {
+  let state = initial;
+  return {
+    get: () => state,
+    set: (next) => { state = next; },
+  };
+}
+
+function makePoller(store) {
+  return {
+    report() { return 'status: ' + store.get(); },
+  };
+}`,
+        tests: [
+          T('report() reads the store', "const s = createStore('ok'); const p = makePoller(s); assertEqual(p.report(), 'status: ok');"),
+          T('report() sees updates made after creation', "const s = createStore('ok'); const p = makePoller(s); s.set('degraded'); assertEqual(p.report(), 'status: degraded');"),
+          T('repeated reports track the store', "const s = createStore(1); const p = makePoller(s); s.set(2); const first = p.report(); s.set(3); assertEqual(first, 'status: 2', 'after first set'); assertEqual(p.report(), 'status: 3', 'after second set');"),
+          T('two pollers stay separate', "const s1 = createStore('a'), s2 = createStore('b'); const p1 = makePoller(s1), p2 = makePoller(s2); s1.set('a2'); assertEqual(p1.report(), 'status: a2'); assertEqual(p2.report(), 'status: b');"),
+        ],
+        hints: [
+          H('Nudge', ["When does `store.get()` actually run — once per report, or once ever?"]),
+          H('Approach', ["`const current = store.get()` freezes the value at poller creation. You want a live read: call `store.get()` inside `report`, at call time."]),
+          H('Solution', ["Delete the snapshot line and read the store inside `report`. The closure now captures `store` — a stable reference — instead of a copied value."],
+            `function makePoller(store) {
+  return {
+    report() { return 'status: ' + store.get(); },
+  };
+}`),
+        ],
+      },
+    ],
+  },
+  // ── 02 · Array methods ────────────────────────────────────────
+  {
+    id: 'arrays', num: '02', track: 'js', title: 'map / forEach / reduce returns',
+    short: 'The three return contracts, and the accumulator everyone forgets to hand back.',
+    lessonTitle: 'map, forEach, reduce: what comes back',
+    lessonParas: P([
+      "`map`, `forEach`, and `reduce` differ in exactly one contract: what comes back. `map` returns a new array, same length, element `i` = `fn(arr[i])` — use it only if you want that array. `forEach` returns `undefined`, always; it exists for side effects, so `const x = arr.forEach(...)` is a bug every time, and `return` inside the callback only skips that element — there is no `break`.",
+      "`reduce` threads an accumulator: whatever the callback returns becomes `acc` for the next iteration. Forget the `return` — easy with braced arrows and object accumulators — and the next iteration receives `undefined`, then dies at `acc[key]`. Without a seed, element 0 becomes the initial `acc` and empty arrays throw: pass the seed.",
+      "Two sharper edges. Callbacks receive `(value, index, array)` — so `arr.map(parseInt)` feeds the index in as a radix and returns `[10, NaN, 2]`. And none of the three await anything: an `async` callback gives `map` an array of promises, and gives `forEach` nothing you can wait for.",
+    ]),
+    example: `const ns = [3, 1, 4];
+console.log('map:', ns.map((n) => n * 2));
+console.log('forEach:', ns.forEach((n) => n * 2));
+console.log('reduce:', ns.reduce((acc, n) => acc + n, 0));
+console.log('parseInt trap:', ['10', '10', '10'].map(parseInt));`,
+    intro: {
+      key: 'arrays.intro', kind: 'write', kindLabel: 'implement', title: 'Implement groupBy with reduce', fileLabel: 'group-by.js',
+      paras: P([
+        "Implement `groupBy(arr, fn)`: an object mapping `String(fn(item))` to the array of items that produced that key, in input order.",
+        "Use the `reduce` with the object seed already in place. The contract the tests enforce: empty input gives `{}`, the input array is not mutated, keys are stringified.",
+        "The classic failure here is not the bucketing — it is what your callback hands to the next iteration.",
+      ]),
+      stub: `function groupBy(arr, fn) {
+  return arr.reduce((acc, item) => {
+    // bucket item under String(fn(item)) -- then hand the accumulator onward
+  }, {});
+}`,
+      solution: `function groupBy(arr, fn) {
+  return arr.reduce((acc, item) => {
+    const key = String(fn(item));
+    (acc[key] = acc[key] || []).push(item);
+    return acc;
+  }, {});
+}`,
+      tests: [
+        T('groups numbers by parity', "assertDeepEqual(groupBy([1, 2, 3, 4, 5], (n) => n % 2 ? 'odd' : 'even'), { odd: [1, 3, 5], even: [2, 4] });"),
+        T('keys are stringified', "assertDeepEqual(groupBy([1, 2, 3], (n) => n > 2), { 'false': [1, 2], 'true': [3] });"),
+        T('preserves input order within groups', "assertDeepEqual(groupBy(['bb', 'a', 'cc', 'd'], (s) => s.length), { '1': ['a', 'd'], '2': ['bb', 'cc'] });"),
+        T('empty input gives an empty object', "assertDeepEqual(groupBy([], (x) => x), {});"),
+        T('does not mutate the input', "const input = [1, 2, 3]; groupBy(input, (n) => n); assertDeepEqual(input, [1, 2, 3]);"),
+        T('single group', "assertDeepEqual(groupBy([2, 4], () => 'all'), { all: [2, 4] });"),
+      ],
+      hints: [
+        H('Nudge', ["The seed is already in place. Your callback has two jobs — do the bucketing, and hand the accumulator onward."]),
+        H('Approach', ["Compute `const key = String(fn(item))`. Make sure `acc[key]` is an array (create it on first sight), push, then `return acc`. Without that return, the next iteration receives `undefined`."]),
+        H('Solution', ["The `(acc[key] = acc[key] || []).push(item)` idiom creates-or-reuses the bucket in one line. The `return acc` is the part the tests are really about."],
+          `function groupBy(arr, fn) {
+  return arr.reduce((acc, item) => {
+    const key = String(fn(item));
+    (acc[key] = acc[key] || []).push(item);
+    return acc;
+  }, {});
+}`),
+      ],
+    },
+    variants: [
+      {
+        key: 'arrays.v1', kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: countBy, two missing lines', fileLabel: 'count-by.js',
+        paras: P([
+          "`countBy` tallies items by key: `countBy(['a','b','a'], (w) => w)` gives `{ a: 2, b: 1 }`. Two critical lines are blanked out as numbered comments.",
+          "Replace line (1) with the counting logic — a key you have never seen starts from 0 — and line (2) with the line everyone forgets. Leave the rest untouched.",
+        ]),
+        stub: `function countBy(arr, fn) {
+  return arr.reduce((acc, item) => {
+    const key = String(fn(item));
+    /* (1) count this key -- a first sighting starts from 0 */
+    /* (2) the line everyone forgets */
+  }, {});
+}`,
+        solution: `function countBy(arr, fn) {
+  return arr.reduce((acc, item) => {
+    const key = String(fn(item));
+    acc[key] = (acc[key] || 0) + 1;
+    return acc;
+  }, {});
+}`,
+        tests: [
+          T('counts words', "assertDeepEqual(countBy(['a', 'b', 'a', 'a'], (w) => w), { a: 3, b: 1 });"),
+          T('counts by computed key', "assertDeepEqual(countBy([1.1, 2.7, 1.9], Math.floor), { '1': 2, '2': 1 });"),
+          T('empty input gives an empty object', "assertDeepEqual(countBy([], (x) => x), {});"),
+          T('accumulator survives every iteration', "assertDeepEqual(countBy('mississippi'.split(''), (c) => c), { m: 1, i: 4, s: 4, p: 2 });"),
+        ],
+        hints: [
+          H('Nudge', ["Line (2) returns something. Line (1) reads a slot that may not exist yet."]),
+          H('Approach', ["`acc[key] = (acc[key] || 0) + 1` — the `|| 0` covers the first sighting. Then `return acc`: reduce feeds your return value to the next iteration."]),
+          H('Solution', ["Any equivalent counting line passes; the non-negotiable one is `return acc`."],
+            `acc[key] = (acc[key] || 0) + 1;
+return acc;`),
+        ],
+      },
+      {
+        key: 'arrays.v2', kind: 'write', kindLabel: 'implement', title: 'Write: partition from spec', fileLabel: 'partition.js',
+        paras: P([
+          "Implement `partition(arr, pred)` returning `[kept, rejected]`: `kept` holds items where `pred(item)` is truthy, `rejected` the rest, both preserving input order.",
+          "Truthiness, not `=== true`. Empty input yields `[[], []]`. Do not mutate the input. A `reduce` over a `[[], []]` seed is the idiomatic single pass, but any correct implementation passes.",
+        ]),
+        stub: `function partition(arr, pred) {
+  // return [kept, rejected]
+}`,
+        solution: `function partition(arr, pred) {
+  return arr.reduce(([kept, rejected], item) => {
+    (pred(item) ? kept : rejected).push(item);
+    return [kept, rejected];
+  }, [[], []]);
+}`,
+        tests: [
+          T('splits by predicate', "assertDeepEqual(partition([1, 2, 3, 4], (n) => n % 2 === 0), [[2, 4], [1, 3]]);"),
+          T('keeps order on both sides', "assertDeepEqual(partition(['aa', 'b', 'ccc', 'd'], (s) => s.length > 1), [['aa', 'ccc'], ['b', 'd']]);"),
+          T('empty input gives [[], []]', "assertDeepEqual(partition([], (x) => x), [[], []]);"),
+          T('all pass / all fail', "assertDeepEqual(partition([1, 2], () => true), [[1, 2], []]); assertDeepEqual(partition([1, 2], () => false), [[], [1, 2]]);"),
+          T('truthiness, not strict boolean', "assertDeepEqual(partition([0, 1, '', 2], (x) => x), [[1, 2], [0, '']]);"),
+          T('does not mutate the input', "const inp = [3, 1]; partition(inp, (n) => n > 1); assertDeepEqual(inp, [3, 1]);"),
+        ],
+        hints: [
+          H('Nudge', ["One pass means one traversal building both buckets at once. What single value can thread two arrays through a reduce?"]),
+          H('Approach', ["Seed with `[[], []]`, destructure in the callback, push into `kept` or `rejected` by truthiness, return the pair."]),
+          H('Solution', ["A `for...of` loop or two `filter` passes also satisfy the spec; the reduce shape is shown because the seed-and-return contract is the concept under test."],
+            `function partition(arr, pred) {
+  return arr.reduce(([kept, rejected], item) => {
+    (pred(item) ? kept : rejected).push(item);
+    return [kept, rejected];
+  }, [[], []]);
+}`),
+        ],
+      },
+    ],
+  },
+  // ── 03 · Promises & microtasks ────────────────────────────────
+  {
+    id: 'promises', num: '03', track: 'js', title: 'Promises & the microtask queue',
+    short: 'Sync, then microtasks, then timers — and what await actually schedules.',
+    lessonTitle: 'The microtask queue',
+    lessonParas: P([
+      "The event loop runs one macrotask to completion — the script itself, a timer callback, an I/O event — then drains the entire microtask queue, then moves on. Promise reactions (`.then`, `.catch`, `.finally`) and resumption after `await` are microtasks. `setTimeout(fn, 0)` is a macrotask: it waits behind every pending microtask.",
+      "Three rules settle most ordering questions. One: synchronous code finishes first — including an `async` function's body up to its first `await`; calling one does not yield. Two: the microtask drain is exhaustive — microtasks queued during the drain run in the same drain, before any timer. Three: `await x` always suspends, even when `x` is not a promise; the rest of the function is queued as a microtask.",
+      "The bugs follow mechanically. Calling an async function without `await` hands you a pending promise — `config.retries` on a promise is `undefined`. And `forEach(async ...)` fires every callback and returns immediately; nothing collects those promises, so the caller proceeds with whatever state existed synchronously.",
+    ]),
+    example: `console.log('A: sync');
+setTimeout(() => console.log('E: timer - macrotask'), 0);
+Promise.resolve().then(() => console.log('C: .then - microtask'));
+(async () => {
+  console.log('B: async body is sync until the first await');
+  await null;
+  console.log('D: resumed after await - microtask');
+})();
+console.log('A2: still sync');`,
+    intro: {
+      key: 'promises.intro', kind: 'fix', kindLabel: 'fix the bug', title: "Fix hydrate's early return", fileLabel: 'hydrate.js',
+      paras: P([
+        "`hydrate(ids)` should resolve to the fetched records in input order. It resolves to `[]`: `forEach(async ...)` fires the callbacks and returns immediately — each `await fakeFetch(id)` suspends its own callback, nothing awaits those, and `return records` runs before a single push.",
+        "Fix `hydrate`. `fakeFetch` is the data source and stays as is — its delays are deliberately uneven, so completion order is not input order. `Promise.all` over a `map` preserves input order; a sequential `for...of` with `await` also passes.",
+      ]),
+      stub: `// Simulated network: uneven delays on purpose. Do not edit.
+function fakeFetch(id) {
+  const delay = id % 2 === 0 ? 8 : 1;
+  return new Promise((resolve) => {
+    setTimeout(() => resolve({ id: id, name: 'record-' + id }), delay);
+  });
+}
+
+async function hydrate(ids) {
+  const records = [];
+  ids.forEach(async (id) => {
+    const r = await fakeFetch(id);
+    records.push(r);
+  });
+  return records; // runs before a single push above
+}`,
+      solution: `// Simulated network: uneven delays on purpose. Do not edit.
+function fakeFetch(id) {
+  const delay = id % 2 === 0 ? 8 : 1;
+  return new Promise((resolve) => {
+    setTimeout(() => resolve({ id: id, name: 'record-' + id }), delay);
+  });
+}
+
+async function hydrate(ids) {
+  return Promise.all(ids.map((id) => fakeFetch(id)));
+}`,
+      tests: [
+        T('resolves with one record per id', "const r = await hydrate([1, 2, 3]); assertEqual(r.length, 3, 'records length');"),
+        T('input order survives uneven delays', "const r = await hydrate([2, 1, 4, 3]); assertDeepEqual(r.map((x) => x.id), [2, 1, 4, 3]);"),
+        T('records are the resolved objects', "const r = await hydrate([5]); assertDeepEqual(r[0], { id: 5, name: 'record-5' });"),
+        T('empty input resolves to []', "assertDeepEqual(await hydrate([]), []);"),
+      ],
+      hints: [
+        H('Nudge', ["Add a `console.log` after the `forEach` and one inside the callback. Which fires first? What is in `records` when `return` runs?"]),
+        H('Approach', ["You need promises you can actually await. `ids.map((id) => fakeFetch(id))` gives an array of promises; `Promise.all` resolves them in input order regardless of completion order. A `for...of` with `await` also passes — sequential but correct."]),
+        H('Solution', ["`forEach` discards the promises its async callbacks return, so nothing can wait for them. `map` keeps them; `Promise.all` preserves input order."],
+          `async function hydrate(ids) {
+  return Promise.all(ids.map((id) => fakeFetch(id)));
+}`),
+      ],
+    },
+    variants: [
+      {
+        key: 'promises.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: sync, micro, macro', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "Work it in three passes: all synchronous output first, then one exhaustive microtask drain — watch what the drain itself enqueues — then timers.",
+        ]),
+        code: `console.log('start');
+
+setTimeout(() => console.log('timeout'), 0);
+
+Promise.resolve()
+  .then(() => console.log('then 1'))
+  .then(() => console.log('then 2'));
+
+(async function main() {
+  console.log('main sync');
+  await null;
+  console.log('after await');
+})();
+
+console.log('end');`,
+        expected: ['start', 'main sync', 'end', 'then 1', 'after await', 'then 2', 'timeout'],
+        tests: [],
+        hints: [
+          H('Nudge', ["Three passes: every synchronous log first — an async function body is synchronous up to its first `await` — then one exhaustive microtask drain, then timers."]),
+          H('Approach', ["When sync ends, the microtask queue holds [`then 1`, resume-after-await] in that order. Running `then 1` enqueues `then 2` behind the resume. The timer goes last no matter what."]),
+          H('Solution', ["Sync: `start`, `main sync` (body runs until `await null`), `end`. Drain: `then 1`, `after await`, then the freshly-queued `then 2`. Macrotask: `timeout`."],
+            `start
+main sync
+end
+then 1
+after await
+then 2
+timeout`),
+        ],
+      },
+      {
+        key: 'promises.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the missing await', fileLabel: 'profile.js',
+        paras: P([
+          "`getProfile(id)` should resolve to `'<name> on <plan>'`. It resolves to nonsense with `undefined` in it, and the tests say so.",
+          "One keyword is missing on one line. Find it. `db` is fine — don't touch it.",
+        ]),
+        stub: `const db = {
+  async user(id) {
+    return { id: id, name: ['Ada', 'Grace', 'Edsger'][id % 3], planId: id % 2 };
+  },
+  async plan(planId) {
+    return { name: planId === 0 ? 'free' : 'pro' };
+  },
+};
+
+async function getProfile(id) {
+  const user = db.user(id);
+  const plan = await db.plan(user.planId);
+  return user.name + ' on ' + plan.name;
+}`,
+        solution: `const db = {
+  async user(id) {
+    return { id: id, name: ['Ada', 'Grace', 'Edsger'][id % 3], planId: id % 2 };
+  },
+  async plan(planId) {
+    return { name: planId === 0 ? 'free' : 'pro' };
+  },
+};
+
+async function getProfile(id) {
+  const user = await db.user(id);
+  const plan = await db.plan(user.planId);
+  return user.name + ' on ' + plan.name;
+}`,
+        tests: [
+          T('id 0 resolves to name on plan', "assertEqual(await getProfile(0), 'Ada on free');"),
+          T('id 1 resolves to name on plan', "assertEqual(await getProfile(1), 'Grace on pro');"),
+          T("no 'undefined' leaks into the string", "const s = await getProfile(2); assertEqual(s.includes('undefined'), false, 'contains undefined?');"),
+          T('getProfile still returns a promise', "const p = getProfile(0); assertEqual(typeof p.then, 'function'); await p;"),
+        ],
+        hints: [
+          H('Nudge', ["Log `user` right after the assignment. What is its type?"]),
+          H('Approach', ["`db.user(id)` returns a promise. Without `await`, `user.planId` reads a property off the promise object — `undefined`. One keyword on one line."]),
+          H('Solution', ["`await db.user(id)` resolves before the property access. `plan` was already awaited; only `user` was missing it."],
+            `async function getProfile(id) {
+  const user = await db.user(id);
+  const plan = await db.plan(user.planId);
+  return user.name + ' on ' + plan.name;
+}`),
+        ],
+      },
+    ],
+  },
+  // ── 04 · this & call-sites ────────────────────────────────────
+  {
+    id: 'this', num: '04', track: 'js', title: '`this` & call-sites',
+    short: 'The receiver is chosen at the call-site — extraction loses it; bind and arrows pin it down.',
+    lessonTitle: 'this is decided at the call-site',
+    lessonParas: P([
+      "`this` is an implicit argument, filled in at the call-site — never at the definition. `obj.method()` sets it to `obj`, the value left of the dot where the call happens. A plain `f()` supplies no receiver: in strict mode — module code, and this sandbox — `this` is `undefined`, and the first property read explodes.",
+      "Extraction is the classic loss. `const f = obj.method; f()` runs the same body with no dot at the call-site, and passing `obj.method` as a callback is the same move — the plain call just happens inside someone else's code. The method never contained its object; the dot did.",
+      "Three tools pin a receiver. `call` and `apply` choose one for a single invocation. `bind` returns a copy welded to a receiver — a later `call` cannot re-aim it. Arrows opt out entirely: no `this` of their own, they read the enclosing scope's, fixed at creation. That makes an arrow the right wrapper inside a method — and the wrong syntax for a method on an object literal.",
+      "For every function that reads `this`, find its call-site and name the receiver. If you cannot — you handed the function away as a bare value — supply one at the hand-off: wrap it in an arrow, or `bind` it once.",
+    ]),
+    example: `const greeter = {
+  who: 'crew',
+  greet: function () { return 'hello, ' + this.who; },
+};
+console.log('method call:', greeter.greet());
+
+const bare = greeter.greet;
+try {
+  bare();
+} catch (e) {
+  console.log('plain call threw', e.name, '- strict this is undefined');
+}
+
+console.log('bound:', bare.bind(greeter)());
+
+const other = { who: 'ops', greet: greeter.greet };
+console.log('reattached:', other.greet());
+
+const arrows = { who: 'js', talk: () => 'arrow this is ' + typeof this };
+console.log(arrows.talk());`,
+    intro: {
+      key: 'this.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the detached listener', fileLabel: 'stats.js',
+      paras: P([
+        "`makeStats(label).listen(bus)` should route every bus event into `seen`, tagged with the label. Direct `record` calls work; bus deliveries explode with a `TypeError`: `listen` hands the bus `this.record` — a bare function value. The bus invokes it plainly, no receiver, so `this.seen` is a property read on `undefined`.",
+        "Fix `listen` so delivered events reach the right instance. `bind` or an arrow wrapper both work. The bus is a harness and stays as is; the tests run two listeners with different labels, so hardcoding a label or sharing state fails.",
+      ]),
+      stub: `// Minimal event bus: emit() invokes each handler as a plain call. Do not edit.
+function createBus() {
+  const handlers = [];
+  return {
+    on(handler) { handlers.push(handler); },
+    emit(event) { handlers.forEach((h) => h(event)); },
+  };
+}
+
+function makeStats(label) {
+  return {
+    label: label,
+    seen: [],
+    record(event) { this.seen.push(this.label + ':' + event); },
+    listen(bus) { bus.on(this.record); }, // hands over the bare method
+  };
+}`,
+      solution: `// Minimal event bus: emit() invokes each handler as a plain call. Do not edit.
+function createBus() {
+  const handlers = [];
+  return {
+    on(handler) { handlers.push(handler); },
+    emit(event) { handlers.forEach((h) => h(event)); },
+  };
+}
+
+function makeStats(label) {
+  return {
+    label: label,
+    seen: [],
+    record(event) { this.seen.push(this.label + ':' + event); },
+    listen(bus) { bus.on(this.record.bind(this)); }, // receiver pinned at the hand-off
+  };
+}`,
+      tests: [
+        T('record() tags events with the label', "const s = makeStats('api'); s.record('GET'); assertDeepEqual(s.seen, ['api:GET']);"),
+        T('listen() routes bus events into seen', "const bus = createBus(); const s = makeStats('web'); s.listen(bus); bus.emit('load'); bus.emit('click'); assertDeepEqual(s.seen, ['web:load', 'web:click']);"),
+        T('the label comes from the instance', "const bus = createBus(); const s = makeStats('db'); s.listen(bus); bus.emit('query'); assertDeepEqual(s.seen, ['db:query']);"),
+        T('two listeners keep separate state', "const bus = createBus(); const a = makeStats('a'); const b = makeStats('b'); a.listen(bus); b.listen(bus); bus.emit('x'); assertDeepEqual(a.seen, ['a:x'], 'a.seen'); assertDeepEqual(b.seen, ['b:x'], 'b.seen');"),
+        T('direct record() and bus events interleave', "const bus = createBus(); const s = makeStats('m'); s.listen(bus); s.record('manual'); bus.emit('auto'); assertDeepEqual(s.seen, ['m:manual', 'm:auto']);"),
+      ],
+      hints: [
+        H('Nudge', ["Find every call-site of `record`. The direct call has a receiver before the dot — what does the bus's `h(event)` call have?"]),
+        H('Approach', ["`bus.on(this.record)` ships the bare function; the dot that supplied the receiver is gone by the time the bus calls it. Pin the receiver at the hand-off: `this.record.bind(this)`, or register an arrow that calls `this.record(event)` — the arrow reads `listen`'s `this`."]),
+        H('Solution', ["Bind once at registration. An arrow wrapper — `bus.on((event) => this.record(event))` — is equivalent. Making `record` itself an arrow is not: an object literal is not a scope, so that arrow would capture the module's `undefined`."],
+          `listen(bus) { bus.on(this.record.bind(this)); }`),
+      ],
+    },
+    variants: [
+      {
+        key: 'this.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: receivers at the call-site', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "This sandbox is strict mode, like all module code: a plain call leaves `this` as `undefined`. For every line, ask what stands left of the dot at the call-site — and whether `bind` or an arrow overrides it.",
+        ]),
+        code: `const account = {
+  owner: 'Ada',
+  describe: function () { return 'owner: ' + this.owner; },
+};
+console.log(account.describe());
+
+const loose = account.describe;
+try {
+  loose();
+} catch (e) {
+  console.log('loose threw: ' + e.name);
+}
+
+const bound = account.describe.bind(account);
+console.log(bound());
+console.log(bound.call({ owner: 'Hopper' }));
+
+const clone = { owner: 'Grace', describe: account.describe };
+console.log(clone.describe());
+
+const gadget = {
+  regular: function () { return 'regular sees ' + typeof this; },
+  arrow: () => 'arrow sees ' + typeof this,
+};
+console.log(gadget.regular());
+console.log(gadget.arrow());`,
+        expected: ['owner: Ada', 'loose threw: TypeError', 'owner: Ada', 'owner: Ada', 'owner: Grace', 'regular sees object', 'arrow sees undefined'],
+        tests: [],
+        hints: [
+          H('Nudge', ["Two of the seven lines are settled before any call happens — one by `bind`, one by an arrow's birthplace. Find those first."]),
+          H('Approach', ["`account.describe()` and `clone.describe()` take the object before the dot. `loose()` has none — strict `this` is `undefined`, so `.owner` throws. `bind(account)` is permanent; the later `.call` loses. In the literal, `regular` gets `gadget` at the call; the arrow captured the module scope's `undefined` at creation."]),
+          H('Solution', ["Receivers, in order: `account`, none (throw), bound `account` twice — `call` cannot re-aim a bound function — then `clone`. The method shorthand sees an object; the arrow sees the lexical `undefined`."],
+            `owner: Ada
+loose threw: TypeError
+owner: Ada
+owner: Ada
+owner: Grace
+regular sees object
+arrow sees undefined`),
+        ],
+      },
+      {
+        key: 'this.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the cart that loses count', fileLabel: 'cart.js',
+        paras: P([
+          "`createCart(owner).addItems(prices)` should push each price and grow the total. The first test passes; every test that calls `addItems` dies with a `TypeError` on `this.items` — inside a method sitting right next to a real `items` array.",
+          "The method is fine; the callback is not. Find the function whose `this` is not the cart and fix it in place — one line changes. `summary` and the object shape stay.",
+        ]),
+        stub: `function createCart(owner) {
+  return {
+    owner: owner,
+    items: [],
+    total: 0,
+    addItems(prices) {
+      prices.forEach(function (price) {
+        this.items.push(price);
+        this.total += price;
+      });
+    },
+    summary() { return this.owner + ':' + this.items.length + ':' + this.total; },
+  };
+}`,
+        solution: `function createCart(owner) {
+  return {
+    owner: owner,
+    items: [],
+    total: 0,
+    addItems(prices) {
+      prices.forEach((price) => {
+        this.items.push(price);
+        this.total += price;
+      });
+    },
+    summary() { return this.owner + ':' + this.items.length + ':' + this.total; },
+  };
+}`,
+        tests: [
+          T('a fresh cart summarizes empty', "assertEqual(createCart('ada').summary(), 'ada:0:0');"),
+          T('addItems records every price', "const c = createCart('ada'); c.addItems([5, 10]); assertDeepEqual(c.items, [5, 10]);"),
+          T('totals accumulate across calls', "const c = createCart('ada'); c.addItems([5, 10]); c.addItems([1]); assertEqual(c.total, 16);"),
+          T('two carts stay independent', "const a = createCart('a'); const b = createCart('b'); a.addItems([2]); b.addItems([3, 4]); assertEqual(a.total, 2, 'a.total'); assertEqual(b.total, 7, 'b.total');"),
+          T('summary is owner:count:total', "const c = createCart('grace'); c.addItems([20]); assertEqual(c.summary(), 'grace:1:20');"),
+        ],
+        hints: [
+          H('Nudge', ["Which function is executing when `this.items` explodes — `addItems`, or the anonymous `function` inside it? Who calls that inner one, and with what before the dot?"]),
+          H('Approach', ["`forEach` invokes its callback as a plain call, so a regular `function` gets `this = undefined` in strict mode. An arrow has no `this` of its own — inside `addItems` it reads the method's, which is the cart. Swap `function (price)` for `(price) =>`. Passing `this` as `forEach`'s second argument also works."]),
+          H('Solution', ["One line: the callback becomes an arrow and inherits `addItems`'s receiver. The object shape never mattered — only the inner function's call-site did."],
+            `addItems(prices) {
+  prices.forEach((price) => {
+    this.items.push(price);
+    this.total += price;
+  });
+},`),
+        ],
+      },
+    ],
+  },
+  // ── 05 · Equality & coercion ──────────────────────────────────
+  {
+    id: 'coercion', num: '05', track: 'js', title: '== vs === & coercion',
+    short: 'What loose equality converts before comparing, why truthiness disagrees, and the one honest == idiom.',
+    lessonTitle: 'What == does before it compares',
+    lessonParas: P([
+      "`===` asks two questions, in order: same type? same value? It never converts. It has one asterisk: `NaN === NaN` is `false` — `NaN` is the only value not equal to itself. `Object.is` repairs that (and, separately, tells `0` from `-0`).",
+      "`==` runs a conversion algorithm first. `null` and `undefined` equal each other and nothing else — `null == 0` is `false`. When string meets number, the string becomes a number: `'' == 0` holds because `Number('')` is `0`. A boolean becomes a number before anything else, so `'1' == true` but `'true' == true` fails. The steps cascade — nobody predicts `==` by intuition, only by these rules.",
+      "Truthiness is a third question, and it is not equality. `if (x)` runs ToBoolean; the falsy set is exactly `false`, `0`, `-0`, `0n`, `NaN`, `''`, `null`, `undefined`. So `'0'` is truthy even though `'0' == false` — the two tests disagree. `+` has its own trap: one string operand makes it concatenation, so `'2' + 1` is `'21'` while `'2' - 1` is `1`.",
+      "Default to `===`. Allow yourself exactly one loose idiom: `x == null`, the terse null-or-undefined check. And when `NaN` can flow through a comparison, use `Object.is` — or the self-inequality test it formalizes.",
+    ]),
+    example: `console.log('1 == "1" ->', 1 == '1', '| 1 === "1" ->', 1 === '1');
+console.log('null == undefined ->', null == undefined, '| null == 0 ->', null == 0);
+console.log('"" == 0 ->', '' == 0, '| "0" == false ->', '0' == false);
+console.log('yet "0" is', '0' ? 'truthy' : 'falsy');
+console.log('"2" + 1 ->', '2' + 1, '| "2" - 1 ->', '2' - 1);
+console.log('NaN === NaN ->', NaN === NaN, '| Object.is ->', Object.is(NaN, NaN));`,
+    intro: {
+      key: 'coercion.intro', kind: 'write', kindLabel: 'implement', title: 'Implement safeEquals from spec', fileLabel: 'safe-equals.js',
+      paras: P([
+        "Implement `safeEquals(a, b)`: exactly `===`, with its one lie repaired — `NaN` counts as equal to `NaN`.",
+        "No coercion anywhere. Different types are never equal, `null` is not `undefined`, objects compare by reference. And `0` equals `-0`, just as `===` has it — the test that rules out delegating to `Object.is`.",
+        "You do not need `Number.isNaN`. One value in the language fails `x === x`; that self-inequality is the whole trick.",
+      ]),
+      stub: `function safeEquals(a, b) {
+  // exactly === -- except NaN equals NaN. No coercion anywhere.
+}`,
+      solution: `function safeEquals(a, b) {
+  if (a !== a && b !== b) return true; // both NaN -- the one value === refuses
+  return a === b;
+}`,
+      tests: [
+        T('never equates across types', "assertEqual(safeEquals(1, '1'), false, 'number vs string'); assertEqual(safeEquals(0, false), false, 'zero vs false'); assertEqual(safeEquals('', 0), false, 'empty string vs zero');"),
+        T('null and undefined are different values', "assertEqual(safeEquals(null, undefined), false, 'null vs undefined'); assertEqual(safeEquals(null, null), true); assertEqual(safeEquals(undefined, undefined), true);"),
+        T('NaN equals NaN', "assertEqual(safeEquals(NaN, NaN), true);"),
+        T('NaN equals nothing else', "assertEqual(safeEquals(NaN, 0), false, 'NaN vs 0'); assertEqual(safeEquals(NaN, 'NaN'), false, 'NaN vs string');"),
+        T('same-type values follow ===', "assertEqual(safeEquals(2, 2), true); assertEqual(safeEquals('a', 'a'), true); assertEqual(safeEquals(0, -0), true, 'zero vs minus zero');"),
+        T('objects compare by reference, not shape', "const o = { a: 1 }; assertEqual(safeEquals(o, o), true, 'same reference'); assertEqual(safeEquals({ a: 1 }, { a: 1 }), false, 'same shape');"),
+      ],
+      hints: [
+        H('Nudge', ["Which value in the language is not `===` to itself? Test for that case first; everything else is one operator."]),
+        H('Approach', ["`a !== a` is `true` only when `a` is `NaN` — no helper needed. If both operands pass that test, return `true`; otherwise return `a === b`. Delegating to `Object.is` fails the spec on purpose: `Object.is(0, -0)` is `false`, and this spec follows `===` there."]),
+        H('Solution', ["Two lines: repair the `NaN` case, defer everything else to `===`. No coercion can sneak in because no conversion ever runs."],
+          `function safeEquals(a, b) {
+  if (a !== a && b !== b) return true; // both NaN -- the one value === refuses
+  return a === b;
+}`),
+      ],
+    },
+    variants: [
+      {
+        key: 'coercion.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: seven comparisons', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Booleans print bare: `console.log('A:', true)` prints `A: true`.",
+          "Take each operand pair on its own terms: `==` follows its algorithm, `===` never converts, `+` concatenates the moment either side is a string, and the ternary asks ToBoolean — a different question entirely.",
+        ]),
+        code: `console.log('A:', 1 == '1', 1 === '1');
+console.log('B:', null == undefined, null === undefined);
+console.log('C:', null == 0, undefined == 0);
+console.log('D:', '' == 0, '' == '0');
+console.log('E:', '0' == false, '0' ? 'truthy' : 'falsy');
+console.log('F:', '2' + 1, '2' - 1);
+console.log('G:', NaN == NaN, NaN === NaN);`,
+        expected: ['A: true false', 'B: true false', 'C: false false', 'D: true false', 'E: true truthy', 'F: 21 1', 'G: false false'],
+        tests: [],
+        hints: [
+          H('Nudge', ["Which lines pit two different questions against each other? E mixes equality with truthiness; F mixes two operators that disagree about strings."]),
+          H('Approach', ["A: string-vs-number converts the string. B and C: `null` and `undefined` pair with each other and nothing else. D: `'' == 0` numbers the string, but `'' == '0'` is same-type — no conversion, plain mismatch. E: `false` becomes `0` and `'0'` becomes `0`, yet ToBoolean of a nonempty string is `true`. F: `+` concatenates, `-` must go numeric. G: `NaN` equals nothing, under either operator."]),
+          H('Solution', ["The disagreements are the lesson: `''` loose-equals `0` but not `'0'`; `'0'` loose-equals `false` while being truthy; `+` and `-` pull the same string opposite ways; `NaN` refuses everyone, both operators."],
+            `A: true false
+B: true false
+C: false false
+D: true false
+E: true truthy
+F: 21 1
+G: false false`),
+        ],
+      },
+      {
+        key: 'coercion.v2', kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: classifyField, two comparisons', fileLabel: 'classify.js',
+        paras: P([
+          "`classifyField` audits form values: `null` or `undefined` mean the field never arrived — `'missing'`. The number `0` is a real answer — `'zero'`. The empty string is `'empty'`, and anything else echoes back. The two comparison lines are blanked.",
+          "Line (1) must catch exactly two values, and there is a one-comparison idiom for the pair. Line (2) must not let `'0'` or `false` impersonate the number `0`. Every coercion shortcut here fails a test.",
+        ]),
+        stub: `function classifyField(value) {
+  /* (1) return 'missing' for exactly null and undefined -- one comparison covers the pair */
+  /* (2) return 'zero' for exactly the number 0 */
+  if (value === '') return 'empty';
+  return 'kept:' + String(value);
+}`,
+        solution: `function classifyField(value) {
+  if (value == null) return 'missing';
+  if (value === 0) return 'zero';
+  if (value === '') return 'empty';
+  return 'kept:' + String(value);
+}`,
+        tests: [
+          T('null and undefined are missing', "assertEqual(classifyField(null), 'missing', 'null'); assertEqual(classifyField(undefined), 'missing', 'undefined');"),
+          T('0 is zero, not missing', "assertEqual(classifyField(0), 'zero');"),
+          T('the string 0 is not the number 0', "assertEqual(classifyField('0'), 'kept:0');"),
+          T('false is neither missing nor zero', "assertEqual(classifyField(false), 'kept:false');"),
+          T('empty string is empty, not missing', "assertEqual(classifyField(''), 'empty');"),
+          T('ordinary values echo back', "assertEqual(classifyField('ok'), 'kept:ok'); assertEqual(classifyField(12), 'kept:12');"),
+        ],
+        hints: [
+          H('Nudge', ["Line (1) wants `null` and `undefined` — which operator already treats them as a pair? Line (2): which equality refuses to let `'0'` or `false` stand in for `0`?"]),
+          H('Approach', ["`value == null` is the one idiomatic loose comparison: `true` for `null` and `undefined`, `false` for everything else — `0`, `''`, and `false` included. Line (2) is strict: `value === 0`."]),
+          H('Solution', ["A truthiness check on line (1) — `!value` — would swallow `0`, `''`, and `false`; a loose `value == 0` on line (2) would admit `'0'`, `''`, and `false`. The tests fail both shortcuts."],
+            `if (value == null) return 'missing';
+if (value === 0) return 'zero';`),
+        ],
+      },
+    ],
+  },
+  // ── 06 · Hoisting & TDZ ───────────────────────────────────────
+  {
+    id: 'tdz', num: '06', track: 'js', title: 'Hoisting, TDZ & var/let/const',
+    short: 'What the engine registers before your first line runs — undefined vars, dead zones, whole-hoisted functions.',
+    lessonTitle: 'Declarations run before your code does',
+    lessonParas: P([
+      "Before a scope runs its first line, the engine has already registered every declaration in it. What differs is the state each binding starts in. `var` is function-scoped and pre-initialized to `undefined`: read it above its line and you get `undefined`, never a crash. Blocks do not contain it — a `var` inside an `if` is the same variable everywhere in the function.",
+      "`let` and `const` are registered too — the name is claimed from the top of the block — but stay uninitialized until their line executes. That gap is the temporal dead zone: touching the name throws `ReferenceError`, and that includes `typeof`, the one place `typeof` stops being safe. A truly undeclared name still gives `'undefined'`; a TDZ name throws.",
+      "Function declarations hoist whole, body included, so a call above the line works. A function expression assigned to a variable follows the variable's rules instead: with `var` the name holds `undefined` and calling it is a `TypeError`; with `let` or `const` the call lands in the dead zone — `ReferenceError`.",
+      "In loops, `var` means one binding for the whole loop, leaking past it; `let` mints a fresh binding per iteration and stays inside. Write `const` by default, `let` when you reassign, `var` never — then every dead-zone throw reads as what it is: a use-before-declaration bug, visible top to bottom.",
+    ]),
+    example: `console.log('var read early:', early);
+var early = 'ready';
+
+try {
+  console.log(zone);
+} catch (e) {
+  console.log('let read early ->', e.name);
+}
+let zone = 'ready';
+
+console.log(hoisted());
+function hoisted() { return 'declarations hoist whole'; }
+
+try {
+  notYet();
+} catch (e) {
+  console.log('var fn expression ->', e.name);
+}
+var notYet = function () { return 'now it exists'; };
+
+for (var i = 0; i < 3; i++) {}
+console.log('loop var leaked:', i);`,
+    intro: {
+      key: 'tdz.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the leaking flag', fileLabel: 'flag-rows.js',
+      paras: P([
+        "`flagRows` marks values over 100 with a `!`. One big value and every value after it comes out flagged: `var flag` is function-scoped, so the `if` block writes a variable the whole loop shares — and the early rows only survive because `var` pre-initializes it to `undefined`.",
+        "Convert the function to block-scoped declarations, with `flag` born fresh each iteration. Keep the output shape — each row becomes the value then its flag, as a string. The leak test feeds a big row followed by small ones.",
+      ]),
+      stub: `function flagRows(rows) {
+  var out = [];
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i] > 100) {
+      var flag = '!';
+    }
+    out.push(rows[i] + (flag || ''));
+  }
+  return out;
+}`,
+      solution: `function flagRows(rows) {
+  const out = [];
+  for (const value of rows) {
+    const flag = value > 100 ? '!' : ''; // fresh binding per iteration
+    out.push(value + flag);
+  }
+  return out;
+}`,
+      tests: [
+        T('values over 100 get flagged', "assertDeepEqual(flagRows([250]), ['250!']);"),
+        T('values at or under 100 stay bare', "assertDeepEqual(flagRows([100, 7]), ['100', '7']);"),
+        T('a flag must not leak onto later rows', "assertDeepEqual(flagRows([50, 200, 30]), ['50', '200!', '30']);"),
+        T('flags and bare rows interleave cleanly', "assertDeepEqual(flagRows([200, 1, 300, 2]), ['200!', '1', '300!', '2']);"),
+        T('empty input gives empty output', "assertDeepEqual(flagRows([]), []);"),
+      ],
+      hints: [
+        H('Nudge', ["Count the `flag` variables alive during a five-row call. And on a row that assigns nothing, where does `flag`'s value come from?"]),
+        H('Approach', ["`var` ignores blocks: one `flag` per call, assigned once, read by every later iteration — the first rows read the hoisted `undefined` and survive. Declare `flag` with `const` inside the loop body, computed unconditionally: a fresh binding per iteration cannot leak."]),
+        H('Solution', ["Block-scoped throughout: a `const` born each iteration cannot outlive its row. Note the half-fix — `let flag` above the loop, still assigned inside the `if` — keeps the leak; the declaration must live inside the loop body."],
+          `function flagRows(rows) {
+  const out = [];
+  for (const value of rows) {
+    const flag = value > 100 ? '!' : ''; // fresh binding per iteration
+    out.push(value + flag);
+  }
+  return out;
+}`),
+      ],
+    },
+    variants: [
+      {
+        key: 'tdz.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: before the first line runs', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "Every risky read is wrapped in `try`/`catch`, and the catch blocks log lines like `read threw: ReferenceError` — an error's name, never its message. Sort each touch into: hoisted-as-`undefined`, dead zone, or hoisted whole.",
+        ]),
+        code: `console.log('undeclared:', typeof ghost);
+console.log('var before line:', typeof later);
+var later = 'ready';
+console.log('var after line:', typeof later);
+
+try {
+  console.log('read:', secret);
+} catch (e) {
+  console.log('read threw: ' + e.name);
+}
+try {
+  console.log('typeof:', typeof secret);
+} catch (e) {
+  console.log('typeof threw: ' + e.name);
+}
+let secret = 42;
+
+console.log('hoisted call:', shout('hi'));
+function shout(word) { return word + '!'; }
+
+try {
+  console.log('early call:', whisper('HI'));
+} catch (e) {
+  console.log('call threw: ' + e.name);
+}
+var whisper = function (word) { return word.toLowerCase(); };
+console.log('late call:', whisper('HI'));`,
+        expected: ['undeclared: undefined', 'var before line: undefined', 'var after line: string', 'read threw: ReferenceError', 'typeof threw: ReferenceError', 'hoisted call: hi!', 'call threw: TypeError', 'late call: hi'],
+        tests: [],
+        hints: [
+          H('Nudge', ["Three families, three behaviors: `var` names, `let` names, `function` declarations. For each touch, name the family — and ask whether its line has run yet."]),
+          H('Approach', ["`typeof` on an undeclared name and on a hoisted `var` both say `undefined` — but `secret` is a `let` in its dead zone, where even `typeof` throws. `shout` hoists whole and is callable early. `whisper` is a `var` holding `undefined` at call time: invoking it is a `TypeError`, not a `ReferenceError`."]),
+          H('Solution', ["The dead zone throws on both touches — the read and the `typeof`. The `var` function expression is the mirror case: the name exists, holds `undefined`, and calling it is a type error. Only the function declaration works above its line."],
+            `undeclared: undefined
+var before line: undefined
+var after line: string
+read threw: ReferenceError
+typeof threw: ReferenceError
+hoisted call: hi!
+call threw: TypeError
+late call: hi`),
+        ],
+      },
+      {
+        key: 'tdz.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the shadowed accumulator', fileLabel: 'discounts.js',
+        paras: P([
+          "`applyDiscounts` caps prices at `cutoff` and reports the total shaved off. The no-discount tests pass; any list with a big price dies with `ReferenceError: Cannot access 'saved' before initialization` — pointing at a line that looks like a plain assignment to the `saved` declared at the top.",
+          "It is not an assignment. One keyword makes it a declaration — a second `saved`, scoped to the `if` block, whose initializer reads the new binding inside its own dead zone. The fix deletes a single word.",
+        ]),
+        stub: `function applyDiscounts(prices, cutoff) {
+  let saved = 0;
+  const capped = prices.map((price) => {
+    if (price > cutoff) {
+      let saved = saved + (price - cutoff);
+      return cutoff;
+    }
+    return price;
+  });
+  return { prices: capped, saved: saved };
+}`,
+        solution: `function applyDiscounts(prices, cutoff) {
+  let saved = 0;
+  const capped = prices.map((price) => {
+    if (price > cutoff) {
+      saved = saved + (price - cutoff);
+      return cutoff;
+    }
+    return price;
+  });
+  return { prices: capped, saved: saved };
+}`,
+        tests: [
+          T('prices at or under the cutoff pass through', "assertDeepEqual(applyDiscounts([40, 100], 100), { prices: [40, 100], saved: 0 });"),
+          T('prices above the cutoff are capped', "assertDeepEqual(applyDiscounts([120, 80], 100).prices, [100, 80]);"),
+          T('saved accumulates every discount', "assertEqual(applyDiscounts([120, 130], 100).saved, 50);"),
+          T('caps and savings agree on a mixed list', "const r = applyDiscounts([90, 150, 200], 100); assertDeepEqual(r.prices, [90, 100, 100], 'prices'); assertEqual(r.saved, 150, 'saved');"),
+          T('empty input saves nothing', "assertDeepEqual(applyDiscounts([], 100), { prices: [], saved: 0 });"),
+        ],
+        hints: [
+          H('Nudge', ["The error names `saved` — but which `saved`? Read the failing line again and count the declarations of that name."]),
+          H('Approach', ["`let saved = saved + ...` declares a new block-scoped `saved` shadowing the outer one, and the right-hand side resolves to the new binding — still uninitialized, so the read throws. Delete `let`: the line becomes an assignment to the accumulator at the top."]),
+          H('Solution', ["One accidental `let` turned an assignment into a shadow with a self-referential initializer. Strip it and the arrow closes over the outer `saved`, which accumulates as intended."],
+            `if (price > cutoff) {
+  saved = saved + (price - cutoff);
+  return cutoff;
+}`),
+        ],
+      },
+    ],
+  },
+];
