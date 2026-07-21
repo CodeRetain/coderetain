@@ -1,8 +1,14 @@
 import type { NamedTest, TestResult } from "../types";
-import { WORKER_SRC } from "./worker-src";
 
 // Host side of the sandbox. Every run gets a fresh Worker: terminate() is the
 // only reliable way to kill an infinite loop, so we don't reuse them.
+//
+// The worker is a real same-origin file (emitted from WORKER_SRC by the
+// sandboxWorkerFile plugin in vite.config.ts), not a Blob URL. Blob workers
+// inherit the document's CSP, which bans eval — grading needs new Function,
+// so the worker must carry its own script-src 'unsafe-eval' response header,
+// and only a worker with its own URL gets its own header. See docs/SANDBOX.md.
+export const WORKER_URL = "/sandbox-worker.js";
 
 export type ExecPayload = { mode: "exec"; code: string };
 export type TestsPayload = { mode: "tests"; code: string; tests: NamedTest[] };
@@ -21,11 +27,7 @@ export class Sandbox {
   private url: string | null;
 
   constructor() {
-    try {
-      this.url = URL.createObjectURL(new Blob([WORKER_SRC], { type: "text/javascript" }));
-    } catch {
-      this.url = null;
-    }
+    this.url = WORKER_URL;
   }
 
   run(payload: Payload, timeoutMs = 2000): Promise<ExecResult> {

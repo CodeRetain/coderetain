@@ -1,8 +1,15 @@
+# Fallback for Cloudflare Pages / Netlify; Vercel uses vercel.json. Keep in
+# sync with it. The "! Content-Security-Policy" detach under /sandbox-worker.js
+# is Cloudflare Pages syntax — on Netlify, express the exclusion there instead.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; worker-src 'self' blob:; connect-src 'self' https://us.i.posthog.com https://us-assets.i.posthog.com; frame-src https://tally.so; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; worker-src 'self'; connect-src 'self' https://us.i.posthog.com https://us-assets.i.posthog.com; frame-src https://tally.so; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+/sandbox-worker.js
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-eval'
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

@@ -1,4 +1,5 @@
-// Sandbox worker source, run off the main thread via a Blob URL.
+// Sandbox worker source, served as /sandbox-worker.js (emitted by the
+// sandboxWorkerFile plugin in vite.config.ts) and run off the main thread.
 // Kept verbatim from the prototype; see sandbox/runner.ts for the host side.
 /* eslint-disable */
 export const WORKER_SRC = String.raw`'use strict';
