@@ -137,7 +137,7 @@ class Store {
   // the editor pushes the live buffer here, the same way the prototype read the
   // CM doc at run time.
   private drafts: Record<string, string> = {};
-  private lastRun = 0;
+  private rerunQueued = false;
   private gainTimer: ReturnType<typeof setTimeout> | undefined;
   private wipeTimer: ReturnType<typeof setTimeout> | undefined;
   private resetTimer: ReturnType<typeof setTimeout> | undefined;
@@ -290,9 +290,19 @@ class Store {
 
   // ---- grading ----
   runTests = async () => {
-    if (this.state.running) return;
-    if (Date.now() - this.lastRun < 250) return; // crude debounce; see TODO.md
-    this.lastRun = Date.now();
+    // A request while a run is in flight means "run again with my latest code":
+    // coalesce it into one trailing rerun instead of dropping it.
+    if (this.state.running) {
+      this.rerunQueued = true;
+      return;
+    }
+    do {
+      this.rerunQueued = false;
+      await this.runOnce();
+    } while (this.rerunQueued && this.state.view === "challenge" && !this.state.passed);
+  };
+
+  private runOnce = async () => {
     const it = this.item();
     if (!it || !this.sandbox) return;
     if (it.kind === "predict") {
