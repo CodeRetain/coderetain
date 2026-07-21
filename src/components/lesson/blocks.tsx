@@ -1,0 +1,118 @@
+import { useState } from "react";
+import type { LessonBlock } from "../../types";
+import { store } from "../../state/store";
+import { st, MONO } from "../../lib/style";
+import { RichText } from "./RichText";
+import ui from "../../styles/ui.module.css";
+
+// Renderers for the interactive lesson-body blocks. Prose and plain snippets
+// render inline in LessonView; everything stateful lives here so each block
+// owns its own reveal/run state.
+
+const PRE = `margin:2px 0 16px;padding:11px 15px;background:#0d1117;border:1px solid #232a34;border-radius:8px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:#cdd7e0;overflow-x:auto;tab-size:2`;
+
+function ConsoleRows({ rows }: { rows: { text: string; color: string }[] }) {
+  return (
+    <div role="status" aria-live="polite" style={st("border-top:1px solid #1c222b;padding:9px 14px 11px;background:#0b0f14")}>
+      <div style={st(`font-family:${MONO};font-size:10px;letter-spacing:1px;text-transform:uppercase;color:#7a848e;margin-bottom:5px`)}>console</div>
+      {rows.map((row, i) => (
+        <div key={i} style={st(`font-family:${MONO};font-size:12px;line-height:1.7;white-space:pre-wrap;color:${row.color}`)}>{row.text}</div>
+      ))}
+    </div>
+  );
+}
+
+/** One-line named mental model, pinned under the lesson title. */
+export function ModelLine({ b }: { b: Extract<LessonBlock, { kind: "model" }> }) {
+  return (
+    <div style={st("display:flex;gap:10px;align-items:baseline;margin:0 0 16px;padding:10px 14px;background:#10161e;border:1px solid #232a34;border-left:3px solid var(--ac,#56d4c8);border-radius:0 8px 8px 0")}>
+      <span style={st(`font-family:${MONO};font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--ac,#56d4c8);white-space:nowrap`)}>the model</span>
+      <RichText
+        paras={[b.parts]}
+        paraStyle="margin:0;font-size:14px;line-height:1.6;color:#dbe4ee"
+        codeStyle={`font-family:${MONO};font-size:12px;background:#161c24;border:1px solid #232a34;border-radius:4px;padding:1px 5px;color:#8fd8cf;white-space:nowrap`}
+      />
+    </div>
+  );
+}
+
+/** Snippet whose output stays hidden until the reader commits to a guess.
+ * The shown output is content-declared and calibrated by the selftest, so no
+ * sandbox round-trip is needed at read time. */
+export function RevealBlock({ b }: { b: Extract<LessonBlock, { kind: "reveal" }> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={st("margin:2px 0 16px;background:#0d1117;border:1px solid #232a34;border-radius:8px;overflow:hidden")}>
+      <pre style={st(`margin:0;padding:11px 15px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:#cdd7e0;overflow-x:auto;tab-size:2`)}>{b.code}</pre>
+      {open ? (
+        <ConsoleRows rows={b.expected.map((text) => ({ text, color: "#9fb0c0" }))} />
+      ) : (
+        <div style={st("border-top:1px solid #1c222b;padding:7px 14px;background:#0b0f14")}>
+          <button className="hbtn" aria-expanded={false} onClick={() => setOpen(true)} style={st("background:#161c24;border:1px solid #5f6a79;color:#dbe4ee;border-radius:6px;padding:4px 12px;font-size:12px;font-weight:500")}>
+            What logs? — decide, then reveal
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Snippet with a Run button; executes in the same worker sandbox as
+ * challenges and prints whatever actually happens. */
+export function RunBlock({ b }: { b: Extract<LessonBlock, { kind: "run" }> }) {
+  const [rows, setRows] = useState<{ text: string; color: string }[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    if (busy) return;
+    setBusy(true);
+    setRows(await store.runSnippet(b.code));
+    setBusy(false);
+  };
+  return (
+    <div style={st("margin:2px 0 16px;background:#0d1117;border:1px solid #232a34;border-radius:8px;overflow:hidden")}>
+      <div style={st("display:flex;align-items:center;gap:10px;padding:6px 14px;border-bottom:1px solid #1c222b;background:#11161d")}>
+        <span className={ui.monoMuted11}>runs in the worker</span>
+        <span className={ui.flex1} />
+        <button className="hbtn" onClick={run} disabled={busy} style={st("background:#161c24;border:1px solid #5f6a79;color:#dbe4ee;border-radius:6px;padding:3px 12px;font-size:12px;font-weight:500")}>
+          {rows ? "Run again" : "Run"}
+        </button>
+      </div>
+      <pre style={st(`margin:0;padding:11px 15px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:#cdd7e0;overflow-x:auto;tab-size:2`)}>{b.code}</pre>
+      {rows && <ConsoleRows rows={rows} />}
+    </div>
+  );
+}
+
+/** Pitfall (always open, warning-tinted) or deep-dive (collapsed aside). */
+export function CalloutBlock({ b }: { b: Extract<LessonBlock, { kind: "callout" }> }) {
+  const pit = b.tone === "pitfall";
+  const [open, setOpen] = useState(pit);
+  const edge = pit ? "#e3b341" : "#5f6a79";
+  const label = pit ? "pitfall" : "deep dive";
+  return (
+    <div style={st(`margin:2px 0 16px;background:#10161e;border:1px solid #232a34;border-left:3px solid ${edge};border-radius:0 8px 8px 0`)}>
+      <button
+        className="hbtn"
+        aria-expanded={open}
+        disabled={pit}
+        onClick={() => setOpen(!open)}
+        style={st(`display:flex;align-items:baseline;gap:10px;width:100%;text-align:left;background:transparent;border:none;padding:10px 14px ${open ? "2px" : "10px"};cursor:${pit ? "default" : "pointer"}`)}
+      >
+        <span style={st(`font-family:${MONO};font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:${edge};white-space:nowrap`)}>
+          {pit ? label : `${open ? "▾" : "▸"} ${label}`}
+        </span>
+        <span style={st("font-size:13.5px;font-weight:600;color:#dbe4ee")}>{b.title}</span>
+      </button>
+      {open && (
+        <div style={st("padding:4px 14px 12px")}>
+          <RichText
+            paras={b.paras}
+            paraStyle="margin:0 0 8px;font-size:13.5px;line-height:1.65;color:#b9c4d0"
+            codeStyle={`font-family:${MONO};font-size:12px;background:#161c24;border:1px solid #232a34;border-radius:4px;padding:1px 5px;color:#8fd8cf;white-space:nowrap`}
+          />
+          {b.code && <pre style={st(PRE + ";margin-bottom:2px")}>{b.code}</pre>}
+        </div>
+      )}
+    </div>
+  );
+}

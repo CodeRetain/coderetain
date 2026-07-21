@@ -442,18 +442,23 @@ class Store {
     this.gainTimer = setTimeout(() => this.set({ lastGain: null }, false), 2600);
   }
 
+  /** Run arbitrary lesson-snippet code; rows for a console box. Component
+   * holds the state — lessons can have several runnable blocks. */
+  runSnippet = async (code: string): Promise<{ text: string; color: string }[]> => {
+    if (!this.sandbox) return [{ text: "sandbox unavailable", color: "#f85149" }];
+    const r = await this.sandbox.run({ mode: "exec", code });
+    if (r.fatal) return [{ text: r.fatal, color: "#f85149" }];
+    if (r.timeout) return [{ text: "terminated at 2s", color: "#f85149" }];
+    const rows = (r.logs || []).map((t) => ({ text: t, color: "#9fb0c0" }));
+    if (r.ok === false && r.error) rows.push({ text: r.error, color: "#f85149" });
+    return rows;
+  };
+
   runExample = async () => {
     const c = this.concept();
     if (!c || this.state.exampleRunning || !this.sandbox) return;
     this.set({ exampleRunning: true }, false);
-    const r = await this.sandbox.run({ mode: "exec", code: c.example });
-    let rows: { text: string; color: string }[];
-    if (r.fatal) rows = [{ text: r.fatal, color: "#f85149" }];
-    else if (r.timeout) rows = [{ text: "terminated at 2s", color: "#f85149" }];
-    else {
-      rows = (r.logs || []).map((t) => ({ text: t, color: "#9fb0c0" }));
-      if (r.ok === false && r.error) rows.push({ text: r.error, color: "#f85149" });
-    }
+    const rows = await this.runSnippet(c.example);
     this.set({ exampleRunning: false, exampleOut: rows }, false);
   };
 

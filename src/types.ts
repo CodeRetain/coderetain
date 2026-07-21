@@ -10,10 +10,17 @@ export interface Part {
 
 export type Paragraph = Part[];
 
-/** A lesson-body block: a prose paragraph or a display code snippet. */
+/** A lesson-body block. Beyond prose and display snippets: `model` names the
+ * lesson's mental model in one line; `reveal` hides calibrated output behind a
+ * predict-first click; `run` executes in the sandbox on demand; `callout` is a
+ * pitfall box (always open) or a deep-dive (collapsed until asked). */
 export type LessonBlock =
   | { kind: "p"; parts: Paragraph }
-  | { kind: "code"; code: string };
+  | { kind: "code"; code: string }
+  | { kind: "model"; parts: Paragraph }
+  | { kind: "reveal"; code: string; expected: string[] }
+  | { kind: "run"; code: string }
+  | { kind: "callout"; tone: "pitfall" | "deepdive"; title: string; paras: Paragraph[]; code: string | null };
 
 export interface Hint {
   label: string;

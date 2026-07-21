@@ -52,3 +52,36 @@ describe("content selfTest", () => {
     }
   }
 });
+
+// Lesson bodies make executable claims too: a reveal block's declared output
+// must match real worker execution, and a run block must execute cleanly.
+// Same honesty contract as predicts, applied to the reading layer.
+interface ExecCheck {
+  ok?: boolean;
+  error?: string;
+  logs?: string[];
+}
+
+const hasExecutable = CONCEPTS.some((c) => c.lessonBody.some((b) => b.kind === "reveal" || b.kind === "run"));
+
+describe.runIf(hasExecutable)("lesson-body calibration", () => {
+  for (const c of CONCEPTS) {
+    const reveals = c.lessonBody.filter((b) => b.kind === "reveal");
+    const runs = c.lessonBody.filter((b) => b.kind === "run");
+    reveals.forEach((b, i) => {
+      it(`${c.track}/${c.id} reveal #${i + 1}: declared output matches`, async () => {
+        const r = (await runWorker({ mode: "exec", code: b.code })) as ExecCheck;
+        expect(r.error).toBeUndefined();
+        const got = (r.logs || []).map(norm).filter(Boolean);
+        expect(got).toEqual(b.expected.map(norm));
+      });
+    });
+    runs.forEach((b, i) => {
+      it(`${c.track}/${c.id} run #${i + 1}: executes cleanly and logs something`, async () => {
+        const r = (await runWorker({ mode: "exec", code: b.code })) as ExecCheck;
+        expect(r.error).toBeUndefined();
+        expect((r.logs || []).length).toBeGreaterThan(0);
+      });
+    });
+  }
+});

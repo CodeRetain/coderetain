@@ -13,13 +13,34 @@ export const P = (paras: string[]): Paragraph[] =>
   );
 
 // Lesson-body builder: strings become prose paragraphs (backtick spans
-// parsed as inline code), { code } entries become display snippets.
-export const L = (blocks: Array<string | { code: string }>): LessonBlock[] =>
-  blocks.map((b) =>
-    typeof b === "string"
-      ? { kind: "p" as const, parts: P([b])[0] }
-      : { kind: "code" as const, code: b.code },
-  );
+// parsed as inline code). Object entries, by shape:
+//   { code }                       display snippet
+//   { code, expected }             predict-first snippet (output revealed on click)
+//   { run }                        snippet with a Run button (executes in the sandbox)
+//   { model }                      the lesson's named mental model, one line
+//   { pitfall, paras, code? }      warning callout, always open
+//   { deepdive, paras, code? }     collapsed aside, expanded on demand
+// reveal `expected` and both callout `code`s are calibrated by the selftest.
+export type LessonInput =
+  | string
+  | { code: string; expected?: string[] }
+  | { run: string }
+  | { model: string }
+  | { pitfall: string; paras: string[]; code?: string }
+  | { deepdive: string; paras: string[]; code?: string };
+
+export const L = (blocks: LessonInput[]): LessonBlock[] =>
+  blocks.map((b): LessonBlock => {
+    if (typeof b === "string") return { kind: "p", parts: P([b])[0] };
+    if ("model" in b) return { kind: "model", parts: P([b.model])[0] };
+    if ("run" in b) return { kind: "run", code: b.run };
+    if ("pitfall" in b)
+      return { kind: "callout", tone: "pitfall", title: b.pitfall, paras: P(b.paras), code: b.code || null };
+    if ("deepdive" in b)
+      return { kind: "callout", tone: "deepdive", title: b.deepdive, paras: P(b.paras), code: b.code || null };
+    if (b.expected) return { kind: "reveal", code: b.code, expected: b.expected };
+    return { kind: "code", code: b.code };
+  });
 
 export const H = (label: string, paras: string[], code?: string): Hint => ({
   label,
