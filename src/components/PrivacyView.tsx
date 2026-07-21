@@ -2,6 +2,7 @@ import { useState } from "react";
 import { store } from "../state/store";
 import { EVENTS, hasOptedOut, setOptOut } from "../lib/analytics";
 import { st, MONO } from "../lib/style";
+import ui from "../styles/ui.module.css";
 
 // One screen, no legal boilerplate. If something on this page stops being true,
 // the fix is the code, not the wording.
@@ -23,7 +24,7 @@ export function PrivacyView() {
       </button>
 
       <h1 style={st("margin:20px 0 6px;font-size:26px;font-weight:700;letter-spacing:-0.5px")}>Privacy</h1>
-      <div style={st(`font-family:${MONO};font-size:11px;color:#7a848e`)}>last updated 2026-07-19</div>
+      <div className={ui.monoMuted11}>last updated 2026-07-19</div>
 
       <p style={st(`${P};margin-top:18px`)}>
         No account, no login. Your code and your progress stay in this browser. CodeRetain does send

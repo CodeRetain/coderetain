@@ -1,6 +1,7 @@
 import { store } from "../../state/store";
 import type { Outcome } from "../../engine/scheduler";
 import { st, MONO } from "../../lib/style";
+import ui from "../../styles/ui.module.css";
 
 const TITLE: Record<Outcome["kind"], string> = {
   learned: "Learned.",
@@ -24,14 +25,14 @@ export function OutcomeBar({ outcome, continueLabel }: { outcome: Outcome; conti
       {outcome.gain && (
         <span style={st(`font-family:${MONO};font-size:11.5px;font-weight:700;color:var(--ac,#56d4c8);animation:crFloat 2.4s ease-out both`)}>{outcome.gain} stability</span>
       )}
-      <span style={st("flex:1")} />
+      <span className={ui.flex1} />
       {bad ? (
         <button autoFocus className="hbtn" onClick={store.continueAfter} style={st("display:inline-flex;align-items:center;gap:8px;background:#161c24;border:1px solid #5f6a79;color:#dbe4ee;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:600")}>
-          {continueLabel} <span style={st(`font-family:${MONO};font-size:10px;color:#7a848e;border:1px solid #5f6a79;border-radius:4px;padding:0 5px;line-height:1.6`)}>↩</span>
+          {continueLabel} <span className={ui.kbdGh}>↩</span>
         </button>
       ) : (
         <button autoFocus className="hbright" onClick={store.continueAfter} style={st("display:inline-flex;align-items:center;gap:8px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:650")}>
-          {continueLabel} <span style={st(`font-family:${MONO};font-size:10px;border:1px solid rgba(11,16,22,0.4);border-radius:4px;padding:0 5px;line-height:1.6`)}>↩</span>
+          {continueLabel} <span className={ui.kbdAc}>↩</span>
         </button>
       )}
     </div>

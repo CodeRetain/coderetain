@@ -1,6 +1,7 @@
 import { store, useStore } from "../state/store";
 import { fdate } from "../engine/scheduler";
 import { st, MONO } from "../lib/style";
+import ui from "../styles/ui.module.css";
 
 const APP_VERSION = __APP_VERSION__;
 const REPO_URL = import.meta.env.VITE_REPO_URL as string | undefined;
@@ -17,7 +18,7 @@ function DemoTools() {
 
   return (
     <>
-      <span style={st(`font-family:${MONO};font-size:11px;color:#7a848e;white-space:nowrap`)}>
+      <span className={ui.monoMuted11Nowrap}>
         demo clock — {clockLabel} ({offsetLabel})
       </span>
       <button className="hclock" onClick={() => store.advance(1)} style={st(mono5)}>+1 day</button>
@@ -41,22 +42,22 @@ export function Footer() {
       <button className="hbtn" onClick={store.toggleSettings} aria-expanded={s.settingsOpen} style={st(mono5)}>
         Progress &amp; privacy
       </button>
-      <span style={st(`font-family:${MONO};font-size:10.5px;color:#7a848e;white-space:nowrap`)}>
+      <span className={ui.monoMuted105Nowrap}>
         {s.storage === "local"
           ? "saved in this browser — export a backup before clearing site data"
           : "in-memory only — localStorage is blocked, so progress won't survive a reload"}
       </span>
 
-      <span style={st("flex:1")} />
+      <span className={ui.flex1} />
 
       <button onClick={store.openPrivacy} style={st(link)}>privacy</button>
       {REPO_URL && (
-        <a href={REPO_URL} target="_blank" rel="noreferrer noopener" style={st(`font-family:${MONO};font-size:10.5px;color:#7a848e`)}>
+        <a href={REPO_URL} target="_blank" rel="noreferrer noopener" className={ui.monoMuted105}>
           source
         </a>
       )}
-      <span style={st(`font-family:${MONO};font-size:10.5px;color:#7a848e;white-space:nowrap`)}>v{APP_VERSION}</span>
-      <span style={st(`font-family:${MONO};font-size:10.5px;color:#7a848e;white-space:nowrap`)}>? shortcuts · ⌘/Ctrl ↩ run</span>
+      <span className={ui.monoMuted105Nowrap}>v{APP_VERSION}</span>
+      <span className={ui.monoMuted105Nowrap}>? shortcuts · ⌘/Ctrl ↩ run</span>
     </footer>
   );
 }

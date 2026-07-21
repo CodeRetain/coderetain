@@ -3,6 +3,7 @@ import { store, useStore } from "../state/store";
 import { hasOptedOut, setOptOut } from "../lib/analytics";
 import { shortcutsEnabled, setShortcutsEnabled } from "../lib/prefs";
 import { st, MONO } from "../lib/style";
+import ui from "../styles/ui.module.css";
 
 // Data safety lives here: download a backup, restore one, or reset. Every
 // destructive path asks twice, because localStorage is the only copy.
@@ -58,7 +59,7 @@ export function SettingsPanel() {
     >
       <div style={st("display:flex;align-items:baseline;gap:10px;margin-bottom:12px")}>
         <h2 id="settings-title" style={st("margin:0;font-size:14px;font-weight:650")}>Your progress</h2>
-        <span style={st("flex:1")} />
+        <span className={ui.flex1} />
         <button
           className="hghost"
           onClick={store.closeSettings}
@@ -114,7 +115,7 @@ export function SettingsPanel() {
       )}
 
       <div style={st("border-top:1px solid #1c222b;padding-top:12px")}>
-        <label style={st("display:flex;align-items:flex-start;gap:9px;font-size:12.5px;line-height:1.6;color:#9fb0c0;cursor:pointer")}>
+        <label className={ui.checkRow}>
           <input
             type="checkbox"
             checked={!optedOut}
@@ -123,7 +124,7 @@ export function SettingsPanel() {
               setOptedOut(!on);
               setOptOut(!on);
             }}
-            style={st("margin-top:3px")}
+            className={ui.mt3}
           />
           <span>
             Share anonymous usage stats. Which lessons get opened and whether challenges pass — never
@@ -141,7 +142,7 @@ export function SettingsPanel() {
       </div>
 
       <div style={st("border-top:1px solid #1c222b;margin-top:12px;padding-top:12px")}>
-        <label style={st("display:flex;align-items:flex-start;gap:9px;font-size:12.5px;line-height:1.6;color:#9fb0c0;cursor:pointer")}>
+        <label className={ui.checkRow}>
           <input
             type="checkbox"
             checked={keysOn}
@@ -149,7 +150,7 @@ export function SettingsPanel() {
               setKeysOn(e.target.checked);
               setShortcutsEnabled(e.target.checked);
             }}
-            style={st("margin-top:3px")}
+            className={ui.mt3}
           />
           <span>
             Single-key shortcuts (?, m, 1–3). Turn off if you use speech input or hit them by

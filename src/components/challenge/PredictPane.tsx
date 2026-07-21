@@ -3,6 +3,7 @@ import { store, useStore } from "../../state/store";
 import { useDrafts } from "../../hooks/useDrafts";
 import type { PredictItem } from "../../types";
 import { st, MONO } from "../../lib/style";
+import ui from "../../styles/ui.module.css";
 
 // Read-only source box + a prediction textarea. Grading compares your typed
 // lines against the captured console output, one per line.
@@ -19,25 +20,25 @@ export function PredictPane({ item }: { item: PredictItem }) {
 
   return (
     <>
-      <div style={st("flex:1;min-height:0;display:flex;flex-direction:column;border:1px solid #5f6a79;border-radius:9px;overflow:hidden;background:#0d1117")}>
-        <div style={st("flex:none;display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid #1c222b;background:#11161d")}>
-          <span style={st(`font-family:${MONO};font-size:11px;color:#7a848e`)}>{item.fileLabel} · do not run it in your head twice — commit</span>
+      <div className={ui.paneShell}>
+        <div className={ui.paneHead}>
+          <span className={ui.monoMuted11}>{item.fileLabel} · do not run it in your head twice — commit</span>
         </div>
         <div style={st("flex:1;min-height:0;overflow:auto;padding:12px 0")}>
           {lines.map((line, i) => (
-            <div key={i} style={st(`display:flex;font-family:${MONO};font-size:12.5px;line-height:1.65`)}>
-              <span style={st("flex:none;width:44px;padding-right:14px;text-align:right;color:#7a848e;user-select:none")}>{line.n}</span>
-              <span style={st("white-space:pre;color:#cdd7e0")}>{line.t}</span>
+            <div key={i} className={ui.codeRow}>
+              <span className={ui.gutter}>{line.n}</span>
+              <span className={ui.preOut}>{line.t}</span>
             </div>
           ))}
         </div>
       </div>
       <div style={st("flex:none;border:1px solid #232a34;border-radius:9px;overflow:hidden;background:#0d1117")}>
         <div style={st("display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid #1c222b;background:#11161d")}>
-          <span style={st(`font-family:${MONO};font-size:11px;color:#7a848e`)}>your prediction · one line per console.log</span>
-          <span style={st("flex:1")} />
-          <button className="hbright" onClick={() => void store.runTests()} disabled={s.running} style={st("display:inline-flex;align-items:center;gap:8px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:6px;padding:3px 12px;font-size:12px;font-weight:650")}>
-            {s.running ? "running…" : "Check output"} <span style={st(`font-family:${MONO};font-size:10px;border:1px solid rgba(11,16,22,0.4);border-radius:4px;padding:0 5px;line-height:1.6`)}>⌘/Ctrl ↩</span>
+          <span className={ui.monoMuted11}>your prediction · one line per console.log</span>
+          <span className={ui.flex1} />
+          <button className={`${ui.accentBtn} hbright`} onClick={() => void store.runTests()} disabled={s.running}>
+            {s.running ? "running…" : "Check output"} <span className={ui.kbdAc}>⌘/Ctrl ↩</span>
           </button>
         </div>
         <textarea

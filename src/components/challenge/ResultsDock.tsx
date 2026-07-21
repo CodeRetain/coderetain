@@ -1,6 +1,7 @@
 import { store, useStore } from "../../state/store";
 import type { Item } from "../../types";
 import { st, MONO } from "../../lib/style";
+import ui from "../../styles/ui.module.css";
 import { RateBar } from "./RateBar";
 import { OutcomeBar } from "./OutcomeBar";
 
@@ -40,8 +41,8 @@ export function ResultsDock({ item }: { item: Item }) {
     <div style={st("flex:none;height:252px;display:flex;flex-direction:column;border-top:1px solid #1c222b;background:#0b0f14")}>
       <div style={st("flex:none;display:flex;align-items:center;gap:12px;padding:8px 16px;border-bottom:1px solid #161c24")}>
         <span role="status" aria-live="polite" style={st(`font-family:${MONO};font-size:11.5px;font-weight:600;color:${headColor}`)}>{head}</span>
-        <span style={st("flex:1")} />
-        <span style={st(`font-family:${MONO};font-size:10px;color:#7a848e`)}>isolated Web Worker · 2s execution timeout · console captured</span>
+        <span className={ui.flex1} />
+        <span className={ui.monoMuted10}>isolated Web Worker · 2s execution timeout · console captured</span>
       </div>
 
       {showRate && <RateBar />}
@@ -72,11 +73,11 @@ export function ResultsDock({ item }: { item: Item }) {
               {hasDiff && (
                 <div style={st(`margin:5px 0 2px 22px;display:flex;flex-direction:column;gap:2px;font-family:${MONO};font-size:11.5px;line-height:1.6`)}>
                   <div>
-                    <span style={st("color:#7a848e;display:inline-block;min-width:104px")}>{r.predict ? "actual output" : "expected"}</span>{" "}
+                    <span className={ui.resultKey}>{r.predict ? "actual output" : "expected"}</span>{" "}
                     <span style={st("color:#3fb950;white-space:pre-wrap")}>{r.expected}</span>
                   </div>
                   <div>
-                    <span style={st("color:#7a848e;display:inline-block;min-width:104px")}>{r.predict ? "you predicted" : "received"}</span>{" "}
+                    <span className={ui.resultKey}>{r.predict ? "you predicted" : "received"}</span>{" "}
                     <span style={st("color:#f85149;white-space:pre-wrap")}>{r.actual}</span>
                   </div>
                 </div>

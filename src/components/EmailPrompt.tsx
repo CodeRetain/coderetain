@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { store } from "../state/store";
 import { st, MONO } from "../lib/style";
+import ui from "../styles/ui.module.css";
 
 // Shown once, inline, after the first challenge is completed — never on load and
 // never as a modal. Nothing in the app is gated behind it.
@@ -53,7 +54,7 @@ export function EmailPrompt() {
             next.
           </div>
         </div>
-        <span style={st("flex:1")} />
+        <span className={ui.flex1} />
         {!open && (
           <button
             className="hbright"

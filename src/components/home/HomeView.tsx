@@ -4,6 +4,7 @@ import { fdate } from "../../engine/scheduler";
 import { st, MONO } from "../../lib/style";
 import { ConceptCard } from "./ConceptCard";
 import { DueBanner } from "./DueBanner";
+import ui from "../../styles/ui.module.css";
 
 // Five steps, stated plainly. The claim we can defend is "shaky concepts come
 // back sooner" — not that a review lands the moment before you'd forget.
@@ -39,7 +40,7 @@ function Hero() {
             key={label}
             style={st("flex:1 1 180px;min-width:170px;border:1px solid #1c222b;border-radius:8px;padding:10px 12px")}
           >
-            <div style={st(`font-family:${MONO};font-size:10.5px;color:#7a848e`)}>{i + 1}</div>
+            <div className={ui.monoMuted105}>{i + 1}</div>
             <div style={st("font-size:13px;font-weight:600;margin-top:2px")}>{label}</div>
             <div style={st("font-size:12px;line-height:1.5;color:#8b949e;margin-top:3px")}>{detail}</div>
           </li>
@@ -99,7 +100,7 @@ export function HomeView() {
           <div key={t.id} style={st("margin-bottom:34px")}>
             <div style={st("display:flex;align-items:baseline;gap:12px;margin-bottom:14px")}>
               <h2 style={st("margin:0;font-size:17px;font-weight:700;letter-spacing:-0.2px")}>{t.label}</h2>
-              <div style={st(`font-family:${MONO};font-size:11px;color:#7a848e`)}>{t.blurb}</div>
+              <div className={ui.monoMuted11}>{t.blurb}</div>
             </div>
             <div style={st("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px")}>
               {list.map((c) => (

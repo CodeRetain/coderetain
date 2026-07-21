@@ -58,13 +58,21 @@ describe("palette contrast (WCAG AA)", () => {
   it("no retired grays left in the source", () => {
     // the tiers retired by the a11y pass must not creep back in
     const RETIRED = ["#6e7681", "#57606a", "#4b535e", "#3d4550", "#767f89", "#5b6675"];
-    const files = import.meta.glob("../**/*.{ts,tsx,css}", {
+    const files = import.meta.glob(["../**/*.{ts,tsx,css}", "!../**/*.module.css"], {
       query: "?raw",
       import: "default",
       eager: true,
     }) as Record<string, string>;
+    // *.module.css can't be read via ?raw (the CSS-modules plugin claims it
+    // first and hands back the locals object); ?inline yields the compiled
+    // stylesheet text, which is what we want to scan anyway.
+    const moduleCss = import.meta.glob("../**/*.module.css", {
+      query: "?inline",
+      import: "default",
+      eager: true,
+    }) as Record<string, string>;
     const offenders: string[] = [];
-    for (const [path, src] of Object.entries(files)) {
+    for (const [path, src] of Object.entries({ ...files, ...moduleCss })) {
       if (path.endsWith("contrast.test.ts")) continue;
       for (const hex of RETIRED) {
         if (src.includes(hex)) offenders.push(`${path}: ${hex}`);

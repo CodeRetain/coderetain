@@ -3,4 +3,6 @@
 :root {
   --ac: #56d4c8; /* accent */
   --efs: 13px; /* editor font size */
+  /* keep in sync with MONO in src/lib/style.ts */
+  --mono: 'JetBrains Mono',ui-monospace,monospace;
 }

@@ -1,5 +1,6 @@
 import { store, useStore } from "../../state/store";
 import { st, MONO } from "../../lib/style";
+import ui from "../../styles/ui.module.css";
 import { RichText } from "../lesson/RichText";
 import { HintLadder } from "./HintLadder";
 import { Editor } from "./Editor";
@@ -21,12 +22,12 @@ export function ChallengeView() {
     <div style={st("height:100%;display:flex;flex-direction:column")}>
       <div style={st("flex:none;display:flex;align-items:center;gap:12px;height:42px;padding:0 20px;border-bottom:1px solid #1c222b;background:#0d1117")}>
         <button className="hghost" onClick={store.goHome} style={st("background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:3px 10px;font-size:12px")}>← esc</button>
-        <span style={st(`font-family:${MONO};font-size:11px;color:#7a848e;white-space:nowrap`)}>{c.num} · {c.title}</span>
+        <span className={ui.monoMuted11Nowrap}>{c.num} · {c.title}</span>
         <span style={st(`font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:var(--ac,#56d4c8);border:1px solid rgba(86,212,200,0.4);border-radius:4px;padding:1px 7px;white-space:nowrap`)}>{MODE_LABEL[s.mode]}</span>
         <span style={st(`font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:#8b949e;border:1px solid #2c3440;border-radius:4px;padding:1px 7px;white-space:nowrap`)}>{it.kindLabel}</span>
-        <span style={st("flex:1")} />
+        <span className={ui.flex1} />
         {s.mode === "review" && (
-          <span style={st(`font-family:${MONO};font-size:11px;color:#8b949e`)}>queue: {due.length} due</span>
+          <span className={ui.monoSubtle11}>queue: {due.length} due</span>
         )}
       </div>
 
@@ -39,7 +40,7 @@ export function ChallengeView() {
             codeStyle={`font-family:${MONO};font-size:11.5px;background:#161c24;border:1px solid #232a34;border-radius:4px;padding:1px 5px;color:#8fd8cf;white-space:nowrap`}
           />
           <HintLadder hints={it.hints} />
-          <div style={st("flex:1")} />
+          <div className={ui.flex1} />
           {giveUpVisible && (
             <div style={st("margin-top:18px;border-top:1px solid #1c222b;padding-top:12px")}>
               <button className="hgiveup" onClick={store.giveUp} style={st("background:rgba(248,81,73,0.06);border:1px solid rgba(248,81,73,0.4);color:#f85149;border-radius:6px;padding:6px 12px;font-size:12px;font-weight:500")}>Mark lapsed — reschedule</button>

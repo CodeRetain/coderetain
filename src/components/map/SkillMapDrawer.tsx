@@ -1,7 +1,9 @@
+import type { CSSProperties } from "react";
 import { store, useStore } from "../../state/store";
 import { fdate } from "../../engine/scheduler";
 import { st, MONO } from "../../lib/style";
 import { StabilityRing } from "./StabilityRing";
+import ui from "../../styles/ui.module.css";
 
 const STATUS_COLOR = {
   new: "#7a848e",
@@ -22,16 +24,16 @@ export function SkillMapDrawer() {
 
   return (
     <div role="dialog" aria-labelledby="skillmap-title" style={st("position:absolute;top:0;right:0;bottom:0;width:min(390px,100vw);background:#0f141b;border-left:1px solid #232a34;box-shadow:-18px 0 36px rgba(0,0,0,0.4);z-index:30;overflow-y:auto;overflow-x:hidden;padding:20px 22px 28px")}>
-      <div style={st("display:flex;align-items:center;gap:10px")}>
+      <div className={ui.rowGap10}>
         <h2 id="skillmap-title" style={st("margin:0;font-size:14.5px;font-weight:700")}>Skill map</h2>
-        <span style={st("flex:1")} />
-        <button className="hghost" onClick={store.closeMap} aria-label="Close skill map" style={st("width:26px;height:26px;background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;font-size:12px")}>✕</button>
+        <span className={ui.flex1} />
+        <button className={`hghost ${ui.iconBtn}`} onClick={store.closeMap} aria-label="Close skill map">✕</button>
       </div>
       <div style={st(`margin-top:6px;font-family:${MONO};font-size:11px;color:#7a848e`)}>{summary}</div>
       <div style={st("display:flex;gap:14px;flex-wrap:wrap;margin:16px 0 6px;padding:10px 12px;background:#11161d;border:1px solid #232a34;border-radius:8px")}>
         {(["new", "learning", "fragile", "durable"] as const).map((k) => (
           <span key={k} style={st(`display:inline-flex;align-items:center;gap:6px;font-family:${MONO};font-size:10.5px;color:#8b949e`)}>
-            <span style={st(`width:8px;height:8px;border-radius:50%;background:${STATUS_COLOR[k]}`)} />
+            <span className={ui.statusDot} style={{ ["--dot"]: STATUS_COLOR[k] } as CSSProperties} />
             {k}
           </span>
         ))}
@@ -49,13 +51,13 @@ export function SkillMapDrawer() {
                 <StabilityRing color={STATUS_COLOR[status]} p={p} />
                 <span style={st("display:flex;flex-direction:column;gap:3px;min-width:0")}>
                   <span style={st("display:flex;align-items:center;gap:8px")}>
-                    <span style={st(`font-family:${MONO};font-size:10px;color:#7a848e`)}>{c.num}</span>
+                    <span className={ui.monoMuted10}>{c.num}</span>
                     <span style={st("font-size:13.5px;font-weight:650;color:#e6edf3")}>{c.title}</span>
                   </span>
-                  <span style={st(`font-family:${MONO};font-size:10.5px;letter-spacing:0.8px;text-transform:uppercase;color:${STATUS_COLOR[status]}`)}>{status}</span>
-                  <span style={st(`font-family:${MONO};font-size:11px;color:#8b949e`)}>{started ? `stability ${f1(m.stability)}d · difficulty ${m.difficulty.toFixed(2)}` : "not started"}</span>
-                  <span style={st(`font-family:${MONO};font-size:11px;color:#8b949e`)}>{started ? `next review ${fdate(m.dueAt ?? 0)}` : "lesson ≈ 2 min"}</span>
-                  <span style={st(`font-family:${MONO};font-size:10.5px;color:#7a848e`)}>{started ? `${m.reps} reps · ${m.lapses} lapses` : ""}</span>
+                  <span className={ui.statusLabel} style={{ ["--fg"]: STATUS_COLOR[status] } as CSSProperties}>{status}</span>
+                  <span className={ui.monoSubtle11}>{started ? `stability ${f1(m.stability)}d · difficulty ${m.difficulty.toFixed(2)}` : "not started"}</span>
+                  <span className={ui.monoSubtle11}>{started ? `next review ${fdate(m.dueAt ?? 0)}` : "lesson ≈ 2 min"}</span>
+                  <span className={ui.monoMuted105}>{started ? `${m.reps} reps · ${m.lapses} lapses` : ""}</span>
                 </span>
                 {gain && (
                   <span style={st(`position:absolute;top:8px;right:10px;font-family:${MONO};font-size:11px;font-weight:700;color:var(--ac,#56d4c8);animation:crFloat 2.4s ease-out both`)}>{gain}</span>

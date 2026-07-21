@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { store } from "../state/store";
 import { st, MONO } from "../lib/style";
+import ui from "../styles/ui.module.css";
 
 const ROWS = [
   { keys: "↩", desc: "lesson → challenge · continue after a pass · start due reviews from home" },
@@ -33,8 +34,8 @@ export function HelpModal() {
       <div onClick={(e) => e.stopPropagation()} style={st("width:480px;max-width:calc(100vw - 48px);background:#11161d;border:1px solid #2c3440;border-radius:12px;padding:22px 24px;box-shadow:0 24px 64px rgba(0,0,0,0.55)")}>
         <div style={st("display:flex;align-items:center;gap:10px;margin-bottom:14px")}>
           <h2 id="help-title" style={st("margin:0;font-size:15px;font-weight:700")}>Keyboard</h2>
-          <span style={st("flex:1")} />
-          <button ref={closeBtn} className="hghost" onClick={store.closeHelp} aria-label="Close keyboard help" style={st("width:26px;height:26px;background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;font-size:12px")}>✕</button>
+          <span className={ui.flex1} />
+          <button ref={closeBtn} className={`${ui.iconBtn} hghost`} onClick={store.closeHelp} aria-label="Close keyboard help">✕</button>
         </div>
         <div style={st("display:flex;flex-direction:column;gap:9px")}>
           {ROWS.map((row, i) => (

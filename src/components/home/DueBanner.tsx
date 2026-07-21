@@ -1,6 +1,7 @@
 import { store } from "../../state/store";
 import type { Concept } from "../../types";
 import { st, MONO } from "../../lib/style";
+import ui from "../../styles/ui.module.css";
 
 export function DueBanner({ due }: { due: Concept[] }) {
   return (
@@ -12,7 +13,7 @@ export function DueBanner({ due }: { due: Concept[] }) {
         </div>
       </div>
       <button className="hbright" onClick={store.startReviews} style={st("display:inline-flex;align-items:center;gap:9px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:8px 16px;font-size:13px;font-weight:650")}>
-        Start reviews <span style={st(`font-family:${MONO};font-size:10px;border:1px solid rgba(11,16,22,0.4);border-radius:4px;padding:0 5px;line-height:1.6`)}>↩</span>
+        Start reviews <span className={ui.kbdAc}>↩</span>
       </button>
     </div>
   );

@@ -3,6 +3,7 @@ import { memOf } from "../../engine/scheduler";
 import { st, MONO } from "../../lib/style";
 import { RichText } from "./RichText";
 import { ExampleRunner } from "./ExampleRunner";
+import ui from "../../styles/ui.module.css";
 
 export function LessonView() {
   const c = store.concept();
@@ -13,7 +14,7 @@ export function LessonView() {
     <div style={st("max-width:780px;margin:0 auto;padding:30px 32px 60px")}>
       <div style={st("display:flex;align-items:center;gap:12px;margin-bottom:18px")}>
         <button className="hghost" onClick={store.goHome} style={st("background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:4px 10px;font-size:12px")}>← concepts</button>
-        <span style={st(`font-family:${MONO};font-size:11px;color:#7a848e`)}>{c.num} · {c.title}</span>
+        <span className={ui.monoMuted11}>{c.num} · {c.title}</span>
       </div>
       <h1 style={st("margin:0 0 18px;font-size:24px;font-weight:700;letter-spacing:-0.4px;line-height:1.25")}>{c.lessonTitle}</h1>
       <RichText
@@ -24,9 +25,9 @@ export function LessonView() {
       <ExampleRunner example={c.example} />
       <div style={st("display:flex;align-items:center;gap:14px;margin-top:26px")}>
         <button autoFocus className="hbright" onClick={store.startChallenge} style={st("display:inline-flex;align-items:center;gap:9px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:8px 18px;font-size:13.5px;font-weight:650")}>
-          {label} <span style={st(`font-family:${MONO};font-size:10px;border:1px solid rgba(11,16,22,0.4);border-radius:4px;padding:0 5px;line-height:1.6`)}>↩</span>
+          {label} <span className={ui.kbdAc}>↩</span>
         </button>
-        <span style={st(`font-family:${MONO};font-size:11px;color:#7a848e`)}>graded in an isolated Web Worker · 2s execution timeout</span>
+        <span className={ui.monoMuted11}>graded in an isolated Web Worker · 2s execution timeout</span>
       </div>
     </div>
   );
