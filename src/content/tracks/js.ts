@@ -168,6 +168,72 @@ function makePoller(store) {
 }`),
         ],
       },
+      {
+        key: 'closures.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: var vs let in a loop of arrow closures', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "Two loops, two binding rules. Count how many `i` bindings `var` creates for the whole loop, and how many `j` bindings `let` mints — one per iteration — before you read what each closure sees.",
+        ]),
+        code: `const closuresVar = [];
+for (var i = 0; i < 3; i++) {
+  closuresVar.push(() => i);
+}
+console.log('var:', closuresVar[0](), closuresVar[1](), closuresVar[2]());
+
+const closuresLet = [];
+for (let j = 0; j < 3; j++) {
+  closuresLet.push(() => j);
+}
+console.log('let:', closuresLet[0](), closuresLet[1](), closuresLet[2]());`,
+        expected: ['var: 3 3 3', 'let: 0 1 2'],
+        tests: [],
+        hints: [
+          H('Nudge', ["Before reading a single call, count the bindings: how many `i`s does the `var` loop create for its whole run, and how many `j`s does `let` mint?"]),
+          H('Approach', ["`var i` is one function-scoped binding that keeps counting past the loop's last true test — every closure reads the same final `i`. `let j` mints a fresh binding each iteration, so each closure keeps its own snapshot of `j`."]),
+          H('Solution', ["One shared `i` ends at `3` — all three arrows agree. Three independent `j` bindings preserve `0`, `1`, `2` in order."],
+            `var: 3 3 3
+let: 0 1 2`),
+        ],
+      },
+      {
+        key: 'closures.v4', kind: 'predict', kindLabel: 'predict output', title: 'Predict: two counters, interleaved calls', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "Two calls to the factory create two independent `n` bindings. Trace each call in the order it executes — not grouped by counter — and log the return value each time.",
+        ]),
+        code: `function makeCounter(start) {
+  let n = start;
+  return {
+    inc: () => ++n,
+    dec: () => --n,
+  };
+}
+const a = makeCounter(0);
+const b = makeCounter(10);
+console.log(a.inc());
+console.log(b.dec());
+console.log(a.inc());
+console.log(b.dec());
+console.log(a.inc());
+console.log(a.dec());
+console.log(b.dec());`,
+        expected: ['1', '9', '2', '8', '3', '2', '7'],
+        tests: [],
+        hints: [
+          H('Nudge', ["Two calls to `makeCounter` create two separate `n` bindings — one per counter. Track `a`'s value and `b`'s value on separate scratch lines as you go."]),
+          H('Approach', ["Each `inc`/`dec` call mutates only the `n` it closed over at creation. Walk the seven calls in program order, updating only the matching counter each time."]),
+          H('Solution', ["`a` climbs 0→1→2→3→2 across its four calls; `b` falls 10→9→8→7 across its three. Interleave them in call order."],
+            `1
+9
+2
+8
+3
+2
+7`),
+        ],
+      },
     ],
   },
   // ── 02 · Array methods ────────────────────────────────────────
@@ -293,6 +359,30 @@ return acc;`),
     return [kept, rejected];
   }, [[], []]);
 }`),
+        ],
+      },
+      {
+        key: 'arrays.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: what forEach, map, and reduce hand back', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Arrays print like `[10, 20, 30]`.",
+          "All three methods run the same callback shape over the same array. Only their contract for the return value differs — that is the whole puzzle here.",
+        ]),
+        code: `const nums = [1, 2, 3];
+console.log(nums.map((n) => n * 10));
+console.log(nums.forEach((n) => n * 10));
+console.log(nums.reduce((acc, n) => acc + n, 0));
+console.log(nums);`,
+        expected: ['[10, 20, 30]', 'undefined', '6', '[1, 2, 3]'],
+        tests: [],
+        hints: [
+          H('Nudge', ["Three different return contracts, same input array. Before reading further, name what each of `map`, `forEach`, and `reduce` hands back — independent of what the callback computes."]),
+          H('Approach', ["`map` builds and returns a new array of the callback's results. `forEach` always returns `undefined` — it exists for side effects only. `reduce` returns whatever the callback's last return value was, here the running sum starting from the seed `0`. None of the three touch the original array."]),
+          H('Solution', ["`map` gives back a new, transformed array. `forEach` gives back nothing. `reduce` gives back the accumulator's final value. `nums` itself never changed."],
+            `[10, 20, 30]
+undefined
+6
+[1, 2, 3]`),
         ],
       },
     ],
@@ -451,6 +541,62 @@ async function getProfile(id) {
   const plan = await db.plan(user.planId);
   return user.name + ' on ' + plan.name;
 }`),
+        ],
+      },
+      {
+        key: 'promises.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: two timers, two microtasks', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "No async functions this time — just synchronous code, two `Promise.resolve().then` calls, and two zero-delay timers. Both queues are first-in-first-out: work out what gets queued, in what order, before anything runs.",
+        ]),
+        code: `console.log('1: sync start');
+setTimeout(() => console.log('2: timeout A'), 0);
+Promise.resolve().then(() => console.log('3: microtask A'));
+setTimeout(() => console.log('4: timeout B'), 0);
+Promise.resolve().then(() => console.log('5: microtask B'));
+console.log('6: sync end');`,
+        expected: ['1: sync start', '6: sync end', '3: microtask A', '5: microtask B', '2: timeout A', '4: timeout B'],
+        tests: [],
+        hints: [
+          H('Nudge', ["Nothing here awaits anything — sort the six lines into three buckets: synchronous, microtask, macrotask. The label numbers are not the print order."]),
+          H('Approach', ["Synchronous code always finishes first: `1` then `6`. Both `.then` callbacks were queued as microtasks before either timer fires, and the microtask queue drains in the order things were queued: `3` before `5`. Only then do the two zero-delay timers fire, in the order they were registered: `2` before `4`."]),
+          H('Solution', ["Sync first, both lines. Then the microtask queue drains in FIFO order. Then the timer queue, also FIFO."],
+            `1: sync start
+6: sync end
+3: microtask A
+5: microtask B
+2: timeout A
+4: timeout B`),
+        ],
+      },
+      {
+        key: 'promises.v4', kind: 'predict', kindLabel: 'predict output', title: 'Predict: two awaits, one trailing then', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "`task()` is called but never awaited directly — a `.then` is chained onto the promise it returns instead. Track each `await` as one microtask hop, and ask when that trailing `.then` actually gets a value to fire on.",
+        ]),
+        code: `async function task() {
+  console.log('task: start');
+  await null;
+  console.log('task: after first await');
+  await null;
+  console.log('task: after second await');
+}
+task().then(() => console.log('task: done via then'));
+console.log('main: sync');`,
+        expected: ['task: start', 'main: sync', 'task: after first await', 'task: after second await', 'task: done via then'],
+        tests: [],
+        hints: [
+          H('Nudge', ["`task()` runs synchronously up to its first `await` — same as any function body would. The `.then` chained onto its return value has nothing to fire on until the function actually finishes."]),
+          H('Approach', ["Each `await null` costs exactly one microtask hop, so 'after first await' and 'after second await' land in two separate drains. Only once the second `await` resumes and the function returns does its promise settle — that is the trigger for the trailing `.then`, one more hop later."]),
+          H('Solution', ["Sync first: the call starts the body, then the outer script keeps going. Two await hops print the two 'after' lines. The trailing `.then` fires last, once `task()`'s own promise finally settles."],
+            `task: start
+main: sync
+task: after first await
+task: after second await
+task: done via then`),
         ],
       },
     ],
@@ -642,6 +788,47 @@ arrow sees undefined`),
 },`),
         ],
       },
+      {
+        key: 'this.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the receiver rides with the call, not the function', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "This sandbox is strict mode: a plain call supplies no receiver at all. For each call, find what stands immediately left of the dot — or whether `.call` overrides it — before you decide what `this.balance` reads.",
+        ]),
+        code: `const wallet = {
+  balance: 100,
+  show() { return 'balance: ' + this.balance; },
+};
+console.log(wallet.show());
+
+const detached = wallet.show;
+try {
+  console.log(detached());
+} catch (e) {
+  console.log('detached threw: ' + e.name);
+}
+
+const savings = { balance: 500 };
+console.log(detached.call(savings));
+console.log(wallet.show.call({ balance: 1 }));
+
+function callTwice(fn, receiver) {
+  return fn.call(receiver) + ' / ' + fn.call(receiver);
+}
+console.log(callTwice(wallet.show, savings));`,
+        expected: ['balance: 100', 'detached threw: TypeError', 'balance: 500', 'balance: 1', 'balance: 500 / balance: 500'],
+        tests: [],
+        hints: [
+          H('Nudge', ["Four of the five calls use `.call` or a dot; only one is bare. Find that one first — the receiver question there has only one possible answer in strict mode."]),
+          H('Approach', ["`wallet.show()` and `wallet.show.call(...)` both supply an explicit receiver — a dot, or `.call`'s first argument. `detached()` supplies none: strict mode leaves `this` as `undefined`, and reading `.balance` off it throws. Passing `wallet.show` into `callTwice` as a bare parameter loses the dot the same way `detached` did — only the `.call(receiver)` inside `callTwice` restores one."]),
+          H('Solution', ["`wallet.show()` reads its own receiver. `detached()` has none and throws. Every remaining call names its receiver explicitly through `.call`, including the two calls made from inside the helper."],
+            `balance: 100
+detached threw: TypeError
+balance: 500
+balance: 1
+balance: 500 / balance: 500`),
+        ],
+      },
     ],
   },
   // ── 05 · Equality & coercion ──────────────────────────────────
@@ -755,6 +942,29 @@ G: false false`),
           H('Solution', ["A truthiness check on line (1) — `!value` — would swallow `0`, `''`, and `false`; a loose `value == 0` on line (2) would admit `'0'`, `''`, and `false`. The tests fail both shortcuts."],
             `if (value == null) return 'missing';
 if (value === 0) return 'zero';`),
+        ],
+      },
+      {
+        key: 'coercion.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: four booleans', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Booleans print bare: `console.log('A:', true)` prints `A: true`.",
+          "Work each comparison through `==`'s conversion rules on its own terms. Most of these lines turn an array into a primitive before comparing; the last line never gets that treatment at all.",
+        ]),
+        code: `console.log('A:', [] == ![]);
+console.log('B:', [1] == 1);
+console.log('C:', [1,2] == '1,2');
+console.log('D:', {} == {});`,
+        expected: ['A: true', 'B: true', 'C: true', 'D: false'],
+        tests: [],
+        hints: [
+          H('Nudge', ["A, B and C all reduce an array to a primitive before `==` runs its number or string rules. D never coerces anything — two object literals are never the same reference."]),
+          H('Approach', ["`![]` is `false` (an array is truthy, so its negation is `false`). A boolean forces a number conversion first: `false` becomes `0`. Now it is `[] == 0`: the array converts to the primitive `''`, and `'' == 0` numbers the string to `0` — true. `[1] == 1` converts the one-element array to the string `'1'`, then that string numbers to `1`, matching the right side. `[1,2] == '1,2'` converts the array straight to the string `'1,2'`, which matches the right side with no further conversion needed. `{} == {}` never coerces at all: both sides are already objects, so `==` falls back to reference identity, and two separate literals are never the same object."]),
+          H('Solution', ["`[] == ![]` funnels through boolean-to-number, then array-to-string, and lands on `0 == 0`. `[1] == 1` and `[1,2] == '1,2'` both start by turning the array into its string form, then finish as a plain number or string match. `{} == {}` short-circuits: same-type objects compare by reference, and distinct literals are never the same one."],
+            `A: true
+B: true
+C: true
+D: false`),
         ],
       },
     ],
@@ -931,6 +1141,47 @@ late call: hi`),
   saved = saved + (price - cutoff);
   return cutoff;
 }`),
+        ],
+      },
+      {
+        key: 'tdz.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: caught in the dead zone', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "Every risky read is wrapped in `try`/`catch`, and the catch logs the error's name only. Sort each read into hoisted-as-`undefined` (no throw) or dead zone (`ReferenceError`) before you trace the sequence.",
+        ]),
+        code: `function inspect() {
+  const log = [];
+  try {
+    log.push('read a: ' + a);
+  } catch (e) {
+    log.push('read a threw: ' + e.name);
+  }
+  var a = 1;
+  log.push('read a again: ' + a);
+
+  log.push('read b: ' + b);
+  var b = 2;
+
+  try {
+    log.push('read c: ' + c);
+  } catch (e) {
+    log.push('read c threw: ' + e.name);
+  }
+  let c = 3;
+  return log;
+}
+inspect().forEach((line) => console.log(line));`,
+        expected: ['read a: undefined', 'read a again: 1', 'read b: undefined', 'read c threw: ReferenceError'],
+        tests: [],
+        hints: [
+          H('Nudge', ["Three variables, three families: `a` and `b` are `var`, `c` is `let`. Which reads can only ever print `undefined`, and which one can only ever throw?"]),
+          H('Approach', ["`var a` and `var b` are hoisted and pre-initialized to `undefined` — reading either above its assignment never throws, it just reads `undefined`. `let c` is hoisted but stays uninitialized until its line runs; touching it inside the dead zone throws `ReferenceError`, caught here instead of crashing the function."]),
+          H('Solution', ["Both `var` reads succeed with `undefined`, the second `a` read seeing the assignment that ran between them. The `let` read never gets a value — it throws, and the catch reports it."],
+            `read a: undefined
+read a again: 1
+read b: undefined
+read c threw: ReferenceError`),
         ],
       },
     ],

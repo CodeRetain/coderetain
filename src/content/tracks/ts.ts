@@ -151,6 +151,62 @@ narrowed, safe to read length: 5`),
 }`),
         ],
       },
+      {
+        key: 't-narrow.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: guards beyond typeof', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Booleans and strings print bare.",
+          "`typeof` is not the only guard the checker trusts — `instanceof`, `in`, and a `typeof` check against `'function'` all narrow too.",
+        ]),
+        code: `console.log('err instanceof Error ->', new Error('bad') instanceof Error);
+console.log('str instanceof Error ->', 'bad' instanceof Error);
+console.log('id in obj ->', 'id' in { id: 1, name: 'a' });
+console.log('id in obj2 ->', 'id' in { name: 'a' });
+console.log('typeof fn ->', typeof function () {});
+console.log('typeof obj.run ->', typeof { run: function () {} }.run);
+
+function describe(x) {
+  if (x instanceof Error) return 'error: ' + x.message;
+  if (typeof x === 'function') return 'function';
+  if (x !== null && typeof x === 'object' && 'id' in x) return 'has id: ' + x.id;
+  return 'plain value';
+}
+console.log(describe(new TypeError('nope')));
+console.log(describe(function named() {}));
+console.log(describe({ id: 7 }));
+console.log(describe({ name: 'no id' }));
+console.log(describe(42));`,
+        expected: [
+          'err instanceof Error -> true',
+          'str instanceof Error -> false',
+          'id in obj -> true',
+          'id in obj2 -> false',
+          'typeof fn -> function',
+          'typeof obj.run -> function',
+          'error: nope',
+          'function',
+          'has id: 7',
+          'plain value',
+          'plain value',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["`instanceof` and `in` are guards too, not just `typeof`. Walk `describe` top to bottom for each call — which guard fires first?"]),
+          H('Approach', ["`instanceof Error` catches real errors, not strings that merely look like one. `'id' in x` needs `x` to be an object with that member, own or inherited. `typeof x === 'function'` narrows callables before anything else gets a chance to read them as objects."]),
+          H('Solution', ["`TypeError` is an `Error`, so the first branch wins. A named function hits the function branch before the `id in x` check ever runs. `{ id: 7 }` has the member; `{ name: 'no id' }` and `42` fall through every guard to the default."],
+            `err instanceof Error -> true
+str instanceof Error -> false
+id in obj -> true
+id in obj2 -> false
+typeof fn -> function
+typeof obj.run -> function
+error: nope
+function
+has id: 7
+plain value
+plain value`),
+        ],
+      },
     ],
   },
   // ── 20 · Discriminated unions ─────────────────────────────────
@@ -305,6 +361,87 @@ key:Tab`),
     default: return state;
   }
 }`),
+        ],
+      },
+      {
+        key: 't-union.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: a second union, a default that returns undefined', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "The switch below handles every known variant — but its `default` does not throw. Track what an unhandled `kind` actually returns, and what happens when that value gets concatenated into a string.",
+        ]),
+        code: `function paymentLabel(event) {
+  switch (event.kind) {
+    case 'charge': return 'charged $' + event.amount;
+    case 'refund': return 'refunded $' + event.amount;
+    case 'chargeback': return 'disputed $' + event.amount;
+    default: return undefined;
+  }
+}
+console.log('charge:', paymentLabel({ kind: 'charge', amount: 20 }));
+console.log('refund:', paymentLabel({ kind: 'refund', amount: 5 }));
+console.log('chargeback:', paymentLabel({ kind: 'chargeback', amount: 15 }));
+console.log('unknown kind:', paymentLabel({ kind: 'payout', amount: 100 }));
+console.log('coerced into a string:', 'total: ' + paymentLabel({ kind: 'payout', amount: 100 }));`,
+        expected: [
+          'charge: charged $20',
+          'refund: refunded $5',
+          'chargeback: disputed $15',
+          'unknown kind: undefined',
+          'coerced into a string: total: undefined',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["The `default` branch is not missing — it is right there, returning `undefined` on purpose. What does `console.log` print for that, and what does `'total: ' + undefined` make?"]),
+          H('Approach', ["Every known `kind` builds its own string. `'payout'` matches nothing, so `default` runs and returns `undefined` explicitly — no throw, no crash. Logged directly it prints as the word `undefined`; concatenated with `+` it coerces into the string `'undefined'`, silently baked into a sentence."]),
+          H('Solution', ["An exhaustive switch with a non-throwing default still leaks — just as `undefined`, not `NaN`. String concatenation hides the leak in plain sight instead of surfacing it as a crash."],
+            `charge: charged $20
+refund: refunded $5
+chargeback: disputed $15
+unknown kind: undefined
+coerced into a string: total: undefined`),
+        ],
+      },
+      {
+        key: 't-union.v4', kind: 'predict', kindLabel: 'predict output', title: 'Predict: sniffing amount instead of switching on kind', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "Both variants below carry an `amount` field — one function checks whether it is truthy; the other reads `kind`. Only one of them can actually tell a charge from a refund.",
+        ]),
+        code: `function sniffKind(event) {
+  return event.amount ? 'charge' : 'refund'; // wrong: truthiness stands in for kind
+}
+function trueKind(event) {
+  return event.kind; // right: the discriminant, not the payload
+}
+
+const paidCharge = { kind: 'charge', amount: 40 };
+const freeCharge = { kind: 'charge', amount: 0 };
+const bigRefund = { kind: 'refund', amount: 25 };
+
+console.log('sniff, paid charge:', sniffKind(paidCharge));
+console.log('sniff, free charge (amount 0):', sniffKind(freeCharge));
+console.log('sniff, refund with an amount:', sniffKind(bigRefund));
+console.log('true kind, free charge:', trueKind(freeCharge));
+console.log('true kind, refund:', trueKind(bigRefund));`,
+        expected: [
+          'sniff, paid charge: charge',
+          'sniff, free charge (amount 0): refund',
+          'sniff, refund with an amount: charge',
+          'true kind, free charge: charge',
+          'true kind, refund: refund',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["Both `paidCharge` and `bigRefund` have a truthy `amount`. If `sniffKind` only checks whether `amount` is truthy, what can it possibly tell them apart by?"]),
+          H('Approach', ["`sniffKind` never reads `kind` — it calls anything with a truthy `amount` a `'charge'` and everything else a `'refund'`. Since both variants carry `amount`, that check tracks the payload's truthiness, not the variant: a real refund with a nonzero `amount` gets called `'charge'`, and a legitimate `amount: 0` charge gets called `'refund'`. `trueKind` reads the discriminant directly and is right every time."]),
+          H('Solution', ["Presence — even truthiness — of a shared field says nothing about which variant you are holding when every variant carries it. `0` is a real charge amount but a falsy one, so the sniff misroutes it; a nonzero refund amount looks 'truthy' enough to pass for a charge. Only `kind` decides."],
+            `sniff, paid charge: charge
+sniff, free charge (amount 0): refund
+sniff, refund with an amount: charge
+true kind, free charge: charge
+true kind, refund: refund`),
         ],
       },
     ],
@@ -478,6 +615,60 @@ function toggle(state) {
 default: return assertNever(state);`),
         ],
       },
+      {
+        key: 't-exhaust.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: a closed set, two ways to handle the gap', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "`Number.isNaN` only returns `true` for the actual value `NaN` — not for anything that later *becomes* `NaN` once you do math with it.",
+        ]),
+        code: `function waitTimeLoose(light) {
+  switch (light) {
+    case 'red': return 30;
+    case 'yellow': return 3;
+    case 'green': return 0;
+  }
+}
+function waitTimeStrict(light) {
+  switch (light) {
+    case 'red': return 30;
+    case 'yellow': return 3;
+    case 'green': return 0;
+    default: throw new Error('unhandled light: ' + light);
+  }
+}
+const lights = ['red', 'green', 'flashing'];
+for (const l of lights) {
+  console.log(l + ':', waitTimeLoose(l));
+}
+console.log('sum includes the leak:', waitTimeLoose('red') + waitTimeLoose('flashing'));
+console.log('NaN check:', Number.isNaN(waitTimeLoose('flashing')));
+try {
+  waitTimeStrict('flashing');
+} catch (e) {
+  console.log('strict caught:', e.message);
+}`,
+        expected: [
+          'red: 30',
+          'green: 0',
+          'flashing: undefined',
+          'sum includes the leak: NaN',
+          'NaN check: false',
+          'strict caught: unhandled light: flashing',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["`waitTimeLoose('flashing')` itself — before any arithmetic touches it — what value is that, exactly? Is that value `NaN`?"]),
+          H('Approach', ["The loop shows the loose switch falling out the bottom for `'flashing'`: `undefined`, no throw. Adding it to a number gives `NaN` — but the bare value returned by `waitTimeLoose('flashing')` is `undefined`, not `NaN`, so `Number.isNaN` on it answers `false`. `waitTimeStrict` throws before its own `console.log` can run, so only the `catch` line for it prints."]),
+          H('Solution', ["`undefined` and `NaN` are two different failures, not one: the switch leaks `undefined`, and only the arithmetic downstream turns it into `NaN`. `Number.isNaN` cannot catch the leak at its source — only the throwing default can."],
+            `red: 30
+green: 0
+flashing: undefined
+sum includes the leak: NaN
+NaN check: false
+strict caught: unhandled light: flashing`),
+        ],
+      },
     ],
   },
   // ── 22 · Structural typing ────────────────────────────────────
@@ -623,6 +814,46 @@ function renderAll(items) {
   if (obj === null || typeof obj !== 'object') return false;
   return typeof obj.draw === 'function'; // inherited members count
 }`),
+        ],
+      },
+      {
+        key: 't-structural.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: excess members, and a method from the prototype', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+        ]),
+        code: `function idOf(record) { return record.id; }
+const row = { id: 42, name: 'Ada', extra: 'ignored', nested: { a: 1 } };
+console.log('excess props ok:', idOf(row));
+console.log('excess still there:', row.extra);
+
+function Animal(sound) { this.sound = sound; }
+Animal.prototype.speak = function () { return 'says ' + this.sound; };
+const dog = new Animal('woof');
+
+function speakIfCan(thing) {
+  return typeof thing.speak === 'function' ? thing.speak() : 'silent';
+}
+console.log('prototype method via duck typing:', speakIfCan(dog));
+console.log('object literal, no speak:', speakIfCan({ sound: 'meow' }));
+console.log('own speak, no prototype needed:', speakIfCan({ speak: function () { return 'says hi'; } }));`,
+        expected: [
+          'excess props ok: 42',
+          'excess still there: ignored',
+          'prototype method via duck typing: says woof',
+          'object literal, no speak: silent',
+          'own speak, no prototype needed: says hi',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["`idOf` reads exactly one member. Does it care that `row` also has `name`, `extra`, and `nested`? Where does `dog.speak` actually live?"]),
+          H('Approach', ["`idOf` only ever touches `.id`; the rest of `row`'s members are along for the ride, untouched and unbothered. `speakIfCan` asks `typeof thing.speak === 'function'` — a property read that walks the prototype chain, so `dog.speak` is found on `Animal.prototype` exactly as if it were own. `{ sound: 'meow' }` has no `speak` anywhere in its chain, so it falls to `'silent'`."]),
+          H('Solution', ["Excess members never disqualify a structural match, and inherited members count as fully as own ones — `typeof thing.speak` cannot tell the difference, and neither does anything else at runtime."],
+            `excess props ok: 42
+excess still there: ignored
+prototype method via duck typing: says woof
+object literal, no speak: silent
+own speak, no prototype needed: says hi`),
         ],
       },
     ],
@@ -809,6 +1040,108 @@ crashed deep: TypeError`),
   }
   return 'invalid';
 }`),
+        ],
+      },
+      {
+        key: 't-unknown.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the wrong parsed shape, two ways to fail', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "Not every wrong shape crashes. Some fail loud, some fail quiet — track which is which.",
+        ]),
+        code: `function priceBlind(json) {
+  const data = JSON.parse(json);
+  return data.toFixed(2);
+}
+function priceGuarded(json) {
+  const data = JSON.parse(json);
+  return typeof data === 'number' ? data.toFixed(2) : 'rejected: not a number';
+}
+console.log('blind, given a number:', priceBlind('9.5'));
+try {
+  console.log('blind, given an array:', priceBlind('[1,2,3]'));
+} catch (e) {
+  console.log('blind crashed:', e.name);
+}
+console.log('guarded, given an array:', priceGuarded('[1,2,3]'));
+
+function countBlind(json) {
+  const data = JSON.parse(json);
+  return data.length;
+}
+function countGuarded(json) {
+  const data = JSON.parse(json);
+  return Array.isArray(data) ? data.length : 'rejected: not an array';
+}
+console.log('blind, given an array:', countBlind('[1,2,3]'));
+console.log('blind, given a number:', countBlind('9.5'));
+console.log('guarded, given a number:', countGuarded('9.5'));`,
+        expected: [
+          'blind, given a number: 9.50',
+          'blind crashed: TypeError',
+          'guarded, given an array: rejected: not a number',
+          'blind, given an array: 3',
+          'blind, given a number: undefined',
+          'guarded, given a number: rejected: not an array',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["Arrays have no `.toFixed`; numbers have no `.length`. One of those reads throws, the other just answers `undefined`. Which is which?"]),
+          H('Approach', ["`priceBlind` assumes a number: an array has no `toFixed` method, so calling it throws a `TypeError`, caught by the `try`. `countBlind` assumes an array: a number simply has no `length` property, so the read succeeds and quietly returns `undefined` — no crash at all. Both guarded versions check first and reject by name instead of guessing."]),
+          H('Solution', ["Two different failure shapes for the same mistake: a missing *method* throws, a missing *property* just answers `undefined`. Only the boundary check catches both the same way."],
+            `blind, given a number: 9.50
+blind crashed: TypeError
+guarded, given an array: rejected: not a number
+blind, given an array: 3
+blind, given a number: undefined
+guarded, given a number: rejected: not an array`),
+        ],
+      },
+      {
+        key: 't-unknown.v4', kind: 'predict', kindLabel: 'predict output', title: 'Predict: two levels deep into unvalidated JSON', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "One call throws — the `catch` decides what that prints.",
+        ]),
+        code: `function readBlind(json) {
+  const data = JSON.parse(json);
+  return data.a.b; // trusts two levels deep
+}
+function readGuarded(json) {
+  const data = JSON.parse(json);
+  if (data === null || typeof data !== 'object' || typeof data.a !== 'object' || data.a === null) {
+    return 'rejected: missing a';
+  }
+  if (typeof data.a.b === 'undefined') return 'rejected: missing a.b';
+  return data.a.b;
+}
+console.log('blind, full shape:', readBlind('{"a":{"b":7}}'));
+try {
+  console.log('blind, a is missing:', readBlind('{"c":1}'));
+} catch (e) {
+  console.log('deep crash:', e.name);
+}
+console.log('guarded, a is missing:', readGuarded('{"c":1}'));
+console.log('guarded, a present but b missing:', readGuarded('{"a":{}}'));
+console.log('guarded, full shape:', readGuarded('{"a":{"b":7}}'));`,
+        expected: [
+          'blind, full shape: 7',
+          'deep crash: TypeError',
+          'guarded, a is missing: rejected: missing a',
+          'guarded, a present but b missing: rejected: missing a.b',
+          'guarded, full shape: 7',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["`{\"c\":1}` has no `a`. What is `data.a`, and what happens when you read `.b` off that?"]),
+          H('Approach', ["Reading `data.a.b` is two dereferences, and only the full shape survives both. When `a` is missing, `data.a` is `undefined`, and reading `.b` off `undefined` throws — one level further than a single missing property would. The guarded version checks each level before touching the next, so it can name exactly which level failed."]),
+          H('Solution', ["A nested read fails two levels deep with one crash that names neither level; the boundary check that walks the same path one member at a time can say precisely which one was missing."],
+            `blind, full shape: 7
+deep crash: TypeError
+guarded, a is missing: rejected: missing a
+guarded, a present but b missing: rejected: missing a.b
+guarded, full shape: 7`),
         ],
       },
     ],

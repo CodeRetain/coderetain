@@ -8,8 +8,10 @@
       rerun that coalesces submits while a run is in flight
 - [x] mobile layout for the challenge grid — single column under 700px, and
       100dvh so the footer stops hiding under mobile URL bars
-- [ ] a couple more predict variants per concept; two feels thin once you've
-      seen both
+- [x] a couple more predict variants per concept — 31 new predicts (v3, plus v4
+      on the marquee concepts) across all four tracks, each calibrated by the
+      selftest and reviewed for repetition and harness honesty; variants can now
+      be any length ≥2 and vNext cycles them without a schema bump
 - [x] port selfTest to vitest so content edits are caught in CI
 - [x] the skill-map ring animation janks on the first paint occasionally — fixed:
       ring now commits an empty start frame (double rAF) before the transition

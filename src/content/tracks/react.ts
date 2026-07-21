@@ -306,6 +306,84 @@ function makePresence(registry) {
 }, [user]); // re-register when user changes`),
         ],
       },
+      {
+        key: 'r-stale.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the frozen mount log', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
+          "The `[]` effect below runs exactly once, right after the mount render, and stashes a closure in `captured` for later. Nothing ever runs that effect body again — watch what its stashed closure still says after the state moves on.",
+        ]),
+        code: MINI_SE + `
+
+const captured = [];
+
+function Watcher() {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    console.log('mount effect, count =', count);
+    captured.push(() => console.log('frozen count =', count));
+  }, []);
+  return { count: count, setCount: setCount };
+}
+
+const r = render(Watcher);
+r.act(() => r.output().setCount(1));
+r.act(() => r.output().setCount(2));
+console.log('live count =', r.output().count);
+captured[0]();`,
+        expected: ['mount effect, count = 0', 'live count = 2', 'frozen count = 0'],
+        tests: [],
+        hints: [
+          H('Nudge', ["The effect runs once, at mount, and never again. Whatever it closes over that render is what it prints when `captured[0]()` finally runs — no matter how many renders happen after."]),
+          H('Approach', ["Mount logs the effect's own line, capturing `count = 0` in the pushed closure. Two direct `setCount` calls move the rendered `count` to 2 — each act reads the current output, not a stale closure. `captured[0]` still holds the mount closure, so it reports `0`."]),
+          H('Solution', ["The live output moves normally; the closure the effect stashed once is frozen at whatever `count` was on the render that created it."],
+            `mount effect, count = 0
+live count = 2
+frozen count = 0`),
+        ],
+      },
+      {
+        key: 'r-stale.v4', kind: 'predict', kindLabel: 'predict output', title: 'Predict: replace vs transform, frozen either way', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
+          "Both `tickA` and `tickB` are created once, by a `[]` effect, and never replaced — both are stale closures. One of them still gets the right answer.",
+        ]),
+        code: MINI_SE + `
+
+let tickA, tickB;
+
+function DualCounter() {
+  const [a, setA] = useState(0);
+  const [b, setB] = useState(0);
+  useEffect(() => {
+    tickA = () => setA(a + 1); // stale closure: a is 0 in here, forever
+  }, []);
+  useEffect(() => {
+    tickB = () => setB((x) => x + 1); // updater: reads the live value at apply time
+  }, []);
+  return { a: a, b: b };
+}
+
+const r = render(DualCounter);
+r.act(() => tickA());
+r.act(() => tickA());
+r.act(() => tickA());
+console.log('direct value updater, a =', r.output().a);
+r.act(() => tickB());
+r.act(() => tickB());
+r.act(() => tickB());
+console.log('functional updater, b =', r.output().b);`,
+        expected: ['direct value updater, a = 1', 'functional updater, b = 3'],
+        tests: [],
+        hints: [
+          H('Nudge', ["`tickA` and `tickB` are both mount closures — same staleness. One of them reads `a` (or `b`) out of that closure to compute the next value; the other does not. Which?"]),
+          H('Approach', ["Every `tickA()` call reads the same frozen `a = 0` and queues `0 + 1`: three replacements, all the same value, so `a` reaches 1 and sticks. Every `tickB()` call queues an updater; React applies it to whatever `b` currently is, so three calls really add three."]),
+          H('Solution', ["The closure is stale either way — only the updater sidesteps reading from it."],
+            `direct value updater, a = 1
+functional updater, b = 3`),
+        ],
+      },
     ],
   },
   // ── 08 · Dependency arrays & Object.is ────────────────────────
@@ -511,6 +589,44 @@ useEffect(() => {
 }, []);`),
         ],
       },
+      {
+        key: 'r-deps.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: contents never matter, only identity', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "`config` is a fresh object literal, rebuilt inside the component on every render — but its contents never change. `stash` is declared once, outside the component, and this script writes into its field directly, in place, between renders, so the same object is passed as the dep every time. `Object.is` only ever compares the dep slot itself, never what is stored inside it.",
+        ]),
+        code: MINI_SE + `
+
+const stash = { id: 1 };
+
+function Widget() {
+  const [n, setN] = useState(0);
+  const config = { id: 1 }; // fresh object, same contents, every render
+  useEffect(() => { console.log('fresh literal effect, n =', n); }, [config]);
+  useEffect(() => { console.log('mutated-in-place effect, n =', n); }, [stash]);
+  return { n: n, setN: setN };
+}
+
+const r = render(Widget);
+stash.id = 2;
+r.act(() => r.output().setN(1));
+stash.id = 3;
+r.act(() => r.output().setN(2));
+console.log('final stash id =', stash.id);`,
+        expected: ['fresh literal effect, n = 0', 'mutated-in-place effect, n = 0', 'fresh literal effect, n = 1', 'fresh literal effect, n = 2', 'final stash id = 3'],
+        tests: [],
+        hints: [
+          H('Nudge', ["`config` is a new object every render, even though `{ id: 1 }` never stops equaling `{ id: 1 }` in the everyday sense. `stash` is the exact same object every render, even after its field is overwritten. Which one can `Object.is(prev, next)` ever call a match?"]),
+          H('Approach', ["Mount runs both effects, hook order. Every later render rebuilds `config` from scratch, so `[config]` fails `Object.is` and re-fires — its contents were never the point. `stash` is one object the whole script through; mutating `stash.id` changes what is inside it but not which object it is, so `[stash]` keeps matching and never re-fires again."]),
+          H('Solution', ["The fresh literal re-fires on every render despite unchanged contents; the stable reference stays silent despite two real content changes — deps compare identity, never contents."],
+            `fresh literal effect, n = 0
+mutated-in-place effect, n = 0
+fresh literal effect, n = 1
+fresh literal effect, n = 2
+final stash id = 3`),
+        ],
+      },
     ],
   },
   // ── 09 · State updates are queued ─────────────────────────────
@@ -697,6 +813,77 @@ function makeTally(stats) {
 }`),
         ],
       },
+      {
+        key: 'r-batch.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: one event, two update styles', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
+          "One event queues six updates across two pieces of state — three plain values for `a`, three updaters for `b` — and `act` folds all of it into a single render.",
+        ]),
+        code: MINI_S + `
+
+function Panel() {
+  const [a, setA] = useState(0);
+  const [b, setB] = useState(0);
+  console.log('render, a =', a, 'b =', b);
+  const bump = () => {
+    setA(a + 1); setA(a + 1); setA(a + 1);
+    setB((x) => x + 1); setB((x) => x + 1); setB((x) => x + 1);
+  };
+  return { a: a, b: b, bump: bump };
+}
+
+const r = render(Panel);
+r.act(() => r.output().bump());
+console.log('after one event, a =', r.output().a, 'b =', r.output().b);`,
+        expected: ['render, a = 0 b = 0', 'render, a = 1 b = 3', 'after one event, a = 1 b = 3'],
+        tests: [],
+        hints: [
+          H('Nudge', ["All three `setA` calls read the same `a` from this render's closure. All three `setB` calls are updaters. Fold each queue by itself before combining."]),
+          H('Approach', ["Six queued updates, one render: `setA` queues `[1, 1, 1]` — three replacements computed from the same stale `a = 0` — folding to 1. `setB` queues three transforms on top of 0, folding to 3."]),
+          H('Solution', ["Three direct calls collapse to the value they all compute once; three updaters compose into three real steps — in the same single render."],
+            `render, a = 0 b = 0
+render, a = 1 b = 3
+after one event, a = 1 b = 3`),
+        ],
+      },
+      {
+        key: 'r-batch.v4', kind: 'predict', kindLabel: 'predict output', title: 'Predict: a handler render vs a queued timeout', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
+          "This mini React only re-renders inside `act`'s callback or on an explicit `rerender()` call — nothing else pumps it. Track which `setN` call sits inside one of those, and which is just sitting in the queue, waiting.",
+          "Real React 18 does not share that limitation: automatic batching flushes the timeout's queued update on its own, no explicit `rerender()` needed. Waiting on `rerender()` here is a harness artifact — this mini React has no scheduler of its own to do that flush for you.",
+        ]),
+        code: MINI_S + `
+
+const stats = { renders: 0 };
+function Timer() {
+  stats.renders += 1;
+  const [n, setN] = useState(0);
+  return { n: n, setN: setN };
+}
+
+const r = render(Timer);
+r.act(() => { r.output().setN(r.output().n + 1); }); // inside the handler: act flushes it
+console.log('renders after the handler event:', stats.renders);
+
+setTimeout(() => { r.output().setN(r.output().n + 1); }, 2); // queued from outside any handler
+await new Promise((res) => setTimeout(res, 15));
+console.log('renders right after the timeout fires:', stats.renders);
+r.rerender();
+console.log('renders after the next rerender:', stats.renders);`,
+        expected: ['renders after the handler event: 2', 'renders right after the timeout fires: 2', 'renders after the next rerender: 3'],
+        tests: [],
+        hints: [
+          H('Nudge', ["`act` flushes as soon as its callback returns. The `setTimeout` callback runs on its own, much later, with nobody's `act` wrapped around it — so what flushes that update?"]),
+          H('Approach', ["Mount is render 1. `act`'s callback queues one update and `act` flushes it before returning: render 2. The timeout callback queues another update, but nothing calls `act` or `rerender` for it — the count holds at 2 until the explicit `r.rerender()` finally flushes it: render 3."]),
+          H('Solution', ["A handler-scoped update renders itself; a queued update from anywhere else waits for someone to ask for a render — in this harness. Real React 18 would flush that timeout's update on its own via automatic batching; needing `rerender()` here only reflects the mini-React's missing scheduler."],
+            `renders after the handler event: 2
+renders right after the timeout fires: 2
+renders after the next rerender: 3`),
+        ],
+      },
     ],
   },
   // ── 10 · useRef vs useState ───────────────────────────────────
@@ -850,6 +1037,45 @@ function makeTracker(stats) {
     return { label: 'n=' + n + ' prev=' + prev.current, set: setN };
   };
 }`),
+        ],
+      },
+      {
+        key: 'r-ref.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: a poke and a bump', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
+          "`Panel` logs its own render every time its body runs. `poke` mutates the ref directly; `bump` goes through `setState`. Watch which one adds a new render line.",
+        ]),
+        code: MINI_SR + `
+
+function Panel() {
+  const [state, setState] = useState(0);
+  const ref = useRef(0);
+  console.log('render: ref =', ref.current, 'state =', state);
+  return {
+    ref: ref,
+    state: state,
+    poke: () => { ref.current += 1; },
+    bump: () => setState((s) => s + 1),
+  };
+}
+
+const r = render(Panel);
+r.output().poke();
+r.output().poke();
+console.log('after two pokes:', 'ref =', r.output().ref.current, 'state =', r.output().state);
+r.act(() => r.output().bump());
+console.log('after one bump:', 'ref =', r.output().ref.current, 'state =', r.output().state);`,
+        expected: ['render: ref = 0 state = 0', 'after two pokes: ref = 2 state = 0', 'render: ref = 2 state = 1', 'after one bump: ref = 2 state = 1'],
+        tests: [],
+        hints: [
+          H('Nudge', ["Count the `render:` lines — one per body run, not one per write. `poke` writes `ref.current` twice. Does either write get one?"]),
+          H('Approach', ["`ref` is the same object every render, so reading `r.output().ref.current` after a poke sees the mutation immediately — no render required. But nothing about that write is loud: no new `render:` line. `bump` goes through `setState`, which does schedule one, and the body re-runs and re-logs."]),
+          H('Solution', ["Two pokes move the ref with zero renders; one bump moves the state with exactly one."],
+            `render: ref = 0 state = 0
+after two pokes: ref = 2 state = 0
+render: ref = 2 state = 1
+after one bump: ref = 2 state = 1`),
         ],
       },
     ],
@@ -1072,6 +1298,46 @@ function makeBeacon(bus) {
 }`),
         ],
       },
+      {
+        key: 'r-cleanup.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: both cleanups before either setup', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
+          "Two effects, same deps, same render. When `id` changes both are due — all due cleanups run first, then all due setups, each pass in hook order.",
+        ]),
+        code: MINI_SE + `
+
+function Session() {
+  const [id, setId] = useState(1);
+  useEffect(() => {
+    console.log('setup A', id);
+    return () => console.log('cleanup A', id);
+  }, [id]);
+  useEffect(() => {
+    console.log('setup B', id);
+    return () => console.log('cleanup B', id);
+  }, [id]);
+  return { next: setId };
+}
+
+const r = render(Session);
+console.log('-- change id --');
+r.act(() => r.output().next(2));`,
+        expected: ['setup A 1', 'setup B 1', '-- change id --', 'cleanup A 1', 'cleanup B 1', 'setup A 2', 'setup B 2'],
+        tests: [],
+        hints: [
+          H('Nudge', ["Both effects share `[id]`, so an `id` change makes both due at once. Does `cleanup B` wait for `setup A`, or does every cleanup go first?"]),
+          H('Approach', ["Mount runs both setups in hook order. On the change, React gathers every due effect, runs all their cleanups first — A's, then B's, both closing over the render they came from — and only then runs the new setups, A then B."]),
+          H('Solution', ["Cleanup never interleaves with setup across effects: both `cleanup` lines land before either `setup` line for the new render."],
+            `setup A 1
+setup B 1
+-- change id --
+cleanup A 1
+cleanup B 1
+setup A 2
+setup B 2`),
+        ],
+      },
     ],
   },
   // ── 12 · useMemo & referential identity ───────────────────────
@@ -1258,6 +1524,41 @@ function makeSearch(stats) {
 useEffect(() => {
   stats.syncs += 1;
 }, [visible]);`),
+        ],
+      },
+      {
+        key: 'r-memo.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: identity across two kinds of render', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "No logging inside the memo this time — the script compares the memoized object itself, by reference, across two different kinds of render.",
+        ]),
+        code: MINI_SM + `
+
+function Calc() {
+  const [n, setN] = useState(2);
+  const [noise, setNoise] = useState(0);
+  const heavy = useMemo(() => ({ squared: n * n }), [n]);
+  return { heavy: heavy, setN: setN, setNoise: setNoise };
+}
+
+const r = render(Calc);
+const first = r.output().heavy;
+r.act(() => r.output().setNoise(1));
+console.log('stable after an unrelated render:', Object.is(r.output().heavy, first));
+const second = r.output().heavy;
+r.act(() => r.output().setN(3));
+console.log('stable after a dep change:', Object.is(r.output().heavy, second));
+console.log('recomputed value:', r.output().heavy.squared);`,
+        expected: ['stable after an unrelated render: true', 'stable after a dep change: false', 'recomputed value: 9'],
+        tests: [],
+        hints: [
+          H('Nudge', ["`[n]` is the only dep. `setNoise` never touches `n`. What does `Object.is` say about two renders where the memo's own dep never moved?"]),
+          H('Approach', ["The noise render leaves `n` at 2, so `[n]` matches and the cache hands back the exact object from before — `Object.is` true. `setN(3)` changes the dep, so the memo recomputes a fresh object — `Object.is` false, and the new value reflects `3 * 3`."]),
+          H('Solution', ["Same reference through renders the memo doesn't care about; a fresh reference the moment its own dependency actually changes."],
+            `stable after an unrelated render: true
+stable after a dep change: false
+recomputed value: 9`),
         ],
       },
     ],

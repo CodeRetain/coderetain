@@ -259,6 +259,101 @@ function statusLine(session) {
 }`),
         ],
       },
+      {
+        key: 'v-ref.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the box printed vs the number read', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "A ref and the number inside it print very differently — and dropping the ref straight into arithmetic does not throw, it just does the wrong thing quietly.",
+        ]),
+        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
+let AE = null; const DEPS = new Map(); let IDS = 0;
+const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
+function ref(v) {
+  const id = IDS++;
+  return { get value() { if (AE) dep(id).add(AE); return v; },
+           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
+}
+// -- end harness --
+
+const count = ref(10);
+console.log('typeof count:', typeof count);
+console.log('logged bare:', count);
+console.log('logged .value:', count.value);
+
+const doubled = count + 1; // forgot .value: arithmetic on the box itself
+console.log('count + 1 (no .value):', doubled);
+
+const total = count.value + 1; // correct: arithmetic on the number
+console.log('count.value + 1:', total);`,
+        expected: [
+          'typeof count: object',
+          'logged bare: { value: 10 }',
+          'logged .value: 10',
+          'count + 1 (no .value): [object Object]1',
+          'count.value + 1: 11',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["`count` is the box; `count.value` is the number inside it. What does each one actually look like to `console.log` — and to `+`?"]),
+          H('Approach', ["Logging `count` shows the box itself: an object with one property. `count + 1` never unwraps that box — JS coerces the object to a string for `+`, so it concatenates instead of adding. Only `count.value + 1` reaches the number."]),
+          H('Solution', ["The bare ref prints as its own shape, `{ value: 10 }`; `.value` alone prints the number. Arithmetic on the box coerces it to `'[object Object]'` and concatenates; arithmetic on `.value` adds. Forgetting `.value` here doesn't crash — it silently becomes string math."],
+            `typeof count: object
+logged bare: { value: 10 }
+logged .value: 10
+count + 1 (no .value): [object Object]1
+count.value + 1: 11`),
+        ],
+      },
+      {
+        key: 'v-ref.v4', kind: 'predict', kindLabel: 'predict output', title: 'Predict: reassign the wire vs reassign the name', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "Track two different operations on `box`: writing through `.value`, and replacing `box` itself with a new ref. Only one of them is visible to code already holding the old box.",
+        ]),
+        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
+let AE = null; const DEPS = new Map(); let IDS = 0;
+const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
+function ref(v) {
+  const id = IDS++;
+  return { get value() { if (AE) dep(id).add(AE); return v; },
+           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
+}
+function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
+// -- end harness --
+
+let box = ref(1);
+const holder = box; // second name, same box
+watchEffect(() => console.log('effect reads:', box.value));
+
+box.value = 2; // write through the wire: the effect is watching this box
+console.log('after .value write, holder sees', holder.value);
+
+box = ref(9); // reassign the binding: box now names a brand new box
+console.log('after reassigning box, holder still sees', holder.value);
+
+box.value = 20; // this only moves the NEW box; the old one -- and its watcher -- never hears it
+console.log('box now', box.value, '| holder still', holder.value);`,
+        expected: [
+          'effect reads: 1',
+          'effect reads: 2',
+          'after .value write, holder sees 2',
+          'after reassigning box, holder still sees 2',
+          'box now 20 | holder still 2',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["`holder` was assigned before anything else happened. After `box = ref(9)`, does `holder` still point at the box the effect is watching?"]),
+          H('Approach', ["`box.value = 2` writes through the original box — the effect and `holder` both see it. `box = ref(9)` replaces what the name `box` points to; it does not touch the original box, so `holder` and the effect are untouched. The final write lands on the new box, which nothing is watching."]),
+          H('Solution', ["Writing through `.value` stays reactive for everyone holding that box. Reassigning the binding severs `box` from the box the effect and `holder` are still watching — the last write goes nowhere anyone can see."],
+            `effect reads: 1
+effect reads: 2
+after .value write, holder sees 2
+after reassigning box, holder still sees 2
+box now 20 | holder still 2`),
+        ],
+      },
     ],
   },
   // ── 14 · Destructuring reactive state ─────────────────────────
@@ -611,6 +706,46 @@ function useProfile(state) {
 const summary = computed(() => user.value + ' on ' + plan.value);`),
         ],
       },
+      {
+        key: 'v-destructure.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: a copied number vs a shared object', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "Neither `hits` nor `meta` is being tracked here — there is no effect in sight. The question is what each name actually holds after the destructure, and whether the later writes reach it.",
+        ]),
+        code: `// -- mini reactivity (Vue semantics) -- do not edit --
+let AE = null; const depMap = new WeakMap();
+function track(t, k) { if (!AE) return; let d = depMap.get(t); if (!d) depMap.set(t, (d = new Map())); let s = d.get(k); if (!s) d.set(k, (s = new Set())); s.add(AE); }
+function trigger(t, k) { const d = depMap.get(t), s = d && d.get(k); if (s) Array.from(s).forEach((f) => f()); }
+function reactive(o) {
+  return new Proxy(o, {
+    get(t, k, r) { track(t, k); return Reflect.get(t, k, r); },
+    set(t, k, v, r) { const old = t[k], ok = Reflect.set(t, k, v, r); if (old !== v) trigger(t, k); return ok; },
+  });
+}
+// -- end harness --
+
+const state = reactive({ hits: 0, meta: { tag: 'v1' } });
+const { hits, meta } = state; // hits: a number copy; meta: a shared object reference
+
+state.hits = 99;
+state.meta.tag = 'v2'; // mutates the object meta already points to
+
+console.log('proxy hits:', state.hits, '| destructured hits:', hits);
+console.log('proxy meta.tag:', state.meta.tag, '| destructured meta.tag:', meta.tag);`,
+        expected: [
+          'proxy hits: 99 | destructured hits: 0',
+          'proxy meta.tag: v2 | destructured meta.tag: v2',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["`hits` destructures a number; `meta` destructures an object. What gets copied out in each case — a value, or a reference?"]),
+          H('Approach', ["A primitive destructure copies the number itself, so `hits` is frozen at `0` no matter what `state.hits` becomes later. An object destructure copies the reference — `meta` and `state.meta` point at the exact same object, so mutating one's property shows up through the other."]),
+          H('Solution', ["Nothing here is reactive tracking — there's no effect. It's plain object identity: the number was copied and is stuck at `0`; the object reference was copied too, but since the underlying object is mutated (not replaced), both names still see the same live data."],
+            `proxy hits: 99 | destructured hits: 0
+proxy meta.tag: v2 | destructured meta.tag: v2`),
+        ],
+      },
     ],
   },
   // ── 15 · computed ─────────────────────────────────────────────
@@ -922,6 +1057,104 @@ function usePricing() {
   function setDiscount(d) { discount.value = d; }
   return { price, final, setDiscount };
 }`),
+        ],
+      },
+      {
+        key: 'v-computed.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: three reads, one evaluation, one never touched', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare.",
+          "`double` gets read three times. `triple` shares the same dependency but is never read at all.",
+        ]),
+        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
+let AE = null; const DEPS = new Map(); let IDS = 0;
+const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
+function ref(v) {
+  const id = IDS++;
+  return { get value() { if (AE) dep(id).add(AE); return v; },
+           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
+}
+function computed(getter) {
+  let dirty = true, cached; const id = IDS++;
+  const invalidate = () => { if (!dirty) { dirty = true; Array.from(dep(id)).forEach((f) => f()); } };
+  return { get value() { if (AE) dep(id).add(AE); if (dirty) { const p = AE; AE = invalidate; try { cached = getter(); } finally { AE = p; } dirty = false; } return cached; } };
+}
+// -- end harness --
+
+const price = ref(4);
+let evalsA = 0, evalsB = 0;
+const double = computed(() => { evalsA += 1; return price.value * 2; });
+const triple = computed(() => { evalsB += 1; return price.value * 3; }); // never read
+
+console.log('double:', double.value);
+console.log('double:', double.value);
+console.log('double:', double.value);
+console.log('double evaluated', evalsA, 'time(s)');
+console.log('triple evaluated', evalsB, 'time(s)');`,
+        expected: [
+          'double: 8',
+          'double: 8',
+          'double: 8',
+          'double evaluated 1 time(s)',
+          'triple evaluated 0 time(s)',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["`double` gets read three times; `triple` never gets read at all. How many times does each getter actually run?"]),
+          H('Approach', ["The first read of `double` evaluates and caches; the next two reads serve that cache — the getter never fires again without a dependency write."]),
+          H('Solution', ["Three reads, one evaluation: the cache absorbs the other two. `triple` depends on the same `price` but, unread, its getter never runs even once — a computed you never read costs nothing."],
+            `double: 8
+double: 8
+double: 8
+double evaluated 1 time(s)
+triple evaluated 0 time(s)`),
+        ],
+      },
+      {
+        key: 'v-computed.v4', kind: 'predict', kindLabel: 'predict output', title: 'Predict: two writes, one recompute', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare.",
+          "Between the two reads, `n` is written to twice. Track when the getter actually runs, not when `n` changes.",
+        ]),
+        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
+let AE = null; const DEPS = new Map(); let IDS = 0;
+const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
+function ref(v) {
+  const id = IDS++;
+  return { get value() { if (AE) dep(id).add(AE); return v; },
+           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
+}
+function computed(getter) {
+  let dirty = true, cached; const id = IDS++;
+  const invalidate = () => { if (!dirty) { dirty = true; Array.from(dep(id)).forEach((f) => f()); } };
+  return { get value() { if (AE) dep(id).add(AE); if (dirty) { const p = AE; AE = invalidate; try { cached = getter(); } finally { AE = p; } dirty = false; } return cached; } };
+}
+// -- end harness --
+
+const n = ref(2);
+let runs = 0;
+const square = computed(() => { runs += 1; return n.value * n.value; });
+console.log('read:', square.value, '| runs =', runs);
+
+n.value = 3;
+n.value = 4; // two writes before the next read
+console.log('after two writes, runs =', runs);
+
+console.log('read:', square.value, '| runs =', runs);`,
+        expected: [
+          'read: 4 | runs = 1',
+          'after two writes, runs = 1',
+          'read: 16 | runs = 2',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["A write only marks the computed dirty; it does not recompute. What does the second write find — a clean computed, or one already marked dirty?"]),
+          H('Approach', ["The first write flips `dirty` to true. The second write's invalidation checks `dirty` first and finds it already true, so it does nothing further — no second notification, no second run."]),
+          H('Solution', ["The getter runs exactly once per read that finds it dirty, no matter how many writes piled up first: once at the first read, then not again until the next read after both writes — using whatever `n` holds by then, `4`."],
+            `read: 4 | runs = 1
+after two writes, runs = 1
+read: 16 | runs = 2`),
         ],
       },
     ],
@@ -1250,6 +1483,60 @@ function wireAlarm(sensor, alarm) {
 }`),
         ],
       },
+      {
+        key: 'v-watch.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: three watchers, one write, who fires first', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "One simplification: this harness re-runs watchers synchronously on each write (Vue's `flush: 'sync'`). Subscribers fire in the order they subscribed — and a lazy `watch` subscribes at construction, before it ever calls back.",
+        ]),
+        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
+let AE = null; const DEPS = new Map(); let IDS = 0;
+const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
+function ref(v) {
+  const id = IDS++;
+  return { get value() { if (AE) dep(id).add(AE); return v; },
+           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
+}
+function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
+function watch(source, cb, opts) {
+  const getter = typeof source === 'function' ? source : () => source.value;
+  let oldVal;
+  const job = () => { const newVal = read(); if (newVal !== oldVal) { const prev = oldVal; oldVal = newVal; cb(newVal, prev); } };
+  function read() { const p = AE; AE = job; try { return getter(); } finally { AE = p; } }
+  oldVal = read();
+  if (opts && opts.immediate) cb(oldVal, undefined);
+}
+// -- end harness --
+
+const q = ref('a');
+watch(() => q.value, (next, prev) => console.log('watch (lazy):', prev, '->', next));
+watchEffect(() => console.log('effect:', q.value));
+watch(() => q.value, (next, prev) => console.log('watch (immediate):', prev === undefined ? 'none' : prev, '->', next), { immediate: true });
+
+console.log('-- setup done --');
+q.value = 'b';`,
+        expected: [
+          'effect: a',
+          'watch (immediate): none -> a',
+          '-- setup done --',
+          'watch (lazy): a -> b',
+          'effect: b',
+          'watch (immediate): a -> b',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["Which of the three watchers speaks up at setup, uninvited? And when `q.value` changes, does the order they were declared in decide who fires first — or the order they first subscribed?"]),
+          H('Approach', ["Only `watchEffect` and the immediate `watch` produce output at setup — the plain `watch` stays silent until its source moves. All three subscribed to `q` during their first tracked read at construction, in declaration order, so that is the firing order on the write."]),
+          H('Solution', ["Setup: the effect, then the immediate watcher's forced call — with no previous value. The write wakes subscribers in subscription order: the lazy watch first, then the effect, then the immediate watch."],
+            `effect: a
+watch (immediate): none -> a
+-- setup done --
+watch (lazy): a -> b
+effect: b
+watch (immediate): a -> b`),
+        ],
+      },
     ],
   },
   // ── 17 · deep vs shallow ──────────────────────────────────────
@@ -1512,6 +1799,58 @@ function useSettings() {
   next[key] = value;
   settings.value = next;
 }`),
+        ],
+      },
+      {
+        key: 'v-deep.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: mutating an array vs swapping it out', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "One simplification: this harness re-runs effects synchronously on each write (Vue's `flush: 'sync'`). Default Vue batches them to the microtask — that story is concept 18. Three writes happen here: an element write inside a deep array, the same kind of write inside a shallow ref's array, and a whole-array replace on the shallow ref.",
+        ]),
+        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
+let AE = null; const depMap = new WeakMap();
+function track(t, k) { if (!AE) return; let d = depMap.get(t) || (depMap.set(t, new Map()), depMap.get(t)); let s = d.get(k) || (d.set(k, new Set()), d.get(k)); s.add(AE); }
+function trigger(t, k) { const d = depMap.get(t), s = d && d.get(k); if (s) Array.from(s).forEach((f) => f()); }
+function reactive(o) { return new Proxy(o, { get(t, k) { track(t, k); const v = t[k]; return v && typeof v === 'object' ? reactive(v) : v; }, set(t, k, v) { const old = t[k]; t[k] = v; if (old !== v) trigger(t, k); return true; } }); }
+function shallowRef(v) { const c = { get value() { track(c, 'value'); return v; }, set value(n) { if (n !== v) { v = n; trigger(c, 'value'); } } }; return c; }
+function ref(v) { const wrap = (x) => (x && typeof x === 'object' ? reactive(x) : x); let val = wrap(v); const c = { get value() { track(c, 'value'); return val; }, set value(n) { const w = wrap(n); if (w !== val) { val = w; trigger(c, 'value'); } } }; return c; }
+function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
+// -- end harness --
+
+const deep = ref([1, 2]);
+const shallow = shallowRef([1, 2]);
+let deepRuns = 0, shallowRuns = 0;
+watchEffect(() => { deep.value[0]; deepRuns += 1; });
+watchEffect(() => { shallow.value[0]; shallowRuns += 1; });
+
+const before1 = deepRuns;
+deep.value[0] = 9; // element write inside a deep array
+console.log('deep element write triggered:', deepRuns > before1);
+
+const before2 = shallowRuns;
+shallow.value[0] = 9; // same kind of write inside a shallow ref's array
+console.log('shallow element write triggered:', shallowRuns > before2);
+console.log('shallow data is', shallow.value[0], 'but nobody was told');
+
+const before3 = shallowRuns;
+shallow.value = [9, 2]; // replace: the write a shallow ref can see
+console.log('shallow replace triggered:', shallowRuns > before3);`,
+        expected: [
+          'deep element write triggered: true',
+          'shallow element write triggered: false',
+          'shallow data is 9 but nobody was told',
+          'shallow replace triggered: true',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["Both effects read one index from their array — `deep.value[0]` and `shallow.value[0]` — at setup. Which of the two write paths lands on a proxy that can see an index write, and which one is a plain array with no trap at all?"]),
+          H('Approach', ["`deep` wraps its array the same way `reactive` wraps any nested object, so `deep.value[0] = 9` is a normal tracked property write — the deep effect re-runs. `shallow` only instruments `.value` itself; the array underneath is the raw, un-proxied object, so `shallow.value[0] = 9` mutates real data with no trap anywhere to notice. Only reassigning `shallow.value` to a whole new array touches the one thing a shallow ref tracks."]),
+          H('Solution', ["Array elements are just properties: a deep ref/reactive proxies them like any nested field, so writing into one is a tracked write. A shallowRef never wraps the array it holds, so the exact same kind of write is invisible — legal, silent, and provably wrong until the whole array is replaced."],
+            `deep element write triggered: true
+shallow element write triggered: false
+shallow data is 9 but nobody was told
+shallow replace triggered: true`),
         ],
       },
     ],
@@ -1840,6 +2179,64 @@ async function setAndRead(app, text) {
           H('Solution', ["The helper is the pattern every Vue test uses: write state, await the flush, assert on the output."],
             `await app.nextTick();
 return app.view();`),
+        ],
+      },
+      {
+        key: 'v-flush.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: sync code, the flush, and a macrotask', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "Three kinds of code are in flight: plain synchronous lines, an awaited `nextTick()`, and a `setTimeout(fn, 0)`. Work it in passes: everything synchronous first, then every microtask, and only then the timer.",
+        ]),
+        code: `// -- mini reactivity (real Vue batching: microtask flush) -- do not edit --
+let AE = null; const DEPS = new Map(); let IDS = 0;
+const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
+let queue = new Set(); let flushing = null;
+function queueJob(job) {
+  queue.add(job);
+  if (!flushing) flushing = Promise.resolve().then(() => { const jobs = Array.from(queue); queue.clear(); flushing = null; jobs.forEach((j) => j()); });
+}
+function nextTick() { return flushing || Promise.resolve(); }
+function ref(v) {
+  const id = IDS++;
+  return { get value() { if (AE) dep(id).add(AE); return v; },
+           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach(queueJob); } } };
+}
+function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
+// -- end harness --
+
+const n = ref(0);
+watchEffect(() => console.log('render:', n.value));
+n.value = 5;
+console.log('sync: still shows the pre-write render');
+
+setTimeout(() => console.log('macrotask (setTimeout 0)'), 0);
+
+(async () => {
+  await nextTick();
+  console.log('microtask (nextTick): flushed, render is caught up');
+})();
+
+console.log('sync end');`,
+        expected: [
+          'render: 0',
+          'sync: still shows the pre-write render',
+          'sync end',
+          'render: 5',
+          'microtask (nextTick): flushed, render is caught up',
+          'macrotask (setTimeout 0)',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["Three kinds of code are in flight: the plain synchronous lines, the awaited `nextTick()`, and a `setTimeout(fn, 0)`. Which finishes first — and does the timer ever get ahead of the microtask queue?"]),
+          H('Approach', ["All synchronous lines run first, including the log right before the IIFE suspends at `await` — the effect's re-run is only queued, not run yet. Once the synchronous code is done, microtasks drain: the flush runs the render job, then the awaited `nextTick()` resumes. Only after every microtask is gone does the `setTimeout` callback — a macrotask — get a turn."]),
+          H('Solution', ["Sync first, in program order; then the whole microtask queue drains, flush and all; the macrotask waits for every microtask to finish, even one scheduled for `0` ms."],
+            `render: 0
+sync: still shows the pre-write render
+sync end
+render: 5
+microtask (nextTick): flushed, render is caught up
+macrotask (setTimeout 0)`),
         ],
       },
     ],
