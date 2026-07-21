@@ -11,7 +11,7 @@ Here is exactly what's enforced, and where.
 | --- | --- | --- |
 | An infinite loop can't hang the page | Host sets a 2s timer and calls `worker.terminate()`; the UI reports "execution terminated at 2s" | `src/sandbox/runner.ts` `run()`; manual: submit `while(true){}` |
 | No state leaks between submissions | A fresh `new Worker(url)` per run, terminated on every exit path | `src/sandbox/runner.ts` — `finish()` always terminates |
-| Challenge code can't reach the network | `self.fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `indexedDB`, `caches` are set to `undefined` before user code runs, **and** the worker's own deploy CSP is `default-src 'none'` — no `connect-src` at all inside the sandbox scope | `src/sandbox/hardening.test.ts`; `vercel.json` |
+| Challenge code can't reach the network | `self.fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `indexedDB`, `caches` are set to `undefined` before user code runs, **and** the worker's own deploy CSP is `default-src 'none'` — no `connect-src` at all inside the sandbox scope | `src/sandbox/hardening.test.ts`; `public/_headers` |
 | A logging loop can't freeze the UI | `mkConsole` caps output at 500 lines and 2000 chars per line, then says it truncated | `src/sandbox/hardening.test.ts` |
 | Content stays calibrated | Every one of the 69 items is executed on each test run: stub must fail, solution must pass, predict output must match | `src/sandbox/selftest.test.ts` |
 
@@ -22,8 +22,9 @@ CSP is the real boundary but it lives in a response header, so it's absent in
 that ignores `worker-src`. Shadowing the globals inside the worker costs seven
 lines and covers those gaps. Neither is sufficient alone.
 
-The CSP ships in `vercel.json`. On Netlify or Cloudflare Pages the same policy
-goes in `public/_headers` instead — same directives, different file.
+The CSP ships in `public/_headers` — the production host is Cloudflare Pages
+(confirmed from live response headers, 2026-07-21). `vercel.json` carries the
+same policy for a Vercel deploy and must be kept in sync.
 
 ## Why the worker is a file, not a Blob
 
