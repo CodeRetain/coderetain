@@ -1,20 +1,23 @@
 # todo
 
-- [ ] extract the repeated inline-style token blocks into CSS modules — the st()
-      helper was meant to be temporary
-- [ ] debounce the run guard properly (the 250ms floor in the store is crude and
-      swallows a fast second run)
+- [x] extract the repeated inline-style token blocks into CSS modules — every
+      byte-identical repeat now lives in src/styles/ui.module.css (23 classes);
+      st() stays for genuine one-offs, near-duplicates deliberately not merged
+      to avoid pixel drift
+- [x] debounce the run guard properly — replaced the 250ms floor with a trailing
+      rerun that coalesces submits while a run is in flight
 - [x] mobile layout for the challenge grid — single column under 700px, and
       100dvh so the footer stops hiding under mobile URL bars
 - [ ] a couple more predict variants per concept; two feels thin once you've
       seen both
 - [x] port selfTest to vitest so content edits are caught in CI
-- [ ] the skill-map ring animation janks on the first paint occasionally, look
-      into it
+- [x] the skill-map ring animation janks on the first paint occasionally — fixed:
+      ring now commits an empty start frame (double rAF) before the transition
+      enables, so the fill animates from a painted state on every mount
 
 ## before launch
 
-- [ ] buy coderetain.dev (coderetain.com is taken; .app/.io as alternates)
+- [x] buy coderetain.dev (coderetain.com is taken) — bought .dev, .tech, and .app
 - [x] keyboard-nav + WCAG 2.2 AA pass — audited, fixed, and verified in-browser;
       see docs/A11Y.md for what's covered and what's honestly not
 - [ ] screen-reader session with a real JAWS/NVDA/VoiceOver user (the one a11y
