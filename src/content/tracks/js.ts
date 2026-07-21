@@ -3,7 +3,7 @@
 // stub fails its suite and every solution passes. Edits go through the
 // (future) content pipeline, not this file.
 import type { Concept } from '../../types';
-import { P, H, T } from '../parse';
+import { H, L, P, T } from '../parse';
 
 export const JS_CONCEPTS: Concept[] = [
   // ── 01 · Closures ─────────────────────────────────────────────
@@ -11,11 +11,35 @@ export const JS_CONCEPTS: Concept[] = [
     id: 'closures', num: '01', track: 'js', title: 'Closures & stale values',
     short: 'Bindings vs. values — why state leaks across instances and snapshots go stale.',
     lessonTitle: 'Closures capture bindings, not values',
-    lessonParas: P([
-      "A closure carries a live reference to the variables around it — the binding, not the value. Reading a captured variable gives whatever it holds at call time, and every function created in the same scope shares the same bindings.",
-      "That one fact explains both classic failure modes. First: state declared in a shared scope leaks — two counters closing over one module-level `count` are one counter with two faces. Second: `var` in a loop creates a single binding for the whole loop, so every callback pushed inside sees the final value; `let` mints a fresh binding per iteration.",
-      "The inverse bug is the stale snapshot: you copy a value out of a binding once — into a parameter, or a `const` inside a factory — and keep serving the copy while the source moves on. Function parameters always snapshot: `f(value)` hands over the value as of the call.",
-      "For every captured variable, decide which you mean: live (capture the binding, read late — reads track updates) or frozen (copy at creation — reads are stable). Most closure bugs are a mismatch between that intent and the mechanism.",
+    lessonBody: L([
+      "A closure carries a live reference to the variables around it — the binding, not the value. Reading a captured variable gives whatever the binding holds at call time, not what it held when the function was created:",
+      { code: `let greeting = 'hi';
+const speak = () => console.log(greeting); // captures the binding, not 'hi'
+greeting = 'hello';
+speak(); // → hello   (the read happens now, at call time)` },
+      "And every function created in the same scope shares the same bindings. That's the first classic failure mode: state declared in a shared scope leaks — two counters closing over one `count` are one counter with two faces:",
+      { code: `let count = 0; // one binding…
+const makeCounter = () => ({ inc: () => ++count });
+const a = makeCounter();
+const b = makeCounter();
+a.inc(); a.inc();
+b.inc(); // → 3   (…so b picks up where a left off)` },
+      "The same sharing hides in loops. `var` creates a single binding for the whole loop, so every callback pushed inside sees the final value; `let` mints a fresh binding per iteration:",
+      { code: `const fns = [];
+for (var i = 0; i < 3; i++) fns.push(() => i);
+fns.map((f) => f()); // → [3, 3, 3]   one shared i, read after the loop
+
+const gns = [];
+for (let j = 0; j < 3; j++) gns.push(() => j);
+gns.map((g) => g()); // → [0, 1, 2]   fresh j each pass` },
+      "The inverse bug is the stale snapshot: copy a value out of a binding once — into a parameter, or a `const` inside a factory — and you keep serving the copy while the source moves on. Parameters always snapshot: `f(value)` hands over the value as of the call:",
+      { code: `let mode = 'draft';
+const live = () => mode;               // reads the binding → tracks updates
+const frozen = ((m) => () => m)(mode); // parameter copied 'draft' → frozen
+mode = 'published';
+live();   // → 'published'
+frozen(); // → 'draft'   (the copy never hears about updates)` },
+      "So for every captured variable, decide which you mean: live (capture the binding, read late — reads track updates) or frozen (copy at creation — reads are stable). Most closure bugs are a mismatch between that intent and the mechanism. Run the combined example below, then go fix a real one:",
     ]),
     example: `function build() {
   const fns = [];
@@ -241,7 +265,7 @@ console.log(b.dec());`,
     id: 'arrays', num: '02', track: 'js', title: 'map / forEach / reduce returns',
     short: 'The three return contracts, and the accumulator everyone forgets to hand back.',
     lessonTitle: 'map, forEach, reduce: what comes back',
-    lessonParas: P([
+    lessonBody: L([
       "`map`, `forEach`, and `reduce` differ in exactly one contract: what comes back. `map` returns a new array, same length, element `i` = `fn(arr[i])` — use it only if you want that array. `forEach` returns `undefined`, always; it exists for side effects, so `const x = arr.forEach(...)` is a bug every time, and `return` inside the callback only skips that element — there is no `break`.",
       "`reduce` threads an accumulator: whatever the callback returns becomes `acc` for the next iteration. Forget the `return` — easy with braced arrows and object accumulators — and the next iteration receives `undefined`, then dies at `acc[key]`. Without a seed, element 0 becomes the initial `acc` and empty arrays throw: pass the seed.",
       "Two sharper edges. Callbacks receive `(value, index, array)` — so `arr.map(parseInt)` feeds the index in as a radix and returns `[10, NaN, 2]`. And none of the three await anything: an `async` callback gives `map` an array of promises, and gives `forEach` nothing you can wait for.",
@@ -392,7 +416,7 @@ undefined
     id: 'promises', num: '03', track: 'js', title: 'Promises & the microtask queue',
     short: 'Sync, then microtasks, then timers — and what await actually schedules.',
     lessonTitle: 'The microtask queue',
-    lessonParas: P([
+    lessonBody: L([
       "The event loop runs one macrotask to completion — the script itself, a timer callback, an I/O event — then drains the entire microtask queue, then moves on. Promise reactions (`.then`, `.catch`, `.finally`) and resumption after `await` are microtasks. `setTimeout(fn, 0)` is a macrotask: it waits behind every pending microtask.",
       "Three rules settle most ordering questions. One: synchronous code finishes first — including an `async` function's body up to its first `await`; calling one does not yield. Two: the microtask drain is exhaustive — microtasks queued during the drain run in the same drain, before any timer. Three: `await x` always suspends, even when `x` is not a promise; the rest of the function is queued as a microtask.",
       "The bugs follow mechanically. Calling an async function without `await` hands you a pending promise — `config.retries` on a promise is `undefined`. And `forEach(async ...)` fires every callback and returns immediately; nothing collects those promises, so the caller proceeds with whatever state existed synchronously.",
@@ -606,7 +630,7 @@ task: done via then`),
     id: 'this', num: '04', track: 'js', title: '`this` & call-sites',
     short: 'The receiver is chosen at the call-site — extraction loses it; bind and arrows pin it down.',
     lessonTitle: 'this is decided at the call-site',
-    lessonParas: P([
+    lessonBody: L([
       "`this` is an implicit argument, filled in at the call-site — never at the definition. `obj.method()` sets it to `obj`, the value left of the dot where the call happens. A plain `f()` supplies no receiver: in strict mode — module code, and this sandbox — `this` is `undefined`, and the first property read explodes.",
       "Extraction is the classic loss. `const f = obj.method; f()` runs the same body with no dot at the call-site, and passing `obj.method` as a callback is the same move — the plain call just happens inside someone else's code. The method never contained its object; the dot did.",
       "Three tools pin a receiver. `call` and `apply` choose one for a single invocation. `bind` returns a copy welded to a receiver — a later `call` cannot re-aim it. Arrows opt out entirely: no `this` of their own, they read the enclosing scope's, fixed at creation. That makes an arrow the right wrapper inside a method — and the wrong syntax for a method on an object literal.",
@@ -836,7 +860,7 @@ balance: 500 / balance: 500`),
     id: 'coercion', num: '05', track: 'js', title: '== vs === & coercion',
     short: 'What loose equality converts before comparing, why truthiness disagrees, and the one honest == idiom.',
     lessonTitle: 'What == does before it compares',
-    lessonParas: P([
+    lessonBody: L([
       "`===` asks two questions, in order: same type? same value? It never converts. It has one asterisk: `NaN === NaN` is `false` — `NaN` is the only value not equal to itself. `Object.is` repairs that (and, separately, tells `0` from `-0`).",
       "`==` runs a conversion algorithm first. `null` and `undefined` equal each other and nothing else — `null == 0` is `false`. When string meets number, the string becomes a number: `'' == 0` holds because `Number('')` is `0`. A boolean becomes a number before anything else, so `'1' == true` but `'true' == true` fails. The steps cascade — nobody predicts `==` by intuition, only by these rules.",
       "Truthiness is a third question, and it is not equality. `if (x)` runs ToBoolean; the falsy set is exactly `false`, `0`, `-0`, `0n`, `NaN`, `''`, `null`, `undefined`. So `'0'` is truthy even though `'0' == false` — the two tests disagree. `+` has its own trap: one string operand makes it concatenation, so `'2' + 1` is `'21'` while `'2' - 1` is `1`.",
@@ -974,7 +998,7 @@ D: false`),
     id: 'tdz', num: '06', track: 'js', title: 'Hoisting, TDZ & var/let/const',
     short: 'What the engine registers before your first line runs — undefined vars, dead zones, whole-hoisted functions.',
     lessonTitle: 'Declarations run before your code does',
-    lessonParas: P([
+    lessonBody: L([
       "Before a scope runs its first line, the engine has already registered every declaration in it. What differs is the state each binding starts in. `var` is function-scoped and pre-initialized to `undefined`: read it above its line and you get `undefined`, never a crash. Blocks do not contain it — a `var` inside an `if` is the same variable everywhere in the function.",
       "`let` and `const` are registered too — the name is claimed from the top of the block — but stay uninitialized until their line executes. That gap is the temporal dead zone: touching the name throws `ReferenceError`, and that includes `typeof`, the one place `typeof` stops being safe. A truly undeclared name still gives `'undefined'`; a TDZ name throws.",
       "Function declarations hoist whole, body included, so a call above the line works. A function expression assigned to a variable follows the variable's rules instead: with `var` the name holds `undefined` and calling it is a `TypeError`; with `let` or `const` the call lands in the dead zone — `ReferenceError`.",

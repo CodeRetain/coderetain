@@ -7,7 +7,7 @@
 // (Vue's flush: 'sync') and say so wherever timing is visible; concept 18
 // ships the real microtask batching queue plus nextTick.
 import type { Concept } from '../../types';
-import { P, H, T } from '../parse';
+import { H, L, P, T } from '../parse';
 
 export const VUE_CONCEPTS: Concept[] = [
   // ── 13 · ref & .value ─────────────────────────────────────────
@@ -15,7 +15,7 @@ export const VUE_CONCEPTS: Concept[] = [
     id: 'v-ref', num: '13', track: 'vue', title: 'ref, .value, and losing it',
     short: 'The box, the wire, and the copies that quietly go stale.',
     lessonTitle: 'A ref is a box; .value is the wire',
-    lessonParas: P([
+    lessonBody: L([
       "`ref(v)` returns an object with one tracked property. Reading `count.value` registers whoever is currently watching; writing it notifies them. Templates unwrap refs automatically — script does not. In script the ref is the box and `.value` is the live wire; everything else is a copy.",
       "Copying out is snapshotting: `const n = count.value` moves the number, not the wire — `n` stays frozen while the ref moves on. Passing `count.value` into a function does the same thing, because parameters always snapshot. This is the JS closures lesson wearing Vue clothes: capture the binding (the ref) for live reads, copy the value for frozen ones.",
       "The other way to lose the wire is to replace the box: `count = ref(0)` or `count += 1` reassigns the local binding. Consumers holding the original ref keep reading the original ref. With `const` you get a TypeError; with `let` you get silence and a dead view — the worse of the two.",
@@ -361,7 +361,7 @@ box now 20 | holder still 2`),
     id: 'v-destructure', num: '14', track: 'vue', title: 'Destructuring kills reactivity',
     short: 'Why const { count } = state goes dead, and the toRefs escape hatch.',
     lessonTitle: 'Destructuring reads once — and the wire is cut',
-    lessonParas: P([
+    lessonBody: L([
       "`reactive(obj)` hands back a Proxy; the tracking lives in the property get on that proxy. `state.count` inside an effect subscribes the effect. `const { count } = state` performs that same get exactly once, at destructure time, and binds a plain number. From then on nothing you do to `count` involves the proxy — the wire is cut.",
       "Spreading is destructuring in bulk: `{ ...state }` reads every property once and builds a dead plain object. The nasty part is what happens downstream — a `computed` over dead primitives evaluates once, registers zero dependencies, and is frozen forever. No warning; it just never updates again.",
       "`toRefs(state)` is the escape hatch: it mints one ref per key whose `.value` reads and writes go through the proxy. Those refs you can destructure, return from composables, and pass around freely — they stay wired both directions. The alternative is just as good: keep the proxy and read `state.count` inside the computed or effect, where the get is live.",
@@ -753,7 +753,7 @@ proxy meta.tag: v2 | destructured meta.tag: v2`),
     id: 'v-computed', num: '15', track: 'vue', title: 'computed: lazy and cached',
     short: 'Evaluates on first read, caches until a dependency moves — and the plain variable it cannot see.',
     lessonTitle: 'computed evaluates when read, not when written',
-    lessonParas: P([
+    lessonBody: L([
       "`computed(getter)` does nothing at creation. The getter runs on the first `.value` read; while it runs, every reactive read inside is tracked as a dependency, and the result is cached. Further reads serve the cache. That is the whole contract: lazy, then cached.",
       "A dependency write does not recompute anything — it only marks the computed dirty and notifies its subscribers. The recompute happens at the next read. This is why a computed you never read costs nothing, and why an expensive getter behind three reads runs once, not three times. A method call, by contrast, recomputes on every call, every render.",
       "The cache has one blind spot: it only invalidates on tracked reads. A getter that reads a plain module variable — `let discount = 0.1` — captures whatever it holds at evaluation time and never hears about reassignment. The computed is not broken; the dependency is invisible. Every input to a getter must be reactive: a `ref`, a `reactive` property, or another computed.",
@@ -1164,7 +1164,7 @@ read: 16 | runs = 2`),
     id: 'v-watch', num: '16', track: 'vue', title: 'watch vs watchEffect',
     short: 'Auto-tracked and eager versus explicit sources with old and new — and the source that silently dies.',
     lessonTitle: 'Two watchers, two contracts',
-    lessonParas: P([
+    lessonBody: L([
       "`watchEffect(fn)` runs `fn` immediately and subscribes to every reactive read it makes — no source list, no old value. `watch(source, cb)` is the opposite contract: it tracks only the source, stays quiet until the source changes, and hands the callback `(newValue, oldValue)`. Eager and broad versus lazy and precise.",
       "The breadth of `watchEffect` is the trap. An effect that reads `draft.value` and `theme.value` re-fires when either moves — your autosave now saves on theme toggles. And because it fires once at setup, side effects run before anything changed. If the reaction should follow *one* thing, or needs the previous value, or must not fire at wiring time, that is `watch` by definition; `{ immediate: true }` opts back into the setup call when you want it.",
       "The source argument has a shape rule: a ref, or a getter function — something `watch` can call again later. `watch(count.value, cb)` passes today's number; a number cannot be re-read, so the watcher never fires again. Vue warns about this one in dev; the bug ships when the warning is ignored.",
@@ -1544,7 +1544,7 @@ watch (immediate): a -> b`),
     id: 'v-deep', num: '17', track: 'vue', title: 'Deep vs shallow reactivity',
     short: 'Nested mutations that notify, shallow ones that go silent, and the replace-the-object fix.',
     lessonTitle: 'How deep does the tracking go?',
-    lessonParas: P([
+    lessonBody: L([
       "`reactive(obj)` proxies deeply: reading `state.user.name` inside an effect tracks the nested property itself, and mutating it — however deep — notifies. `ref(obj)` does the same by wrapping its object value in `reactive`. Deep is the default, and it is why ordinary mutation code mostly just works.",
       "`shallowRef(obj)` opts out: only `.value` — the reference itself — is tracked. Mutate `stats.value.views` and the data changes but no notification fires; the effect that rendered `views: 0` keeps standing in front of data that now says 1. No error and no warning: the mutation is legal, just invisible.",
       "The contract with shallow state is *replace, don't mutate*: build a new object and assign it to `.value`. The identity change is the one thing a shallow ref can see. This is the same discipline React state demands everywhere — Vue's deep reactivity is the convenience; shallow is where you trade it back for performance on large or externally-managed objects.",
@@ -1860,7 +1860,7 @@ shallow replace triggered: true`),
     id: 'v-flush', num: '18', track: 'vue', title: 'Effects flush on the microtask',
     short: 'Why three writes cost one render, why sync reads see the old frame, and what nextTick awaits.',
     lessonTitle: 'Writes are sync; reactions are batched',
-    lessonParas: P([
+    lessonBody: L([
       "Real Vue does not re-run watchers and re-render synchronously on every write. A write queues the subscriber jobs and schedules one flush on the microtask queue; further writes in the same synchronous run join the same flush, deduplicated. Three mutations, one render — this is the promises-and-microtasks lesson powering a framework.",
       "The visible consequence: right after a mutation, anything derived from rendering — the DOM, a rendered string, a measured size — still shows the previous frame. The data is current; the *reaction* has not run yet. Reading render output synchronously after a write is reading the past.",
       "`nextTick()` returns a promise that settles after the pending flush. `await nextTick()` is the fence: mutate, await, then read the updated output. Any code that mutates state and then inspects the result of rendering needs that fence — most famously tests, which is where this bug is usually met.",

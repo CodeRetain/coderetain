@@ -17,11 +17,21 @@ export function LessonView() {
         <span className={ui.monoMuted11}>{c.num} · {c.title}</span>
       </div>
       <h1 style={st("margin:0 0 18px;font-size:24px;font-weight:700;letter-spacing:-0.4px;line-height:1.25")}>{c.lessonTitle}</h1>
-      <RichText
-        paras={c.lessonParas}
-        paraStyle="margin:0 0 14px;font-size:15px;line-height:1.7;color:#cdd7e0;text-wrap:pretty"
-        codeStyle={`font-family:${MONO};font-size:12.5px;background:#161c24;border:1px solid #232a34;border-radius:4px;padding:1px 5px;color:#8fd8cf;white-space:nowrap`}
-      />
+      {c.lessonBody.map((b, i) =>
+        b.kind === "code" ? (
+          <pre
+            key={i}
+            style={st(`margin:2px 0 16px;padding:11px 15px;background:#0d1117;border:1px solid #232a34;border-radius:8px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:#cdd7e0;overflow-x:auto;tab-size:2`)}
+          >{b.code}</pre>
+        ) : (
+          <RichText
+            key={i}
+            paras={[b.parts]}
+            paraStyle="margin:0 0 12px;font-size:15px;line-height:1.7;color:#cdd7e0;text-wrap:pretty"
+            codeStyle={`font-family:${MONO};font-size:12.5px;background:#161c24;border:1px solid #232a34;border-radius:4px;padding:1px 5px;color:#8fd8cf;white-space:nowrap`}
+          />
+        ),
+      )}
       <ExampleRunner example={c.example} />
       <div style={st("display:flex;align-items:center;gap:14px;margin-top:26px")}>
         <button autoFocus className="hbright" onClick={store.startChallenge} style={st("display:inline-flex;align-items:center;gap:9px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:8px 18px;font-size:13.5px;font-weight:650")}>

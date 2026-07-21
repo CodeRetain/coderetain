@@ -3,7 +3,7 @@
 // unions, exhaustiveness, structural typing); lessons carry the type-level
 // story. Same calibration rules as tracks/js.ts.
 import type { Concept } from '../../types';
-import { P, H, T } from '../parse';
+import { H, L, P, T } from '../parse';
 
 export const TS_CONCEPTS: Concept[] = [
   // ── 19 · Narrowing ────────────────────────────────────────────
@@ -11,7 +11,7 @@ export const TS_CONCEPTS: Concept[] = [
     id: 't-narrow', num: '19', track: 'ts', title: 'Narrowing is runtime code',
     short: 'The guards the checker trusts — typeof, Array.isArray, equality — and the traps inside typeof.',
     lessonTitle: 'The guards the checker trusts',
-    lessonParas: P([
+    lessonBody: L([
       "TypeScript's narrowing is control-flow analysis over code that actually runs. Write `if (typeof x === 'string')` and the checker narrows `x` from `string | number` to `string` inside the branch — but the thing doing the work at runtime is the `typeof` check itself. The types compile away; the guard stays, and the guard is what keeps the union safe.",
       "The guards have quirks the checker knows by heart, so you must too. `typeof null` is `'object'` — a decades-old accident the language keeps — so a `typeof x === 'object'` branch admits `null`, and TS narrows it to `object | null`, not `object`. Arrays answer `'object'` too: `Array.isArray` is the real array guard. And `typeof NaN` is `'number'` — spotting NaN takes `Number.isNaN`, not a type guard.",
       "Every narrowing construct is ordinary runtime code: `typeof` for primitives, `Array.isArray` for arrays, `in` for members, `instanceof` for prototypes, `===` against literals. A custom predicate — `function isUser(x): x is User` — is just a boolean function the checker chooses to believe. If the body lies, the types lie with it.",
@@ -214,7 +214,7 @@ plain value`),
     id: 't-union', num: '20', track: 'ts', title: 'Discriminated unions',
     short: 'A shared literal kind field, switched on before any variant field is touched.',
     lessonTitle: 'One field decides the shape',
-    lessonParas: P([
+    lessonBody: L([
       "A discriminated union gives every variant one shared literal field: `{ kind: 'circle'; radius: number } | { kind: 'square'; size: number }`. That `kind` is the only member you may touch before narrowing — it exists on every variant, and its value tells you which one you are holding.",
       "Switch on the discriminant and the checker narrows each `case` to a single variant: inside `case 'circle'` there is a `radius` and no `size`. The narrowing mirrors runtime exactly, because each object really does carry only its own variant's fields.",
       "Skip the switch and read `.radius` on whatever arrived, and TS errors — but plain JS answers `undefined`. That is the nastiest leak in the language: no throw at the read, just `undefined` sliding into `Math.PI * undefined` and surfacing later as `NaN` in a total nobody can trace back.",
@@ -451,7 +451,7 @@ true kind, refund: refund`),
     id: 't-exhaust', num: '21', track: 'ts', title: 'Exhaustiveness & never',
     short: 'The default-throw that turns a forgotten variant into a loud failure instead of undefined.',
     lessonTitle: 'Make the missing case loud',
-    lessonParas: P([
+    lessonBody: L([
       "`never` is TypeScript's type for values that cannot exist. When a `switch` covers every variant of a union, the value left over in `default` has type `never` — there is nothing it could be. Exhaustiveness checking builds on that: `function assertNever(x: never): never { throw new Error(...) }` only compiles in a default branch once every case is handled.",
       "The payoff arrives at change time. Add `'refunded'` to a status union and every switch that funnels its default into `assertNever` becomes a compile error listing exactly where code is missing. Without it, the new variant silently falls out the bottom of every switch in the codebase.",
       "In plain JS the compile error is gone, but the runtime half survives: a `default` that throws. A switch that just ends returns `undefined` for anything unmatched — no crash at the switch, just `undefined` handed onward to fail somewhere far away, or worse, to render. The throwing default converts that silent leak into a loud, named failure at the exact line the model outgrew.",
@@ -676,7 +676,7 @@ strict caught: unhandled light: flashing`),
     id: 't-structural', num: '22', track: 'ts', title: 'Structural, not nominal',
     short: 'Shapes match by members, not names — extra properties welcome, constructor names irrelevant.',
     lessonTitle: 'Types match by shape',
-    lessonParas: P([
+    lessonBody: L([
       "TypeScript's types are structural: compatibility is decided by members, not names. If it has `x: number` and `y: number`, it is a `Point` — whether or not it says so, whatever class made it. Two identical interfaces with different names are one type wearing two hats.",
       "Extra members are compatible: `{ x, y, hp, name }` passes anywhere a `Point` is wanted. The famous exception is freshness — pass an object literal directly and TS runs excess-property checks, rejecting `{ x: 1, y: 2, z: 3 }`; assign the same value to a variable first and it sails through. The literal check exists to catch typos, not to make the system nominal.",
       "At runtime there are no types at all — only properties, own or inherited. The runtime mirror of structural typing is the member check: does this value have the members I need, with the right `typeof`? What a value can do is decided by what it has, never by what its constructor is called — and members living on the prototype count in full.",
@@ -863,7 +863,7 @@ own speak, no prototype needed: says hi`),
     id: 't-unknown', num: '23', track: 'ts', title: 'unknown vs any is a discipline',
     short: 'any defers the crash; unknown forces the guard — validate at the boundary, trust inside.',
     lessonTitle: 'Validate at the boundary',
-    lessonParas: P([
+    lessonBody: L([
       "`any` and `unknown` both mean 'could be anything'; they differ in who pays. `any` switches the checker off — every member access, every call, all of it allowed, `config.hots.port` included. The bill arrives at runtime as a `TypeError` three calls deep, with a stack trace pointing nowhere near the actual mistake.",
       "`unknown` is the same ignorance kept honest: you can hold it, pass it, compare it — but touch a member and TS refuses until you narrow. The type makes the guard mandatory; the guard is runtime code that survives compilation.",
       "`JSON.parse` returns `any` — the standard library's biggest lie. Treat the result as `unknown` and it becomes a boundary: parse, validate the shape, throw a named error saying what is wrong, and only then let the value into typed code. At runtime the difference is where failure lands — a validated boundary fails immediately and says why; trusted data fails later, deeper, and says `undefined`.",

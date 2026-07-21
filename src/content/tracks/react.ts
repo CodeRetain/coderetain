@@ -4,7 +4,7 @@
 // embed the mini-React harness below (a "do not edit" block, like fakeFetch
 // in the js track) and drive plain function components through it.
 import type { Concept } from '../../types';
-import { P, H, T } from '../parse';
+import { H, L, P, T } from '../parse';
 
 // One mini-React harness, reused and trimmed per item (each stub embeds only
 // the hooks its scenario touches). Faithful to React for everything the items
@@ -104,7 +104,7 @@ export const REACT_CONCEPTS: Concept[] = [
     id: 'r-stale', num: '07', track: 'react', title: 'Stale closures in effects',
     short: 'Why the interval sees count = 0 forever — and the updater that ends it.',
     lessonTitle: 'Effects capture the render that made them',
-    lessonParas: P([
+    lessonBody: L([
       "Every render is a fresh call of your component function. State arrives as plain locals — `const [count, setCount] = useState(0)` hands over this render's snapshot — and every function created in the body closes over those locals. The function you pass to `useEffect` is no exception: it captures this render's values, permanently.",
       "An effect with `[]` deps runs once and is never replaced. Whatever it registers — an interval, a subscription, a listener — keeps calling the mount render's closure, so `setCount(count + 1)` in there reads `count = 0` on every tick. The counter reaches 1 and sticks. The events are fine; the closure is just old.",
       "Two honest exits. If the callback only writes state, switch to the functional updater: `setCount((c) => c + 1)` reads nothing from the closure — React supplies the current value at apply time. If the callback must read state, the closure itself has to be replaced: put the value in the deps array and let cleanup-plus-re-run swap in a fresh one on every change.",
@@ -391,7 +391,7 @@ functional updater, b = 3`),
     id: 'r-deps', num: '08', track: 'react', title: 'Dependency arrays & Object.is',
     short: 'One Object.is per slot decides every re-run — primitives can win it, fresh objects never do.',
     lessonTitle: 'Deps are compared with Object.is',
-    lessonParas: P([
+    lessonBody: L([
       "After a render, React walks each effect's deps array and compares it slot by slot against the previous render's array, using `Object.is`. Any slot differs: cleanup, then re-run. All equal: skip. No array at all means re-run after every render, and `[]` means never again — that comparison is the entire re-run policy.",
       "`Object.is` is identity, not deep equality. Primitives compare by value, so `'pro'` matches `'pro'` and `42` matches `42`. Objects, arrays, and functions compare by reference — and the component body rebuilds them every render, so `{ id }` never matches last render's `{ id }`. An inline object dep re-fires the effect on every render, including renders caused by state it never touches.",
       "A missing dep is the same comparison failing the other way: the effect reads a value React is not watching, so nothing re-runs when it changes and the old closure serves stale reads — concept 07, self-inflicted.",
@@ -634,7 +634,7 @@ final stash id = 3`),
     id: 'r-batch', num: '09', track: 'react', title: 'State updates are queued',
     short: 'Three setCount(count + 1) calls, one render, +1 — values replace, updaters transform.',
     lessonTitle: 'setState queues; updaters compose',
-    lessonParas: P([
+    lessonBody: L([
       "`setCount(x)` assigns nothing. It queues an update and requests a render; until that render commits, `count` in your handler keeps this render's value. And React batches: every update queued during one event is paid for with a single re-render.",
       "At render time the queue folds in order. A plain value means replace: three `setCount(count + 1)` calls queue `1, 1, 1` — each one read the same stale `count = 0` — and the fold ends at 1. An updater function means transform: `setCount((c) => c + 1)` receives the previous queue result, so three of them end at 3.",
       "Mixed queues fold the same way: `setCount(5)` then `setCount((c) => c + 1)` is 6. A value wipes everything before it; an updater builds on it. That is the entire rule — and it is why reading state right after a `set` call still shows the old value: the fold has not run yet.",
@@ -891,7 +891,7 @@ renders after the next rerender: 3`),
     id: 'r-ref', num: '10', track: 'react', title: 'useRef vs useState',
     short: 'State re-renders, refs persist in silence, locals reset — pick the box by who reads it.',
     lessonTitle: 'Three kinds of box',
-    lessonParas: P([
+    lessonBody: L([
       "A component has three places to keep a value, split by two questions: does it survive the next render, and does writing it cause one. A plain local survives nothing — the body re-runs and rebuilds it. State survives and re-renders: the setter queues a render, and the next call of the body sees the new value. A ref survives and stays silent: `ref.current = x` takes effect immediately, and React is not told.",
       "`useRef(init)` returns the same `{ current }` object on every render — identity is the point, and `init` only counts the first time. Because mutation is invisible, a ref that feeds the output produces a lying UI: the number moves, the render does not, and the screen catches up only when something unrelated happens to re-render.",
       "So choose by reader. Rendered by the component: state, no exceptions. Read only by effects, callbacks, or bookkeeping — previous values, timer ids, has-this-run flags: a ref. Recomputed fresh from other values each render: a plain local; it never needed to survive.",
@@ -1085,7 +1085,7 @@ after one bump: ref = 2 state = 1`),
     id: 'r-cleanup', num: '11', track: 'react', title: 'Effect cleanup ordering',
     short: 'Cleanup N runs before effect N+1, and at unmount — return the release or leak.',
     lessonTitle: 'Cleanup pairs with its own render',
-    lessonParas: P([
+    lessonBody: L([
       "Whatever an effect returns becomes its cleanup, and React calls it at exactly two moments: right before that effect re-runs, and at unmount. The pairing is per render: the cleanup closes over the same values as the setup it undoes, so it releases exactly what that run acquired — the old room, the old id, the old listener.",
       "The ordering is the safety guarantee. Render N+1 commits, then cleanup N runs, then effect N+1 — old subscription out before the new one in, never two live setups from the same effect, nothing surviving unmount. With several effects in one component, all due cleanups run first, then the setups, each pass in hook order.",
       "The leak is the default. `subscribe` without returning the unsubscribe means every re-run stacks one more live subscription and unmount abandons them all. It passes every quick test — one mount, no changes — and surfaces later as double-fired handlers and counts that drift.",
@@ -1345,7 +1345,7 @@ setup B 2`),
     id: 'r-memo', num: '12', track: 'react', title: 'useMemo & referential identity',
     short: 'Cache by deps: skip the recompute and keep one identity for everything downstream.',
     lessonTitle: 'useMemo caches by deps',
-    lessonParas: P([
+    lessonBody: L([
       "`useMemo(fn, deps)` calls `fn` during render and keeps the result. On later renders React compares deps slot by slot with `Object.is`: all equal hands back the cached value — the same reference, zero calls — and any change runs `fn` again and replaces the cache.",
       "That buys two different things. Skipped work: an expensive derive stops re-running on renders that did not touch its inputs. Stable identity: without the memo, `rows.filter(...)` builds a new array every render — equal contents, fresh reference — and every downstream `Object.is` sees change where there is none: effect deps re-fire, memoized children re-render.",
       "The failure modes are symmetric. Deps too narrow: a stale value served after an input changed. Deps that are fresh references: recompute on every render — a memo with an object literal in its deps is no memo at all; it moved the churn one hook up.",

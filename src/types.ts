@@ -10,6 +10,11 @@ export interface Part {
 
 export type Paragraph = Part[];
 
+/** A lesson-body block: a prose paragraph or a display code snippet. */
+export type LessonBlock =
+  | { kind: "p"; parts: Paragraph }
+  | { kind: "code"; code: string };
+
 export interface Hint {
   label: string;
   paras: Paragraph[];
@@ -60,7 +65,7 @@ export interface Concept {
   title: string;
   short: string;
   lessonTitle: string;
-  lessonParas: Paragraph[];
+  lessonBody: LessonBlock[];
   example: string;
   intro: Item;
   variants: [Item, Item, ...Item[]];
