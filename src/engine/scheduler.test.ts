@@ -38,7 +38,7 @@ describe("applyIntro", () => {
 });
 
 describe("applyReviewPass", () => {
-  it("hard: 1.0d → 2.1d, reps+1, vNext flips", () => {
+  it("hard: 1.0d → 2.1d, reps+1, vNext increments", () => {
     const { mem: m, outcome } = applyReviewPass(mem({ reps: 1 }), { easy: false, now: T0 });
     expect(m.stability).toBe(2.1); // 1*(2.2-0.09)=2.11 → 2.1
     expect(m.reps).toBe(2);
@@ -49,7 +49,7 @@ describe("applyReviewPass", () => {
   it("easy stacks an extra ×1.3", () => {
     const { mem: m } = applyReviewPass(mem({ reps: 1, vNext: 1 }), { easy: true, now: T0 });
     expect(m.stability).toBe(2.7); // 2.11*1.3=2.743 → 2.7
-    expect(m.vNext).toBe(0);
+    expect(m.vNext).toBe(2);
   });
 });
 

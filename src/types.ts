@@ -63,7 +63,7 @@ export interface Concept {
   lessonParas: Paragraph[];
   example: string;
   intro: Item;
-  variants: [Item, Item];
+  variants: [Item, Item, ...Item[]];
 }
 
 /** Per-concept memory record. Defaults live in engine/scheduler. */

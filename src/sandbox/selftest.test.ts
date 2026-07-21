@@ -32,7 +32,7 @@ function runWorker(payload: Payload): Promise<WorkerResult> {
 
 describe("content selfTest", () => {
   for (const c of CONCEPTS) {
-    for (const itm of [c.intro, c.variants[0], c.variants[1]]) {
+    for (const itm of [c.intro, ...c.variants]) {
       if (itm.kind === "predict") {
         it(`${itm.key}: predicted output matches`, async () => {
           const r = await runWorker({ mode: "exec", code: itm.code });

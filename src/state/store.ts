@@ -266,16 +266,18 @@ class Store {
     if (!c) return;
     this.enterItem(c.id, memOf(this.state.mem, c.id).reps > 0 ? "practice" : "intro", 0);
   };
-  reviewNow = (id: string) =>
-    this.enterItem(id, "review", memOf(this.state.mem, id).vNext % 2);
+  reviewNow = (id: string) => {
+    const c = this.concepts.find((x) => x.id === id);
+    this.enterItem(id, "review", memOf(this.state.mem, id).vNext % (c ? c.variants.length : 1));
+  };
   startReviews = () => {
     const q = this.dueList();
     if (!q.length) {
       this.set({ mapOpen: true }, false);
       return;
     }
-    const id = q[0].id;
-    this.enterItem(id, "review", memOf(this.state.mem, id).vNext % 2);
+    const c = q[0];
+    this.enterItem(c.id, "review", memOf(this.state.mem, c.id).vNext % c.variants.length);
   };
   goHome = () => this.set({ view: "home", outcome: null, results: null, passed: false });
   continueAfter = () => {

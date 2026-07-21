@@ -92,7 +92,7 @@ export function applyReviewPass(m: MemoryState, opts: { easy: boolean; now: numb
   const dueAt = opts.now + stability * DAY;
   const gain = f1(stability - before);
   return {
-    mem: { ...m, stability, reps: m.reps + 1, dueAt, vNext: (m.vNext + 1) % 2 },
+    mem: { ...m, stability, reps: m.reps + 1, dueAt, vNext: m.vNext + 1 },
     outcome: {
       kind: "reviewPass",
       gain: `+${gain}d`,
@@ -117,7 +117,7 @@ export function applyLapse(m: MemoryState, now: number): Applied {
       difficulty,
       reps: m.reps + 1,
       dueAt,
-      vNext: (m.vNext + 1) % 2,
+      vNext: m.vNext + 1,
     },
     outcome: {
       kind: "lapsed",
