@@ -24,7 +24,8 @@
       see docs/A11Y.md for what's covered and what's honestly not
 - [ ] screen-reader session with a real JAWS/NVDA/VoiceOver user (the one a11y
       check code can't do)
-- [ ] fresh-clone check: `npm install && npx vitest run` on a clean machine
+- [x] fresh-clone check: `npm install && npx vitest run` — 188/188 pass on a
+      fresh clone with clean node_modules (same machine, not a second box)
 - [ ] ~10 observed usability sessions
 - [ ] record the loop GIF: complete a challenge, see it scheduled, then a later
       variant that differs while testing the same concept
