@@ -141,6 +141,10 @@ const initial = (): AppState => {
   return base;
 };
 
+/** ~1s: short enough that a closing tab loses almost nothing, long enough
+ * that typing doesn't hammer localStorage. */
+const DRAFT_SAVE_DELAY = 1000;
+
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 // how overdue a review ran, in coarse buckets — negative/early counts as on time
@@ -185,6 +189,7 @@ export class Store {
   private gainTimer: ReturnType<typeof setTimeout> | undefined;
   private wipeTimer: ReturnType<typeof setTimeout> | undefined;
   private resetTimer: ReturnType<typeof setTimeout> | undefined;
+  private draftTimer: ReturnType<typeof setTimeout> | undefined;
   private session: ItemSession = emptySession();
   /** review records buffered when localStorage is blocked, so exports still
    * carry the session's history */
@@ -218,6 +223,9 @@ export class Store {
   }
   private persist() {
     if (this.state.storage !== "local") return;
+    // a full save supersedes any debounced draft save still pending
+    clearTimeout(this.draftTimer);
+    this.draftTimer = undefined;
     const savedAt = persistence.save(this.snapshot());
     // set() emits right after this, so folding savedAt in here is enough to
     // keep the footer's timestamp live without a second render.
@@ -271,6 +279,14 @@ export class Store {
         };
       }
     }
+    // last chance to save before a closing/backgrounded tab is frozen — this is
+    // what keeps a debounced draft from dying with the tab
+    if (typeof window !== "undefined") {
+      window.addEventListener("pagehide", this.flushPendingSaves);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") this.flushPendingSaves();
+      });
+    }
     this.sandbox = this.makeSandbox();
     this.set({ ready: true }, false);
     void this.sandbox.probe().then((ok) => {
@@ -296,7 +312,20 @@ export class Store {
   }
   setDraft(key: string, code: string) {
     this.drafts[key] = code; // silent: no re-render
+    // debounced write so closing the tab can't lose more than ~1s of typing —
+    // before this, drafts only hit disk when some other action persisted
+    if (this.state.storage !== "local") return;
+    clearTimeout(this.draftTimer);
+    this.draftTimer = setTimeout(this.flushPendingSaves, DRAFT_SAVE_DELAY);
   }
+
+  /** Write any pending debounced save right now (pagehide / tab hidden). */
+  flushPendingSaves = () => {
+    if (this.draftTimer === undefined) return;
+    clearTimeout(this.draftTimer);
+    this.draftTimer = undefined;
+    this.persist();
+  };
 
   resetCode = () => {
     const it = this.item();
