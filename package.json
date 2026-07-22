@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "generate:counts": "vite-node scripts/generate-counts.ts",
+    "prebuild": "npm run generate:counts",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",

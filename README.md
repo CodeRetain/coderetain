@@ -18,18 +18,22 @@ the in-app privacy page for exactly what's collected.
 
 ## What's in it
 
-23 concepts across 4 tracks, 69 graded items:
+23 concepts across 4 tracks, 100 graded items. These numbers are generated from
+the content registry (`npm run generate:counts` →
+`src/content/counts.generated.ts` and `docs/counts.generated.md`); a test fails
+if this section drifts from the registry.
 
-| Track | Concepts | What it covers |
-| --- | --- | --- |
-| JavaScript | 6 | the deep track — the mechanics under every framework |
-| React | 6 | starter set: hooks, renders, and the closure problem in a new outfit |
-| Vue | 6 | starter set: refs, reactivity, and where it silently disconnects |
-| TypeScript | 5 | starter set: what the types actually do at runtime |
+| Track | Concepts | Items | What it covers |
+| --- | --- | --- | --- |
+| JavaScript | 6 | 26 | six mechanics treated in depth — closures, array-method contracts, promises & microtasks, `this`, coercion, hoisting/TDZ |
+| React | 6 | 26 | starter set: hooks, renders, and the closure problem in a new outfit |
+| Vue | 6 | 26 | starter set: refs, reactivity, and where it silently disconnects |
+| TypeScript | 5 | 22 | starter set: what the types actually do at runtime |
 
-Each concept is a lesson, one intro challenge, and two review variants. CSS,
-HTML, and accessibility tracks exist only as outlines — grading them needs a DOM
-harness, which is a different engine.
+Each concept is a lesson, one intro challenge, and 3–4 review variants; 53 of
+the 100 items are predict-the-output. CSS, HTML, and accessibility tracks exist
+only as outlines — grading them needs a DOM harness, which is a different
+engine.
 
 ## Run it
 
@@ -39,10 +43,11 @@ npm run dev
 ```
 
 `npm test` runs the scheduler unit tests, the export/import round-trip, the
-sandbox hardening checks, and the content self-test — which executes all 69
+sandbox hardening checks, and the content self-test — which executes all 100
 items and asserts every stub fails its suite, every solution passes, and every
 predicted output matches what actually runs. That last one is the regression net
-for content edits. `npm run build` produces the static bundle.
+for content edits. `npm run build` regenerates the content counts and produces
+the static bundle.
 
 Optional environment variables, all off by default:
 

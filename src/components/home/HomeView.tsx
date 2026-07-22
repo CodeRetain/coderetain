@@ -1,5 +1,6 @@
 import { store, useStore } from "../../state/store";
 import { TRACKS } from "../../content/concepts";
+import { CONTENT_COUNTS } from "../../content/counts.generated";
 import { fdate } from "../../engine/scheduler";
 import { st, MONO } from "../../lib/style";
 import { NavLink } from "../NavLink";
@@ -18,11 +19,9 @@ const STEPS = [
 ] as const;
 
 function Hero() {
-  const counts = TRACKS.map((t) => {
-    const n = store.concepts.filter((c) => c.track === t.id).length;
-    return `${t.label} ${n}`;
-  }).join(" · ");
-  const total = store.concepts.length;
+  // every number here comes from the generated counts, never a hand-typed one
+  const counts = CONTENT_COUNTS.perTrack.map((t) => `${t.label} ${t.concepts}`).join(" · ");
+  const variants = CONTENT_COUNTS.variantsPerConcept;
 
   return (
     <div style={st("padding:8px 0 34px")}>
@@ -50,8 +49,9 @@ function Hero() {
 
       <div style={st(`margin-top:16px;font-family:${MONO};font-size:11px;color:#7a848e;line-height:1.8`)}>
         <div>
-          {total} concepts across 4 tracks — {counts} — each with a lesson, an intro challenge, and 2
-          review variants.
+          {CONTENT_COUNTS.concepts} concepts across {CONTENT_COUNTS.tracks} tracks — {counts} — each
+          with a lesson, an intro challenge, and {variants.min}–{variants.max} review variants (
+          {CONTENT_COUNTS.items} graded items).
         </div>
         <div>
           No account. Your code and progress stay in your browser. Limited anonymous usage stats help
