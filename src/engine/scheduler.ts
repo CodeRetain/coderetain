@@ -270,9 +270,27 @@ export function classifyReview(
   return sig.firstAttemptPass ? "independent" : "after_errors";
 }
 
+/** Calendar-day index in the machine's local timezone. Uses the offset at the
+ * given instant, so DST transitions keep adjacent days exactly 1 apart. */
+export function localDayNumber(ts: number): number {
+  return Math.floor((ts - new Date(ts).getTimezoneOffset() * 60_000) / DAY);
+}
+
+// Streak days are local calendar days — the same days the UI prints. UTC
+// boundaries silently broke evening streaks in any zone west of Greenwich.
 export function nextStreak(streak: Streak, now: number): Streak {
-  const today = Math.floor(now / DAY);
+  const today = localDayNumber(now);
   if (streak.last === today) return streak;
   if (streak.last === today - 1) return { count: streak.count + 1, last: today };
   return { count: 1, last: today };
+}
+
+/**
+ * Persistence v1 stored streak.last as a UTC day index; v2 uses local days.
+ * Re-anchor via that day's UTC noon, which lands on the same calendar date in
+ * every zone within ±12h — an upgrade must never eat a live streak.
+ */
+export function migrateStreakToLocalDays(streak: Streak): Streak {
+  if (streak.last == null) return { count: streak.count || 0, last: null };
+  return { count: streak.count, last: localDayNumber(streak.last * DAY + DAY / 2) };
 }

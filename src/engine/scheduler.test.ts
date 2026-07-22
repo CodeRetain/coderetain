@@ -11,6 +11,7 @@ import {
   assistanceOf,
   resolveReview,
   classifyReview,
+  localDayNumber,
   nextStreak,
 } from "./scheduler";
 import type { Concept, Hint, MemoryState } from "../types";
@@ -225,11 +226,29 @@ describe("dueList", () => {
   });
 });
 
+describe("localDayNumber", () => {
+  it("splits days at local midnight, not UTC midnight", () => {
+    const lateNight = new Date(2026, 5, 1, 23, 59).getTime();
+    const smallHours = new Date(2026, 5, 2, 0, 1).getTime();
+    expect(localDayNumber(smallHours) - localDayNumber(lateNight)).toBe(1);
+    const dawn = new Date(2026, 5, 1, 0, 1).getTime();
+    expect(localDayNumber(dawn)).toBe(localDayNumber(lateNight));
+  });
+});
+
 describe("nextStreak", () => {
-  const today = Math.floor(T0 / DAY);
+  const today = localDayNumber(T0);
   it("same day unchanged, yesterday +1, gap resets", () => {
     expect(nextStreak({ count: 3, last: today }, T0).count).toBe(3);
     expect(nextStreak({ count: 3, last: today - 1 }, T0).count).toBe(4);
     expect(nextStreak({ count: 9, last: today - 3 }, T0).count).toBe(1);
+  });
+
+  it("an 11:59pm review then a 00:01am review is a 2-day streak", () => {
+    const lateNight = new Date(2026, 5, 1, 23, 59).getTime();
+    const smallHours = new Date(2026, 5, 2, 0, 1).getTime();
+    const s1 = nextStreak({ count: 0, last: null }, lateNight);
+    expect(s1.count).toBe(1);
+    expect(nextStreak(s1, smallHours).count).toBe(2);
   });
 });
