@@ -162,3 +162,102 @@ alias canonicalisation, one pushState per nav, and popstate replay.
   from inside the sandbox; an interrupted first attempt truncated
   `posthog-js` (missing `dist/module.d.ts`) and was repaired by overlaying
   the published tarball — a fresh `npm ci` on a normal machine is cleaner.
+
+## Session 3 (same branch): content versioning, generated counts, 2026 lessons, positioning
+
+**Content versioning** (`src/types.ts`, `src/content/concepts.ts`, tracks)
+The content model gains a global `CONTENT_VERSION` (now 2: metadata + the
+lesson-accuracy pass; 1 was launch), an optional per-item `version` (absent
+reads as 1 via `itemVersion()`), and required per-concept `meta`:
+`prerequisites` (concept ids, within-track only by decision), `objectives`,
+`difficulty` (foundational / intermediate / advanced), `runtime`
+(`'worker-js'` — the only runtime that exists; the abstraction lands with a
+DOM-harness engine), `tags`. All 23 concepts filled. `src/content/meta.test.ts`
+validates completeness, in-track resolution, and acyclicity per concept.
+
+**Draft invalidation on rewrite** (`src/state/store.ts`, `ChallengeView`)
+Drafts key by `draftKeyAt(key, version)`: v1 is the bare item key — exactly
+what every existing snapshot stored, so no schema bump and no migration — and
+later revisions append `@v2`, `@v3`… When an item's version rises, the old
+draft stops loading (stub/empty serves instead), stays in storage and exports
+untouched, and is offered read-only in the challenge brief as "your old draft
+(this challenge has been rewritten since)". `resetCode` clears only the
+current revision's draft. New `ReviewRecord.itemVersion` (optional on read so
+pre-versioning history survives validation; always written now) records which
+revision a review actually measured. Memory records are untouched by version
+bumps. Pinned end to end in `src/state/store-drafts.test.ts`.
+
+**Generated counts** (`scripts/counts-lib.ts`, `scripts/generate-counts.ts`)
+Docs claimed 69 graded items / exactly two variants per concept; reality is
+100 items with 3–4 variants. `npm run generate:counts` (also `prebuild`) runs
+via vite-node, derives per-track concept/item/variant/predict counts from the
+registry, and emits `src/content/counts.generated.ts` (typed consts the hero
+imports — no literals left in the app) plus `docs/counts.generated.md`.
+`src/content/counts.generated.test.ts` recomputes from the registry and
+byte-compares both artifacts (regeneration guard), and asserts README,
+index.html, and SANDBOX.md still state the real totals (via `?raw` imports —
+no @types/node needed). Real numbers: JS 6/26, React 6/26, Vue 6/26, TS 5/22 —
+23 concepts, 100 items, 77 variants, 53 predicts.
+
+**Lesson accuracy, 2026** (`tracks/react.ts`, `tracks/vue.ts`; prose only,
+no exercise restructuring)
+- r-stale: "two honest exits" is now three — `useEffectEvent` (stable since
+  React 19.2) for reading current committed values from effect-fired
+  callbacks without resubscribing; framed as the seam it exists for, not a
+  licence to hide deps.
+- r-memo: states outright that `useMemo` is a performance optimization, not a
+  semantic guarantee — React may discard the cache, so correctness must
+  survive a recompute.
+- v-destructure: retitled "Where destructuring kills reactivity"; the pitfall
+  stays true for `reactive()` state, with the Vue 3.5+ carve-out scoped
+  precisely: destructured `defineProps` stays reactive inside its own
+  `<script setup>` because the compiler rewrites reads to `props.x`; passing
+  the binding onward is a read-once again.
+- v-watch: notes that `watchEffect` tracks only reads made during the
+  synchronous run — in an async effect, anything read after the first
+  `await` is invisible to tracking.
+
+**Positioning** (README, HomeView hero, index.html, `TRACKS` blurb,
+docs/marketing/*) — approved direction: retention practice for frontend
+developers who have learned the concepts before. Headline "Stop relearning
+the same frontend concepts" replaces "Learn once. Keep it."; the audience is
+stated plainly (assumes functions, objects, callbacks, components, hooks;
+refreshers, not first introductions); "the deep track" claims are qualified
+everywhere to "six JavaScript mechanics treated in depth", never broad
+coverage. launch-assets carries the settled positioning block and corrected
+counts; the opus build brief is marked historical rather than rewritten.
+
+Tests: 310 passing (271 kept green, 39 added — 27 metadata, 6 draft
+invalidation, 4 counts guard, 2 log-record validation).
+
+## Deferred (session 3)
+
+- **Stale-draft offer is view-only** — a collapsed details with the text;
+  copying is manual by design (auto-restoring into a rewritten challenge is
+  the exact thing the rule forbids). No per-draft delete either; wipe/reset
+  clears them with everything else.
+- **Metadata has no UI** — prerequisites, difficulty, tags, and objectives
+  are validated data waiting for surfaces (prereq hints on cards, filters);
+  nothing renders them yet.
+- **Cross-track prerequisites** — deliberately empty (r-stale ← closures is
+  real but is a curriculum decision, not an inference to sneak in).
+- **`runtime` is a label, not an abstraction** — the store still constructs
+  the one Sandbox unconditionally; a runtime registry arrives with the DOM
+  harness engine, as planned.
+- **`contentVersion` isn't stamped on log records** — only `itemVersion` is;
+  the global version can be joined on ts ranges if it's ever needed.
+- **index.html numbers are guarded prose, not auto-patched** — the counts
+  test asserts the substrings; a managed-region rewriter felt like machinery
+  ahead of need.
+- **useEffectEvent and the defineProps carve-out are prose-only** — the
+  worker harnesses model neither (no Effect Event slot, no SFC compiler), so
+  no graded item exercises them; harness growth is the prerequisite.
+- **App still ships React 18.3** — the lesson teaches current React
+  truthfully; upgrading the app itself is a separate chore with no content
+  dependency.
+- **Static `<title>` carries the positioning; runtime home title is still
+  bare "CodeRetain"** — per-route meta remains deferred from session 2.
+- **Workspace artifacts, still** — the mount forbids unlinking: more
+  `tmp_obj_*`, `HEAD.lock`/`index.lock`/`maintenance.lock` leftovers,
+  timestamped vite configs, and superseded `dist` trees were moved into
+  `.git/stale-locks/`. All inert; delete from macOS at leisure.
