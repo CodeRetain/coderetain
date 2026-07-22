@@ -261,3 +261,111 @@ invalidation, 4 counts guard, 2 log-record validation).
   `tmp_obj_*`, `HEAD.lock`/`index.lock`/`maintenance.lock` leftovers,
   timestamped vite configs, and superseded `dist` trees were moved into
   `.git/stale-locks/`. All inert; delete from macOS at leisure.
+
+## Session 4 (same branch): runtime adapters and a real TypeScript runtime
+
+Responding to the review finding that the TypeScript track executed plain JS —
+learners never wrote TS syntax, read a diagnostic, or worked under strict.
+
+**Runtime adapter protocol** (`src/sandbox/runtime.ts`)
+Grading now goes through one interface: `RuntimeAdapter` — `id`, `prepare()`
+(warm a lazy runtime), `execute(code, spec)` → one normalized, never-rejecting
+result (per-check pass/fail rows, console output, error, timeout, fatal). The
+store resolves a concept's `meta.runtime` to an adapter and grades only
+through it; `WorkerJsAdapter` wraps the existing sandbox as a pure
+pass-through (payloads and results byte-identical, pinned by test), so the
+injectable fake sandbox in store tests kept working untouched. Lesson
+run/reveal snippets and the concept example stay outside the protocol — they
+are authored JS and always execute in worker-js.
+
+**TypeScript runtime** (`src/sandbox/ts/`: `grade.ts`, `libs.ts`,
+`ts-worker.ts`, `adapter.ts`)
+The real compiler (typescript 5.9, already a devDependency) runs in its own
+Web Worker over an in-memory compiler host: `strict: true` by default,
+target/lib per item spec (default es2020), the ES lib `.d.ts` set bundled into
+the worker chunk as `?raw` strings — deliberately no DOM lib, because the
+sandbox has none, plus an ambient `console` declared exactly as the harness
+injects it. Type-level checks graded before any execution: `no-errors`,
+`diagnostic` (a specific TS code must be present — with present/absent/
+wrong-code semantics), `inferred-type` (checker's type-to-string of a named
+top-level declaration), `emit` (substring expectations on the emitted JS).
+Diagnostics surface editor-style — `label-of.ts(3,36): error TS2769: …` — in
+the existing results dock. Runtime outcomes execute the **emitted** JS through
+the ordinary worker-js sandbox with the item's tests appended, and only after
+type-checking passes: on type errors every runtime test row reads "not run —
+fix the type errors first" and nothing executes.
+
+Security stays on the existing pattern: eval remains scoped to
+`/sandbox-worker.js` alone; `/ts-worker.js` (fixed root-level name, like the
+sandbox worker, so the per-path CSP rules can address it) ships
+`default-src 'none'` with no eval — it parses, checks, and emits only — and
+shadows the same network globals (`public/_headers`, `vercel.json`, both
+updated in sync). The compiler worker is deliberately kept alive across runs
+(no learner code ever executes in it; rebooting means re-parsing the
+compiler); a type-check over its 10s budget terminates it and the next run
+boots clean. Execution still gets a fresh sandbox worker per run.
+
+**Bundle discipline** — the compiler loads via dynamic import + worker fetch,
+first TS item only. Measured on this build: initial chunk 1,227,913 B
+minified (was 1,223,413 B — +4.5 KB of adapter plumbing, +0.37%); lazy
+adapter chunk 2.15 KB (1.19 KB gzip); `ts-worker.js` 4,198.75 KB raw /
+1,068 KB gzip, fetched on demand. Zero compiler symbols in the initial chunk
+(grep-verified).
+
+**Converted items** — all four `t-narrow` items (the concept the review's
+example named), `meta.runtime: 'typescript'`, each bumped to `version: 2` so
+stale drafts stop auto-loading:
+
+- `t-narrow.intro` (write, `format-value.ts`) — typed union parameter; graded
+  checks: no errors **and** the checker must infer
+  `(x: string | number | unknown[] | null) => string` with no annotation.
+- `t-narrow.v1` (predict) — compiles clean under strict; the literal
+  `NaN === NaN` line had to move through a `selfEqual` helper because the
+  checker now refuses it outright (TS2845), which the item text teaches.
+- `t-narrow.v2` (debug, `label-of.ts`) — the showcase: the stub **is** a
+  compiler error (`Object.keys` on `object | null`, TS2769 with "Type 'null'
+  is not assignable to type 'object'"); reordering the guards makes the
+  specific error disappear and the runtime tests run.
+- `t-narrow.v3` (predict) — `describe(x: unknown)` with real `instanceof`/
+  `in` narrowing; the `('bad' as unknown)` cast and `String(x.id)` are what
+  strict TS charges for the same output.
+
+The selftest calibrates TS items through the same `TypeScriptAdapter`
+production uses — real compiler in-process, worker source as executor — so
+stubs failing, solutions passing, and predict outputs matching now cover
+type-level grading too. The editor gets the CodeMirror TS dialect for
+typescript-runtime concepts.
+
+Tests: 337 passing (310 kept green, 27 added — 17 compiler-host grading, 10
+adapter protocol/refusal conformance).
+
+## Deferred (session 4)
+
+- **The other four TS concepts stay on worker-js** — t-union, t-exhaust,
+  t-structural, t-unknown still execute plain JS. A full content pass converts
+  them later; each needs what t-narrow got (annotated stubs/solutions that
+  calibrate under strict, TS-aware paras and hints), not just a meta flag.
+- **Lesson snippets are worker-js everywhere** — run/reveal blocks and the
+  concept example execute as JS even in a typescript concept, by design; the
+  content pass owns converting lesson code.
+- **No in-editor diagnostics** — no tsserver/LSP; the compiler speaks only
+  through the results dock on a run. The dock's footer line also still reads
+  "isolated Web Worker · 2s execution timeout" with no mention of the
+  type-check phase or its 10s budget.
+- **`/ts-worker.js` is unhashed** — required for the per-path CSP rule (same
+  tradeoff `/sandbox-worker.js` made); it forgoes `/assets/*` immutable
+  caching and relies on default revalidation after deploys.
+- **Compiler worker lifetime** — persistent by design; `dispose()` exists but
+  the store never calls it (matching how the Sandbox instance already lives
+  for the session). Repeated identical compiles (re-running an unchanged
+  predict) are not memoized.
+- **Module workers assumed** — `type: 'module'` worker for the compiler;
+  browsers without module-worker support lose typescript items only
+  (worker-js grading is unaffected).
+- **`diagnostic` checks describe solutions, not stubs** — no shipped item
+  *requires* an error to be present in a correct submission yet; the
+  present/absent/wrong-code semantics are exercised by tests and wait for an
+  item type that wants them (e.g. "make this line stop compiling").
+- **Workspace artifacts, as ever** — more timestamped vite configs and the
+  superseded `dist` tree moved into `.git/stale-locks/` (the mount still
+  forbids unlinking). Inert; delete from macOS at leisure.
