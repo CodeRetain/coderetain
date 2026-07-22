@@ -46,7 +46,7 @@ export function PredictPane({ item }: { item: PredictItem }) {
           spellCheck={false}
           aria-label="Your predicted console output"
           placeholder="first line printed goes on the first line"
-          onChange={(e) => setDraft(item.key, e.target.value)}
+          onChange={(e) => setDraft(item, e.target.value)}
           style={st(`display:block;width:100%;height:104px;resize:none;border:none;outline:none;background:#0d1117;color:#e6edf3;font-family:${MONO};font-size:var(--efs,13px);line-height:1.7;padding:10px 14px`)}
         />
       </div>

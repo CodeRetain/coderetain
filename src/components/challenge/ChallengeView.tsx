@@ -17,6 +17,8 @@ export function ChallengeView() {
   const due = store.dueList();
   const giveUpVisible =
     s.mode === "review" && !s.sessionDone && !!s.results && s.results.some((r) => !r.pass);
+  // a draft from before this item was rewritten: offered as text, never loaded
+  const staleDraft = store.staleDraftFor(it);
 
   return (
     <div style={st("height:100%;display:flex;flex-direction:column")}>
@@ -40,6 +42,20 @@ export function ChallengeView() {
             codeStyle={`font-family:${MONO};font-size:11.5px;background:#161c24;border:1px solid #232a34;border-radius:4px;padding:1px 5px;color:#8fd8cf;white-space:nowrap`}
           />
           <HintLadder hints={it.hints} />
+          {staleDraft !== null && (
+            <details style={st("margin-top:14px;border:1px dashed #2c3440;border-radius:8px;padding:8px 12px")}>
+              <summary style={st(`cursor:pointer;font-family:${MONO};font-size:11px;color:#8b949e`)}>
+                your old draft (this challenge has been rewritten since)
+              </summary>
+              <div style={st(`margin-top:6px;font-family:${MONO};font-size:10.5px;color:#7a848e;line-height:1.6`)}>
+                Kept as text for you to copy from — it was written against the previous version of
+                this challenge, so it isn&apos;t loaded into the editor.
+              </div>
+              <pre style={st(`margin:8px 0 2px;max-height:180px;overflow:auto;font-family:${MONO};font-size:11px;line-height:1.55;color:#9fb0c0;background:#0d1117;border:1px solid #1c222b;border-radius:6px;padding:8px 10px;white-space:pre-wrap`)}>
+                {staleDraft}
+              </pre>
+            </details>
+          )}
           <div className={ui.flex1} />
           {giveUpVisible && (
             <div style={st("margin-top:18px;border-top:1px solid #1c222b;padding-top:12px")}>

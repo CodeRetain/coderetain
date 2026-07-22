@@ -149,6 +149,20 @@ describe("review log in the export envelope", () => {
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.log).toEqual([record()]);
   });
+
+  it("keeps records with and without itemVersion — pre-versioning history must survive", () => {
+    const log = [record(), record({ ts: 1_700_100_000_000, itemVersion: 2 })];
+    const r = parseEnvelope(JSON.stringify(toEnvelope(snapshot, 1_700_000_000_000, log)));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.log).toEqual(log);
+  });
+
+  it("drops a record whose itemVersion is not a number", () => {
+    const env = toEnvelope(snapshot, 1_700_000_000_000, [record({ itemVersion: "two" as never })]);
+    const r = parseEnvelope(JSON.stringify(env));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.log).toEqual([]);
+  });
 });
 
 describe("localStorage round trips", () => {

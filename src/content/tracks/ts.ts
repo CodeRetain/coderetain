@@ -10,6 +10,17 @@ export const TS_CONCEPTS: Concept[] = [
   {
     id: 't-narrow', num: '19', track: 'ts', title: 'Narrowing is runtime code',
     short: 'The guards the checker trusts — typeof, Array.isArray, equality — and the traps inside typeof.',
+    meta: {
+      prerequisites: [],
+      objectives: [
+        'Write the runtime guards the checker trusts',
+        "Name the typeof traps: null and arrays both answer 'object'",
+        'Narrow a union down to each branch, guard by guard',
+      ],
+      difficulty: 'foundational',
+      runtime: 'worker-js',
+      tags: ['typescript', 'narrowing', 'type-guards'],
+    },
     lessonTitle: 'The guards the checker trusts',
     lessonBody: L([
       { model: "Narrowing is the checker believing your runtime checks. The types compile away; the guard is the only thing still standing when real data arrives." },
@@ -222,6 +233,17 @@ plain value`),
   {
     id: 't-union', num: '20', track: 'ts', title: 'Discriminated unions',
     short: 'A shared literal kind field, switched on before any variant field is touched.',
+    meta: {
+      prerequisites: ['t-narrow'],
+      objectives: [
+        'Switch on the shared kind field before touching variant fields',
+        'Explain why sniffing a payload field breaks where the discriminant does not',
+        'Model either/or data as a discriminated union',
+      ],
+      difficulty: 'intermediate',
+      runtime: 'worker-js',
+      tags: ['typescript', 'unions', 'modeling'],
+    },
     lessonTitle: 'One field decides the shape',
     lessonBody: L([
       { model: "One shared literal field names the variant you hold. Read it first; every other field's existence follows from it." },
@@ -472,6 +494,17 @@ true kind, refund: refund`),
   {
     id: 't-exhaust', num: '21', track: 'ts', title: 'Exhaustiveness & never',
     short: 'The default-throw that turns a forgotten variant into a loud failure instead of undefined.',
+    meta: {
+      prerequisites: ['t-union'],
+      objectives: [
+        'Turn a forgotten variant into a loud failure with a default throw',
+        'Explain what never means in an exhausted switch',
+        'Write assertNever so new variants fail at the switch, not downstream',
+      ],
+      difficulty: 'intermediate',
+      runtime: 'worker-js',
+      tags: ['typescript', 'exhaustiveness', 'never'],
+    },
     lessonTitle: 'Make the missing case loud',
     lessonBody: L([
       { model: "`never` is the type of nothing-left-over. Park `assertNever` in the default and adding a variant becomes a compile error at every switch that needs updating." },
@@ -718,6 +751,17 @@ strict caught: unhandled light: flashing`),
   {
     id: 't-structural', num: '22', track: 'ts', title: 'Structural, not nominal',
     short: 'Shapes match by members, not names — extra properties welcome, constructor names irrelevant.',
+    meta: {
+      prerequisites: [],
+      objectives: [
+        'Explain matching by members, not names',
+        'Say why extra properties and inherited members still match',
+        'Check a shape at runtime the way the checker does at compile time',
+      ],
+      difficulty: 'foundational',
+      runtime: 'worker-js',
+      tags: ['typescript', 'structural-typing', 'shapes'],
+    },
     lessonTitle: 'Types match by shape',
     lessonBody: L([
       { model: "Compatibility is decided by members, not names — the checker matches shapes at compile time, and the honest runtime mirror is a member check." },
@@ -922,6 +966,17 @@ own speak, no prototype needed: says hi`),
   {
     id: 't-unknown', num: '23', track: 'ts', title: 'unknown vs any is a discipline',
     short: 'any defers the crash; unknown forces the guard — validate at the boundary, trust inside.',
+    meta: {
+      prerequisites: ['t-narrow'],
+      objectives: [
+        'Explain how any defers the crash and unknown forces the guard',
+        'Validate wire data at the boundary, then trust it inside',
+        'Predict where bad data crashes under any vs unknown',
+      ],
+      difficulty: 'intermediate',
+      runtime: 'worker-js',
+      tags: ['typescript', 'unknown', 'validation'],
+    },
     lessonTitle: 'Validate at the boundary',
     lessonBody: L([
       { model: "`any` and `unknown` are the same ignorance. `any` sends the bill to runtime, three calls deep; `unknown` makes you pay at the keyboard, where it is cheap." },

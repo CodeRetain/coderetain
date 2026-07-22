@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { CONCEPTS } from "../content/concepts";
+import { CONCEPTS, draftKey, draftKeyAt, itemVersion } from "../content/concepts";
 import { norm } from "../content/parse";
 import type {
   AssistanceLevel,
@@ -336,10 +336,26 @@ export class Store {
   dueList = () => dueList(this.concepts, this.state.mem, this.now());
 
   // ---- editor buffer plumbing ----
+  /** The key the active revision's draft lives under. Components hand this to
+   * setDraft so a rewritten item (version bump) writes beside the old draft,
+   * never over it. */
+  draftKeyOf = (it: Item): string => draftKey(it);
   draftFor(it: Item): string {
-    const d = this.drafts[it.key];
+    const d = this.drafts[draftKey(it)];
     if (d != null) return d;
     return it.kind === "predict" ? "" : it.stub;
+  }
+  /** A draft written against an EARLIER revision of this item, when no draft
+   * exists for the current one. It is never auto-loaded — the challenge was
+   * rewritten under it — but it stays recoverable text until the learner
+   * saves something new or resets progress. */
+  staleDraftFor(it: Item): string | null {
+    if (this.drafts[draftKey(it)] != null) return null;
+    for (let v = itemVersion(it) - 1; v >= 1; v--) {
+      const d = this.drafts[draftKeyAt(it.key, v)];
+      if (d != null) return d;
+    }
+    return null;
   }
   setDraft(key: string, code: string) {
     this.drafts[key] = code; // silent: no re-render
@@ -361,7 +377,7 @@ export class Store {
   resetCode = () => {
     const it = this.item();
     if (!it || it.kind === "predict") return;
-    delete this.drafts[it.key];
+    delete this.drafts[draftKey(it)];
     this.set({
       results: null,
       passed: false,
@@ -560,7 +576,7 @@ export class Store {
 
   private async gradePredict(it: Item) {
     if (it.kind !== "predict" || !this.sandbox) return;
-    const text = this.drafts[it.key] || "";
+    const text = this.drafts[draftKey(it)] || "";
     this.set({ running: true, fatal: null, timedOut: false });
     const r = await this.sandbox.run({ mode: "exec", code: it.code });
     if (r.fatal) {
@@ -705,10 +721,12 @@ export class Store {
     },
   ) {
     const ses = this.session;
+    const it = this.item();
     const rec: ReviewRecord = {
       ts: a.now,
       conceptId: c.id,
-      variantId: this.item()?.key ?? `${c.id}#${this.state.variantIdx}`,
+      variantId: it?.key ?? `${c.id}#${this.state.variantIdx}`,
+      itemVersion: it ? itemVersion(it) : 1,
       firstAttemptResult: a.result,
       attempts: ses.attempts,
       assistanceLevel: a.assistance,

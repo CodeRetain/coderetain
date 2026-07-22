@@ -110,6 +110,8 @@ export function isReviewRecord(v: unknown): v is ReviewRecord {
     num("ts") &&
     typeof r.conceptId === "string" &&
     typeof r.variantId === "string" &&
+    // absent in records written before content versioning; reads as 1
+    (r.itemVersion === undefined || num("itemVersion")) &&
     (r.firstAttemptResult === "pass" || r.firstAttemptResult === "fail") &&
     num("attempts") &&
     ASSISTANCE_LEVELS.includes(r.assistanceLevel as AssistanceLevel) &&

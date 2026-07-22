@@ -38,6 +38,11 @@ export type ItemKind = "fix" | "write" | "predict" | "cloze" | "debug";
 
 interface ItemBase {
   key: string;
+  /** Content revision of this item. Bump it when a rewrite changes what a
+   * saved draft means — stub, tests, or expected output — so stale drafts stop
+   * auto-loading (they're kept as recoverable text instead). Absent means 1;
+   * read through `itemVersion()` in content/concepts. */
+  version?: number;
   kind: ItemKind;
   kindLabel: string;
   title: string;
@@ -65,12 +70,33 @@ export type Item = EditorItem | PredictItem;
 /** Which track a concept belongs to. Drives the grouped home view. */
 export type TrackId = "js" | "react" | "vue" | "ts";
 
+/** How demanding a concept is for someone meeting the material again —
+ * remember the audience has learned it before at least once. */
+export type Difficulty = "foundational" | "intermediate" | "advanced";
+
+/** Where a concept's items execute. Only the in-browser worker exists today;
+ * naming it per concept is what lets a future runtime (a DOM harness, say)
+ * arrive as a new value instead of a schema change. */
+export type RuntimeId = "worker-js";
+
+/** Authoring metadata. `prerequisites` are concept ids and stay within the
+ * concept's own track for now — cross-track prereqs are a curriculum decision
+ * that hasn't been made. */
+export interface ConceptMeta {
+  prerequisites: string[];
+  objectives: string[];
+  difficulty: Difficulty;
+  runtime: RuntimeId;
+  tags: string[];
+}
+
 export interface Concept {
   id: string;
   num: string;
   track: TrackId;
   title: string;
   short: string;
+  meta: ConceptMeta;
   lessonTitle: string;
   lessonBody: LessonBlock[];
   example: string;
@@ -109,6 +135,10 @@ export interface ReviewRecord {
   ts: number;
   conceptId: string;
   variantId: string;
+  /** Content version of the item that was reviewed — a rewritten challenge is
+   * a different measurement instrument, and calibration must be able to tell.
+   * Absent in records written before content versioning (reads as 1). */
+  itemVersion?: number;
   firstAttemptResult: "pass" | "fail";
   attempts: number;
   assistanceLevel: AssistanceLevel;

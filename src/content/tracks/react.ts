@@ -103,6 +103,17 @@ export const REACT_CONCEPTS: Concept[] = [
   {
     id: 'r-stale', num: '07', track: 'react', title: 'Stale closures in effects',
     short: 'Why the interval sees count = 0 forever — and the updater that ends it.',
+    meta: {
+      prerequisites: [],
+      objectives: [
+        "Explain why an effect callback keeps its render's values forever",
+        'Fix a frozen callback with the functional updater',
+        'Choose between updater, deps re-subscription, and useEffectEvent for callbacks that outlive their render',
+      ],
+      difficulty: 'intermediate',
+      runtime: 'worker-js',
+      tags: ['react', 'useEffect', 'closures'],
+    },
     lessonTitle: 'Effects capture the render that made them',
     lessonBody: L([
       { model: "Each render is a fresh function call, and every callback born in it keeps that render's values forever. A stale effect is just a closure doing its job." },
@@ -405,6 +416,17 @@ functional updater, b = 3`),
   {
     id: 'r-deps', num: '08', track: 'react', title: 'Dependency arrays & Object.is',
     short: 'One Object.is per slot decides every re-run — primitives can win it, fresh objects never do.',
+    meta: {
+      prerequisites: ['r-stale'],
+      objectives: [
+        'Predict which effects re-fire from one Object.is per dep slot',
+        'Explain why a fresh object literal can never win the comparison',
+        'Choose deps that fire exactly when the data changes',
+      ],
+      difficulty: 'intermediate',
+      runtime: 'worker-js',
+      tags: ['react', 'useEffect', 'dependencies'],
+    },
     lessonTitle: 'Deps are compared with Object.is',
     lessonBody: L([
       { model: "The entire re-run policy is `Object.is`, slot by slot, against last render's array. Primitives match by value; everything rebuilt in the body is new every time." },
@@ -657,6 +679,17 @@ final stash id = 3`),
   {
     id: 'r-batch', num: '09', track: 'react', title: 'State updates are queued',
     short: 'Three setCount(count + 1) calls, one render, +1 — values replace, updaters transform.',
+    meta: {
+      prerequisites: [],
+      objectives: [
+        'Explain why three setCount(count + 1) calls advance one step',
+        'Say when React folds a queue of updates into one render',
+        'Use updater functions when the next state depends on the last',
+      ],
+      difficulty: 'foundational',
+      runtime: 'worker-js',
+      tags: ['react', 'useState', 'batching'],
+    },
     lessonTitle: 'setState queues; updaters compose',
     lessonBody: L([
       { model: "A set call queues; the queue folds at the next render. Plain values replace, updater functions transform — and nothing exists to read until the fold runs." },
@@ -924,6 +957,17 @@ renders after the next rerender: 3`),
   {
     id: 'r-ref', num: '10', track: 'react', title: 'useRef vs useState',
     short: 'State re-renders, refs persist in silence, locals reset — pick the box by who reads it.',
+    meta: {
+      prerequisites: [],
+      objectives: [
+        'Pick between state, a ref, and a local by who reads the value',
+        'Explain why writing a ref never re-renders',
+        'Explain why a plain local resets on every render',
+      ],
+      difficulty: 'foundational',
+      runtime: 'worker-js',
+      tags: ['react', 'useRef', 'useState'],
+    },
     lessonTitle: 'Three kinds of box',
     lessonBody: L([
       { model: "Two questions sort every value: does it survive the next render, and does writing it cause one. Local: no/no. State: yes/yes. Ref: yes/no — and the no is the trap." },
@@ -1127,6 +1171,17 @@ after one bump: ref = 2 state = 1`),
   {
     id: 'r-cleanup', num: '11', track: 'react', title: 'Effect cleanup ordering',
     short: 'Cleanup N runs before effect N+1, and at unmount — return the release or leak.',
+    meta: {
+      prerequisites: ['r-deps'],
+      objectives: [
+        'Order setups and cleanups across re-renders and unmount',
+        'Explain why cleanup N runs before effect N+1',
+        'Return the release from the effect that acquired the resource',
+      ],
+      difficulty: 'intermediate',
+      runtime: 'worker-js',
+      tags: ['react', 'useEffect', 'cleanup'],
+    },
     lessonTitle: 'Cleanup pairs with its own render',
     lessonBody: L([
       { model: "The cleanup is born in the same render as its setup — same closure, same values — so it releases exactly what that run acquired, right before the next run or at unmount." },
@@ -1399,6 +1454,17 @@ setup B 2`),
   {
     id: 'r-memo', num: '12', track: 'react', title: 'useMemo & referential identity',
     short: 'Cache by deps: skip the recompute and keep one identity for everything downstream.',
+    meta: {
+      prerequisites: ['r-deps'],
+      objectives: [
+        'Say what useMemo buys: skipped work and a stable identity',
+        'Give a memo deps that are primitive or stable',
+        'Treat the cache as an optimization, never a semantic guarantee',
+      ],
+      difficulty: 'intermediate',
+      runtime: 'worker-js',
+      tags: ['react', 'useMemo', 'memoization'],
+    },
     lessonTitle: 'useMemo caches by deps',
     lessonBody: L([
       { model: "`useMemo` trades a deps comparison for a recompute — buying skipped work, or a stable reference for some downstream `Object.is` to trust." },

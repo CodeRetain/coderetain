@@ -14,6 +14,17 @@ export const VUE_CONCEPTS: Concept[] = [
   {
     id: 'v-ref', num: '13', track: 'vue', title: 'ref, .value, and losing it',
     short: 'The box, the wire, and the copies that quietly go stale.',
+    meta: {
+      prerequisites: [],
+      objectives: [
+        'Read and write through .value instead of copying it out',
+        'Tell a live ref read from a frozen snapshot',
+        'Explain why reassigning the binding strands every consumer',
+      ],
+      difficulty: 'foundational',
+      runtime: 'worker-js',
+      tags: ['vue', 'ref', 'reactivity'],
+    },
     lessonTitle: 'A ref is a box; .value is the wire',
     lessonBody: L([
       { model: "The ref is the box; `.value` is the live wire. Copy the value out and you hold a photocopy; reassign the binding and you hold a different box." },
@@ -369,6 +380,17 @@ box now 20 | holder still 2`),
   {
     id: 'v-destructure', num: '14', track: 'vue', title: 'Destructuring kills reactivity',
     short: 'Why const { count } = state goes dead, and the toRefs escape hatch.',
+    meta: {
+      prerequisites: ['v-ref'],
+      objectives: [
+        'Explain why destructuring a reactive object hands you dead primitives',
+        'Keep bindings wired with toRefs or by reading through the proxy',
+        "State where Vue 3.5 makes destructured defineProps reactive — and where it doesn't",
+      ],
+      difficulty: 'intermediate',
+      runtime: 'worker-js',
+      tags: ['vue', 'reactive', 'destructuring'],
+    },
     lessonTitle: 'Destructuring reads once — and the wire is cut',
     lessonBody: L([
       { model: "Tracking lives in the proxy's property get. Destructuring performs that get once, then hands you a dead primitive — the wire is cut at the `=`." },
@@ -775,6 +797,17 @@ proxy meta.tag: v2 | destructured meta.tag: v2`),
   {
     id: 'v-computed', num: '15', track: 'vue', title: 'computed: lazy and cached',
     short: 'Evaluates on first read, caches until a dependency moves — and the plain variable it cannot see.',
+    meta: {
+      prerequisites: ['v-ref'],
+      objectives: [
+        'Say when a computed getter actually runs',
+        'Explain what a computed tracks and the plain variable it cannot see',
+        'Replace recompute-on-every-read with a cached computed',
+      ],
+      difficulty: 'foundational',
+      runtime: 'worker-js',
+      tags: ['vue', 'computed', 'caching'],
+    },
     lessonTitle: 'computed evaluates when read, not when written',
     lessonBody: L([
       { model: "A computed is lazy, then cached: the getter runs at the first read, a dependency write only marks it dirty, and the recompute waits for the next read." },
@@ -1198,6 +1231,17 @@ read: 16 | runs = 2`),
   {
     id: 'v-watch', num: '16', track: 'vue', title: 'watch vs watchEffect',
     short: 'Auto-tracked and eager versus explicit sources with old and new — and the source that silently dies.',
+    meta: {
+      prerequisites: ['v-ref'],
+      objectives: [
+        'Choose watch vs watchEffect by source, eagerness, and old/new',
+        'Pass a re-readable source instead of an unwrapped value',
+        "Keep an async effect's tracked reads before the first await",
+      ],
+      difficulty: 'intermediate',
+      runtime: 'worker-js',
+      tags: ['vue', 'watch', 'watchEffect'],
+    },
     lessonTitle: 'Two watchers, two contracts',
     lessonBody: L([
       { model: "`watchEffect` is eager and broad — it follows everything it reads. `watch` is lazy and precise — it follows one source and hands you old and new." },
@@ -1586,6 +1630,17 @@ watch (immediate): a -> b`),
   {
     id: 'v-deep', num: '17', track: 'vue', title: 'Deep vs shallow reactivity',
     short: 'Nested mutations that notify, shallow ones that go silent, and the replace-the-object fix.',
+    meta: {
+      prerequisites: ['v-destructure'],
+      objectives: [
+        'Predict which nested writes notify and which go silent',
+        'Explain what shallow reactivity stops tracking',
+        'Use replace-the-object when shallow state must notify',
+      ],
+      difficulty: 'intermediate',
+      runtime: 'worker-js',
+      tags: ['vue', 'reactivity', 'shallow'],
+    },
     lessonTitle: 'How deep does the tracking go?',
     lessonBody: L([
       { model: "Deep reactivity tracks every nested property; `shallowRef` tracks only the reference in `.value`. Shallow state has one visible move: replace the whole value." },
@@ -1909,6 +1964,17 @@ shallow replace triggered: true`),
   {
     id: 'v-flush', num: '18', track: 'vue', title: 'Effects flush on the microtask',
     short: 'Why three writes cost one render, why sync reads see the old frame, and what nextTick awaits.',
+    meta: {
+      prerequisites: ['v-watch'],
+      objectives: [
+        'Explain why three writes cost one render',
+        'Say what a synchronous read sees mid-batch',
+        'Await nextTick before asserting on the rendered frame',
+      ],
+      difficulty: 'advanced',
+      runtime: 'worker-js',
+      tags: ['vue', 'scheduler', 'nextTick'],
+    },
     lessonTitle: 'Writes are sync; reactions are batched',
     lessonBody: L([
       { model: "Writes are sync; reactions are batched onto one microtask flush. Between your write and that flush, everything render-derived still shows the previous frame." },

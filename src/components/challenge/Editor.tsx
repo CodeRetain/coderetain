@@ -15,7 +15,7 @@ export function Editor({ item }: { item: EditorItem }) {
     epoch: s.editorEpoch,
     doc,
     onRun: () => void store.runTests(),
-    onChange: (d) => store.setDraft(item.key, d),
+    onChange: (d) => store.setDraft(store.draftKeyOf(item), d),
   });
 
   const ta = useRef<HTMLTextAreaElement>(null);
@@ -40,7 +40,7 @@ export function Editor({ item }: { item: EditorItem }) {
           spellCheck={false}
           aria-label="Code editor (fallback)"
           defaultValue={doc}
-          onChange={(e) => store.setDraft(item.key, e.target.value)}
+          onChange={(e) => store.setDraft(store.draftKeyOf(item), e.target.value)}
           style={st(`flex:1;min-height:0;width:100%;resize:none;border:none;outline:none;background:#0d1117;color:#e6edf3;font-family:${MONO};font-size:var(--efs,13px);line-height:1.6;padding:12px 14px;tab-size:2`)}
         />
       ) : (
