@@ -95,6 +95,29 @@ export interface MemoryState {
  * from which tiers were revealed — never self-reported. */
 export type AssistanceLevel = "none" | "conceptual_hint" | "code_hint" | "solution_revealed";
 
+/**
+ * One line in the append-only review log. Records are immutable once written —
+ * this history is what a future FSRS migration calibrates against, so it must
+ * describe what actually happened, not what the scheduler credited.
+ *
+ * `scheduledIntervalDays` is the interval this review scheduled (dueAt − now);
+ * `actualDelayDays` is how late the review ran against its own due date
+ * (now − previous dueAt, negative when early). Chained, the two reconstruct
+ * every real inter-review gap.
+ */
+export interface ReviewRecord {
+  ts: number;
+  conceptId: string;
+  variantId: string;
+  firstAttemptResult: "pass" | "fail";
+  attempts: number;
+  assistanceLevel: AssistanceLevel;
+  rating: "easy" | "hard" | null;
+  elapsedMs: number;
+  scheduledIntervalDays: number;
+  actualDelayDays: number | null;
+}
+
 export type Status = "new" | "learning" | "fragile" | "durable";
 
 export interface TestResult {
