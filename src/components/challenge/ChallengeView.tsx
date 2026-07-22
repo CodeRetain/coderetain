@@ -44,7 +44,7 @@ export function ChallengeView() {
           {giveUpVisible && (
             <div style={st("margin-top:18px;border-top:1px solid #1c222b;padding-top:12px")}>
               <button className="hgiveup" onClick={store.giveUp} style={st("background:rgba(248,81,73,0.06);border:1px solid rgba(248,81,73,0.4);color:#f85149;border-radius:6px;padding:6px 12px;font-size:12px;font-weight:500")}>Mark lapsed — reschedule</button>
-              <div style={st(`margin-top:6px;font-family:${MONO};font-size:10.5px;color:#7a848e;line-height:1.6`)}>counts as a failed review: stability ×0.4 (min 0.5d) · difficulty +0.15 · due tomorrow</div>
+              <div style={st(`margin-top:6px;font-family:${MONO};font-size:10.5px;color:#7a848e;line-height:1.6`)}>counts as a failed review: stability ×0.4 (min 0.5d) · difficulty +0.15 · due tomorrow, and it stays in relearning until you pass it once</div>
             </div>
           )}
         </div>

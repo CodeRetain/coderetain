@@ -86,7 +86,14 @@ export interface MemoryState {
   reps: number;
   lapses: number;
   vNext: number;
+  /** Set by "mark lapsed": the concept must be completed again (corrective
+   * success) before it rejoins the normal schedule. Absent means false. */
+  relearn?: boolean;
 }
+
+/** How much help the hint ladder gave before an item was completed, derived
+ * from which tiers were revealed — never self-reported. */
+export type AssistanceLevel = "none" | "conceptual_hint" | "code_hint" | "solution_revealed";
 
 export type Status = "new" | "learning" | "fragile" | "durable";
 
