@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { store } from "./state/store";
 import { init as initAnalytics, track } from "./lib/analytics";
 // Self-hosted so a visit makes no third-party font request. Latin subsets only,
@@ -21,6 +22,8 @@ track("visit");
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );

@@ -25,6 +25,9 @@ export const EVENTS = [
   "lapse_corrective_completion",
   "overdue_delay",
   "review_session_completed",
+  // the top-level error boundary caught a render crash. The bare name is the
+  // whole payload — no message, no stack, nothing derived from user code.
+  "client_error",
 ] as const;
 
 export type EventName = (typeof EVENTS)[number];

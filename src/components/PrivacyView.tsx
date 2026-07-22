@@ -24,7 +24,7 @@ export function PrivacyView() {
       </button>
 
       <h1 style={st("margin:20px 0 6px;font-size:26px;font-weight:700;letter-spacing:-0.5px")}>Privacy</h1>
-      <div className={ui.monoMuted11}>last updated 2026-07-19</div>
+      <div className={ui.monoMuted11}>last updated 2026-07-22</div>
 
       <p style={st(`${P};margin-top:18px`)}>
         No account, no login. Your code and your progress stay in this browser. CodeRetain does send
@@ -55,6 +55,11 @@ export function PrivacyView() {
           <li key={e}>{e}</li>
         ))}
       </ul>
+      <p style={st(P)}>
+        If the app itself crashes, a bare <code style={st(`font-family:${MONO};font-size:12px;color:#8fd8cf`)}>client_error</code>{" "}
+        event records that it happened — the error text and stack trace, which could quote your
+        code, never leave the browser.
+      </p>
       <p style={st(P)}>
         Not sent, ever: editor contents, submitted code, predict answers, the text of any hint or
         solution, or any identifier you'd recognise as you. Autocapture and session replay are both
