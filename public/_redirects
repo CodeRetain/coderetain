@@ -1,0 +1,4 @@
+# Cloudflare Pages SPA fallback. Real files (assets/*, sandbox-worker.js,
+# _headers) are served before redirects are consulted, so this only catches
+# app routes like /javascript/closures on a hard refresh or shared link.
+/* /index.html 200

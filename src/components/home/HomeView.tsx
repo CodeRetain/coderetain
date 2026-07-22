@@ -2,6 +2,7 @@ import { store, useStore } from "../../state/store";
 import { TRACKS } from "../../content/concepts";
 import { fdate } from "../../engine/scheduler";
 import { st, MONO } from "../../lib/style";
+import { NavLink } from "../NavLink";
 import { ConceptCard } from "./ConceptCard";
 import { DueBanner } from "./DueBanner";
 import ui from "../../styles/ui.module.css";
@@ -99,7 +100,16 @@ export function HomeView() {
         return (
           <div key={t.id} style={st("margin-bottom:34px")}>
             <div style={st("display:flex;align-items:baseline;gap:12px;margin-bottom:14px")}>
-              <h2 style={st("margin:0;font-size:17px;font-weight:700;letter-spacing:-0.2px")}>{t.label}</h2>
+              <h2 style={st("margin:0;font-size:17px;font-weight:700;letter-spacing:-0.2px")}>
+                <NavLink
+                  route={{ kind: "track", trackId: t.id }}
+                  className="hcardtitle"
+                  ariaLabel={`${t.label} track`}
+                  style={st("color:#e6edf3;text-decoration:none")}
+                >
+                  {t.label}
+                </NavLink>
+              </h2>
               <div className={ui.monoMuted11}>{t.blurb}</div>
             </div>
             <div style={st("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px")}>

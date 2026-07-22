@@ -9,8 +9,10 @@ import { SettingsPanel } from "./components/SettingsPanel";
 import { PrivacyView } from "./components/PrivacyView";
 import { EmailPrompt } from "./components/EmailPrompt";
 import { HomeView } from "./components/home/HomeView";
+import { TrackView } from "./components/home/TrackView";
 import { LessonView } from "./components/lesson/LessonView";
 import { ChallengeView } from "./components/challenge/ChallengeView";
+import { NotFoundView } from "./components/NotFoundView";
 import { SkillMapDrawer } from "./components/map/SkillMapDrawer";
 
 export default function App() {
@@ -21,15 +23,17 @@ export default function App() {
     store.init();
   }, []);
 
-  // reset scroll when the view changes
+  // reset scroll when the view changes — including lesson→lesson and
+  // track→track moves via back/forward, where s.view alone doesn't budge
   const content = useRef<HTMLElement>(null);
-  const lastView = useRef(s.view);
+  const loc = `${s.view}:${s.conceptId ?? ""}:${s.trackId ?? ""}`;
+  const lastLoc = useRef(loc);
   useEffect(() => {
-    if (lastView.current !== s.view) {
-      lastView.current = s.view;
+    if (lastLoc.current !== loc) {
+      lastLoc.current = loc;
       if (content.current) content.current.scrollTop = 0;
     }
-  }, [s.view]);
+  }, [loc]);
 
   const ready = s.ready;
 
@@ -45,9 +49,11 @@ export default function App() {
             <div style={st(`padding:80px 32px;text-align:center;font-family:${MONO};font-size:12px;color:#7a848e`)}>loading concepts…</div>
           )}
           {ready && s.view === "home" && <HomeView />}
+          {ready && s.view === "track" && <TrackView />}
           {ready && s.view === "lesson" && <LessonView />}
           {ready && s.view === "challenge" && <ChallengeView />}
           {ready && s.view === "privacy" && <PrivacyView />}
+          {ready && s.view === "notFound" && <NotFoundView />}
         </main>
         {ready && s.mapOpen && <SkillMapDrawer />}
         {ready && s.settingsOpen && <SettingsPanel />}

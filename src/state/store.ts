@@ -9,7 +9,17 @@ import type {
   ReviewRecord,
   Streak,
   TestResult,
+  TrackId,
 } from "../types";
+import {
+  HOME,
+  PRIVACY,
+  conceptRoute,
+  parsePath,
+  pathFor,
+  titleFor,
+  type Route,
+} from "../router/routes";
 import {
   DAY,
   applyIntro,
@@ -28,13 +38,15 @@ import { Sandbox } from "../sandbox/runner";
 import { track as trackEvent } from "../lib/analytics";
 import * as persistence from "./persistence";
 
-export type View = "home" | "lesson" | "challenge" | "privacy";
+export type View = "home" | "track" | "lesson" | "challenge" | "privacy" | "notFound";
 export type Mode = "intro" | "practice" | "review";
 
 export interface AppState {
   ready: boolean;
   view: View;
   conceptId: string | null;
+  /** which track the track view shows; null everywhere else */
+  trackId: TrackId | null;
   mode: Mode;
   variantIdx: number;
   hintTier: number;
@@ -106,6 +118,7 @@ const initial = (): AppState => {
     ready: false,
     view: "home",
     conceptId: null,
+    trackId: null,
     mode: "intro",
     variantIdx: 0,
     hintTier: 0,
@@ -279,6 +292,24 @@ export class Store {
         };
       }
     }
+    // the URL decides the first view, so a refreshed or shared link lands on
+    // the page it names instead of home
+    if (typeof window !== "undefined") {
+      const route = parsePath(window.location.pathname);
+      const canonical = pathFor(route);
+      if (route.kind !== "notFound" && canonical !== window.location.pathname) {
+        // alias or sloppy spelling (/js, trailing slash, case): fix the bar
+        // without adding a history entry. A 404 keeps its path visible.
+        try {
+          window.history.replaceState({}, "", canonical + window.location.search);
+        } catch {
+          /* history quota — the odd spelling still renders the right view */
+        }
+      }
+      document.title = titleFor(route);
+      this.state = { ...this.state, ...this.routePatch(route) };
+      window.addEventListener("popstate", this.onPopState);
+    }
     // last chance to save before a closing/backgrounded tab is frozen — this is
     // what keeps a debounced draft from dying with the tab
     if (typeof window !== "undefined") {
@@ -340,14 +371,89 @@ export class Store {
   };
 
   // ---- navigation ----
-  openLesson = (id: string) => {
-    trackEvent("lesson_open", { concept: id, track: this.trackOf(id) });
-    this.set({ view: "lesson", conceptId: id, exampleOut: null, mapOpen: false });
+  // Internal navigation is History-API routing: write the URL, then the state.
+  // Back/forward land in onPopState and replay the same routePatch, so a
+  // refreshed, shared, or history-walked URL always renders the view it names.
+
+  /** State for a URL-addressed view. Everything transient about a running
+   * challenge resets — arriving on a route is a navigation, not a mode switch. */
+  private routePatch(route: Route): Partial<AppState> {
+    const base: Partial<AppState> = {
+      conceptId: null,
+      trackId: null,
+      results: null,
+      passed: false,
+      outcome: null,
+      fatal: null,
+      timedOut: false,
+      sessionDone: false,
+      mapOpen: false,
+      settingsOpen: false,
+    };
+    switch (route.kind) {
+      case "home":
+        return { ...base, view: "home" };
+      case "privacy":
+        return { ...base, view: "privacy" };
+      case "track":
+        return { ...base, view: "track", trackId: route.trackId };
+      case "concept":
+        return {
+          ...base,
+          view: "lesson",
+          conceptId: route.conceptId,
+          trackId: route.trackId,
+          exampleOut: null,
+        };
+      case "notFound":
+        return { ...base, view: "notFound" };
+    }
+  }
+
+  /** Point the URL bar and tab title at a route; no state change. The query
+   * string rides along so ?demo=1 survives navigation. */
+  private syncUrl(route: Route, how: "push" | "replace") {
+    if (typeof window === "undefined") return;
+    document.title = titleFor(route);
+    const target = pathFor(route) + window.location.search;
+    if (target === window.location.pathname + window.location.search) return;
+    try {
+      if (how === "push") window.history.pushState({}, "", target);
+      else window.history.replaceState({}, "", target);
+    } catch {
+      /* history throttled: the in-app view still changes */
+    }
+  }
+
+  /** Parse a pathname and show what it names — the popstate half of routing. */
+  applyPath = (path: string) => {
+    const route = parsePath(path);
+    if (typeof document !== "undefined") document.title = titleFor(route);
+    this.set(this.routePatch(route));
   };
+
+  private onPopState = () => this.applyPath(window.location.pathname);
+
+  navigateTo = (route: Route) => {
+    this.syncUrl(route, "push");
+    this.set(this.routePatch(route));
+  };
+
+  openLesson = (id: string) => {
+    const route = conceptRoute(id);
+    if (!route) return;
+    trackEvent("lesson_open", { concept: id, track: this.trackOf(id) });
+    this.navigateTo(route);
+  };
+  openTrack = (id: TrackId) => this.navigateTo({ kind: "track", trackId: id });
   private trackOf = (id: string) => this.concepts.find((c) => c.id === id)?.track;
   private enterItem(id: string, mode: Mode, vIdx: number) {
     const c = this.concepts.find((x) => x.id === id);
     const item = mode === "review" ? c?.variants[vIdx] : c?.intro;
+    // A review session lives at its entry point: the queue and the item are
+    // store state, not URL state, so a mid-review refresh lands on home with
+    // the remaining queue intact. Browse challenges keep their concept's URL.
+    if (mode === "review") this.syncUrl(HOME, "push");
     this.session = {
       startedAt: Date.now(),
       attempts: 0,
@@ -392,7 +498,7 @@ export class Store {
     const c = q[0];
     this.enterItem(c.id, "review", memOf(this.state.mem, c.id).vNext % c.variants.length);
   };
-  goHome = () => this.set({ view: "home", outcome: null, results: null, passed: false });
+  goHome = () => this.navigateTo(HOME);
   continueAfter = () => {
     if (this.state.mode === "review" && this.dueList().length) this.startReviews();
     else this.goHome();
@@ -727,12 +833,14 @@ export class Store {
     } else {
       this.volatileLog = log;
     }
+    this.syncUrl(HOME, "push");
     this.set({
       mem: state.mem,
       streak: state.streak,
       clockOffset: this.state.demoTools ? state.clockOffset : 0,
       view: "home",
       conceptId: null,
+      trackId: null,
       results: null,
       passed: false,
       outcome: null,
@@ -761,6 +869,7 @@ export class Store {
     this.volatileLog = [];
     persistence.clear();
     persistence.clearLog();
+    this.syncUrl(HOME, "push");
     this.set({
       mem: {},
       streak: { count: 0, last: null },
@@ -770,6 +879,7 @@ export class Store {
       results: null,
       passed: false,
       conceptId: null,
+      trackId: null,
       lastGain: null,
       savedAt: null,
     });
@@ -789,7 +899,7 @@ export class Store {
   };
 
   // ---- panel toggles ----
-  openPrivacy = () => this.set({ view: "privacy", mapOpen: false, settingsOpen: false }, false);
+  openPrivacy = () => this.navigateTo(PRIVACY);
   toggleSettings = () =>
     this.set({ settingsOpen: !this.state.settingsOpen, importError: null, importNotice: null }, false);
   closeSettings = () => this.set({ settingsOpen: false, resetArmed: false }, false);
