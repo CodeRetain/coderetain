@@ -3,22 +3,32 @@
 
 **One hierarchy, used everywhere — don't improvise synonyms:** CodeRetain has 4
 **tracks** (JavaScript 6, React 6, Vue 6, TypeScript 5) holding 23 **concepts**.
-Each concept is a lesson, one intro **challenge**, and 2 review **variants** —
-69 graded items. State the per-track counts when you state the total; it stops
-the thing reading as bigger than it is. CSS, HTML, and accessibility tracks do
-not exist and must not be mentioned anywhere.
+Each concept is a lesson, one intro **challenge**, and 3–4 review **variants** —
+100 graded items in all. Counts are generated from the content registry
+(`docs/counts.generated.md`) — copy numbers from there, never from memory.
+State the per-track counts when you state the total; it stops the thing reading
+as bigger than it is.
+
+**Positioning, settled (Randall, 2026-07):** retention practice for frontend
+developers who have *already learned* this material — headline direction "Stop
+relearning the same frontend concepts". Say the audience plainly: assumes you
+know functions, objects, callbacks, components, hooks; refreshers, not first
+introductions. Never "learn to code", never complete-instruction framing
+("Learn once. Keep it." is retired). "Deep" is claimed only for the six
+JavaScript mechanics treated in depth — not as broad coverage. CSS, HTML, and
+accessibility tracks do not exist and must not be mentioned anywhere.
 
 ---
 
 ## How you describe it out loud (reuse everywhere)
 
-**If someone asks what it is:** "It's spaced repetition, but instead of flashcards you're writing actual code. Short lesson, real challenge graded in your browser, and then it keeps bringing the concept back on a spaced-repetition schedule until it sticks. Four tracks: deep JavaScript, plus React, Vue, and TypeScript starters."
+**If someone asks what it is:** "It's spaced repetition, but instead of flashcards you're writing actual code. Short refresher, real challenge graded in your browser, and then it keeps bringing the concept back on a spaced-repetition schedule until it sticks. It's for people who've already learned this stuff at least once — it assumes you know functions, callbacks, components, hooks. Four tracks: six JavaScript mechanics in depth, plus React, Vue, and TypeScript starters."
 
 **The pitch behind everything:** "You know how you've learned closures like three times? Everybody has. The problem was never the tutorial — it's that nothing ever scheduled the coming-back. This does."
 
 **Directory fields (character limits force these to be short, but keep them plain):**
-- 60 chars: `Spaced repetition for JS, React, Vue & TS. Real code. Free.`
-- 140 chars: `JS, React, Vue & TypeScript: short lessons, real code graded in your browser, reviews scheduled as concepts start to fade. Free, no account.`
+- 60 chars: `Retention practice for JS, React, Vue & TS. Real code. Free.`
+- 140 chars: `Stop relearning JS, React, Vue & TS: refresher lessons, real code graded in your browser, reviews as memory fades. Free, no account.`
 
 ---
 
@@ -44,8 +54,8 @@ not exist and must not be mentioned anywhere.
 ## Product Hunt
 
 **Name:** CodeRetain
-**Tagline:** `Stop re-learning the same JavaScript concepts`
-**Description:** `Short lessons, real code challenges graded right in your browser, and spaced repetition that brings each concept back — sooner when it's shaky, later as it sticks. JS, React, Vue, TypeScript. Free, no account — your code and progress stay in your browser.`
+**Tagline:** `Stop relearning the same frontend concepts`
+**Description:** `Retention practice for developers who've learned this before: short refreshers, real code challenges graded right in your browser, and spaced repetition that brings each concept back — sooner when it's shaky, later as it sticks. JS, React, Vue, TypeScript. Free, no account — your code and progress stay in your browser.`
 
 **Maker first comment:**
 > Hi, I'm Randall. I made this because I realized I'd learned closures at least four separate times and retained them exactly zero times.
@@ -56,7 +66,7 @@ not exist and must not be mentioned anywhere.
 >
 > No signup, free. Your code and progress stay in your browser.
 >
-> It launches with four tracks — deep JavaScript, plus React, Vue, and TypeScript starters. If you try it today, I'd love to hear how the first session went: where you got stuck, what felt slow, anything that read as broken. First-session reports are worth more to me right now than votes.
+> It launches with four tracks — six JavaScript mechanics treated in depth, plus React, Vue, and TypeScript starters. It assumes you've learned this material before; it refreshes, it doesn't introduce. If you try it today, I'd love to hear how the first session went: where you got stuck, what felt slow, anything that read as broken. First-session reports are worth more to me right now than votes.
 
 **Gallery:** the loop gif (spec below) · a failing test with a hint showing · the review queue · a simple "when reviews come back" diagram.
 
@@ -108,7 +118,7 @@ not exist and must not be mentioned anywhere.
 2. It works like this: two-minute lesson, then you write real code that gets graded by tests right in your browser. Then the concept comes back later as a slightly different challenge — sooner while it's shaky, later as it sticks.
 3. [demo gif]
 4. No account. Nothing to install. Your code and progress stay in your browser, and the whole thing is free.
-5. Four tracks at launch: deep JavaScript, plus React, Vue, and TypeScript starters — 23 concepts, every one with a graded challenge and review variants that come back on schedule. Which track goes deeper first is decided by what people tell me they keep forgetting.
+5. Four tracks at launch: six JavaScript mechanics in depth, plus React, Vue, and TypeScript starters — 23 concepts, every one with a graded challenge and review variants that come back on schedule. Which track goes deeper first is decided by what people tell me they keep forgetting.
 6. It's here if you want to try it: [URL]. And seriously — reply with the JS concept that refuses to stay in your head. I'm collecting them.
 
 **Quiz post template (2–3×/wk):**
@@ -130,7 +140,7 @@ not exist and must not be mentioned anywhere.
 >
 > It's called CodeRetain. The idea: devs don't struggle to learn things like closures or microtask ordering, they struggle to *keep* them, because nothing schedules the review. So it pairs two-minute lessons with real code challenges (graded by tests in an isolated Web Worker with a 2-second timeout), then brings each concept back as a variant on a spaced-repetition schedule.
 >
-> No account — your code and progress stay in your browser (a small set of anonymous usage events, with an opt-out, is the only thing that leaves), and it's free: [URL]. It launches with four tracks: deep JavaScript plus React, Vue, and TypeScript starters. The framework challenges grade against tiny in-worker harnesses that mirror each framework's observable semantics — happy to write that up if it's a better story than the product.
+> No account — your code and progress stay in your browser (a small set of anonymous usage events, with an opt-out, is the only thing that leaves), and it's free: [URL]. It launches with four tracks: six JavaScript mechanics in depth plus React, Vue, and TypeScript starters, aimed at developers who've learned the material before and keep losing it. The framework challenges grade against tiny in-worker harnesses that mirror each framework's observable semantics — happy to write that up if it's a better story than the product.
 >
 > If the worker isolation or the scheduler internals would make a better story than the product itself, happy to write that up too. Either way, thanks for reading this far.
 

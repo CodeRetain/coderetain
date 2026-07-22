@@ -1,14 +1,22 @@
 # CodeRetain
 
-A spaced-repetition trainer for developers. You read a two-minute lesson on one
-concept, solve a real challenge that's graded by tests in your browser, and then
-the app brings the concept back as *review variants* — different code, same
-idea — on a schedule that stretches as your recall holds up.
+Retention practice for frontend developers who have learned the concepts
+before. You read a two-minute refresher on one concept, solve a real challenge
+that's graded by tests in your browser, and then the app brings the concept
+back as *review variants* — different code, same idea — on a schedule that
+stretches as your recall holds up.
 
 The idea: most "I know this" knowledge is fragile. You read about the microtask
 queue once, nod, and lose the ordering a week later. Spaced repetition is the
 boring fix. CodeRetain applies it to code you write rather than flashcards you
 flip.
+
+Two scope statements, so nothing oversells. It assumes you know functions,
+objects, callbacks, components, and hooks — the lessons are refreshers for
+material you have met, not first introductions. And it doesn't aim for
+coverage: the JavaScript track is deep treatments of six mechanics, and the
+framework tracks are starter sets aimed at each framework's classic failure
+modes.
 
 No account. Your code and progress stay in your browser. Limited anonymous usage
 stats help improve the lessons — opt out anytime, and see `docs/PRIVACY.md` or

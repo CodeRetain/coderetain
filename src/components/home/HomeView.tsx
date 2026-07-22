@@ -26,11 +26,13 @@ function Hero() {
   return (
     <div style={st("padding:8px 0 34px")}>
       <h1 style={st("margin:0;font-size:30px;font-weight:700;letter-spacing:-0.6px;line-height:1.15")}>
-        Learn once. Keep it.
+        Stop relearning the same frontend concepts
       </h1>
       <p style={st("max-width:660px;margin:12px 0 0;font-size:15px;line-height:1.6;color:#9fb0c0;text-wrap:pretty")}>
-        Deep JavaScript mechanics plus starter tracks for React, Vue, and TypeScript. A two-minute
-        lesson, a real challenge graded by tests, then review variants scheduled with spaced
+        Retention practice for frontend developers who have learned this material before — it
+        assumes you know functions, objects, callbacks, components, and hooks. Six JavaScript
+        mechanics treated in depth plus starter tracks for React, Vue, and TypeScript: a two-minute
+        refresher, a real challenge graded by tests, then review variants scheduled with spaced
         repetition — shaky concepts come back sooner, solid ones later.
       </p>
 

@@ -35,7 +35,7 @@ export interface TrackMeta {
 }
 
 export const TRACKS: TrackMeta[] = [
-  { id: 'js', label: 'JavaScript', blurb: 'The deep track: the mechanics under every framework.' },
+  { id: 'js', label: 'JavaScript', blurb: 'Six mechanics treated in depth: closures, arrays, promises, this, coercion, hoisting.' },
   { id: 'react', label: 'React', blurb: 'Starter set: hooks, renders, and the closure problem in a new outfit.' },
   { id: 'vue', label: 'Vue', blurb: 'Starter set: refs, reactivity, and where it silently disconnects.' },
   { id: 'ts', label: 'TypeScript', blurb: 'Starter set: what the types actually do at runtime.' },

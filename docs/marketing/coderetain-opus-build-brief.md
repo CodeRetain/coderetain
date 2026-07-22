@@ -1,5 +1,11 @@
 # CodeRetain — Build Brief (handoff for a fresh session)
 
+*Historical document — this build shipped. Item counts, test totals, and copy
+directives below are frozen at the time of writing; current counts are
+generated into `docs/counts.generated.md`, and the current positioning
+(retention practice for frontend developers who have learned the concepts
+before) lives in `coderetain-launch-assets.md`.*
+
 You are picking up a project mid-flight. Read this whole brief before touching anything. Your job is the **pre-launch hardening build**: data safety, sandbox honesty, analytics, email flow, and copy corrections. The content and tracks are DONE — do not author new curriculum.
 
 ## 1. Context you don't have
