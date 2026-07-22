@@ -1,7 +1,9 @@
-// TypeScript starter track. The sandbox executes plain JS, so every challenge
-// grades the *runtime* consequence of a TS concept (narrowing, discriminated
-// unions, exhaustiveness, structural typing); lessons carry the type-level
-// story. Same calibration rules as tracks/js.ts.
+// TypeScript starter track. t-narrow runs on the real 'typescript' runtime:
+// submissions are type-checked by the actual compiler (strict) before the
+// emitted JS executes, and items can assert on diagnostics and inferred types
+// (see src/sandbox/ts/). The remaining concepts still execute plain JS and
+// grade the *runtime* consequence of each TS concept; a full content pass
+// converts them later. Same calibration rules as tracks/js.ts.
 import type { Concept } from '../../types';
 import { H, L, P, T } from '../parse';
 
@@ -18,8 +20,8 @@ export const TS_CONCEPTS: Concept[] = [
         'Narrow a union down to each branch, guard by guard',
       ],
       difficulty: 'foundational',
-      runtime: 'worker-js',
-      tags: ['typescript', 'narrowing', 'type-guards'],
+      runtime: 'typescript',
+      tags: ['typescript', 'narrowing', 'type-guards', 'strict'],
     },
     lessonTitle: 'The guards the checker trusts',
     lessonBody: L([
@@ -50,20 +52,26 @@ console.log('head("abc") ->', head('abc'));
 console.log('head([7, 8]) ->', head([7, 8]));
 console.log('head(42) ->', head(42));`,
     intro: {
-      key: 't-narrow.intro', kind: 'write', kindLabel: 'implement', title: 'Implement formatValue, guard by guard', fileLabel: 'format-value.js',
+      key: 't-narrow.intro', version: 2, kind: 'write', kindLabel: 'implement', title: 'Implement formatValue, guard by guard', fileLabel: 'format-value.ts',
+      ts: {
+        checks: [
+          { kind: 'no-errors' },
+          { kind: 'inferred-type', decl: 'formatValue', expected: '(x: string | number | unknown[] | null) => string' },
+        ],
+      },
       paras: P([
-        "In TS this signature would be `formatValue(x: string | number | unknown[] | null)`, and every `return` needs the checker to know which arm it is in. Write the runtime half: the guards that narrowing compiles down to trusting.",
+        "This is real TypeScript, graded by the real compiler under `strict`: your code must type-check before any test runs, and the checker must end up *inferring* `string` as the return type — no annotation, just guards good enough that every arm returns one.",
         "The contract: strings come back as `'text: ' + x`, numbers as `'number: ' + x` (`NaN` included — it is a number), arrays as `'list of ' + x.length`, `null` as `'empty'`. Anything else throws a `TypeError`.",
-        "Guard order is the concept: one of these values lies about its `typeof`.",
+        "Guard order is the concept: one of these values lies about its `typeof`, and the checker knows the lie — narrow in the wrong order and the diagnostic names the exact line.",
       ]),
-      stub: `function formatValue(x) {
+      stub: `function formatValue(x: string | number | unknown[] | null) {
   // string -> 'text: ' + x
   // number -> 'number: ' + x   (NaN counts: typeof NaN is 'number')
   // array  -> 'list of ' + x.length
   // null   -> 'empty'
   // anything else -> throw new TypeError('unsupported value')
 }`,
-      solution: `function formatValue(x) {
+      solution: `function formatValue(x: string | number | unknown[] | null) {
   if (x === null) return 'empty'; // before any typeof: typeof null is 'object'
   if (typeof x === 'string') return 'text: ' + x;
   if (typeof x === 'number') return 'number: ' + x;
@@ -79,10 +87,10 @@ console.log('head(42) ->', head(42));`,
         T('anything else throws TypeError', "let threw = false; try { formatValue({}); } catch (e) { threw = e instanceof TypeError; } assertEqual(threw, true, 'plain object'); threw = false; try { formatValue(undefined); } catch (e) { threw = e instanceof TypeError; } assertEqual(threw, true, 'undefined');"),
       ],
       hints: [
-        H('Nudge', ["What does `typeof null` answer? And what does `typeof []` answer? Now decide which checks must run before any generic branch."]),
-        H('Approach', ["Check `x === null` first — it is the value that fakes being an object. `typeof` handles the `string` and `number` arms (NaN passes the number guard for free). Arrays need `Array.isArray`; `typeof` will never say `'array'`. End with the throw."]),
-        H('Solution', ["The order is the answer: `null` first, primitives by `typeof`, arrays by `Array.isArray`, throw for the rest. Reorder these and either `null` or arrays fall into the wrong arm."],
-          `function formatValue(x) {
+        H('Nudge', ["What does `typeof null` answer? And what does `typeof []` answer? Now decide which checks must run before any generic branch — the checker is applying the same rules to your guards."]),
+        H('Approach', ["Check `x === null` first — it is the value that fakes being an object, and until it is ruled out the checker narrows `typeof x === 'object'` to `object | null`. `typeof` handles the `string` and `number` arms (NaN passes the number guard for free). Arrays need `Array.isArray`; `typeof` will never say `'array'`. End with the throw — after four guards the union is empty, so nothing is left to return."]),
+        H('Solution', ["The order is the answer: `null` first, primitives by `typeof`, arrays by `Array.isArray`, throw for the rest. Every arm returns a string, so the checker infers `=> string` with no annotation — that inference is one of the graded checks."],
+          `function formatValue(x: string | number | unknown[] | null) {
   if (x === null) return 'empty'; // before any typeof: typeof null is 'object'
   if (typeof x === 'string') return 'text: ' + x;
   if (typeof x === 'number') return 'number: ' + x;
@@ -93,17 +101,20 @@ console.log('head(42) ->', head(42));`,
     },
     variants: [
       {
-        key: 't-narrow.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: typeof tells its lies', fileLabel: 'read-only',
+        key: 't-narrow.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: typeof tells its lies', fileLabel: 'read-only',
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Booleans and numbers print bare: `console.log('x', true)` prints `x true`.",
+          "This is TypeScript, compiled for real under `strict` before it runs. It compiles clean — note the `selfEqual` detour: the checker refuses a literal `NaN === NaN` outright (error TS2845, 'this condition will always return false'), so the code has to ask the question through a function to even get it past the compiler.",
         ]),
         code: `console.log('typeof "hi" ->', typeof 'hi');
 console.log('typeof null ->', typeof null);
 console.log('typeof [] ->', typeof []);
 console.log('Array.isArray([]) ->', Array.isArray([]));
 console.log('typeof NaN ->', typeof NaN);
-console.log('NaN === NaN ->', NaN === NaN);
+
+const selfEqual = (v: number) => v === v;
+console.log('NaN === NaN ->', selfEqual(NaN));
 
 const x = 'maybe';
 if (typeof x === 'string') {
@@ -120,9 +131,9 @@ if (typeof x === 'string') {
         ],
         tests: [],
         hints: [
-          H('Nudge', ["Three of these lines are the historical accidents the lesson listed. Which built-in check answers 'is this an array?' truthfully?"]),
-          H('Approach', ["`typeof` answers `'object'` for both `null` and `[]` — only `Array.isArray` separates them. `NaN` is a `'number'`, and it is the one value that fails `===` against itself. The final guard narrows `x` to a string, so `.length` is a safe read."]),
-          H('Solution', ["`null` and `[]` both claim `'object'`; `Array.isArray` tells the truth; `NaN` is a number that never equals itself. The guarded read prints `'maybe'.length` — 5."],
+          H('Nudge', ["Three of these lines are the historical accidents the lesson listed. Which built-in check answers 'is this an array?' truthfully? And what does `v === v` evaluate to when `v` is `NaN`?"]),
+          H('Approach', ["`typeof` answers `'object'` for both `null` and `[]` — only `Array.isArray` separates them. `NaN` is a `'number'`, and it is the one value that fails `===` against itself — `selfEqual(NaN)` runs `NaN === NaN` at runtime and gets `false`. The final guard narrows `x` to a string, so `.length` is a safe read."]),
+          H('Solution', ["`null` and `[]` both claim `'object'`; `Array.isArray` tells the truth; `NaN` is a number that never equals itself, which `selfEqual` proves at runtime after the compiler refused to watch it happen inline. The guarded read prints `'maybe'.length` — 5."],
             `typeof "hi" -> string
 typeof null -> object
 typeof [] -> object
@@ -133,19 +144,20 @@ narrowed, safe to read length: 5`),
         ],
       },
       {
-        key: 't-narrow.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: null falls in the wrong branch', fileLabel: 'label-of.js',
+        key: 't-narrow.v2', version: 2, kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the error the checker was right about', fileLabel: 'label-of.ts',
+        ts: { checks: [{ kind: 'no-errors' }] },
         paras: P([
-          "`labelOf` tags a value for a log line: objects as `object(keys)`, `null` as `none`, primitives as `type(value)`. Objects and primitives pass; the `null` test dies with a `TypeError` from inside `Object.keys`.",
-          "In TS, `typeof value === 'object'` narrows to `object | null` — the checker remembers the lie and would refuse `Object.keys(value)` under `strictNullChecks`. This is the crash it was refusing. Reorder the guards; change nothing else.",
+          "`labelOf` tags a value for a log line: objects as `object(keys)`, `null` as `none`, primitives as `type(value)`. As written it does not even compile: under `strict`, `typeof value === 'object'` narrows `value: unknown` to `object | null`, and the checker refuses to hand a maybe-`null` to `Object.keys`.",
+          "Run the tests and read the diagnostic — it names the line and ends with `Type 'null' is not assignable to type 'object'`. Reorder the guards so the error disappears; change nothing else. The unreachable `null` check below and the runtime crash the checker is predicting are the same bug.",
         ]),
-        stub: `function labelOf(value) {
+        stub: `function labelOf(value: unknown) {
   if (typeof value === 'object') {
     return 'object(' + Object.keys(value).join(',') + ')';
   }
   if (value === null) return 'none'; // unreachable: null never gets this far
   return typeof value + '(' + String(value) + ')';
 }`,
-        solution: `function labelOf(value) {
+        solution: `function labelOf(value: unknown) {
   if (value === null) return 'none'; // null first: typeof null is 'object'
   if (typeof value === 'object') {
     return 'object(' + Object.keys(value).join(',') + ')';
@@ -159,10 +171,10 @@ narrowed, safe to read length: 5`),
           T('labels booleans', "assertEqual(labelOf(true), 'boolean(true)');"),
         ],
         hints: [
-          H('Nudge', ["The `null` test crashes inside the object branch. How did `null` get into a branch guarded by `typeof value === 'object'`?"]),
-          H('Approach', ["`typeof null` is `'object'`, so the first guard swallows `null` and `Object.keys(null)` throws. The `null` check below it can never run. Guards are runtime code — their order is the logic."]),
-          H('Solution', ["Move the `null` check above the object branch. Same three branches, one order that works: the impersonator gets ruled out before the branch it impersonates."],
-            `function labelOf(value) {
+          H('Nudge', ["The compiler is pointing at `Object.keys(value)`. What has `value` been narrowed to inside a branch guarded by `typeof value === 'object'` — and why is `null` part of it?"]),
+          H('Approach', ["`typeof null` is `'object'`, so the checker narrows the first branch to `object | null` and refuses the `Object.keys` call — the same reasoning that makes `Object.keys(null)` throw at runtime. Rule `null` out first and the branch narrows to `object` alone; the diagnostic disappears and the tests can finally run."]),
+          H('Solution', ["Move the `null` check above the object branch. Same three branches, one order that works: the impersonator gets ruled out before the branch it impersonates, the checker narrows the object branch to plain `object`, and compile + runtime agree again."],
+            `function labelOf(value: unknown) {
   if (value === null) return 'none'; // null first: typeof null is 'object'
   if (typeof value === 'object') {
     return 'object(' + Object.keys(value).join(',') + ')';
@@ -172,23 +184,23 @@ narrowed, safe to read length: 5`),
         ],
       },
       {
-        key: 't-narrow.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: guards beyond typeof', fileLabel: 'read-only',
+        key: 't-narrow.v3', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: guards beyond typeof', fileLabel: 'read-only',
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Booleans and strings print bare.",
-          "`typeof` is not the only guard the checker trusts — `instanceof`, `in`, and a `typeof` check against `'function'` all narrow too.",
+          "`typeof` is not the only guard the checker trusts — `instanceof`, `in`, and a `typeof` check against `'function'` all narrow too. This is compiled TypeScript: line 2 needs its `as unknown` cast because the checker refuses an `instanceof` whose left side could never be an object — the cast is the price of even asking. Inside `describe`, `x.id` is still `unknown` after the `in` guard, hence the `String(...)`.",
         ]),
         code: `console.log('err instanceof Error ->', new Error('bad') instanceof Error);
-console.log('str instanceof Error ->', 'bad' instanceof Error);
+console.log('str instanceof Error ->', ('bad' as unknown) instanceof Error);
 console.log('id in obj ->', 'id' in { id: 1, name: 'a' });
 console.log('id in obj2 ->', 'id' in { name: 'a' });
 console.log('typeof fn ->', typeof function () {});
 console.log('typeof obj.run ->', typeof { run: function () {} }.run);
 
-function describe(x) {
+function describe(x: unknown) {
   if (x instanceof Error) return 'error: ' + x.message;
   if (typeof x === 'function') return 'function';
-  if (x !== null && typeof x === 'object' && 'id' in x) return 'has id: ' + x.id;
+  if (x !== null && typeof x === 'object' && 'id' in x) return 'has id: ' + String(x.id);
   return 'plain value';
 }
 console.log(describe(new TypeError('nope')));
@@ -211,9 +223,9 @@ console.log(describe(42));`,
         ],
         tests: [],
         hints: [
-          H('Nudge', ["`instanceof` and `in` are guards too, not just `typeof`. Walk `describe` top to bottom for each call — which guard fires first?"]),
-          H('Approach', ["`instanceof Error` catches real errors, not strings that merely look like one. `'id' in x` needs `x` to be an object with that member, own or inherited. `typeof x === 'function'` narrows callables before anything else gets a chance to read them as objects."]),
-          H('Solution', ["`TypeError` is an `Error`, so the first branch wins. A named function hits the function branch before the `id in x` check ever runs. `{ id: 7 }` has the member; `{ name: 'no id' }` and `42` fall through every guard to the default."],
+          H('Nudge', ["`instanceof` and `in` are guards too, not just `typeof`. Walk `describe` top to bottom for each call — which guard fires first? The types compile away, so the cast on line 2 changes nothing at runtime."]),
+          H('Approach', ["`instanceof Error` catches real errors, not strings that merely look like one — at runtime a primitive left side just answers `false`, which is exactly what the erased cast leaves behind. `'id' in x` needs `x` to be an object with that member, own or inherited. `typeof x === 'function'` narrows callables before anything else gets a chance to read them as objects."]),
+          H('Solution', ["`TypeError` is an `Error`, so the first branch wins. A named function hits the function branch before the `id in x` check ever runs. `{ id: 7 }` has the member — `String(7)` prints `7`; `{ name: 'no id' }` and `42` fall through every guard to the default."],
             `err instanceof Error -> true
 str instanceof Error -> false
 id in obj -> true
