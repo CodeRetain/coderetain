@@ -133,8 +133,9 @@ effectFromRender0();`,
   const id = setInterval(() => setCount(count + 1), 1000); // count is 0, forever
   return () => clearInterval(id);
 }, []); // never replaced -- the counter reaches 1 and sticks` },
-      "The events are fine; the closure is just old. Two honest exits. If the callback only writes state, switch to the functional updater: `setCount((c) => c + 1)` reads nothing from the closure — React supplies the current value at apply time. If the callback must read state, the closure itself has to be replaced: put the value in the deps array and let cleanup-plus-re-run swap in a fresh one on every change.",
-      "For every callback that outlives its render, decide which vintage of values it may see. Writing state: updater, keep the deps tight. Reading state: name it in the deps — or accept that you are reading the past.",
+      "The events are fine; the closure is just old. Three honest exits. If the callback only writes state, switch to the functional updater: `setCount((c) => c + 1)` reads nothing from the closure — React supplies the current value at apply time. If the callback must read state, the closure itself has to be replaced: put the value in the deps array and let cleanup-plus-re-run swap in a fresh one on every change.",
+      "The third exit is for reading without resubscribing: `useEffectEvent` (stable since React 19.2). Wrap the reading callback in an Effect Event and call it from inside the effect — an Effect Event always sees the latest committed values, and it never goes in the deps array, so the mount-only subscription stays mount-only while its callback stops being frozen. It exists for exactly this seam — an effect-fired callback that needs current values — not as a general licence to hide things from deps.",
+      "For every callback that outlives its render, decide which vintage of values it may see. Writing state: updater, keep the deps tight. Reading state: name it in the deps and pay the re-run — or wrap the reader in `useEffectEvent` when tearing down the subscription is the cost you're avoiding. What you may not do is read the past and call it current.",
     ]),
     example: `// One render of a component, reduced to plain closures.
 function mountEffect(count, setCount) {
@@ -1480,6 +1481,7 @@ console.log('Object.is(a, b) ->', Object.is(a, b));`,
       { pitfall: "A memo with literal deps is no memo", paras: [
         "The failure modes are symmetric. Deps too narrow: a stale value served after an input changed. Deps that are fresh references — an object literal in the deps array — recompute on every render; the memo moved the churn one hook up and bought nothing.",
       ] },
+      "And be clear about what `useMemo` is: a performance optimization, not a semantic guarantee. React may discard the cache and run `fn` again with the same deps — it reserves the right, for offscreen trees today and memory reclamation tomorrow — so nothing may *depend* on the recompute being skipped. Keep `fn` pure and side-effect free, and your code cannot tell the difference between a cache hit and a recompute; if forgetting the cache would break correctness, `useMemo` was the wrong tool.",
       "Memoize when the compute is heavy or when the result's identity feeds another comparison — an effect's deps, a memoized child. And give the memo primitive or stable deps, or you have bought nothing.",
     ]),
     example: `// useMemo's core, outside React: cache one result, keyed by deps.

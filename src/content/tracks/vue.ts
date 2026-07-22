@@ -378,7 +378,7 @@ box now 20 | holder still 2`),
   },
   // ── 14 · Destructuring reactive state ─────────────────────────
   {
-    id: 'v-destructure', num: '14', track: 'vue', title: 'Destructuring kills reactivity',
+    id: 'v-destructure', num: '14', track: 'vue', title: 'Where destructuring kills reactivity',
     short: 'Why const { count } = state goes dead, and the toRefs escape hatch.',
     meta: {
       prerequisites: ['v-ref'],
@@ -410,7 +410,8 @@ console.log('gets after mutation    ->', gets);`,
         "A `computed` over destructured primitives evaluates once, registers zero dependencies, and is frozen forever — verified against real Vue: `computed(() => count * 10)` after destructuring serves its first value for good. No warning; it just never updates again.",
       ] },
       "`toRefs(state)` is the escape hatch: it mints one ref per key whose `.value` reads and writes go through the proxy. Those refs you can destructure, return from composables, and pass around freely — they stay wired both directions. The alternative is just as good: keep the proxy and read `state.count` inside the computed or effect, where the get is live.",
-      "Decision rule: a reactive property may only cross a boundary as a proxy or as a ref — never as a primitive. If you want destructuring syntax, destructure `toRefs(state)`, not `state`.",
+      "One carve-out, and it is the compiler's doing, not the proxy's: since Vue 3.5, props destructured from `defineProps` stay reactive inside the same `<script setup>` block. `const { count } = defineProps(...)` looks like the dead pattern above, but the compiler rewrites every later use of `count` into `props.count` — the get moves to use time, so the wire holds. The scope is exactly that: destructured props, used in that block. Pass such a binding into a `watch` source or a plain function and you are handing over a value again (wrap it in a getter, `() => count`); and destructuring your own `reactive()` state still cuts the wire exactly as above.",
+      "Decision rule: a reactive property may only cross a boundary as a proxy or as a ref — never as a primitive. If you want destructuring syntax, destructure `toRefs(state)`, not `state`; destructured `defineProps` is the one compiler-kept exception, and only inside its own `<script setup>`.",
     ]),
     example: `// -- mini reactivity (Vue semantics) -- do not edit --
 let AE = null; const depMap = new WeakMap();
@@ -1252,6 +1253,7 @@ read: 16 | runs = 2`),
 watch(() => draft.value, (next, prev) => save(next));
 // quiet until draft itself changes, and prev is there when you need it` },
       "The breadth of `watchEffect` is the trap, and so is its eagerness: side effects run once at setup, before anything changed. If the reaction should follow *one* thing, or needs the previous value, or must not fire at wiring time, that is `watch` by definition; `{ immediate: true }` opts back into the setup call when you want it.",
+      "One more boundary on that auto-tracking: it only sees reads made during the effect's *synchronous* run. Make the effect `async` and dependency collection stops at the first `await` — `url.value` read before it is tracked, `retries.value` read after it is invisible, and the effect will never re-fire for it. Read everything reactive before the first `await`, or use `watch`, whose explicit source can't fall off the end of a promise.",
       { pitfall: "A source must be re-readable", paras: [
         "`watch(count.value, cb)` passes today's number — a number cannot be re-read, so the watcher never fires again (verified: zero calls after any number of writes). Vue warns about this one in dev; the bug ships when the warning is ignored. A source is a ref, or a getter `watch` can call again later — never an unwrapped value.",
       ] },
