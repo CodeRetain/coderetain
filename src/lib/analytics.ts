@@ -16,6 +16,15 @@ export const EVENTS = [
   "challenge_fail",
   "review_return",
   "email_submit",
+  // review-quality events: fixed buckets and enum levels only. Which hint TIER
+  // was reached is sent (none/conceptual/code/solution); hint text never is.
+  "first_attempt_success",
+  "attempt_count",
+  "assistance_level",
+  "review_rating",
+  "lapse_corrective_completion",
+  "overdue_delay",
+  "review_session_completed",
 ] as const;
 
 export type EventName = (typeof EVENTS)[number];
@@ -26,6 +35,14 @@ export interface EventProps {
   concept?: string;
   mode?: string;
   kind?: string;
+  /** coarse count/delay bucket, e.g. "2" or "4+" or "2_3d" */
+  bucket?: string;
+  /** assistance level enum: none | conceptual_hint | code_hint | solution_revealed */
+  level?: string;
+  /** the felt rating: easy | hard */
+  rating?: string;
+  /** session classification enum, e.g. independent | after_errors | gave_up */
+  outcome?: string;
 }
 
 const OPT_OUT_KEY = "coderetain-analytics-optout";
@@ -93,7 +110,7 @@ export function track(event: EventName, props: EventProps = {}): void {
   // Belt and braces: only allowlisted keys survive, so a future caller can't
   // widen the payload by accident.
   const safe: Record<string, string> = {};
-  for (const k of ["track", "concept", "mode", "kind"] as const) {
+  for (const k of ["track", "concept", "mode", "kind", "bucket", "level", "rating", "outcome"] as const) {
     const v = props[k];
     if (typeof v === "string") safe[k] = v;
   }
