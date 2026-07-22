@@ -85,3 +85,80 @@ through a faked sandbox (`src/state/store-review.test.ts`).
   to `.git/stale-locks/` (plus a few unremovable `tmp_obj_*` under
   `.git/objects/*/`). All are inert; delete them normally from macOS if they
   bother you. `git fsck` is clean.
+
+## Session 2 (same branch): routing, crash screen, phone-width review bars
+
+**URL routing + deep links** (`src/router/routes.ts`, `src/state/store.ts`)
+History-API routing with no router dependency: a pure route table
+(parse / format / title, fully unit-testable) plus a thin store integration
+in the same external-store style as everything else. Canonical paths: `/`
+home, `/privacy`, `/:track` (javascript / react / vue / typescript — slugs
+from the track labels; the short ids `js`/`ts` are accepted as aliases and
+rewritten in place), `/:track/:conceptId` for lessons. Concept slugs ARE the
+content ids: already stable kebab-case, unique, and the same key persistence
+and analytics use, so a link and a memory record can only break together.
+Refresh restores the view the URL names; back/forward replay through one
+popstate handler; internal nav is pushState only (real anchors via a small
+NavLink where links are new, so cmd-click still opens tabs); unknown paths
+render a 404 view with a home link; document.title follows the route;
+`?demo=1` rides along on every transition. Review flow stays OUT of the URL
+deliberately: a review challenge lives at `/` (its entry point) and a browse
+challenge at its concept's URL, so a mid-item refresh lands on the entry
+point with the due queue intact. New track pages are linked from the home
+section headings. SPA fallback for Cloudflare Pages in `public/_redirects`
+(`/* /index.html 200`; static files win before redirects are consulted) and
+a matching `rewrites` entry in vercel.json, which claims to be kept in sync.
+
+**Error boundary** (`src/components/ErrorBoundary.tsx`, `src/main.tsx`)
+Top-level class boundary that depends on nothing that can crash with the app
+(no store import — persistence helpers and static markup only). Three escape
+hatches ordered by destructiveness: Reload; Download my data (an importable
+export envelope when the snapshot still parses, the raw localStorage strings
+when it doesn't — corrupt data is exactly when a rescue copy matters most);
+Reset saved data behind the same two-click arm/confirm pattern settings
+uses, never silent. The catch emits `client_error` — the bare event name is
+the whole payload, no message and no stack, because stacks can quote user
+code. The privacy page lists the new event automatically and gained a
+sentence saying exactly that.
+
+**Phone-width review bars** (`src/styles/ui.module.css`, `RateBar`,
+`OutcomeBar`, `DueBanner`, `ChallengeView`)
+The rate and outcome bars were single-row flex with no wrap and clipped at
+narrow widths. A shared `ui.reviewBar` (layout only; colors stay with each
+component) wraps at 320px+: the long mono explainer gets `flex:1 1 220px` so
+it fills leftover row space or drops to its own row, and the continue button
+right-aligns via `margin-left:auto`, which keeps working after a wrap where
+a `flex:1` spacer doesn't. The relearn/lapsed variants ride the same class.
+DueBanner wraps the same way; the challenge top-bar title now ellipsizes
+instead of forcing overflow.
+
+Tests: 271 passing (246 kept green, 25 added) — route parsing/matching and
+slug shape/uniqueness/round-trip over the whole content registry, plus
+store-level routing: applyPath as the refresh/popstate path, transient
+challenge state cleared on route arrival, and a stubbed-window init checking
+alias canonicalisation, one pushState per nav, and popstate replay.
+
+## Deferred (session 2)
+
+- **Back buttons are blunt** — the lesson's "← concepts" and challenge Esc
+  go home, not to the track page you may have come from; no scroll position
+  restoration. The browser's own back button does the right thing.
+- **Challenge state is un-addressable by design** — no `/review` URL; a
+  mid-item refresh returns to the entry point. Drafts survive (persistence),
+  the item session (attempts, hint tier, elapsed) intentionally doesn't.
+- **Client-side 404s answer HTTP 200** — inherent to the `/* /index.html
+  200` fallback; fixing it needs an edge function, not worth it yet.
+- **Per-route meta** — titles only; no per-route description/OG tags.
+- **Raw rescue dump isn't importable** — when the snapshot no longer parses,
+  the crash screen downloads the raw localStorage strings; Import backup
+  (rightly) rejects that shape. It's a rescue copy for hand repair.
+- **`client_error` has no crash-loop dedupe** — one event per boundary
+  catch; a reload loop emits one per attempt.
+- **320px verified by arithmetic + build, not on a device** — the widest
+  row (two rate buttons ≈ 267px) fits 320 − 2×16 padding = 288px.
+- **Workspace artifacts again** — the mount still forbids unlinking, so
+  `vite build` can't empty `dist/`; stale `dist` trees were moved to
+  `.git/stale-locks/` like the earlier leftovers. node_modules was installed
+  from inside the sandbox; an interrupted first attempt truncated
+  `posthog-js` (missing `dist/module.d.ts`) and was repaired by overlaying
+  the published tarball — a fresh `npm ci` on a normal machine is cleaner.
