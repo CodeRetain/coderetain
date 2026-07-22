@@ -184,6 +184,32 @@
   font-size: 12px;
 }
 
+/* Review-state bars (rate / outcome). Layout only — colors stay with the
+   component. flex-wrap is the load-bearing part: at 320px the buttons and the
+   explanatory note drop to their own rows instead of clipping against the
+   viewport edge. */
+.reviewBar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  min-width: 0;
+}
+
+/* the long mono explainer: fills leftover row space, wraps below when tight */
+.reviewBarNote {
+  flex: 1 1 220px;
+  min-width: 0;
+  line-height: 1.5;
+}
+
+/* right-aligned even after wrapping to its own row, unlike a flex:1 spacer */
+.reviewBarEnd {
+  margin-left: auto;
+}
+
 /* sanctioned dynamic-var class: consumer sets --dot per instance */
 .statusDot {
   width: 8px;
