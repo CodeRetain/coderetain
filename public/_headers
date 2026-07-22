@@ -11,5 +11,12 @@
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'none'; script-src 'unsafe-eval'
 
+# The TypeScript compiler worker parses, checks, and emits — it never executes
+# learner code, so unlike the sandbox worker it gets no eval allowance, and it
+# needs no network: its lib files ship inside the chunk.
+/ts-worker.js
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'
+
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

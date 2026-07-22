@@ -34,6 +34,8 @@ interface Args {
   itemKey: string;
   epoch: number;
   doc: string;
+  /** TypeScript-runtime items get the TS dialect for correct highlighting. */
+  typescript?: boolean;
   onRun: () => void;
   onChange: (doc: string) => void;
 }
@@ -41,7 +43,7 @@ interface Args {
 // Owns the CM6 instance lifecycle: recreate when the active item (or a reset)
 // changes, tear down on unmount. Keeps the "which key is mounted" bookkeeping
 // the prototype did by hand in one place.
-export function useCodeMirror({ itemKey, epoch, doc, onRun, onChange }: Args) {
+export function useCodeMirror({ itemKey, epoch, doc, typescript, onRun, onChange }: Args) {
   const parent = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const [failed, setFailed] = useState(false);
@@ -85,7 +87,7 @@ export function useCodeMirror({ itemKey, epoch, doc, onRun, onChange }: Args) {
             syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
             highlightActiveLine(),
             keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-            javascript(),
+            javascript({ typescript: !!typescript }),
             oneDark,
             theme,
             EditorView.updateListener.of((u) => {

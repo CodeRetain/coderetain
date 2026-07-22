@@ -31,6 +31,18 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
+  // The TypeScript compiler worker (src/sandbox/ts/ts-worker.ts) is the one
+  // Vite-bundled worker. A fixed root-level filename keeps it addressable by
+  // the per-path CSP rules exactly like /sandbox-worker.js, and out of the
+  // /assets/* immutable-cache rule (an unhashed name must not cache forever).
+  worker: {
+    rollupOptions: { output: { entryFileNames: "[name].js" } },
+  },
+  // dev-only concern: typescript is CJS and loads inside a module worker, so
+  // the dep optimizer must have an ESM build ready before the worker asks
+  optimizeDeps: {
+    include: ["typescript"],
+  },
   test: {
     globals: true,
     environment: "node",

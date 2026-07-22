@@ -70,7 +70,11 @@ export function ChallengeView() {
             {!s.sandboxOk && (
               <div style={st(`flex:none;font-family:${MONO};font-size:11.5px;color:#d29922;border:1px solid rgba(210,153,34,0.4);border-radius:6px;padding:8px 12px`)}>code runner unavailable — this browser blocked Web Workers, so nothing can be graded</div>
             )}
-            {it.kind === "predict" ? <PredictPane item={it} /> : <Editor item={it} />}
+            {it.kind === "predict" ? (
+              <PredictPane item={it} />
+            ) : (
+              <Editor item={it} typescript={c.meta.runtime === "typescript"} />
+            )}
           </div>
           <ResultsDock item={it} />
         </div>

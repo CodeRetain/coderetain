@@ -7,13 +7,14 @@ import ui from "../../styles/ui.module.css";
 
 // Editor pane: CM6 when it mounts, a plain textarea if construction throws. The
 // app stays fully gradable either way — the buffer flows to the store on change.
-export function Editor({ item }: { item: EditorItem }) {
+export function Editor({ item, typescript }: { item: EditorItem; typescript?: boolean }) {
   const s = useStore();
   const doc = store.draftFor(item);
   const { parent, failed } = useCodeMirror({
     itemKey: item.key,
     epoch: s.editorEpoch,
     doc,
+    typescript,
     onRun: () => void store.runTests(),
     onChange: (d) => store.setDraft(store.draftKeyOf(item), d),
   });

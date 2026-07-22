@@ -7,6 +7,7 @@ import type {
   Item,
   MemoryState,
   ReviewRecord,
+  RuntimeId,
   Streak,
   TestResult,
   TrackId,
@@ -35,6 +36,12 @@ import {
   type Outcome,
 } from "../engine/scheduler";
 import { Sandbox } from "../sandbox/runner";
+import {
+  WorkerJsAdapter,
+  type RunResult,
+  type RunSpec,
+  type RuntimeAdapter,
+} from "../sandbox/runtime";
 import { track as trackEvent } from "../lib/analytics";
 import * as persistence from "./persistence";
 
@@ -189,6 +196,14 @@ const emptySession = (): ItemSession => ({
  * full challenge flows without a real Worker. */
 type SandboxLike = Pick<Sandbox, "run" | "probe">;
 
+/** Default 'typescript' runtime factory: dynamic import, so the compiler is a
+ * separate chunk that never rides in the initial bundle — it is fetched the
+ * first time a typescript-runtime item is graded (or prefetched on entry). */
+const loadTsRuntime = async (runJs: SandboxLike["run"]): Promise<RuntimeAdapter> => {
+  const m = await import("../sandbox/ts/adapter");
+  return m.makeBrowserTsRuntime(runJs);
+};
+
 export class Store {
   state = initial();
   concepts: Concept[] = CONCEPTS;
@@ -209,8 +224,15 @@ export class Store {
   private volatileLog: ReviewRecord[] = [];
   /** dismissed the storage warning: stay quiet until a save succeeds again */
   private storageWarnMuted = false;
+  /** grading adapters, keyed by lifecycle: worker-js wraps the sandbox; the
+   * typescript one is a promise because its chunk loads on demand */
+  private workerRuntime: RuntimeAdapter | null = null;
+  private tsRuntime: Promise<RuntimeAdapter> | null = null;
 
-  constructor(private makeSandbox: () => SandboxLike = () => new Sandbox()) {}
+  constructor(
+    private makeSandbox: () => SandboxLike = () => new Sandbox(),
+    private makeTsRuntime: (runJs: SandboxLike["run"]) => Promise<RuntimeAdapter> = loadTsRuntime,
+  ) {}
 
   subscribe = (cb: () => void) => {
     this.listeners.add(cb);
@@ -479,6 +501,13 @@ export class Store {
     };
     trackEvent("challenge_start", { concept: id, track: c?.track, mode, kind: item?.kind });
     if (mode === "review") trackEvent("review_return", { concept: id, track: c?.track });
+    // warm a lazy runtime (the TS compiler chunk) while the brief is read;
+    // failures stay quiet here and surface on the first graded run instead
+    if (c && c.meta.runtime !== "worker-js") {
+      void this.runtimeFor(c.meta.runtime)
+        .then((a) => a.prepare())
+        .catch(() => undefined);
+    }
     this.set({
       view: "challenge",
       conceptId: id,
@@ -526,6 +555,33 @@ export class Store {
   };
 
   // ---- grading ----
+  /** The adapter a concept's meta.runtime names. worker-js wraps the
+   * (injectable) sandbox; typescript loads its chunk on first use. */
+  private runtimeFor(id: RuntimeId): Promise<RuntimeAdapter> {
+    if (id === "typescript") {
+      if (!this.tsRuntime) {
+        this.tsRuntime = this.makeTsRuntime((p, t) => this.sandbox!.run(p, t));
+        // a failed chunk load must not poison every later attempt
+        this.tsRuntime.catch(() => (this.tsRuntime = null));
+      }
+      return this.tsRuntime;
+    }
+    if (!this.workerRuntime) {
+      this.workerRuntime = new WorkerJsAdapter({ run: (p, t) => this.sandbox!.run(p, t) });
+    }
+    return Promise.resolve(this.workerRuntime);
+  }
+
+  private async gradeItem(c: Concept, code: string, spec: RunSpec): Promise<RunResult> {
+    try {
+      const adapter = await this.runtimeFor(c.meta.runtime);
+      return await adapter.execute(code, spec);
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      return { fatal: `the ${c.meta.runtime} runtime failed to load (${why}) — check your connection and re-run` };
+    }
+  }
+
   runTests = async () => {
     // A request while a run is in flight means "run again with my latest code":
     // coalesce it into one trailing rerun instead of dropping it.
@@ -541,14 +597,20 @@ export class Store {
 
   private runOnce = async () => {
     const it = this.item();
-    if (!it || !this.sandbox) return;
+    const c = this.concept();
+    if (!it || !c || !this.sandbox) return;
     if (it.kind === "predict") {
-      await this.gradePredict(it);
+      await this.gradePredict(it, c);
       return;
     }
     const code = this.draftFor(it);
     this.set({ running: true, fatal: null, timedOut: false });
-    const r = await this.sandbox.run({ mode: "tests", code, tests: it.tests });
+    const r = await this.gradeItem(c, code, {
+      mode: "tests",
+      tests: it.tests,
+      fileName: it.fileLabel,
+      ts: it.ts,
+    });
     if (r.fatal) {
       this.set({ running: false, fatal: r.fatal, results: null });
       return;
@@ -574,11 +636,11 @@ export class Store {
     if (passed) this.onPass();
   };
 
-  private async gradePredict(it: Item) {
+  private async gradePredict(it: Item, c: Concept) {
     if (it.kind !== "predict" || !this.sandbox) return;
     const text = this.drafts[draftKey(it)] || "";
     this.set({ running: true, fatal: null, timedOut: false });
-    const r = await this.sandbox.run({ mode: "exec", code: it.code });
+    const r = await this.gradeItem(c, it.code, { mode: "exec", ts: it.ts });
     if (r.fatal) {
       this.set({ running: false, fatal: r.fatal });
       return;

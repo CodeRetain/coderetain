@@ -47,6 +47,9 @@ interface ItemBase {
   kindLabel: string;
   title: string;
   fileLabel: string;
+  /** Compiler flags and type-level checks, read by the 'typescript' runtime;
+   * ignored under 'worker-js'. Absent means the TsSpec defaults. */
+  ts?: TsSpec;
   paras: Paragraph[];
   hints: Hint[];
 }
@@ -74,10 +77,30 @@ export type TrackId = "js" | "react" | "vue" | "ts";
  * remember the audience has learned it before at least once. */
 export type Difficulty = "foundational" | "intermediate" | "advanced";
 
-/** Where a concept's items execute. Only the in-browser worker exists today;
- * naming it per concept is what lets a future runtime (a DOM harness, say)
- * arrive as a new value instead of a schema change. */
-export type RuntimeId = "worker-js";
+/** Where a concept's items execute and get graded. 'worker-js' runs the code
+ * as plain JavaScript in the sandbox worker; 'typescript' type-checks it with
+ * the real TypeScript compiler first (in its own worker) and only then runs
+ * the emitted JS through the same sandbox. Planned adapters — 'dom', 'react',
+ * 'vue' — are sketched in docs/SANDBOX.md and arrive as new values here, not
+ * as schema changes. */
+export type RuntimeId = "worker-js" | "typescript";
+
+/** One type-level expectation graded by the 'typescript' runtime. */
+export type TsCheck =
+  | { kind: "no-errors" }
+  | { kind: "diagnostic"; code: number; label?: string }
+  | { kind: "inferred-type"; decl: string; expected: string }
+  | { kind: "emit"; includes?: string[]; excludes?: string[]; label?: string };
+
+/** Compiler configuration and type-level checks for a 'typescript'-runtime
+ * item. Absent fields take the defaults: target es2020, lib [target],
+ * strict true, checks [{ kind: 'no-errors' }]. */
+export interface TsSpec {
+  target?: "es5" | "es2015" | "es2016" | "es2017" | "es2018" | "es2019" | "es2020" | "es2021" | "es2022";
+  lib?: string[];
+  strict?: boolean;
+  checks?: TsCheck[];
+}
 
 /** Authoring metadata. `prerequisites` are concept ids and stay within the
  * concept's own track for now — cross-track prereqs are a curriculum decision

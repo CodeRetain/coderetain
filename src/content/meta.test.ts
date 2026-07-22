@@ -38,7 +38,7 @@ describe("concept metadata", () => {
     it(`${c.id}: complete, and prerequisites resolve in-track`, () => {
       expect(c.meta.objectives.length).toBeGreaterThan(0);
       expect(c.meta.tags.length).toBeGreaterThan(0);
-      expect(c.meta.runtime).toBe("worker-js");
+      expect(["worker-js", "typescript"]).toContain(c.meta.runtime);
       for (const p of c.meta.prerequisites) {
         expect(p, "a concept cannot require itself").not.toBe(c.id);
         const target = byId.get(p);

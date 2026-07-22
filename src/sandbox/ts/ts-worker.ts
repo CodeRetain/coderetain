@@ -1,0 +1,43 @@
+// Browser shell of the TypeScript compiler: gradeTs behind postMessage, built
+// by Vite as its own chunk (dist/ts-worker.js) that only loads when a
+// typescript-runtime item starts. This worker never executes learner code —
+// it parses, checks, and emits only — so unlike /sandbox-worker.js it gets no
+// eval allowance: its deploy CSP is default-src 'none' with nothing added
+// (public/_headers, vercel.json). The global shadowing below is the same
+// defense-in-depth the sandbox worker uses; the compiler needs no I/O because
+// its lib files ship inside this chunk (libs.ts).
+import { gradeTs } from "./grade";
+import type { TsSpec } from "../../types";
+
+export interface TsWorkerRequest {
+  seq: number;
+  code: string;
+  spec?: TsSpec;
+  fileName?: string;
+}
+
+(function shadow() {
+  const blocked = ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "indexedDB", "caches"];
+  for (const name of blocked) {
+    try {
+      Object.defineProperty(self, name, { value: undefined, writable: true, configurable: true });
+    } catch {
+      try {
+        (self as unknown as Record<string, unknown>)[name] = undefined;
+      } catch {
+        /* pinned down: the response-header CSP still covers it */
+      }
+    }
+  }
+})();
+
+const ctx = self as unknown as {
+  onmessage: ((e: { data: TsWorkerRequest }) => void) | null;
+  postMessage(v: unknown): void;
+};
+
+ctx.onmessage = (e) => {
+  const { seq, code, spec, fileName } = e.data;
+  // gradeTs never throws — compiler crashes come back as `fatal`
+  ctx.postMessage({ seq, ...gradeTs(code, spec, fileName) });
+};
