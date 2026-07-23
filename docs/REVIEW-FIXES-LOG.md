@@ -369,3 +369,99 @@ adapter protocol/refusal conformance).
 - **Workspace artifacts, as ever** — more timestamped vite configs and the
   superseded `dist` tree moved into `.git/stale-locks/` (the mount still
   forbids unlinking). Inert; delete from macOS at leisure.
+
+## Session 5 (same branch): Playwright end-to-end coverage for the core loop
+
+**Suite** (`playwright.config.ts`, `e2e/`) — @playwright/test 1.61, one
+chromium project, 11 specs. The webServer command is `npm run build && npm
+run preview`, so every run exercises the production artifact, never the dev
+server. New scripts `test:e2e` / `test:e2e:ui`; specs are `e2e/*.spec.ts`
+with their own tsconfig (`e2e/tsconfig.json`, types: node), so vitest
+(include `src/**/*.test.ts`) and the app build never see them, and the app
+project never depends on @playwright/test. `test-results/`,
+`playwright-report/` gitignored.
+
+**Preview now serves the deploy headers** (`vite.config.ts`,
+`previewDeployHeaders`). `vite preview` used to serve dist with no response
+headers — meaning no CSP, the exact configuration difference that once broke
+live with an `EvalError`. The plugin parses `public/_headers` itself (the
+deployed file, not a copy: trailing-`*` patterns, later rules layering,
+`! Header` detaching) and applies it per request in configurePreviewServer.
+One spec pins the result — the page policy on `/` and on deep-link fallback
+paths, `default-src 'none'; script-src 'unsafe-eval'` on
+`/sandbox-worker.js`, `default-src 'none'` on `/ts-worker.js` — so the
+replication can't drift without the suite failing.
+
+**Specs** (all passing):
+
+- *core-loop* (3) — seeded due review (localStorage snapshot v2), deep link
+  `/javascript/closures` renders the lesson, home queue starts the review,
+  a real keystroke edit in CodeMirror, run → graded failure (no eval fatal),
+  conceptual hint revealed, the registry solution pasted (imported from
+  `src/content`, never copied), pass → the rate bar is capped (no ×1.3
+  promise, "assisted recall" note) → rate → **"Relearned." with
+  confirm-it-tomorrow and no "next due"**. A second test walks the whole
+  ladder: solution-revealed pass → "scheduled as a lapse", never the
+  long-interval outcome. A third is the control giving those NOT-assertions
+  teeth: unassisted pass → "Retained.", `stability 4d → 11d`, `easy ×1.3`,
+  `+7d stability`.
+- *routing* (3) — deep link + reload restores the lesson (title included);
+  `/js/closures` canonicalises to `/javascript/closures` in place; unknown
+  paths render the 404 view with the failing path shown and a working link
+  home.
+- *drafts* (1) — replace the buffer, dispatch `pagehide` inside the ~1s
+  debounce window, reload, re-enter the challenge: the draft serves instead
+  of the stub.
+- *sandbox-csp* (3) — the header pin above; worker-js grading under the
+  deployed CSP (the closures stub deterministically passes 2/5 — each test
+  re-runs the module — then the solution 5/5 and "Learned." / "first review
+  tomorrow"); the typescript runtime end to end: a planted `TS2322` surfaces
+  editor-style, runtime rows read "not run — fix the type errors first",
+  the clean solution grades 8/8 (2 type-level checks + 6 tests). The TS spec
+  carries a 240s budget for the lazy ~4 MB compiler worker and skips with an
+  annotation if the chunk can't come up headless, rather than lying.
+- *mobile* (1) — the review runs at desktop width, then the viewport
+  squeezes to 320×700 with the bars mounted (the same relayout a rotating
+  phone performs): rate bar has no hidden overflow (`scrollWidth`), both
+  buttons and the note sit fully inside the viewport, the note actually
+  wrapped below the label, the document gained no sideways scroll; outcome
+  bar checked the same way.
+
+Selectors are testids/roles/text; the minimal added testids: `rate-bar`,
+`rate-hard`, `rate-easy`, `rate-note`, `outcome-bar`, `outcome-title`,
+`outcome-detail`, `outcome-continue`, `run-tests`, `start-challenge`,
+`start-reviews`, `challenge-mode`, `hint-reveal`, `results-head`.
+
+**Running it** — on macOS: `npx playwright install chromium` once, then
+`npm run test:e2e` (the config builds and previews itself). While iterating,
+keep `npm run preview` running and reuseExistingServer skips the rebuild.
+Full suite this session: 11 passed headless in ~3s after the build.
+
+## Deferred (session 5)
+
+- **320px is asserted by resize, not driven end to end** — at a genuine
+  320px viewport, Playwright's center-point clicks into the CodeMirror
+  content were repeatedly intercepted by neighbouring elements in the
+  stacked layout (nested scroll containers: main and the challenge grid), so
+  the flow runs at desktop width and squeezes after. Whether that
+  interception is a real narrow-phone touch-target problem or an automation
+  artifact deserves five minutes on a device.
+- **The e2e typecheck is its own project** — `npx tsc -p e2e/tsconfig.json`;
+  the four-command gate is unchanged and does not cover `e2e/`.
+- **Chromium only** — firefox/webkit are one `projects` entry away but
+  unmeasured here.
+- **Not covered** — predict items (PredictPane), "Mark lapsed"/give-up,
+  corrective completions, settings export/import/reset, the email prompt
+  (never renders without `VITE_TALLY_FORM_URL`), and the `visibilitychange`
+  sibling of the pagehide flush (`visibilityState` can't honestly be forced;
+  both paths share `flushPendingSaves`).
+- **Headers are pinned against preview, not the live deploy** — the manual
+  post-deploy checklist in `docs/SANDBOX.md` still stands.
+- **Sandbox mechanics, this session only** — the Linux workspace lacked
+  `libXdamage.so.1` (no sudo, so it was extracted from the Ubuntu package
+  into `~/extra-libs` and passed via `LD_LIBRARY_PATH`), and the runner
+  hung silently until the undeletable `test-results/` directory was moved
+  into `.git/stale-locks/` — on this mount, run with `--output` pointing
+  off-mount. None of this applies on macOS. More `tmp_obj_*`, `HEAD.lock`/
+  `index.lock`, timestamped vite configs, and superseded `dist` trees moved
+  to `.git/stale-locks/`, as ever.
