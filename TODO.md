@@ -31,3 +31,33 @@
       variant that differs while testing the same concept
 - [ ] deploy, then verify the CSP the way docs/SANDBOX.md describes
 - [ ] set VITE_TALLY_FORM_URL once the form exists, VITE_POSTHOG_KEY on deploy
+
+## next session (carried from the July 22 review-fixes branch)
+
+Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
+
+- [ ] convert the remaining four TS concepts (closures of `t-narrow` pattern) to
+      the real `typescript` runtime; add `diagnostic`-expectation content items;
+      in-editor diagnostics (dock-only today); hash + immutable-cache ts-worker.js
+- [ ] real React/Vue runtime adapters (`dom`, `react`, `vue`) behind the
+      RuntimeAdapter protocol — iframe/real-package grading for production-facing
+      exercises; keep plain-JS models for demonstrations only
+- [ ] item-mix rebalance toward 25% predict / 25% fix / 25% implement /
+      15% compare-explain / 10% cumulative; add cumulative mixed-concept
+      checkpoints; post-pass "compare with an expert solution" debrief
+- [ ] recommended daily session (due reviews first, then one new concept) +
+      prerequisite-graph "recommended next" (meta.prerequisites now exists,
+      no UI surfaces yet)
+- [ ] FSRS migration on top of the append-only review log; log pruning;
+      multi-tab coordination; per-variant difficulty calibration
+- [ ] code splitting of the 1.23 MB initial chunk
+- [ ] e2e gaps: firefox/webkit, predict items, give-up, corrective completions,
+      import/export, real-device 320px pass; wire e2e/tsconfig into the gate
+- [ ] back button from a lesson should return to originating track page;
+      per-route meta/OG tags; crash-loop dedupe on client_error
+- [ ] DOM runtime + CSS/HTML/a11y tracks (post-launch per frozen scope; use a
+      standards-tested a11y library + axe, never a homemade accessible-name
+      algorithm)
+- [ ] housekeeping on the Mac: `npm ci` (sandbox repaired a truncated
+      posthog-js), delete .git/stale-locks/ (inert sandbox leftovers),
+      `npx playwright install chromium && npm run test:e2e`
