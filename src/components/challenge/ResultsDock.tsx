@@ -40,7 +40,7 @@ export function ResultsDock({ item }: { item: Item }) {
   return (
     <div style={st("flex:none;height:252px;display:flex;flex-direction:column;border-top:1px solid #1c222b;background:#0b0f14")}>
       <div style={st("flex:none;display:flex;align-items:center;gap:12px;padding:8px 16px;border-bottom:1px solid #161c24")}>
-        <span role="status" aria-live="polite" style={st(`font-family:${MONO};font-size:11.5px;font-weight:600;color:${headColor}`)}>{head}</span>
+        <span data-testid="results-head" role="status" aria-live="polite" style={st(`font-family:${MONO};font-size:11.5px;font-weight:600;color:${headColor}`)}>{head}</span>
         <span className={ui.flex1} />
         <span className={ui.monoMuted10}>isolated Web Worker · 2s execution timeout · console captured</span>
       </div>

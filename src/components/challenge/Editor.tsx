@@ -31,7 +31,7 @@ export function Editor({ item, typescript }: { item: EditorItem; typescript?: bo
         <span className={ui.monoMuted11}>{item.fileLabel}</span>
         <span className={ui.flex1} />
         <button className="hghost" onClick={store.resetCode} style={st("background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:3px 10px;font-size:11.5px")}>Reset to stub</button>
-        <button className={`${ui.accentBtn} hbright`} onClick={() => void store.runTests()} disabled={s.running}>
+        <button data-testid="run-tests" className={`${ui.accentBtn} hbright`} onClick={() => void store.runTests()} disabled={s.running}>
           {s.running ? "running…" : "Run tests"} <span className={ui.kbdAc}>⌘/Ctrl ↩</span>
         </button>
       </div>

@@ -25,7 +25,7 @@ export function ChallengeView() {
       <div style={st("flex:none;display:flex;align-items:center;gap:12px;height:42px;padding:0 20px;border-bottom:1px solid #1c222b;background:#0d1117")}>
         <button className="hghost" onClick={store.goHome} style={st("background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:3px 10px;font-size:12px")}>← esc</button>
         <span className={ui.monoMuted11Nowrap} style={st("min-width:0;overflow:hidden;text-overflow:ellipsis")}>{c.num} · {c.title}</span>
-        <span style={st(`font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:var(--ac,#56d4c8);border:1px solid rgba(86,212,200,0.4);border-radius:4px;padding:1px 7px;white-space:nowrap`)}>{MODE_LABEL[s.mode]}</span>
+        <span data-testid="challenge-mode" style={st(`font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:var(--ac,#56d4c8);border:1px solid rgba(86,212,200,0.4);border-radius:4px;padding:1px 7px;white-space:nowrap`)}>{MODE_LABEL[s.mode]}</span>
         <span style={st(`font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:#8b949e;border:1px solid #2c3440;border-radius:4px;padding:1px 7px;white-space:nowrap`)}>{it.kindLabel}</span>
         <span className={ui.flex1} />
         {s.mode === "review" && (

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import pkg from "./package.json";
@@ -26,8 +27,64 @@ const sandboxWorkerFile = (): Plugin => ({
   },
 });
 
+// `vite preview` serves dist without the host's response headers, so the CSP —
+// the boundary the whole sandbox design leans on — would silently vanish from
+// local production testing and from the Playwright suite that runs against
+// preview. This parses public/_headers (the deployed truth, not a copy) and
+// applies it per request: enough of the Cloudflare Pages semantics for that
+// file — trailing-* path rules, later rules layering over earlier ones, and
+// `! Header-Name` detaching an inherited header.
+interface HeaderRule {
+  pattern: string;
+  lines: Array<{ detach: string } | { name: string; value: string }>;
+}
+
+function parseHeaderRules(text: string): HeaderRule[] {
+  const rules: HeaderRule[] = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    if (!/^\s/.test(raw)) {
+      rules.push({ pattern: line, lines: [] });
+      continue;
+    }
+    const rule = rules[rules.length - 1];
+    if (!rule) continue;
+    if (line.startsWith("!")) {
+      rule.lines.push({ detach: line.slice(1).trim().toLowerCase() });
+    } else {
+      const i = line.indexOf(":");
+      if (i > 0) rule.lines.push({ name: line.slice(0, i).trim(), value: line.slice(i + 1).trim() });
+    }
+  }
+  return rules;
+}
+
+const matchesPattern = (pattern: string, path: string): boolean =>
+  pattern.endsWith("*") ? path.startsWith(pattern.slice(0, -1)) : path === pattern;
+
+const previewDeployHeaders = (): Plugin => ({
+  name: "preview-deploy-headers",
+  configurePreviewServer(server) {
+    const rules = parseHeaderRules(readFileSync(new URL("./public/_headers", import.meta.url), "utf8"));
+    server.middlewares.use((req, res, next) => {
+      const path = (req.url ?? "/").split(/[?#]/)[0];
+      const headers = new Map<string, { name: string; value: string }>();
+      for (const rule of rules) {
+        if (!matchesPattern(rule.pattern, path)) continue;
+        for (const l of rule.lines) {
+          if ("detach" in l) headers.delete(l.detach);
+          else headers.set(l.name.toLowerCase(), l);
+        }
+      }
+      for (const { name, value } of headers.values()) res.setHeader(name, value);
+      next();
+    });
+  },
+});
+
 export default defineConfig({
-  plugins: [react(), sandboxWorkerFile()],
+  plugins: [react(), sandboxWorkerFile(), previewDeployHeaders()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },

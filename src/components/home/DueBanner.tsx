@@ -12,7 +12,7 @@ export function DueBanner({ due }: { due: Concept[] }) {
           {due.map((c) => c.title).join("  ·  ")}
         </div>
       </div>
-      <button className="hbright" onClick={store.startReviews} style={st("display:inline-flex;align-items:center;gap:9px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:8px 16px;font-size:13px;font-weight:650")}>
+      <button data-testid="start-reviews" className="hbright" onClick={store.startReviews} style={st("display:inline-flex;align-items:center;gap:9px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:8px 16px;font-size:13px;font-weight:650")}>
         Start reviews <span className={ui.kbdAc}>↩</span>
       </button>
     </div>

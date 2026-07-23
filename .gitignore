@@ -4,3 +4,8 @@ dist-ssr
 *.local
 .DS_Store
 *.tsbuildinfo
+
+# playwright artifacts — never committed
+test-results/
+playwright-report/
+playwright/.cache/

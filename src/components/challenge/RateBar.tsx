@@ -9,13 +9,13 @@ import ui from "../../styles/ui.module.css";
 export function RateBar() {
   const capped = store.reviewCapped();
   return (
-    <div className={ui.reviewBar} style={st("background:rgba(86,212,200,0.06);border-bottom:1px solid rgba(86,212,200,0.3)")}>
+    <div data-testid="rate-bar" className={ui.reviewBar} style={st("background:rgba(86,212,200,0.06);border-bottom:1px solid rgba(86,212,200,0.3)")}>
       <span style={st("font-size:13px;font-weight:600;color:#e6edf3")}>All green. Rate the recall:</span>
-      <button autoFocus className={`${ui.ghostBtn} hbtn`} onClick={() => store.rate(false)}>Pass — felt hard</button>
-      <button className={`${ui.ghostBtn} hbtn`} onClick={() => store.rate(true)}>
+      <button data-testid="rate-hard" autoFocus className={`${ui.ghostBtn} hbtn`} onClick={() => store.rate(false)}>Pass — felt hard</button>
+      <button data-testid="rate-easy" className={`${ui.ghostBtn} hbtn`} onClick={() => store.rate(true)}>
         Pass — felt easy {!capped && <span style={st("color:#8b949e")}>×1.3</span>}
       </button>
-      <span className={`${ui.monoMuted105} ${ui.reviewBarNote}`}>
+      <span data-testid="rate-note" className={`${ui.monoMuted105} ${ui.reviewBarNote}`}>
         {capped
           ? "assisted recall — the rating is recorded but can't stretch the interval"
           : "easy multiplies the new interval by 1.3"}

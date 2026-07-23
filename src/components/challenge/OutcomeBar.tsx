@@ -24,18 +24,18 @@ export function OutcomeBar({ outcome, continueLabel }: { outcome: Outcome; conti
     : "background:rgba(63,185,80,0.07);border-bottom:1px solid rgba(63,185,80,0.3)";
 
   return (
-    <div className={ui.reviewBar} style={st(wrap)}>
-      <span style={st(`font-size:13px;font-weight:650;color:${bad ? "#f85149" : "#3fb950"}`)}>{TITLE[outcome.kind]}</span>
-      <span className={ui.reviewBarNote} style={st(`font-family:${MONO};font-size:11.5px;color:#9fb0c0`)}>{outcome.detail}</span>
+    <div data-testid="outcome-bar" className={ui.reviewBar} style={st(wrap)}>
+      <span data-testid="outcome-title" style={st(`font-size:13px;font-weight:650;color:${bad ? "#f85149" : "#3fb950"}`)}>{TITLE[outcome.kind]}</span>
+      <span data-testid="outcome-detail" className={ui.reviewBarNote} style={st(`font-family:${MONO};font-size:11.5px;color:#9fb0c0`)}>{outcome.detail}</span>
       {outcome.gain && (
         <span style={st(`font-family:${MONO};font-size:11.5px;font-weight:700;color:var(--ac,#56d4c8);animation:crFloat 2.4s ease-out both`)}>{outcome.gain} stability</span>
       )}
       {bad ? (
-        <button autoFocus className={`hbtn ${ui.reviewBarEnd}`} onClick={store.continueAfter} style={st("display:inline-flex;align-items:center;gap:8px;background:#161c24;border:1px solid #5f6a79;color:#dbe4ee;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:600")}>
+        <button data-testid="outcome-continue" autoFocus className={`hbtn ${ui.reviewBarEnd}`} onClick={store.continueAfter} style={st("display:inline-flex;align-items:center;gap:8px;background:#161c24;border:1px solid #5f6a79;color:#dbe4ee;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:600")}>
           {continueLabel} <span className={ui.kbdGh}>↩</span>
         </button>
       ) : (
-        <button autoFocus className={`hbright ${ui.reviewBarEnd}`} onClick={store.continueAfter} style={st("display:inline-flex;align-items:center;gap:8px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:650")}>
+        <button data-testid="outcome-continue" autoFocus className={`hbright ${ui.reviewBarEnd}`} onClick={store.continueAfter} style={st("display:inline-flex;align-items:center;gap:8px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:650")}>
           {continueLabel} <span className={ui.kbdAc}>↩</span>
         </button>
       )}
