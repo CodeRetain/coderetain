@@ -1,15 +1,18 @@
-import type { MemoryState, Streak } from "../types";
+import type { AssistanceLevel, MemoryState, ReviewRecord, Streak } from "../types";
+import { migrateStreakToLocalDays } from "../engine/scheduler";
 
-// localStorage persistence. The key and shape are kept compatible with the
-// prototype so an existing user's progress survives the migration untouched.
+// localStorage persistence. The key is kept compatible with the prototype so
+// an existing user's progress survives the migration untouched; the shape is
+// versioned and older shapes are migrated on load, never rejected.
 
 export const STORAGE_KEY = "coderetain-v1";
 
-/** Bumped when the persisted shape changes. Import refuses anything else. */
-export const SCHEMA_VERSION = 1;
+/** Bumped when the persisted shape changes. v2: streak days are local calendar
+ * days (v1 used UTC) and memory records may carry a `relearn` flag. */
+export const SCHEMA_VERSION = 2;
 
 export interface Persisted {
-  v: 1;
+  v: 2;
   mem: Record<string, MemoryState>;
   clockOffset: number;
   streak: Streak;
@@ -25,6 +28,8 @@ export interface ExportEnvelope {
   schemaVersion: number;
   exportedAt: string;
   state: Snapshot;
+  /** the append-only review history; absent in v1 backups */
+  log?: ReviewRecord[];
 }
 
 export function probe(): boolean {
@@ -41,12 +46,12 @@ export function load(): Snapshot | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const s = JSON.parse(raw) as Partial<Persisted>;
-    // Only v1 exists today; migrations slot in here when the shape changes.
+    const s = JSON.parse(raw) as Partial<Persisted> & { v?: number };
+    const streak = s.streak || { count: 0, last: null };
     return {
       mem: s.mem || {},
       clockOffset: s.clockOffset || 0,
-      streak: s.streak || { count: 0, last: null },
+      streak: (s.v ?? 1) < 2 ? migrateStreakToLocalDays(streak) : streak,
       drafts: s.drafts || {},
       savedAt: s.savedAt,
     };
@@ -62,7 +67,7 @@ export function save(data: Snapshot): number | null {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: SCHEMA_VERSION, ...data, savedAt }));
     return savedAt;
   } catch {
-    // quota / private mode: in-memory only
+    // quota / private mode: in-memory only — the caller surfaces this
     return null;
   }
 }
@@ -75,13 +80,98 @@ export function clear(): void {
   }
 }
 
+// ---- append-only review log ----
+//
+// Lives under its own key, versioned separately from the snapshot: the
+// snapshot is rewritten wholesale on every save, the log only ever grows.
+// Past records are never edited — this history is the raw material for the
+// future FSRS migration and must stay trustworthy.
+
+export const LOG_KEY = "coderetain-log-v1";
+export const LOG_SCHEMA_VERSION = 1;
+
+interface PersistedLog {
+  v: number;
+  records: ReviewRecord[];
+}
+
+const ASSISTANCE_LEVELS: readonly AssistanceLevel[] = [
+  "none",
+  "conceptual_hint",
+  "code_hint",
+  "solution_revealed",
+];
+
+export function isReviewRecord(v: unknown): v is ReviewRecord {
+  if (!v || typeof v !== "object") return false;
+  const r = v as Record<string, unknown>;
+  const num = (k: string) => typeof r[k] === "number" && Number.isFinite(r[k] as number);
+  return (
+    num("ts") &&
+    typeof r.conceptId === "string" &&
+    typeof r.variantId === "string" &&
+    // absent in records written before content versioning; reads as 1
+    (r.itemVersion === undefined || num("itemVersion")) &&
+    (r.firstAttemptResult === "pass" || r.firstAttemptResult === "fail") &&
+    num("attempts") &&
+    ASSISTANCE_LEVELS.includes(r.assistanceLevel as AssistanceLevel) &&
+    (r.rating === "easy" || r.rating === "hard" || r.rating === null) &&
+    num("elapsedMs") &&
+    num("scheduledIntervalDays") &&
+    (r.actualDelayDays === null || num("actualDelayDays"))
+  );
+}
+
+export function loadLog(): ReviewRecord[] {
+  try {
+    const raw = localStorage.getItem(LOG_KEY);
+    if (!raw) return [];
+    const l = JSON.parse(raw) as Partial<PersistedLog>;
+    return Array.isArray(l.records) ? l.records.filter(isReviewRecord) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Append one record; existing records are read back and left untouched.
+ * Returns false when the write failed so the caller can surface it. */
+export function appendReview(rec: ReviewRecord): boolean {
+  try {
+    const records = loadLog();
+    records.push(rec);
+    localStorage.setItem(LOG_KEY, JSON.stringify({ v: LOG_SCHEMA_VERSION, records }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Wholesale replacement — only for restoring a backup, never for edits. */
+export function replaceLog(records: ReviewRecord[]): boolean {
+  try {
+    localStorage.setItem(LOG_KEY, JSON.stringify({ v: LOG_SCHEMA_VERSION, records }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearLog(): void {
+  try {
+    localStorage.removeItem(LOG_KEY);
+  } catch {
+    /* noop */
+  }
+}
+
 // ---- export / import ----
 
-export function toEnvelope(state: Snapshot, exportedAt: number): ExportEnvelope {
+export function toEnvelope(state: Snapshot, exportedAt: number, log: ReviewRecord[] = []): ExportEnvelope {
   return {
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date(exportedAt).toISOString(),
     state,
+    log,
   };
 }
 
@@ -95,16 +185,20 @@ function isMemoryState(v: unknown): v is MemoryState {
     num("reps") &&
     num("lapses") &&
     num("vNext") &&
-    (m.dueAt === null || typeof m.dueAt === "number")
+    (m.dueAt === null || typeof m.dueAt === "number") &&
+    (m.relearn === undefined || typeof m.relearn === "boolean")
   );
 }
 
-export type ParseResult = { ok: true; state: Snapshot } | { ok: false; error: string };
+export type ParseResult =
+  | { ok: true; state: Snapshot; log: ReviewRecord[] }
+  | { ok: false; error: string };
 
 /**
  * Validate a backup file before it goes anywhere near live state. Better to
- * reject a good file than to half-apply a bad one, so this is strict: a wrong
- * schema version or one malformed memory record fails the whole import.
+ * reject a good file than to half-apply a bad one, so this is strict: an
+ * unknown schema version or one malformed memory record fails the whole
+ * import. v1 backups are accepted and migrated the same way load() migrates.
  */
 export function parseEnvelope(raw: string): ParseResult {
   let parsed: unknown;
@@ -117,10 +211,10 @@ export function parseEnvelope(raw: string): ParseResult {
     return { ok: false, error: "That file isn't a CodeRetain backup." };
   }
   const env = parsed as Partial<ExportEnvelope>;
-  if (env.schemaVersion !== SCHEMA_VERSION) {
+  if (env.schemaVersion !== SCHEMA_VERSION && env.schemaVersion !== 1) {
     return {
       ok: false,
-      error: `Backup is schema version ${String(env.schemaVersion)}; this build reads version ${SCHEMA_VERSION}.`,
+      error: `Backup is schema version ${String(env.schemaVersion)}; this build reads versions 1–${SCHEMA_VERSION}.`,
     };
   }
   const state = env.state;
@@ -138,18 +232,21 @@ export function parseEnvelope(raw: string): ParseResult {
       if (typeof v === "string") drafts[k] = v;
     }
   }
-  const streak = state.streak;
+  const rawStreak = state.streak;
+  let streak: Streak =
+    rawStreak && typeof rawStreak.count === "number"
+      ? { count: rawStreak.count, last: typeof rawStreak.last === "number" ? rawStreak.last : null }
+      : { count: 0, last: null };
+  if (env.schemaVersion === 1) streak = migrateStreakToLocalDays(streak);
   return {
     ok: true,
     state: {
       mem: state.mem,
       clockOffset: typeof state.clockOffset === "number" ? state.clockOffset : 0,
-      streak:
-        streak && typeof streak.count === "number"
-          ? { count: streak.count, last: typeof streak.last === "number" ? streak.last : null }
-          : { count: 0, last: null },
+      streak,
       drafts,
       savedAt: typeof state.savedAt === "number" ? state.savedAt : undefined,
     },
+    log: Array.isArray(env.log) ? env.log.filter(isReviewRecord) : [],
   };
 }

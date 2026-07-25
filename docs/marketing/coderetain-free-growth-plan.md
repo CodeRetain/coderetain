@@ -13,7 +13,7 @@
 
 ## Phase 0 — Make it advertisable (Week 1, ~3 hrs)
 
-The app is local-only with no public URL. Nothing can be promoted until this exists. (Content is ready: 23 concepts across 4 tracks — deep JS plus React/Vue/TS starters — all machine-validated by the self-test suite.)
+The app is local-only with no public URL. Nothing can be promoted until this exists. (Content is ready: 23 concepts / 100 graded items across 4 tracks — six JS mechanics in depth plus React/Vue/TS starters — all machine-validated by the self-test suite; `docs/counts.generated.md` is generated from the registry and is the number to copy from.)
 
 - [ ] Create GitHub account + push the repo (history is clean and each commit builds; check `LICENSE` reads right on the GitHub landing page before making it public)
 - [ ] Deploy Part A to a free static host — it has no backend, so hosting is $0: Vercel Hobby, Cloudflare Pages, or Netlify. Free subdomain (coderetain.vercel.app) is acceptable for HN/PH; a custom domain (~$10/yr) is the only unavoidable spend if you want one

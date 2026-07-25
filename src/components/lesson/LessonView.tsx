@@ -41,7 +41,7 @@ export function LessonView() {
       })}
       <ExampleRunner example={c.example} />
       <div style={st("display:flex;align-items:center;gap:14px;margin-top:26px")}>
-        <button autoFocus className="hbright" onClick={store.startChallenge} style={st("display:inline-flex;align-items:center;gap:9px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:8px 18px;font-size:13.5px;font-weight:650")}>
+        <button data-testid="start-challenge" autoFocus className="hbright" onClick={store.startChallenge} style={st("display:inline-flex;align-items:center;gap:9px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:8px 18px;font-size:13.5px;font-weight:650")}>
           {label} <span className={ui.kbdAc}>↩</span>
         </button>
         <span className={ui.monoMuted11}>graded in an isolated Web Worker · 2s execution timeout</span>

@@ -1,7 +1,9 @@
-// TypeScript starter track. The sandbox executes plain JS, so every challenge
-// grades the *runtime* consequence of a TS concept (narrowing, discriminated
-// unions, exhaustiveness, structural typing); lessons carry the type-level
-// story. Same calibration rules as tracks/js.ts.
+// TypeScript starter track. t-narrow runs on the real 'typescript' runtime:
+// submissions are type-checked by the actual compiler (strict) before the
+// emitted JS executes, and items can assert on diagnostics and inferred types
+// (see src/sandbox/ts/). The remaining concepts still execute plain JS and
+// grade the *runtime* consequence of each TS concept; a full content pass
+// converts them later. Same calibration rules as tracks/js.ts.
 import type { Concept } from '../../types';
 import { H, L, P, T } from '../parse';
 
@@ -10,12 +12,32 @@ export const TS_CONCEPTS: Concept[] = [
   {
     id: 't-narrow', num: '19', track: 'ts', title: 'Narrowing is runtime code',
     short: 'The guards the checker trusts — typeof, Array.isArray, equality — and the traps inside typeof.',
+    meta: {
+      prerequisites: [],
+      objectives: [
+        'Write the runtime guards the checker trusts',
+        "Name the typeof traps: null and arrays both answer 'object'",
+        'Narrow a union down to each branch, guard by guard',
+      ],
+      difficulty: 'foundational',
+      runtime: 'typescript',
+      tags: ['typescript', 'narrowing', 'type-guards', 'strict'],
+    },
     lessonTitle: 'The guards the checker trusts',
     lessonBody: L([
+      { model: "Narrowing is the checker believing your runtime checks. The types compile away; the guard is the only thing still standing when real data arrives." },
       "TypeScript's narrowing is control-flow analysis over code that actually runs. Write `if (typeof x === 'string')` and the checker narrows `x` from `string | number` to `string` inside the branch — but the thing doing the work at runtime is the `typeof` check itself. The types compile away; the guard stays, and the guard is what keeps the union safe.",
-      "The guards have quirks the checker knows by heart, so you must too. `typeof null` is `'object'` — a decades-old accident the language keeps — so a `typeof x === 'object'` branch admits `null`, and TS narrows it to `object | null`, not `object`. Arrays answer `'object'` too: `Array.isArray` is the real array guard. And `typeof NaN` is `'number'` — spotting NaN takes `Number.isNaN`, not a type guard.",
+      "The guards have quirks the checker knows by heart, so you must too. Three `typeof`s, three answers — commit to all three before revealing:",
+      { code: `console.log('typeof null ->', typeof null);
+console.log('typeof []   ->', typeof []);
+console.log('typeof NaN  ->', typeof NaN);`,
+        expected: ['typeof null -> object', 'typeof []   -> object', 'typeof NaN  -> number'] },
+      "`typeof null` is `'object'` — a decades-old accident the language keeps — so a `typeof x === 'object'` branch admits `null`, and TS narrows it to `object | null`, not `object`. Arrays answer `'object'` too: `Array.isArray` is the real array guard. And `typeof NaN` is `'number'` — spotting NaN takes `Number.isNaN`, not a type guard.",
       "Every narrowing construct is ordinary runtime code: `typeof` for primitives, `Array.isArray` for arrays, `in` for members, `instanceof` for prototypes, `===` against literals. A custom predicate — `function isUser(x): x is User` — is just a boolean function the checker chooses to believe. If the body lies, the types lie with it.",
-      "For every union, fix the guard order before writing branches: rule out `null` first (it impersonates an object), run `Array.isArray` before any generic object check, use `typeof` for the primitive arms. A wrong order type-checks in your head and takes the wrong branch in production.",
+      { pitfall: "Guard order is load-bearing", paras: [
+        "Rule out `null` first — it impersonates an object. Run `Array.isArray` before any generic object check — arrays pass those too. Then `typeof` for the primitive arms. A wrong order type-checks in your head and takes the wrong branch in production.",
+      ] },
+      "For every union, fix the guard order before writing branches, and remember what the reveal showed: the two liars in `typeof`'s answers are exactly where unions go wrong.",
     ]),
     example: `console.log('typeof null ->', typeof null);
 console.log('typeof [] ->', typeof [], '| Array.isArray([]) ->', Array.isArray([]));
@@ -30,20 +52,26 @@ console.log('head("abc") ->', head('abc'));
 console.log('head([7, 8]) ->', head([7, 8]));
 console.log('head(42) ->', head(42));`,
     intro: {
-      key: 't-narrow.intro', kind: 'write', kindLabel: 'implement', title: 'Implement formatValue, guard by guard', fileLabel: 'format-value.js',
+      key: 't-narrow.intro', version: 2, kind: 'write', kindLabel: 'implement', title: 'Implement formatValue, guard by guard', fileLabel: 'format-value.ts',
+      ts: {
+        checks: [
+          { kind: 'no-errors' },
+          { kind: 'inferred-type', decl: 'formatValue', expected: '(x: string | number | unknown[] | null) => string' },
+        ],
+      },
       paras: P([
-        "In TS this signature would be `formatValue(x: string | number | unknown[] | null)`, and every `return` needs the checker to know which arm it is in. Write the runtime half: the guards that narrowing compiles down to trusting.",
+        "This is real TypeScript, graded by the real compiler under `strict`: your code must type-check before any test runs, and the checker must end up *inferring* `string` as the return type — no annotation, just guards good enough that every arm returns one.",
         "The contract: strings come back as `'text: ' + x`, numbers as `'number: ' + x` (`NaN` included — it is a number), arrays as `'list of ' + x.length`, `null` as `'empty'`. Anything else throws a `TypeError`.",
-        "Guard order is the concept: one of these values lies about its `typeof`.",
+        "Guard order is the concept: one of these values lies about its `typeof`, and the checker knows the lie — narrow in the wrong order and the diagnostic names the exact line.",
       ]),
-      stub: `function formatValue(x) {
+      stub: `function formatValue(x: string | number | unknown[] | null) {
   // string -> 'text: ' + x
   // number -> 'number: ' + x   (NaN counts: typeof NaN is 'number')
   // array  -> 'list of ' + x.length
   // null   -> 'empty'
   // anything else -> throw new TypeError('unsupported value')
 }`,
-      solution: `function formatValue(x) {
+      solution: `function formatValue(x: string | number | unknown[] | null) {
   if (x === null) return 'empty'; // before any typeof: typeof null is 'object'
   if (typeof x === 'string') return 'text: ' + x;
   if (typeof x === 'number') return 'number: ' + x;
@@ -59,10 +87,10 @@ console.log('head(42) ->', head(42));`,
         T('anything else throws TypeError', "let threw = false; try { formatValue({}); } catch (e) { threw = e instanceof TypeError; } assertEqual(threw, true, 'plain object'); threw = false; try { formatValue(undefined); } catch (e) { threw = e instanceof TypeError; } assertEqual(threw, true, 'undefined');"),
       ],
       hints: [
-        H('Nudge', ["What does `typeof null` answer? And what does `typeof []` answer? Now decide which checks must run before any generic branch."]),
-        H('Approach', ["Check `x === null` first — it is the value that fakes being an object. `typeof` handles the `string` and `number` arms (NaN passes the number guard for free). Arrays need `Array.isArray`; `typeof` will never say `'array'`. End with the throw."]),
-        H('Solution', ["The order is the answer: `null` first, primitives by `typeof`, arrays by `Array.isArray`, throw for the rest. Reorder these and either `null` or arrays fall into the wrong arm."],
-          `function formatValue(x) {
+        H('Nudge', ["What does `typeof null` answer? And what does `typeof []` answer? Now decide which checks must run before any generic branch — the checker is applying the same rules to your guards."]),
+        H('Approach', ["Check `x === null` first — it is the value that fakes being an object, and until it is ruled out the checker narrows `typeof x === 'object'` to `object | null`. `typeof` handles the `string` and `number` arms (NaN passes the number guard for free). Arrays need `Array.isArray`; `typeof` will never say `'array'`. End with the throw — after four guards the union is empty, so nothing is left to return."]),
+        H('Solution', ["The order is the answer: `null` first, primitives by `typeof`, arrays by `Array.isArray`, throw for the rest. Every arm returns a string, so the checker infers `=> string` with no annotation — that inference is one of the graded checks."],
+          `function formatValue(x: string | number | unknown[] | null) {
   if (x === null) return 'empty'; // before any typeof: typeof null is 'object'
   if (typeof x === 'string') return 'text: ' + x;
   if (typeof x === 'number') return 'number: ' + x;
@@ -73,17 +101,20 @@ console.log('head(42) ->', head(42));`,
     },
     variants: [
       {
-        key: 't-narrow.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: typeof tells its lies', fileLabel: 'read-only',
+        key: 't-narrow.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: typeof tells its lies', fileLabel: 'read-only',
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Booleans and numbers print bare: `console.log('x', true)` prints `x true`.",
+          "This is TypeScript, compiled for real under `strict` before it runs. It compiles clean — note the `selfEqual` detour: the checker refuses a literal `NaN === NaN` outright (error TS2845, 'this condition will always return false'), so the code has to ask the question through a function to even get it past the compiler.",
         ]),
         code: `console.log('typeof "hi" ->', typeof 'hi');
 console.log('typeof null ->', typeof null);
 console.log('typeof [] ->', typeof []);
 console.log('Array.isArray([]) ->', Array.isArray([]));
 console.log('typeof NaN ->', typeof NaN);
-console.log('NaN === NaN ->', NaN === NaN);
+
+const selfEqual = (v: number) => v === v;
+console.log('NaN === NaN ->', selfEqual(NaN));
 
 const x = 'maybe';
 if (typeof x === 'string') {
@@ -100,9 +131,9 @@ if (typeof x === 'string') {
         ],
         tests: [],
         hints: [
-          H('Nudge', ["Three of these lines are the historical accidents the lesson listed. Which built-in check answers 'is this an array?' truthfully?"]),
-          H('Approach', ["`typeof` answers `'object'` for both `null` and `[]` — only `Array.isArray` separates them. `NaN` is a `'number'`, and it is the one value that fails `===` against itself. The final guard narrows `x` to a string, so `.length` is a safe read."]),
-          H('Solution', ["`null` and `[]` both claim `'object'`; `Array.isArray` tells the truth; `NaN` is a number that never equals itself. The guarded read prints `'maybe'.length` — 5."],
+          H('Nudge', ["Three of these lines are the historical accidents the lesson listed. Which built-in check answers 'is this an array?' truthfully? And what does `v === v` evaluate to when `v` is `NaN`?"]),
+          H('Approach', ["`typeof` answers `'object'` for both `null` and `[]` — only `Array.isArray` separates them. `NaN` is a `'number'`, and it is the one value that fails `===` against itself — `selfEqual(NaN)` runs `NaN === NaN` at runtime and gets `false`. The final guard narrows `x` to a string, so `.length` is a safe read."]),
+          H('Solution', ["`null` and `[]` both claim `'object'`; `Array.isArray` tells the truth; `NaN` is a number that never equals itself, which `selfEqual` proves at runtime after the compiler refused to watch it happen inline. The guarded read prints `'maybe'.length` — 5."],
             `typeof "hi" -> string
 typeof null -> object
 typeof [] -> object
@@ -113,19 +144,20 @@ narrowed, safe to read length: 5`),
         ],
       },
       {
-        key: 't-narrow.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: null falls in the wrong branch', fileLabel: 'label-of.js',
+        key: 't-narrow.v2', version: 2, kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the error the checker was right about', fileLabel: 'label-of.ts',
+        ts: { checks: [{ kind: 'no-errors' }] },
         paras: P([
-          "`labelOf` tags a value for a log line: objects as `object(keys)`, `null` as `none`, primitives as `type(value)`. Objects and primitives pass; the `null` test dies with a `TypeError` from inside `Object.keys`.",
-          "In TS, `typeof value === 'object'` narrows to `object | null` — the checker remembers the lie and would refuse `Object.keys(value)` under `strictNullChecks`. This is the crash it was refusing. Reorder the guards; change nothing else.",
+          "`labelOf` tags a value for a log line: objects as `object(keys)`, `null` as `none`, primitives as `type(value)`. As written it does not even compile: under `strict`, `typeof value === 'object'` narrows `value: unknown` to `object | null`, and the checker refuses to hand a maybe-`null` to `Object.keys`.",
+          "Run the tests and read the diagnostic — it names the line and ends with `Type 'null' is not assignable to type 'object'`. Reorder the guards so the error disappears; change nothing else. The unreachable `null` check below and the runtime crash the checker is predicting are the same bug.",
         ]),
-        stub: `function labelOf(value) {
+        stub: `function labelOf(value: unknown) {
   if (typeof value === 'object') {
     return 'object(' + Object.keys(value).join(',') + ')';
   }
   if (value === null) return 'none'; // unreachable: null never gets this far
   return typeof value + '(' + String(value) + ')';
 }`,
-        solution: `function labelOf(value) {
+        solution: `function labelOf(value: unknown) {
   if (value === null) return 'none'; // null first: typeof null is 'object'
   if (typeof value === 'object') {
     return 'object(' + Object.keys(value).join(',') + ')';
@@ -139,10 +171,10 @@ narrowed, safe to read length: 5`),
           T('labels booleans', "assertEqual(labelOf(true), 'boolean(true)');"),
         ],
         hints: [
-          H('Nudge', ["The `null` test crashes inside the object branch. How did `null` get into a branch guarded by `typeof value === 'object'`?"]),
-          H('Approach', ["`typeof null` is `'object'`, so the first guard swallows `null` and `Object.keys(null)` throws. The `null` check below it can never run. Guards are runtime code — their order is the logic."]),
-          H('Solution', ["Move the `null` check above the object branch. Same three branches, one order that works: the impersonator gets ruled out before the branch it impersonates."],
-            `function labelOf(value) {
+          H('Nudge', ["The compiler is pointing at `Object.keys(value)`. What has `value` been narrowed to inside a branch guarded by `typeof value === 'object'` — and why is `null` part of it?"]),
+          H('Approach', ["`typeof null` is `'object'`, so the checker narrows the first branch to `object | null` and refuses the `Object.keys` call — the same reasoning that makes `Object.keys(null)` throw at runtime. Rule `null` out first and the branch narrows to `object` alone; the diagnostic disappears and the tests can finally run."]),
+          H('Solution', ["Move the `null` check above the object branch. Same three branches, one order that works: the impersonator gets ruled out before the branch it impersonates, the checker narrows the object branch to plain `object`, and compile + runtime agree again."],
+            `function labelOf(value: unknown) {
   if (value === null) return 'none'; // null first: typeof null is 'object'
   if (typeof value === 'object') {
     return 'object(' + Object.keys(value).join(',') + ')';
@@ -152,23 +184,23 @@ narrowed, safe to read length: 5`),
         ],
       },
       {
-        key: 't-narrow.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: guards beyond typeof', fileLabel: 'read-only',
+        key: 't-narrow.v3', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: guards beyond typeof', fileLabel: 'read-only',
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Booleans and strings print bare.",
-          "`typeof` is not the only guard the checker trusts — `instanceof`, `in`, and a `typeof` check against `'function'` all narrow too.",
+          "`typeof` is not the only guard the checker trusts — `instanceof`, `in`, and a `typeof` check against `'function'` all narrow too. This is compiled TypeScript: line 2 needs its `as unknown` cast because the checker refuses an `instanceof` whose left side could never be an object — the cast is the price of even asking. Inside `describe`, `x.id` is still `unknown` after the `in` guard, hence the `String(...)`.",
         ]),
         code: `console.log('err instanceof Error ->', new Error('bad') instanceof Error);
-console.log('str instanceof Error ->', 'bad' instanceof Error);
+console.log('str instanceof Error ->', ('bad' as unknown) instanceof Error);
 console.log('id in obj ->', 'id' in { id: 1, name: 'a' });
 console.log('id in obj2 ->', 'id' in { name: 'a' });
 console.log('typeof fn ->', typeof function () {});
 console.log('typeof obj.run ->', typeof { run: function () {} }.run);
 
-function describe(x) {
+function describe(x: unknown) {
   if (x instanceof Error) return 'error: ' + x.message;
   if (typeof x === 'function') return 'function';
-  if (x !== null && typeof x === 'object' && 'id' in x) return 'has id: ' + x.id;
+  if (x !== null && typeof x === 'object' && 'id' in x) return 'has id: ' + String(x.id);
   return 'plain value';
 }
 console.log(describe(new TypeError('nope')));
@@ -191,9 +223,9 @@ console.log(describe(42));`,
         ],
         tests: [],
         hints: [
-          H('Nudge', ["`instanceof` and `in` are guards too, not just `typeof`. Walk `describe` top to bottom for each call — which guard fires first?"]),
-          H('Approach', ["`instanceof Error` catches real errors, not strings that merely look like one. `'id' in x` needs `x` to be an object with that member, own or inherited. `typeof x === 'function'` narrows callables before anything else gets a chance to read them as objects."]),
-          H('Solution', ["`TypeError` is an `Error`, so the first branch wins. A named function hits the function branch before the `id in x` check ever runs. `{ id: 7 }` has the member; `{ name: 'no id' }` and `42` fall through every guard to the default."],
+          H('Nudge', ["`instanceof` and `in` are guards too, not just `typeof`. Walk `describe` top to bottom for each call — which guard fires first? The types compile away, so the cast on line 2 changes nothing at runtime."]),
+          H('Approach', ["`instanceof Error` catches real errors, not strings that merely look like one — at runtime a primitive left side just answers `false`, which is exactly what the erased cast leaves behind. `'id' in x` needs `x` to be an object with that member, own or inherited. `typeof x === 'function'` narrows callables before anything else gets a chance to read them as objects."]),
+          H('Solution', ["`TypeError` is an `Error`, so the first branch wins. A named function hits the function branch before the `id in x` check ever runs. `{ id: 7 }` has the member — `String(7)` prints `7`; `{ name: 'no id' }` and `42` fall through every guard to the default."],
             `err instanceof Error -> true
 str instanceof Error -> false
 id in obj -> true
@@ -213,12 +245,36 @@ plain value`),
   {
     id: 't-union', num: '20', track: 'ts', title: 'Discriminated unions',
     short: 'A shared literal kind field, switched on before any variant field is touched.',
+    meta: {
+      prerequisites: ['t-narrow'],
+      objectives: [
+        'Switch on the shared kind field before touching variant fields',
+        'Explain why sniffing a payload field breaks where the discriminant does not',
+        'Model either/or data as a discriminated union',
+      ],
+      difficulty: 'intermediate',
+      runtime: 'worker-js',
+      tags: ['typescript', 'unions', 'modeling'],
+    },
     lessonTitle: 'One field decides the shape',
     lessonBody: L([
+      { model: "One shared literal field names the variant you hold. Read it first; every other field's existence follows from it." },
       "A discriminated union gives every variant one shared literal field: `{ kind: 'circle'; radius: number } | { kind: 'square'; size: number }`. That `kind` is the only member you may touch before narrowing — it exists on every variant, and its value tells you which one you are holding.",
-      "Switch on the discriminant and the checker narrows each `case` to a single variant: inside `case 'circle'` there is a `radius` and no `size`. The narrowing mirrors runtime exactly, because each object really does carry only its own variant's fields.",
-      "Skip the switch and read `.radius` on whatever arrived, and TS errors — but plain JS answers `undefined`. That is the nastiest leak in the language: no throw at the read, just `undefined` sliding into `Math.PI * undefined` and surfacing later as `NaN` in a total nobody can trace back.",
-      "For every union value, read `kind` first and let the branch decide which fields exist. Never sniff payload fields — `if (shape.radius)` mistakes presence for identity, and stray extra properties fool it. The discriminant is the identity.",
+      "Switch on the discriminant and the checker narrows each `case` to a single variant. The narrowing mirrors runtime exactly, because each object really does carry only its own variant's fields:",
+      { code: `switch (shape.kind) {
+  case 'circle': return Math.PI * shape.radius ** 2; // radius exists here
+  case 'square': return shape.radius;
+  // ⛔ Property 'radius' does not exist on type '{ kind: "square"; size: number }'
+}` },
+      "Skip the switch and read `.radius` on whatever arrived, and TS errors — but plain JS does something worse. Decide both lines before revealing:",
+      { code: `const shape = { kind: 'square', size: 4 };
+console.log('shape.radius ->', shape.radius);
+console.log('the total    ->', Math.PI * shape.radius * shape.radius);`,
+        expected: ['shape.radius -> undefined', 'the total    -> NaN'] },
+      "No throw at the read — just `undefined` sliding into the arithmetic and surfacing later as `NaN` in a total nobody can trace back. That is the leak the discriminant check exists to plug, and it survives compilation because the check is ordinary runtime code.",
+      { pitfall: "Presence is not identity", paras: [
+        "`if (shape.radius)` sniffs a payload field instead of reading `kind` — it mistakes presence for identity, stray extra properties fool it, and a legitimate `radius: 0` fails the truthiness test on top. The discriminant is the identity; branch on it and let the fields follow.",
+      ] },
     ]),
     example: `const shapes = [
   { kind: 'circle', radius: 2 },
@@ -450,12 +506,44 @@ true kind, refund: refund`),
   {
     id: 't-exhaust', num: '21', track: 'ts', title: 'Exhaustiveness & never',
     short: 'The default-throw that turns a forgotten variant into a loud failure instead of undefined.',
+    meta: {
+      prerequisites: ['t-union'],
+      objectives: [
+        'Turn a forgotten variant into a loud failure with a default throw',
+        'Explain what never means in an exhausted switch',
+        'Write assertNever so new variants fail at the switch, not downstream',
+      ],
+      difficulty: 'intermediate',
+      runtime: 'worker-js',
+      tags: ['typescript', 'exhaustiveness', 'never'],
+    },
     lessonTitle: 'Make the missing case loud',
     lessonBody: L([
-      "`never` is TypeScript's type for values that cannot exist. When a `switch` covers every variant of a union, the value left over in `default` has type `never` — there is nothing it could be. Exhaustiveness checking builds on that: `function assertNever(x: never): never { throw new Error(...) }` only compiles in a default branch once every case is handled.",
-      "The payoff arrives at change time. Add `'refunded'` to a status union and every switch that funnels its default into `assertNever` becomes a compile error listing exactly where code is missing. Without it, the new variant silently falls out the bottom of every switch in the codebase.",
-      "In plain JS the compile error is gone, but the runtime half survives: a `default` that throws. A switch that just ends returns `undefined` for anything unmatched — no crash at the switch, just `undefined` handed onward to fail somewhere far away, or worse, to render. The throwing default converts that silent leak into a loud, named failure at the exact line the model outgrew.",
-      "End every switch over a closed set with a default that throws and names the value. Silence is the failure mode; adding a variant should break tests, not dashboards.",
+      { model: "`never` is the type of nothing-left-over. Park `assertNever` in the default and adding a variant becomes a compile error at every switch that needs updating." },
+      "`never` is TypeScript's type for values that cannot exist. When a `switch` covers every variant of a union, the value left over in `default` has type `never` — there is nothing it could be. Exhaustiveness checking builds on that:",
+      { code: `function assertNever(x: never): never { throw new Error('unhandled: ' + x); }
+
+function label(s: 'paid' | 'due' | 'refunded') {
+  switch (s) {
+    case 'paid': return 'Paid';
+    case 'due': return 'Due';
+    default: return assertNever(s);
+    // ⛔ Argument of type '"refunded"' is not assignable to parameter of type 'never'
+  }
+}` },
+      "That error is the payoff, and it arrives at change time: add `'refunded'` to the union and every switch that funnels its default into `assertNever` becomes a compile error listing exactly where code is missing. Without it, the new variant silently falls out the bottom of every switch in the codebase.",
+      "In plain JS the compile error is gone, but the runtime half survives: a `default` that throws. Run both halves of the bargain:",
+      { run: `function silent(status) { switch (status) { case 'paid': return 1; } }
+console.log('silent switch ->', silent('refunded'));
+
+function loud(status) {
+  switch (status) {
+    case 'paid': return 1;
+    default: throw new Error('unhandled status: ' + status);
+  }
+}
+try { loud('refunded'); } catch (e) { console.log('throwing default ->', e.message); }` },
+      "A switch that just ends hands `undefined` onward to fail somewhere far away — or worse, to render. The throwing default converts that silent leak into a loud, named failure at the exact line the model outgrew. End every switch over a closed set with one; adding a variant should break tests, not dashboards.",
     ]),
     example: `function labelLoose(state) {
   switch (state) {
@@ -675,12 +763,40 @@ strict caught: unhandled light: flashing`),
   {
     id: 't-structural', num: '22', track: 'ts', title: 'Structural, not nominal',
     short: 'Shapes match by members, not names — extra properties welcome, constructor names irrelevant.',
+    meta: {
+      prerequisites: [],
+      objectives: [
+        'Explain matching by members, not names',
+        'Say why extra properties and inherited members still match',
+        'Check a shape at runtime the way the checker does at compile time',
+      ],
+      difficulty: 'foundational',
+      runtime: 'worker-js',
+      tags: ['typescript', 'structural-typing', 'shapes'],
+    },
     lessonTitle: 'Types match by shape',
     lessonBody: L([
+      { model: "Compatibility is decided by members, not names — the checker matches shapes at compile time, and the honest runtime mirror is a member check." },
       "TypeScript's types are structural: compatibility is decided by members, not names. If it has `x: number` and `y: number`, it is a `Point` — whether or not it says so, whatever class made it. Two identical interfaces with different names are one type wearing two hats.",
-      "Extra members are compatible: `{ x, y, hp, name }` passes anywhere a `Point` is wanted. The famous exception is freshness — pass an object literal directly and TS runs excess-property checks, rejecting `{ x: 1, y: 2, z: 3 }`; assign the same value to a variable first and it sails through. The literal check exists to catch typos, not to make the system nominal.",
-      "At runtime there are no types at all — only properties, own or inherited. The runtime mirror of structural typing is the member check: does this value have the members I need, with the right `typeof`? What a value can do is decided by what it has, never by what its constructor is called — and members living on the prototype count in full.",
-      "At every boundary where data arrives untyped, write down the member list and required typeofs, check exactly that, and stop. Extra members are fine by design; a constructor-name check is a nominal habit structural code should not have.",
+      "Extra members are compatible: `{ x, y, hp, name }` passes anywhere a `Point` is wanted. The famous exception is freshness:",
+      { code: `declare function plot(p: Point): void;
+
+plot({ x: 1, y: 2, z: 3 });
+// ⛔ Object literal may only specify known properties, and 'z' does not exist in type 'Point'
+
+const v = { x: 1, y: 2, z: 3 };
+plot(v); // ✓ same value, via a variable -- sails through` },
+      { deepdive: "Why literals get the stricter treatment", paras: [
+        "A fresh literal can only be meant for this one parameter, so an unknown member there is almost certainly a typo — `colour` for `color`. A variable might legitimately serve wider types elsewhere, so it keeps the normal extra-members-are-fine rule. The literal check exists to catch typos, not to make the system nominal.",
+      ] },
+      "At runtime there are no types at all — only properties, own or inherited. The runtime mirror of structural typing is the member check: does this value have the members I need, with the right `typeof`? Two of these three answers surprise people — decide, then reveal:",
+      { code: `class Sprite { constructor() { this.x = 1; this.y = 2; } move() {} }
+const s = new Sprite();
+console.log("'move' in s      ->", 'move' in s);
+console.log('own property?    ->', Object.hasOwn(s, 'move'));
+console.log('typeof s.move    ->', typeof s.move);`,
+        expected: ["'move' in s      -> true", 'own property?    -> false', 'typeof s.move    -> function'] },
+      "Members living on the prototype count in full — `in` and `typeof` see them; `Object.hasOwn` deliberately does not. What a value can do is decided by what it has, never by what its constructor is called. At every boundary where data arrives untyped, write down the member list and required typeofs, check exactly that, and stop — a constructor-name check is a nominal habit structural code should not have.",
     ]),
     example: `function area(rect) { return rect.width * rect.height; }
 
@@ -862,12 +978,42 @@ own speak, no prototype needed: says hi`),
   {
     id: 't-unknown', num: '23', track: 'ts', title: 'unknown vs any is a discipline',
     short: 'any defers the crash; unknown forces the guard — validate at the boundary, trust inside.',
+    meta: {
+      prerequisites: ['t-narrow'],
+      objectives: [
+        'Explain how any defers the crash and unknown forces the guard',
+        'Validate wire data at the boundary, then trust it inside',
+        'Predict where bad data crashes under any vs unknown',
+      ],
+      difficulty: 'intermediate',
+      runtime: 'worker-js',
+      tags: ['typescript', 'unknown', 'validation'],
+    },
     lessonTitle: 'Validate at the boundary',
     lessonBody: L([
-      "`any` and `unknown` both mean 'could be anything'; they differ in who pays. `any` switches the checker off — every member access, every call, all of it allowed, `config.hots.port` included. The bill arrives at runtime as a `TypeError` three calls deep, with a stack trace pointing nowhere near the actual mistake.",
-      "`unknown` is the same ignorance kept honest: you can hold it, pass it, compare it — but touch a member and TS refuses until you narrow. The type makes the guard mandatory; the guard is runtime code that survives compilation.",
-      "`JSON.parse` returns `any` — the standard library's biggest lie. Treat the result as `unknown` and it becomes a boundary: parse, validate the shape, throw a named error saying what is wrong, and only then let the value into typed code. At runtime the difference is where failure lands — a validated boundary fails immediately and says why; trusted data fails later, deeper, and says `undefined`.",
-      "Validate where data enters — network, storage, user input — and trust everything after. If bad input can reach code that assumes a shape, you wrote `any`, whatever the annotation said.",
+      { model: "`any` and `unknown` are the same ignorance. `any` sends the bill to runtime, three calls deep; `unknown` makes you pay at the keyboard, where it is cheap." },
+      "`any` and `unknown` both mean 'could be anything'; they differ in who pays. `any` switches the checker off — every member access, every call, all of it allowed. `unknown` is the same ignorance kept honest: hold it, pass it, compare it — but touch a member and TS refuses until you narrow:",
+      { code: `declare const a: any;
+a.hots.port;   // ✓ compiles -- the typo included; the TypeError arrives at runtime
+
+declare const u: unknown;
+u.port;        // ⛔ 'u' is of type 'unknown' -- narrow before touching` },
+      "The type makes the guard mandatory, and the guard is runtime code that survives compilation. `JSON.parse` returns `any` — the standard library's biggest lie. Treat the result as `unknown` and it becomes a boundary. Run where each failure lands:",
+      { run: `function parseConfig(json) {
+  const data = JSON.parse(json);
+  if (typeof data !== 'object' || data === null || typeof data.port !== 'number')
+    throw new Error('config: port must be a number, got ' + JSON.stringify(data.port));
+  return data;
+}
+try { parseConfig('{"prot": 8080}'); } catch (e) { console.log('validated ->', e.message); }
+
+const trusted = JSON.parse('{"prot": 8080}');
+const url = 'host:' + trusted.port;
+console.log('trusted   ->', url, '(no error -- yet)');` },
+      "Same typo'd payload, two fates: the validated boundary fails immediately and says why; the trusted read hands `'host:undefined'` onward to fail later, deeper, and nameless.",
+      { pitfall: "The annotation is not the boundary", paras: [
+        "Validate where data enters — network, storage, user input — and trust everything after. If bad input can reach code that assumes a shape, you wrote `any`, whatever the annotation said.",
+      ] },
     ]),
     example: `const good = JSON.parse('{"user":{"name":"Ada"}}');
 console.log('trusted blindly:', good.user.name);

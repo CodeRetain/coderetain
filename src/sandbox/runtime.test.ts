@@ -1,0 +1,157 @@
+import { describe, it, expect, vi } from "vitest";
+import { WORKER_SRC } from "./worker-src";
+import { WorkerJsAdapter, type Payload, type RunResult, type RuntimeAdapter } from "./runtime";
+import { NOT_RUN_TYPE_ERRORS, TypeScriptAdapter } from "./ts/adapter";
+import { gradeTs } from "./ts/grade";
+
+// Protocol conformance for both runtime adapters. worker-js must be a pure
+// pass-through over the sandbox (its grading behavior is pinned elsewhere by
+// selftest + hardening); typescript must gate execution behind the type-check
+// and merge type-level rows with runtime rows. The compiler runs in-process
+// here — ts-worker.ts is a thin postMessage shell around the same gradeTs.
+
+function runWorker(payload: Payload): Promise<RunResult> {
+  return new Promise((resolve) => {
+    const self = {
+      onmessage: null as ((e: { data: Payload }) => void) | null,
+      postMessage: resolve as (r: unknown) => void,
+    };
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval
+    new Function("self", WORKER_SRC)(self);
+    self.onmessage!({ data: payload });
+  });
+}
+
+const tsAdapter = (runJs: (p: Payload) => Promise<RunResult> = runWorker) =>
+  new TypeScriptAdapter({
+    compile: (code, spec, fileName) => Promise.resolve(gradeTs(code, spec, fileName)),
+    runJs,
+  });
+
+describe("adapter protocol conformance", () => {
+  it("both adapters expose id, prepare, execute, dispose", async () => {
+    const adapters: RuntimeAdapter[] = [new WorkerJsAdapter({ run: runWorker }), tsAdapter()];
+    expect(adapters.map((a) => a.id)).toEqual(["worker-js", "typescript"]);
+    for (const a of adapters) {
+      await expect(a.prepare()).resolves.toBeUndefined();
+      a.dispose();
+    }
+  });
+
+  it("both adapters resolve exec mode with logs from real execution", async () => {
+    const js = await new WorkerJsAdapter({ run: runWorker }).execute("console.log('a', 1 + 1)", { mode: "exec" });
+    expect(js.ok).toBe(true);
+    expect(js.logs).toEqual(["a 2"]);
+
+    const tsr = await tsAdapter().execute("const tag: string = 'v';\nconsole.log(tag, 1 + 1);", { mode: "exec" });
+    expect(tsr.ok).toBe(true);
+    expect(tsr.logs).toEqual(["v 2"]);
+  });
+});
+
+describe("worker-js adapter", () => {
+  it("passes payloads and results through the sandbox unchanged", async () => {
+    const calls: Payload[] = [];
+    const result: RunResult = { results: [{ name: "t", pass: true }] };
+    const a = new WorkerJsAdapter({
+      run: (p) => {
+        calls.push(p);
+        return Promise.resolve(result);
+      },
+    });
+    const tests = [{ name: "t", code: "check();" }];
+    const r = await a.execute("code();", { mode: "tests", tests });
+    expect(r).toBe(result); // the sandbox's result object itself, untouched
+    await a.execute("code();", { mode: "exec" });
+    expect(calls).toEqual([
+      { mode: "tests", code: "code();", tests },
+      { mode: "exec", code: "code();" },
+    ]);
+  });
+
+  it("grades editor items through the real worker source", async () => {
+    const a = new WorkerJsAdapter({ run: runWorker });
+    const r = await a.execute("function one() { return 2; }", {
+      mode: "tests",
+      tests: [{ name: "one", code: "assertEqual(one(), 1);" }],
+    });
+    expect(r.results).toHaveLength(1);
+    expect(r.results![0].pass).toBe(false);
+    expect(r.results![0].actual).toBe("2");
+  });
+});
+
+describe("typescript adapter", () => {
+  it("type-checks, then executes the emitted JS with the item's tests appended", async () => {
+    const r = await tsAdapter().execute("function twice(n: number) {\n  return n * 2;\n}", {
+      mode: "tests",
+      tests: [{ name: "doubles", code: "assertEqual(twice(4), 8);" }],
+      ts: {
+        checks: [
+          { kind: "no-errors" },
+          { kind: "inferred-type", decl: "twice", expected: "(n: number) => number" },
+        ],
+      },
+    });
+    expect(r.results!.map((x) => [x.name, x.pass])).toEqual([
+      ["type-check: no errors", true],
+      ["inferred type of twice", true],
+      ["doubles", true],
+    ]);
+  });
+
+  it("refuses to execute when type-checking fails: diagnostics shown, tests reported not run", async () => {
+    const runJs = vi.fn(runWorker);
+    const r = await tsAdapter(runJs).execute("const n: number = 'hi';", {
+      mode: "tests",
+      tests: [{ name: "t", code: "assertEqual(1, 1);" }],
+      fileName: "item.ts",
+    });
+    expect(runJs).not.toHaveBeenCalled();
+    const rows = r.results!;
+    expect(rows).toHaveLength(2);
+    expect(rows[0].pass).toBe(false);
+    expect(rows[0].error).toContain("item.ts(1,7): error TS2322");
+    expect(rows[1]).toMatchObject({ name: "t", pass: false, error: NOT_RUN_TYPE_ERRORS });
+  });
+
+  it("exec mode refuses the same way: diagnostics as the error, nothing executed", async () => {
+    const runJs = vi.fn(runWorker);
+    const r = await tsAdapter(runJs).execute("console.log(missingName);", { mode: "exec" });
+    expect(runJs).not.toHaveBeenCalled();
+    expect(r.ok).toBe(false);
+    expect(r.logs).toEqual([]);
+    expect(r.error).toContain("TS2304");
+  });
+
+  it("runtime failures still fail after a clean type-check", async () => {
+    const r = await tsAdapter().execute("function twice(n: number) {\n  return n + 2;\n}", {
+      mode: "tests",
+      tests: [{ name: "doubles", code: "assertEqual(twice(4), 8);" }],
+    });
+    const rows = r.results!;
+    expect(rows[0]).toMatchObject({ name: "type-check: no errors", pass: true });
+    expect(rows[1].pass).toBe(false);
+    expect(rows[1].actual).toBe("6");
+  });
+
+  it("type-level check failures ride alongside runtime rows when the code still compiles", async () => {
+    const r = await tsAdapter().execute("function twice(n: number) {\n  return n * 2;\n}", {
+      mode: "tests",
+      tests: [{ name: "doubles", code: "assertEqual(twice(4), 8);" }],
+      ts: { checks: [{ kind: "inferred-type", decl: "twice", expected: "(n: number) => string" }] },
+    });
+    const rows = r.results!;
+    expect(rows[0]).toMatchObject({ pass: false, expected: "(n: number) => string", actual: "(n: number) => number" });
+    expect(rows[1]).toMatchObject({ name: "doubles", pass: true });
+  });
+
+  it("compiler infrastructure failures surface as fatal, not as grading output", async () => {
+    const a = new TypeScriptAdapter({
+      compile: () => Promise.resolve({ fatal: "boom", diagnostics: [], checks: [], typesOk: false, emitted: null }),
+      runJs: runWorker,
+    });
+    const r = await a.execute("const x = 1;", { mode: "tests", tests: [] });
+    expect(r).toEqual({ fatal: "boom" });
+  });
+});

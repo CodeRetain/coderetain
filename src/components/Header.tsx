@@ -1,12 +1,14 @@
 import { store, useStore } from "../state/store";
-import { DAY } from "../engine/scheduler";
+import { localDayNumber } from "../engine/scheduler";
 import { st, MONO } from "../lib/style";
 import ui from "../styles/ui.module.css";
 
 export function Header() {
   const s = useStore();
   const due = store.dueList();
-  const today = Math.floor(store.now() / DAY);
+  // local calendar days, same as the streak itself — a 11pm review still
+  // counts for today here
+  const today = localDayNumber(store.now());
   const streakN = s.streak.last != null && today - s.streak.last <= 1 ? s.streak.count : 0;
 
   return (

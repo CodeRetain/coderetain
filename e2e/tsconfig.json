@@ -1,0 +1,10 @@
+{
+  // Typecheck for the Playwright layer (specs + playwright.config.ts), kept
+  // out of the app project so the build never depends on @playwright/test.
+  // Run it with: npx tsc -p e2e/tsconfig.json
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["./**/*.ts", "../playwright.config.ts"]
+}

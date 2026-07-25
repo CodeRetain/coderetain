@@ -34,3 +34,14 @@ This mirrors what the prototype did (it read the CM doc live at run time).
 Left `strict` on but turned this one off. The content arrays (variants, results)
 are indexed all over and the flag just sprinkled non-null assertions everywhere
 without catching a real bug. Not worth it for a ported prototype.
+
+## Interactive lesson blocks stay honest per track
+
+The sandbox is bare JS, so `reveal` and `run` blocks appear only where the
+snippet truly executes there *and* is the real mechanism — closure capture,
+`Object.is`, microtask timing, `typeof` quirks, runtime validators, proxy
+gets. Framework-API behavior (hooks, Vue reactivity, checker verdicts) ships
+as annotated `code` blocks instead, with every annotation verified at author
+time against the real thing: react-dom in jsdom, the vue package, `tsc`.
+The selftest enforces the executable half (reveal outputs and run blocks run
+in the worker source); the annotated half is a review-time discipline.

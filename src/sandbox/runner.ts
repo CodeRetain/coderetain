@@ -1,7 +1,10 @@
-import type { NamedTest, TestResult } from "../types";
+import type { Payload, RunResult } from "./runtime";
 
-// Host side of the sandbox. Every run gets a fresh Worker: terminate() is the
-// only reliable way to kill an infinite loop, so we don't reuse them.
+// Host side of the worker-js sandbox. Every run gets a fresh Worker:
+// terminate() is the only reliable way to kill an infinite loop, so we don't
+// reuse them. The store grades through the RuntimeAdapter protocol in
+// runtime.ts; this class is the executor behind the 'worker-js' adapter (and
+// the execution half of the 'typescript' one).
 //
 // The worker is a real same-origin file (emitted from WORKER_SRC by the
 // sandboxWorkerFile plugin in vite.config.ts), not a Blob URL. Blob workers
@@ -10,18 +13,10 @@ import type { NamedTest, TestResult } from "../types";
 // and only a worker with its own URL gets its own header. See docs/SANDBOX.md.
 export const WORKER_URL = "/sandbox-worker.js";
 
-export type ExecPayload = { mode: "exec"; code: string };
-export type TestsPayload = { mode: "tests"; code: string; tests: NamedTest[] };
-export type Payload = ExecPayload | TestsPayload;
+export type { ExecPayload, TestsPayload, Payload } from "./runtime";
 
-export interface ExecResult {
-  ok?: boolean;
-  logs?: string[];
-  error?: string;
-  results?: TestResult[];
-  timeout?: boolean;
-  fatal?: string;
-}
+/** The sandbox's result shape — the protocol's normalized RunResult. */
+export type ExecResult = RunResult;
 
 export class Sandbox {
   private url: string | null;

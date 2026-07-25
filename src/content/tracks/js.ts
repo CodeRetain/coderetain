@@ -10,6 +10,17 @@ export const JS_CONCEPTS: Concept[] = [
   {
     id: 'closures', num: '01', track: 'js', title: 'Closures & stale values',
     short: 'Bindings vs. values — why state leaks across instances and snapshots go stale.',
+    meta: {
+      prerequisites: [],
+      objectives: [
+        'Tell a live captured binding from a copied-out snapshot',
+        'Explain why var loops share one binding and let loops mint one per pass',
+        'Give each factory call its own state instead of a shared module binding',
+      ],
+      difficulty: 'foundational',
+      runtime: 'worker-js',
+      tags: ['closures', 'scope', 'bindings'],
+    },
     lessonTitle: 'Closures capture bindings, not values',
     lessonBody: L([
       { model: "A captured variable is a live wire back to its binding. A parameter is a photocopy. Every closure bug is using one where you meant the other." },
@@ -273,6 +284,17 @@ console.log(b.dec());`,
   {
     id: 'arrays', num: '02', track: 'js', title: 'map / forEach / reduce returns',
     short: 'The three return contracts, and the accumulator everyone forgets to hand back.',
+    meta: {
+      prerequisites: [],
+      objectives: [
+        'Name what map, forEach, and reduce each hand back',
+        'Thread a reduce accumulator without dropping it',
+        'Spot the (value, index, array) callback trap behind map(parseInt)',
+      ],
+      difficulty: 'foundational',
+      runtime: 'worker-js',
+      tags: ['arrays', 'iteration', 'reduce'],
+    },
     lessonTitle: 'map, forEach, reduce: what comes back',
     lessonBody: L([
       { model: "Three verbs, one question each: `map` hands back a new array, `forEach` hands back nothing, `reduce` hands back whatever your callback returns." },
@@ -445,6 +467,17 @@ undefined
   {
     id: 'promises', num: '03', track: 'js', title: 'Promises & the microtask queue',
     short: 'Sync, then microtasks, then timers — and what await actually schedules.',
+    meta: {
+      prerequisites: ['arrays'],
+      objectives: [
+        'Order sync code, microtasks, and timers for any snippet',
+        'Explain what await suspends and what it schedules',
+        'Collect async work with Promise.all instead of a forEach that discards it',
+      ],
+      difficulty: 'intermediate',
+      runtime: 'worker-js',
+      tags: ['promises', 'async', 'event-loop'],
+    },
     lessonTitle: 'The microtask queue',
     lessonBody: L([
       { model: "One macrotask runs to completion, then the microtask queue drains completely, and only then does the next timer get a turn." },
@@ -679,6 +712,17 @@ task: done via then`),
   {
     id: 'this', num: '04', track: 'js', title: '`this` & call-sites',
     short: 'The receiver is chosen at the call-site — extraction loses it; bind and arrows pin it down.',
+    meta: {
+      prerequisites: ['closures'],
+      objectives: [
+        'Find the receiver at the call-site instead of the definition',
+        'Predict what a detached method call does in strict mode',
+        'Pin a receiver with bind or an arrow at the hand-off',
+      ],
+      difficulty: 'intermediate',
+      runtime: 'worker-js',
+      tags: ['this', 'call-sites', 'bind'],
+    },
     lessonTitle: 'this is decided at the call-site',
     lessonBody: L([
       { model: "`this` is an argument the call-site fills in — whatever sits left of the dot. The function never carries its object; the dot supplies it, every call." },
@@ -928,6 +972,17 @@ balance: 500 / balance: 500`),
   {
     id: 'coercion', num: '05', track: 'js', title: '== vs === & coercion',
     short: 'What loose equality converts before comparing, why truthiness disagrees, and the one honest == idiom.',
+    meta: {
+      prerequisites: [],
+      objectives: [
+        'Say what == converts before it compares',
+        'Explain where truthiness and loose equality disagree',
+        'Reserve == for the null/undefined idiom and use === everywhere else',
+      ],
+      difficulty: 'foundational',
+      runtime: 'worker-js',
+      tags: ['coercion', 'equality', 'truthiness'],
+    },
     lessonTitle: 'What == does before it compares',
     lessonBody: L([
       { model: "`===` compares. `==` converts, then compares. `if (x)` asks a third question that agrees with neither." },
@@ -1082,6 +1137,17 @@ D: false`),
   {
     id: 'tdz', num: '06', track: 'js', title: 'Hoisting, TDZ & var/let/const',
     short: 'What the engine registers before your first line runs — undefined vars, dead zones, whole-hoisted functions.',
+    meta: {
+      prerequisites: [],
+      objectives: [
+        'Describe what the engine registers before the first line runs',
+        'Predict undefined vs ReferenceError for var, let, and function reads',
+        'Spot the shadowing that puts a read inside the dead zone',
+      ],
+      difficulty: 'intermediate',
+      runtime: 'worker-js',
+      tags: ['hoisting', 'tdz', 'scope'],
+    },
     lessonTitle: 'Declarations run before your code does',
     lessonBody: L([
       { model: "Every declaration is registered before line one runs. The kinds differ only in the state the name starts in: `var` starts as `undefined`, `let`/`const` start armed to throw, function declarations start whole." },

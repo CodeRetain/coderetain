@@ -1,0 +1,27 @@
+# Keep build output, deps, and generated noise out of agent context.
+node_modules/
+dist/
+dist-ssr/
+.git/
+
+# lockfiles: huge, never useful to read
+package-lock.json
+
+# vite scratch compiles of vite.config.ts
+vite.config.ts.timestamp-*.mjs
+*.tsbuildinfo
+
+# playwright artifacts
+test-results/
+playwright-report/
+playwright/.cache/
+
+# binaries and media
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.woff
+*.woff2
+.DS_Store

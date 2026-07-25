@@ -42,11 +42,24 @@ export function Footer() {
       <button className="hbtn" onClick={store.toggleSettings} aria-expanded={s.settingsOpen} style={st(mono5)}>
         Progress &amp; privacy
       </button>
-      <span className={ui.monoMuted105Nowrap}>
-        {s.storage === "local"
-          ? "saved in this browser — export a backup before clearing site data"
-          : "in-memory only — localStorage is blocked, so progress won't survive a reload"}
-      </span>
+      {s.storageError ? (
+        <span role="alert" style={st(`display:inline-flex;align-items:center;gap:8px;font-family:${MONO};font-size:10.5px;color:#f85149;white-space:nowrap`)}>
+          saving failed — storage is full or blocked, so recent progress may not survive a reload · export a backup
+          <button
+            className="hghost"
+            onClick={store.dismissStorageError}
+            style={st("background:transparent;border:1px solid rgba(248,81,73,0.4);color:#f85149;border-radius:5px;padding:1px 8px;font-size:10.5px")}
+          >
+            dismiss
+          </button>
+        </span>
+      ) : (
+        <span className={ui.monoMuted105Nowrap}>
+          {s.storage === "local"
+            ? "saved in this browser — export a backup before clearing site data"
+            : "in-memory only — localStorage is blocked, so progress won't survive a reload"}
+        </span>
+      )}
 
       <span className={ui.flex1} />
 

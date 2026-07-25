@@ -38,10 +38,18 @@ export type ItemKind = "fix" | "write" | "predict" | "cloze" | "debug";
 
 interface ItemBase {
   key: string;
+  /** Content revision of this item. Bump it when a rewrite changes what a
+   * saved draft means — stub, tests, or expected output — so stale drafts stop
+   * auto-loading (they're kept as recoverable text instead). Absent means 1;
+   * read through `itemVersion()` in content/concepts. */
+  version?: number;
   kind: ItemKind;
   kindLabel: string;
   title: string;
   fileLabel: string;
+  /** Compiler flags and type-level checks, read by the 'typescript' runtime;
+   * ignored under 'worker-js'. Absent means the TsSpec defaults. */
+  ts?: TsSpec;
   paras: Paragraph[];
   hints: Hint[];
 }
@@ -65,12 +73,53 @@ export type Item = EditorItem | PredictItem;
 /** Which track a concept belongs to. Drives the grouped home view. */
 export type TrackId = "js" | "react" | "vue" | "ts";
 
+/** How demanding a concept is for someone meeting the material again —
+ * remember the audience has learned it before at least once. */
+export type Difficulty = "foundational" | "intermediate" | "advanced";
+
+/** Where a concept's items execute and get graded. 'worker-js' runs the code
+ * as plain JavaScript in the sandbox worker; 'typescript' type-checks it with
+ * the real TypeScript compiler first (in its own worker) and only then runs
+ * the emitted JS through the same sandbox. Planned adapters — 'dom', 'react',
+ * 'vue' — are sketched in docs/SANDBOX.md and arrive as new values here, not
+ * as schema changes. */
+export type RuntimeId = "worker-js" | "typescript";
+
+/** One type-level expectation graded by the 'typescript' runtime. */
+export type TsCheck =
+  | { kind: "no-errors" }
+  | { kind: "diagnostic"; code: number; label?: string }
+  | { kind: "inferred-type"; decl: string; expected: string }
+  | { kind: "emit"; includes?: string[]; excludes?: string[]; label?: string };
+
+/** Compiler configuration and type-level checks for a 'typescript'-runtime
+ * item. Absent fields take the defaults: target es2020, lib [target],
+ * strict true, checks [{ kind: 'no-errors' }]. */
+export interface TsSpec {
+  target?: "es5" | "es2015" | "es2016" | "es2017" | "es2018" | "es2019" | "es2020" | "es2021" | "es2022";
+  lib?: string[];
+  strict?: boolean;
+  checks?: TsCheck[];
+}
+
+/** Authoring metadata. `prerequisites` are concept ids and stay within the
+ * concept's own track for now — cross-track prereqs are a curriculum decision
+ * that hasn't been made. */
+export interface ConceptMeta {
+  prerequisites: string[];
+  objectives: string[];
+  difficulty: Difficulty;
+  runtime: RuntimeId;
+  tags: string[];
+}
+
 export interface Concept {
   id: string;
   num: string;
   track: TrackId;
   title: string;
   short: string;
+  meta: ConceptMeta;
   lessonTitle: string;
   lessonBody: LessonBlock[];
   example: string;
@@ -86,6 +135,40 @@ export interface MemoryState {
   reps: number;
   lapses: number;
   vNext: number;
+  /** Set by "mark lapsed": the concept must be completed again (corrective
+   * success) before it rejoins the normal schedule. Absent means false. */
+  relearn?: boolean;
+}
+
+/** How much help the hint ladder gave before an item was completed, derived
+ * from which tiers were revealed — never self-reported. */
+export type AssistanceLevel = "none" | "conceptual_hint" | "code_hint" | "solution_revealed";
+
+/**
+ * One line in the append-only review log. Records are immutable once written —
+ * this history is what a future FSRS migration calibrates against, so it must
+ * describe what actually happened, not what the scheduler credited.
+ *
+ * `scheduledIntervalDays` is the interval this review scheduled (dueAt − now);
+ * `actualDelayDays` is how late the review ran against its own due date
+ * (now − previous dueAt, negative when early). Chained, the two reconstruct
+ * every real inter-review gap.
+ */
+export interface ReviewRecord {
+  ts: number;
+  conceptId: string;
+  variantId: string;
+  /** Content version of the item that was reviewed — a rewritten challenge is
+   * a different measurement instrument, and calibration must be able to tell.
+   * Absent in records written before content versioning (reads as 1). */
+  itemVersion?: number;
+  firstAttemptResult: "pass" | "fail";
+  attempts: number;
+  assistanceLevel: AssistanceLevel;
+  rating: "easy" | "hard" | null;
+  elapsedMs: number;
+  scheduledIntervalDays: number;
+  actualDelayDays: number | null;
 }
 
 export type Status = "new" | "learning" | "fragile" | "durable";

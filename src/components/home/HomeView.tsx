@@ -1,7 +1,9 @@
 import { store, useStore } from "../../state/store";
 import { TRACKS } from "../../content/concepts";
+import { CONTENT_COUNTS } from "../../content/counts.generated";
 import { fdate } from "../../engine/scheduler";
 import { st, MONO } from "../../lib/style";
+import { NavLink } from "../NavLink";
 import { ConceptCard } from "./ConceptCard";
 import { DueBanner } from "./DueBanner";
 import ui from "../../styles/ui.module.css";
@@ -17,20 +19,20 @@ const STEPS = [
 ] as const;
 
 function Hero() {
-  const counts = TRACKS.map((t) => {
-    const n = store.concepts.filter((c) => c.track === t.id).length;
-    return `${t.label} ${n}`;
-  }).join(" · ");
-  const total = store.concepts.length;
+  // every number here comes from the generated counts, never a hand-typed one
+  const counts = CONTENT_COUNTS.perTrack.map((t) => `${t.label} ${t.concepts}`).join(" · ");
+  const variants = CONTENT_COUNTS.variantsPerConcept;
 
   return (
     <div style={st("padding:8px 0 34px")}>
       <h1 style={st("margin:0;font-size:30px;font-weight:700;letter-spacing:-0.6px;line-height:1.15")}>
-        Learn once. Keep it.
+        Stop relearning the same frontend concepts
       </h1>
       <p style={st("max-width:660px;margin:12px 0 0;font-size:15px;line-height:1.6;color:#9fb0c0;text-wrap:pretty")}>
-        Deep JavaScript mechanics plus starter tracks for React, Vue, and TypeScript. A two-minute
-        lesson, a real challenge graded by tests, then review variants scheduled with spaced
+        Retention practice for frontend developers who have learned this material before — it
+        assumes you know functions, objects, callbacks, components, and hooks. Six JavaScript
+        mechanics treated in depth plus starter tracks for React, Vue, and TypeScript: a two-minute
+        refresher, a real challenge graded by tests, then review variants scheduled with spaced
         repetition — shaky concepts come back sooner, solid ones later.
       </p>
 
@@ -49,8 +51,9 @@ function Hero() {
 
       <div style={st(`margin-top:16px;font-family:${MONO};font-size:11px;color:#7a848e;line-height:1.8`)}>
         <div>
-          {total} concepts across 4 tracks — {counts} — each with a lesson, an intro challenge, and 2
-          review variants.
+          {CONTENT_COUNTS.concepts} concepts across {CONTENT_COUNTS.tracks} tracks — {counts} — each
+          with a lesson, an intro challenge, and {variants.min}–{variants.max} review variants (
+          {CONTENT_COUNTS.items} graded items).
         </div>
         <div>
           No account. Your code and progress stay in your browser. Limited anonymous usage stats help
@@ -99,7 +102,16 @@ export function HomeView() {
         return (
           <div key={t.id} style={st("margin-bottom:34px")}>
             <div style={st("display:flex;align-items:baseline;gap:12px;margin-bottom:14px")}>
-              <h2 style={st("margin:0;font-size:17px;font-weight:700;letter-spacing:-0.2px")}>{t.label}</h2>
+              <h2 style={st("margin:0;font-size:17px;font-weight:700;letter-spacing:-0.2px")}>
+                <NavLink
+                  route={{ kind: "track", trackId: t.id }}
+                  className="hcardtitle"
+                  ariaLabel={`${t.label} track`}
+                  style={st("color:#e6edf3;text-decoration:none")}
+                >
+                  {t.label}
+                </NavLink>
+              </h2>
               <div className={ui.monoMuted11}>{t.blurb}</div>
             </div>
             <div style={st("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px")}>

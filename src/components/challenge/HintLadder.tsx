@@ -33,6 +33,7 @@ export function HintLadder({ hints }: { hints: Hint[] }) {
               )}
               {isNext && (
                 <button
+                  data-testid="hint-reveal"
                   className="hreveal"
                   onClick={() => {
                     store.revealHint(i + 1);

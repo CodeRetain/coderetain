@@ -1,30 +1,59 @@
 import { useSyncExternalStore } from "react";
-import { CONCEPTS } from "../content/concepts";
+import { CONCEPTS, draftKey, draftKeyAt, itemVersion } from "../content/concepts";
 import { norm } from "../content/parse";
-import type { Concept, Item, MemoryState, Streak, TestResult } from "../types";
+import type {
+  AssistanceLevel,
+  Concept,
+  Item,
+  MemoryState,
+  ReviewRecord,
+  RuntimeId,
+  Streak,
+  TestResult,
+  TrackId,
+} from "../types";
+import {
+  HOME,
+  PRIVACY,
+  conceptRoute,
+  parsePath,
+  pathFor,
+  titleFor,
+  type Route,
+} from "../router/routes";
 import {
   DAY,
   applyIntro,
   applyLapse,
-  applyReviewPass,
+  assistanceOf,
+  classifyReview,
   dueList,
   memOf,
   nextStreak,
   practiceOutcome,
+  resolveReview,
   statusOf,
   type Outcome,
 } from "../engine/scheduler";
 import { Sandbox } from "../sandbox/runner";
+import {
+  WorkerJsAdapter,
+  type RunResult,
+  type RunSpec,
+  type RuntimeAdapter,
+} from "../sandbox/runtime";
 import { track as trackEvent } from "../lib/analytics";
 import * as persistence from "./persistence";
 
-export type View = "home" | "lesson" | "challenge" | "privacy";
+export type View = "home" | "track" | "lesson" | "challenge" | "privacy" | "notFound";
 export type Mode = "intro" | "practice" | "review";
 
 export interface AppState {
   ready: boolean;
   view: View;
   conceptId: string | null;
+  /** which track the track view shows; null everywhere else */
+  trackId: TrackId | null;
   mode: Mode;
   variantIdx: number;
   hintTier: number;
@@ -56,6 +85,8 @@ export interface AppState {
   clockOffset: number;
   streak: Streak;
   storage: "memory" | "local";
+  /** a save failed after a good probe (quota/private mode) — the UI warns */
+  storageError: boolean;
   lastGain: { id: string; text: string } | null;
   sessionDone: boolean;
   // bumped to force the editor to re-seed its document (reset-to-stub)
@@ -94,6 +125,7 @@ const initial = (): AppState => {
     ready: false,
     view: "home",
     conceptId: null,
+    trackId: null,
     mode: "intro",
     variantIdx: 0,
     hintTier: 0,
@@ -121,6 +153,7 @@ const initial = (): AppState => {
     clockOffset: 0,
     streak: { count: 0, last: null },
     storage: "memory",
+    storageError: false,
     lastGain: null,
     sessionDone: false,
     editorEpoch: 0,
@@ -128,11 +161,54 @@ const initial = (): AppState => {
   return base;
 };
 
-class Store {
+/** ~1s: short enough that a closing tab loses almost nothing, long enough
+ * that typing doesn't hammer localStorage. */
+const DRAFT_SAVE_DELAY = 1000;
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+// how overdue a review ran, in coarse buckets — negative/early counts as on time
+const delayBucket = (days: number) =>
+  days < 0.5 ? "on_time" : days < 1.5 ? "1d" : days < 3.5 ? "2_3d" : days < 7.5 ? "4_7d" : "8d_plus";
+
+/** Per-item-session measurements. The scheduler grades the FIRST attempt;
+ * everything else here feeds the review log and analytics buckets. */
+interface ItemSession {
+  startedAt: number;
+  attempts: number;
+  firstResult: "pass" | "fail" | null;
+  /** hint-ladder state when the passing run was graded (post-pass curiosity
+   * reveals don't count against the learner) */
+  assistAtPass: AssistanceLevel;
+  /** the due date this review was measured against, captured on entry */
+  prevDueAt: number | null;
+}
+
+const emptySession = (): ItemSession => ({
+  startedAt: 0,
+  attempts: 0,
+  firstResult: null,
+  assistAtPass: "none",
+  prevDueAt: null,
+});
+
+/** What the store needs from the sandbox — injectable so store tests can run
+ * full challenge flows without a real Worker. */
+type SandboxLike = Pick<Sandbox, "run" | "probe">;
+
+/** Default 'typescript' runtime factory: dynamic import, so the compiler is a
+ * separate chunk that never rides in the initial bundle — it is fetched the
+ * first time a typescript-runtime item is graded (or prefetched on entry). */
+const loadTsRuntime = async (runJs: SandboxLike["run"]): Promise<RuntimeAdapter> => {
+  const m = await import("../sandbox/ts/adapter");
+  return m.makeBrowserTsRuntime(runJs);
+};
+
+export class Store {
   state = initial();
   concepts: Concept[] = CONCEPTS;
   private listeners = new Set<() => void>();
-  private sandbox: Sandbox | null = null;
+  private sandbox: SandboxLike | null = null;
   // drafts are held outside reactive state so keystrokes don't re-render the app;
   // the editor pushes the live buffer here, the same way the prototype read the
   // CM doc at run time.
@@ -141,6 +217,22 @@ class Store {
   private gainTimer: ReturnType<typeof setTimeout> | undefined;
   private wipeTimer: ReturnType<typeof setTimeout> | undefined;
   private resetTimer: ReturnType<typeof setTimeout> | undefined;
+  private draftTimer: ReturnType<typeof setTimeout> | undefined;
+  private session: ItemSession = emptySession();
+  /** review records buffered when localStorage is blocked, so exports still
+   * carry the session's history */
+  private volatileLog: ReviewRecord[] = [];
+  /** dismissed the storage warning: stay quiet until a save succeeds again */
+  private storageWarnMuted = false;
+  /** grading adapters, keyed by lifecycle: worker-js wraps the sandbox; the
+   * typescript one is a promise because its chunk loads on demand */
+  private workerRuntime: RuntimeAdapter | null = null;
+  private tsRuntime: Promise<RuntimeAdapter> | null = null;
+
+  constructor(
+    private makeSandbox: () => SandboxLike = () => new Sandbox(),
+    private makeTsRuntime: (runJs: SandboxLike["run"]) => Promise<RuntimeAdapter> = loadTsRuntime,
+  ) {}
 
   subscribe = (cb: () => void) => {
     this.listeners.add(cb);
@@ -166,11 +258,39 @@ class Store {
   }
   private persist() {
     if (this.state.storage !== "local") return;
+    // a full save supersedes any debounced draft save still pending
+    clearTimeout(this.draftTimer);
+    this.draftTimer = undefined;
     const savedAt = persistence.save(this.snapshot());
     // set() emits right after this, so folding savedAt in here is enough to
     // keep the footer's timestamp live without a second render.
-    if (savedAt !== null) this.state = { ...this.state, savedAt };
+    if (savedAt !== null) {
+      this.state = { ...this.state, savedAt };
+      this.saveSucceeded();
+    } else {
+      this.saveFailed();
+    }
   }
+
+  // A save failed after a good probe — quota filled up or access got revoked
+  // mid-session. These write state directly rather than through set(): set()
+  // persists, and a failing save must never recurse back into itself.
+  private saveFailed() {
+    if (this.storageWarnMuted || this.state.storageError) return;
+    this.state = { ...this.state, storageError: true };
+    this.emit();
+  }
+  private saveSucceeded() {
+    this.storageWarnMuted = false;
+    if (!this.state.storageError) return;
+    this.state = { ...this.state, storageError: false };
+    this.emit();
+  }
+
+  dismissStorageError = () => {
+    this.storageWarnMuted = true;
+    this.set({ storageError: false }, false);
+  };
 
   private inited = false;
   init() {
@@ -194,7 +314,33 @@ class Store {
         };
       }
     }
-    this.sandbox = new Sandbox();
+    // the URL decides the first view, so a refreshed or shared link lands on
+    // the page it names instead of home
+    if (typeof window !== "undefined") {
+      const route = parsePath(window.location.pathname);
+      const canonical = pathFor(route);
+      if (route.kind !== "notFound" && canonical !== window.location.pathname) {
+        // alias or sloppy spelling (/js, trailing slash, case): fix the bar
+        // without adding a history entry. A 404 keeps its path visible.
+        try {
+          window.history.replaceState({}, "", canonical + window.location.search);
+        } catch {
+          /* history quota — the odd spelling still renders the right view */
+        }
+      }
+      document.title = titleFor(route);
+      this.state = { ...this.state, ...this.routePatch(route) };
+      window.addEventListener("popstate", this.onPopState);
+    }
+    // last chance to save before a closing/backgrounded tab is frozen — this is
+    // what keeps a debounced draft from dying with the tab
+    if (typeof window !== "undefined") {
+      window.addEventListener("pagehide", this.flushPendingSaves);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") this.flushPendingSaves();
+      });
+    }
+    this.sandbox = this.makeSandbox();
     this.set({ ready: true }, false);
     void this.sandbox.probe().then((ok) => {
       if (!ok) this.set({ sandboxOk: false }, false);
@@ -212,19 +358,48 @@ class Store {
   dueList = () => dueList(this.concepts, this.state.mem, this.now());
 
   // ---- editor buffer plumbing ----
+  /** The key the active revision's draft lives under. Components hand this to
+   * setDraft so a rewritten item (version bump) writes beside the old draft,
+   * never over it. */
+  draftKeyOf = (it: Item): string => draftKey(it);
   draftFor(it: Item): string {
-    const d = this.drafts[it.key];
+    const d = this.drafts[draftKey(it)];
     if (d != null) return d;
     return it.kind === "predict" ? "" : it.stub;
   }
+  /** A draft written against an EARLIER revision of this item, when no draft
+   * exists for the current one. It is never auto-loaded — the challenge was
+   * rewritten under it — but it stays recoverable text until the learner
+   * saves something new or resets progress. */
+  staleDraftFor(it: Item): string | null {
+    if (this.drafts[draftKey(it)] != null) return null;
+    for (let v = itemVersion(it) - 1; v >= 1; v--) {
+      const d = this.drafts[draftKeyAt(it.key, v)];
+      if (d != null) return d;
+    }
+    return null;
+  }
   setDraft(key: string, code: string) {
     this.drafts[key] = code; // silent: no re-render
+    // debounced write so closing the tab can't lose more than ~1s of typing —
+    // before this, drafts only hit disk when some other action persisted
+    if (this.state.storage !== "local") return;
+    clearTimeout(this.draftTimer);
+    this.draftTimer = setTimeout(this.flushPendingSaves, DRAFT_SAVE_DELAY);
   }
+
+  /** Write any pending debounced save right now (pagehide / tab hidden). */
+  flushPendingSaves = () => {
+    if (this.draftTimer === undefined) return;
+    clearTimeout(this.draftTimer);
+    this.draftTimer = undefined;
+    this.persist();
+  };
 
   resetCode = () => {
     const it = this.item();
     if (!it || it.kind === "predict") return;
-    delete this.drafts[it.key];
+    delete this.drafts[draftKey(it)];
     this.set({
       results: null,
       passed: false,
@@ -234,16 +409,105 @@ class Store {
   };
 
   // ---- navigation ----
-  openLesson = (id: string) => {
-    trackEvent("lesson_open", { concept: id, track: this.trackOf(id) });
-    this.set({ view: "lesson", conceptId: id, exampleOut: null, mapOpen: false });
+  // Internal navigation is History-API routing: write the URL, then the state.
+  // Back/forward land in onPopState and replay the same routePatch, so a
+  // refreshed, shared, or history-walked URL always renders the view it names.
+
+  /** State for a URL-addressed view. Everything transient about a running
+   * challenge resets — arriving on a route is a navigation, not a mode switch. */
+  private routePatch(route: Route): Partial<AppState> {
+    const base: Partial<AppState> = {
+      conceptId: null,
+      trackId: null,
+      results: null,
+      passed: false,
+      outcome: null,
+      fatal: null,
+      timedOut: false,
+      sessionDone: false,
+      mapOpen: false,
+      settingsOpen: false,
+    };
+    switch (route.kind) {
+      case "home":
+        return { ...base, view: "home" };
+      case "privacy":
+        return { ...base, view: "privacy" };
+      case "track":
+        return { ...base, view: "track", trackId: route.trackId };
+      case "concept":
+        return {
+          ...base,
+          view: "lesson",
+          conceptId: route.conceptId,
+          trackId: route.trackId,
+          exampleOut: null,
+        };
+      case "notFound":
+        return { ...base, view: "notFound" };
+    }
+  }
+
+  /** Point the URL bar and tab title at a route; no state change. The query
+   * string rides along so ?demo=1 survives navigation. */
+  private syncUrl(route: Route, how: "push" | "replace") {
+    if (typeof window === "undefined") return;
+    document.title = titleFor(route);
+    const target = pathFor(route) + window.location.search;
+    if (target === window.location.pathname + window.location.search) return;
+    try {
+      if (how === "push") window.history.pushState({}, "", target);
+      else window.history.replaceState({}, "", target);
+    } catch {
+      /* history throttled: the in-app view still changes */
+    }
+  }
+
+  /** Parse a pathname and show what it names — the popstate half of routing. */
+  applyPath = (path: string) => {
+    const route = parsePath(path);
+    if (typeof document !== "undefined") document.title = titleFor(route);
+    this.set(this.routePatch(route));
   };
+
+  private onPopState = () => this.applyPath(window.location.pathname);
+
+  navigateTo = (route: Route) => {
+    this.syncUrl(route, "push");
+    this.set(this.routePatch(route));
+  };
+
+  openLesson = (id: string) => {
+    const route = conceptRoute(id);
+    if (!route) return;
+    trackEvent("lesson_open", { concept: id, track: this.trackOf(id) });
+    this.navigateTo(route);
+  };
+  openTrack = (id: TrackId) => this.navigateTo({ kind: "track", trackId: id });
   private trackOf = (id: string) => this.concepts.find((c) => c.id === id)?.track;
   private enterItem(id: string, mode: Mode, vIdx: number) {
     const c = this.concepts.find((x) => x.id === id);
     const item = mode === "review" ? c?.variants[vIdx] : c?.intro;
+    // A review session lives at its entry point: the queue and the item are
+    // store state, not URL state, so a mid-review refresh lands on home with
+    // the remaining queue intact. Browse challenges keep their concept's URL.
+    if (mode === "review") this.syncUrl(HOME, "push");
+    this.session = {
+      startedAt: Date.now(),
+      attempts: 0,
+      firstResult: null,
+      assistAtPass: "none",
+      prevDueAt: memOf(this.state.mem, id).dueAt,
+    };
     trackEvent("challenge_start", { concept: id, track: c?.track, mode, kind: item?.kind });
     if (mode === "review") trackEvent("review_return", { concept: id, track: c?.track });
+    // warm a lazy runtime (the TS compiler chunk) while the brief is read;
+    // failures stay quiet here and surface on the first graded run instead
+    if (c && c.meta.runtime !== "worker-js") {
+      void this.runtimeFor(c.meta.runtime)
+        .then((a) => a.prepare())
+        .catch(() => undefined);
+    }
     this.set({
       view: "challenge",
       conceptId: id,
@@ -279,7 +543,7 @@ class Store {
     const c = q[0];
     this.enterItem(c.id, "review", memOf(this.state.mem, c.id).vNext % c.variants.length);
   };
-  goHome = () => this.set({ view: "home", outcome: null, results: null, passed: false });
+  goHome = () => this.navigateTo(HOME);
   continueAfter = () => {
     if (this.state.mode === "review" && this.dueList().length) this.startReviews();
     else this.goHome();
@@ -291,6 +555,33 @@ class Store {
   };
 
   // ---- grading ----
+  /** The adapter a concept's meta.runtime names. worker-js wraps the
+   * (injectable) sandbox; typescript loads its chunk on first use. */
+  private runtimeFor(id: RuntimeId): Promise<RuntimeAdapter> {
+    if (id === "typescript") {
+      if (!this.tsRuntime) {
+        this.tsRuntime = this.makeTsRuntime((p, t) => this.sandbox!.run(p, t));
+        // a failed chunk load must not poison every later attempt
+        this.tsRuntime.catch(() => (this.tsRuntime = null));
+      }
+      return this.tsRuntime;
+    }
+    if (!this.workerRuntime) {
+      this.workerRuntime = new WorkerJsAdapter({ run: (p, t) => this.sandbox!.run(p, t) });
+    }
+    return Promise.resolve(this.workerRuntime);
+  }
+
+  private async gradeItem(c: Concept, code: string, spec: RunSpec): Promise<RunResult> {
+    try {
+      const adapter = await this.runtimeFor(c.meta.runtime);
+      return await adapter.execute(code, spec);
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      return { fatal: `the ${c.meta.runtime} runtime failed to load (${why}) — check your connection and re-run` };
+    }
+  }
+
   runTests = async () => {
     // A request while a run is in flight means "run again with my latest code":
     // coalesce it into one trailing rerun instead of dropping it.
@@ -306,14 +597,20 @@ class Store {
 
   private runOnce = async () => {
     const it = this.item();
-    if (!it || !this.sandbox) return;
+    const c = this.concept();
+    if (!it || !c || !this.sandbox) return;
     if (it.kind === "predict") {
-      await this.gradePredict(it);
+      await this.gradePredict(it, c);
       return;
     }
     const code = this.draftFor(it);
     this.set({ running: true, fatal: null, timedOut: false });
-    const r = await this.sandbox.run({ mode: "tests", code, tests: it.tests });
+    const r = await this.gradeItem(c, code, {
+      mode: "tests",
+      tests: it.tests,
+      fileName: it.fileLabel,
+      ts: it.ts,
+    });
     if (r.fatal) {
       this.set({ running: false, fatal: r.fatal, results: null });
       return;
@@ -339,11 +636,11 @@ class Store {
     if (passed) this.onPass();
   };
 
-  private async gradePredict(it: Item) {
+  private async gradePredict(it: Item, c: Concept) {
     if (it.kind !== "predict" || !this.sandbox) return;
-    const text = this.drafts[it.key] || "";
+    const text = this.drafts[draftKey(it)] || "";
     this.set({ running: true, fatal: null, timedOut: false });
-    const r = await this.sandbox.run({ mode: "exec", code: it.code });
+    const r = await this.gradeItem(c, it.code, { mode: "exec", ts: it.ts });
     if (r.fatal) {
       this.set({ running: false, fatal: r.fatal });
       return;
@@ -379,15 +676,27 @@ class Store {
     if (passed) this.onPass();
   }
 
-  // Pass/fail only — never the code that produced it, and never how many hints
-  // were opened. See src/lib/analytics.ts for the full allowlist.
+  // Every graded run lands here: session measurement first, then the pass/fail
+  // event. Never the code that produced it, and never hint text — assistance is
+  // sent only as a coarse tier enum. See src/lib/analytics.ts for the allowlist.
   private trackOutcome(passed: boolean) {
     const c = this.concept();
+    const it = this.item();
+    const ses = this.session;
+    ses.attempts += 1;
+    if (ses.firstResult === null) {
+      // the first graded attempt is the recall measurement the scheduler uses
+      ses.firstResult = passed ? "pass" : "fail";
+      if (passed && this.state.mode === "review") {
+        trackEvent("first_attempt_success", { concept: c?.id, track: c?.track, kind: it?.kind });
+      }
+    }
+    if (passed && it) ses.assistAtPass = assistanceOf(it.hints, this.state.hintTier);
     trackEvent(passed ? "challenge_pass" : "challenge_fail", {
       concept: c?.id,
       track: c?.track,
       mode: this.state.mode,
-      kind: this.item()?.kind,
+      kind: it?.kind,
     });
   }
 
@@ -405,8 +714,12 @@ class Store {
       this.commitMem(c.id, mem, outcome);
     } else if (this.state.mode === "practice") {
       this.set({ outcome: practiceOutcome(memOf(this.state.mem, c.id)), sessionDone: true });
+    } else if (memOf(this.state.mem, c.id).relearn) {
+      // corrective completion commits at pass time — relearn items skip the
+      // felt rating, since the schedule wouldn't bend to it anyway
+      this.finishReview(c, { easy: false, rating: null });
     }
-    // review waits for the hard/easy rating
+    // a normal review waits for the hard/easy rating
   }
 
   rate = (easy: boolean) => {
@@ -414,19 +727,101 @@ class Store {
     if (s.sessionDone || s.mode !== "review" || !s.passed) return;
     const c = this.concept();
     if (!c) return;
-    const { mem, outcome } = applyReviewPass(memOf(s.mem, c.id), { easy, now: this.now() });
+    this.finishReview(c, { easy, rating: easy ? "easy" : "hard" });
+  };
+
+  /** True when this pass can't earn the full easy interval (hints were used or
+   * the first attempt failed) — the rate bar drops its ×1.3 promise. */
+  reviewCapped = () =>
+    this.session.firstResult !== "pass" || this.session.assistAtPass !== "none";
+
+  private finishReview(c: Concept, opts: { easy: boolean; rating: "easy" | "hard" | null }) {
+    const ses = this.session;
+    const now = this.now();
+    const sig = {
+      firstAttemptPass: ses.firstResult === "pass",
+      assistance: ses.assistAtPass,
+      easy: opts.easy,
+      now,
+    };
+    const { mem, outcome } = resolveReview(memOf(this.state.mem, c.id), sig);
+    this.logReview(c, { result: ses.firstResult ?? "fail", assistance: sig.assistance, rating: opts.rating, mem, now });
+    this.emitReviewStats(c, sig, opts.rating, outcome.kind);
     this.commitMem(c.id, mem, outcome);
     if (outcome.gain) this.flashGain(c.id, outcome.gain + " stability");
-  };
+  }
 
   giveUp = () => {
     const s = this.state;
     if (s.mode !== "review" || s.sessionDone) return;
     const c = this.concept();
     if (!c) return;
-    const { mem, outcome } = applyLapse(memOf(s.mem, c.id), this.now());
+    const it = this.item();
+    const now = this.now();
+    const assistance = it ? assistanceOf(it.hints, s.hintTier) : "none";
+    const { mem, outcome } = applyLapse(memOf(s.mem, c.id), now);
+    this.logReview(c, { result: this.session.firstResult ?? "fail", assistance, rating: null, mem, now });
+    this.emitReviewStats(
+      c,
+      { firstAttemptPass: this.session.firstResult === "pass", assistance },
+      null,
+      outcome.kind,
+    );
     this.commitMem(c.id, mem, outcome);
   };
+
+  /** One immutable log line per finished review — the raw history a future
+   * FSRS migration calibrates against. Appended, never edited. */
+  private logReview(
+    c: Concept,
+    a: {
+      result: "pass" | "fail";
+      assistance: AssistanceLevel;
+      rating: "easy" | "hard" | null;
+      mem: MemoryState;
+      now: number;
+    },
+  ) {
+    const ses = this.session;
+    const it = this.item();
+    const rec: ReviewRecord = {
+      ts: a.now,
+      conceptId: c.id,
+      variantId: it?.key ?? `${c.id}#${this.state.variantIdx}`,
+      itemVersion: it ? itemVersion(it) : 1,
+      firstAttemptResult: a.result,
+      attempts: ses.attempts,
+      assistanceLevel: a.assistance,
+      rating: a.rating,
+      elapsedMs: Math.max(0, Date.now() - ses.startedAt),
+      scheduledIntervalDays: a.mem.dueAt === null ? 0 : round2((a.mem.dueAt - a.now) / DAY),
+      actualDelayDays: ses.prevDueAt === null ? null : round2((a.now - ses.prevDueAt) / DAY),
+    };
+    if (this.state.storage === "local") {
+      if (!persistence.appendReview(rec)) this.saveFailed();
+    } else {
+      this.volatileLog.push(rec);
+    }
+  }
+
+  private emitReviewStats(
+    c: Concept,
+    sig: { firstAttemptPass: boolean; assistance: AssistanceLevel },
+    rating: "easy" | "hard" | null,
+    kind: Outcome["kind"],
+  ) {
+    const ses = this.session;
+    const base = { concept: c.id, track: c.track };
+    trackEvent("attempt_count", { ...base, bucket: ses.attempts >= 4 ? "4+" : String(ses.attempts) });
+    trackEvent("assistance_level", { ...base, level: sig.assistance });
+    if (rating) trackEvent("review_rating", { ...base, rating });
+    if (ses.prevDueAt !== null) {
+      trackEvent("overdue_delay", { ...base, bucket: delayBucket((this.now() - ses.prevDueAt) / DAY) });
+    }
+    const outcome = classifyReview(sig, kind);
+    if (outcome === "corrective_success") trackEvent("lapse_corrective_completion", base);
+    trackEvent("review_session_completed", { ...base, outcome });
+  }
 
   private commitMem(id: string, m: MemoryState, outcome: Outcome) {
     this.set({
@@ -478,8 +873,13 @@ class Store {
   };
 
   // ---- progress export / import / reset ----
+  /** The full review history, wherever it currently lives. */
+  private reviewLog(): ReviewRecord[] {
+    return this.state.storage === "local" ? persistence.loadLog() : this.volatileLog;
+  }
+
   exportProgress = () => {
-    const env = persistence.toEnvelope(this.snapshot(), Date.now());
+    const env = persistence.toEnvelope(this.snapshot(), Date.now(), this.reviewLog());
     const blob = new Blob([JSON.stringify(env, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -503,15 +903,24 @@ class Store {
       this.set({ importError: parsed.error, importNotice: null }, false);
       return false;
     }
-    const { state } = parsed;
+    const { state, log } = parsed;
     const n = Object.keys(state.mem).length;
     this.drafts = state.drafts;
+    // restoring a backup is the one sanctioned wholesale log replacement
+    if (this.state.storage === "local") {
+      if (!persistence.replaceLog(log)) this.saveFailed();
+      this.volatileLog = [];
+    } else {
+      this.volatileLog = log;
+    }
+    this.syncUrl(HOME, "push");
     this.set({
       mem: state.mem,
       streak: state.streak,
       clockOffset: this.state.demoTools ? state.clockOffset : 0,
       view: "home",
       conceptId: null,
+      trackId: null,
       results: null,
       passed: false,
       outcome: null,
@@ -537,7 +946,10 @@ class Store {
 
   private wipeAll() {
     this.drafts = {};
+    this.volatileLog = [];
     persistence.clear();
+    persistence.clearLog();
+    this.syncUrl(HOME, "push");
     this.set({
       mem: {},
       streak: { count: 0, last: null },
@@ -547,6 +959,7 @@ class Store {
       results: null,
       passed: false,
       conceptId: null,
+      trackId: null,
       lastGain: null,
       savedAt: null,
     });
@@ -566,7 +979,7 @@ class Store {
   };
 
   // ---- panel toggles ----
-  openPrivacy = () => this.set({ view: "privacy", mapOpen: false, settingsOpen: false }, false);
+  openPrivacy = () => this.navigateTo(PRIVACY);
   toggleSettings = () =>
     this.set({ settingsOpen: !this.state.settingsOpen, importError: null, importNotice: null }, false);
   closeSettings = () => this.set({ settingsOpen: false, resetArmed: false }, false);

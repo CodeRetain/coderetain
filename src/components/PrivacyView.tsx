@@ -24,7 +24,7 @@ export function PrivacyView() {
       </button>
 
       <h1 style={st("margin:20px 0 6px;font-size:26px;font-weight:700;letter-spacing:-0.5px")}>Privacy</h1>
-      <div className={ui.monoMuted11}>last updated 2026-07-19</div>
+      <div className={ui.monoMuted11}>last updated 2026-07-22</div>
 
       <p style={st(`${P};margin-top:18px`)}>
         No account, no login. Your code and your progress stay in this browser. CodeRetain does send
@@ -36,15 +36,19 @@ export function PrivacyView() {
       <p style={st(P)}>
         Everything you write. Challenge code runs in a Web Worker in your own browser and is graded
         there. Your drafts, review schedule, streak, and ratings are stored in localStorage under the
-        key <code style={st(`font-family:${MONO};font-size:12px;color:#8fd8cf`)}>coderetain-v1</code> and
-        are never uploaded. Nothing you type in the editor leaves the page.
+        key <code style={st(`font-family:${MONO};font-size:12px;color:#8fd8cf`)}>coderetain-v1</code>,
+        and your review history (when you reviewed what, how many tries, which hint tier you reached)
+        under <code style={st(`font-family:${MONO};font-size:12px;color:#8fd8cf`)}>coderetain-log-v1</code>.
+        Neither is uploaded. Nothing you type in the editor leaves the page.
       </p>
 
       <h2 style={st(H)}>What gets sent</h2>
       <p style={st(P)}>
         A fixed list of events, with no free text attached. Each one can carry the concept id, the
-        track, the mode (first pass, practice, review), and the challenge kind. That's the whole
-        payload:
+        track, the mode (first pass, practice, review), the challenge kind, and — for review-quality
+        events — fixed categories only: whether the first try passed, an attempt-count bucket
+        (1/2/3/4+), which hint tier was reached (none / conceptual / code / solution), the easy or
+        hard rating, and a coarse how-overdue bucket. That's the whole payload:
       </p>
       <ul style={st(`margin:0 0 10px;padding-left:20px;font-family:${MONO};font-size:12px;color:#9fb0c0;line-height:1.9`)}>
         {EVENTS.map((e) => (
@@ -52,9 +56,14 @@ export function PrivacyView() {
         ))}
       </ul>
       <p style={st(P)}>
-        Not sent, ever: editor contents, submitted code, predict answers, which hints you opened, or
-        any identifier you'd recognise as you. Autocapture and session replay are both switched off
-        in code, so there's no recording of your screen or your clicks.
+        If the app itself crashes, a bare <code style={st(`font-family:${MONO};font-size:12px;color:#8fd8cf`)}>client_error</code>{" "}
+        event records that it happened — the error text and stack trace, which could quote your
+        code, never leave the browser.
+      </p>
+      <p style={st(P)}>
+        Not sent, ever: editor contents, submitted code, predict answers, the text of any hint or
+        solution, or any identifier you'd recognise as you. Autocapture and session replay are both
+        switched off in code, so there's no recording of your screen or your clicks.
       </p>
 
       <h2 style={st(H)}>Third parties</h2>
