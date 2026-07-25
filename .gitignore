@@ -5,6 +5,9 @@ dist-ssr
 .DS_Store
 *.tsbuildinfo
 
+# vite scratch compiles of vite.config.ts
+vite.config.ts.timestamp-*.mjs
+
 # playwright artifacts — never committed
 test-results/
 playwright-report/
