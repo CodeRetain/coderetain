@@ -100,6 +100,13 @@ export function init(): void {
     capture_pageleave: false,
     disable_session_recording: true,
     disable_surveys: true,
+    // The remote-config add-ons (web vitals, dead-click autocapture, web
+    // experiments) load extra scripts from us-assets.i.posthog.com, which
+    // script-src 'self' blocks by design. We don't want them anyway, so turn
+    // them off at the source rather than widen the CSP for scripts we'd
+    // immediately have to audit.
+    capture_performance: false,
+    disable_web_experiments: true,
     persistence: "localStorage",
     // No user-level identity: we never call identify(), so events stay tied to
     // an anonymous device id and nothing else.
