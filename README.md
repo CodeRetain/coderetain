@@ -55,7 +55,9 @@ sandbox hardening checks, and the content self-test — which executes all 100
 items and asserts every stub fails its suite, every solution passes, and every
 predicted output matches what actually runs. That last one is the regression net
 for content edits. `npm run build` regenerates the content counts and produces
-the static bundle.
+the static bundle; `npm run analyze` does the same and writes a chunk treemap to
+`dist/stats.html`. The editor, the analytics client, and the TypeScript compiler
+are separate chunks fetched on demand — see `docs/decisions.md`.
 
 Optional environment variables, all off by default:
 
