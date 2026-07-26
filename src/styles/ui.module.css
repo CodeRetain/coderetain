@@ -226,3 +226,92 @@
   text-transform: uppercase;
   color: var(--fg);
 }
+
+/* Today's-session card (home) and the skill map's recommended-next block.
+   Layout only — the accent fills stay with the components. flex-wrap is the
+   load-bearing part again: at 320px the call to action drops onto its own row
+   instead of squeezing the heading off the viewport. */
+.sessionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  min-width: 0;
+}
+
+.sessionHeadText {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.sessionTitle {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: #7a848e;
+}
+
+.sessionQueue {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  list-style: none;
+  margin: 14px 0 12px;
+  padding: 0;
+}
+
+.sessionStep {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sessionStepNum {
+  flex: none;
+  width: 16px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: #7a848e;
+}
+
+.sessionStepBody {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+/* concept titles are the longest strings on the card; let them break rather
+   than push the layout wider than the viewport */
+.sessionStepTitle {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #e6edf3;
+  overflow-wrap: anywhere;
+}
+
+/* map: a node's title. `button { white-space: nowrap }` is a global, and the
+   longest concept titles ran 7px past the drawer's clipped right edge at
+   320px — inside a button they have to opt back into wrapping. */
+.nodeTitle {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: #e6edf3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* map: the locked / recommended annotation under a node, wrapping freely */
+.nodeNote {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: #7a848e;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

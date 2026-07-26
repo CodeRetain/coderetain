@@ -49,9 +49,12 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
 - [ ] item-mix rebalance toward 25% predict / 25% fix / 25% implement /
       15% compare-explain / 10% cumulative; add cumulative mixed-concept
       checkpoints; post-pass "compare with an expert solution" debrief
-- [ ] recommended daily session (due reviews first, then one new concept) +
+- [x] recommended daily session (due reviews first, then one new concept) +
       prerequisite-graph "recommended next" (meta.prerequisites now exists,
       no UI surfaces yet)
+- [ ] e2e coverage for the session card's four states and the map's locked /
+      recommended labels; chain the last review straight into the new concept
+      instead of routing back through home
 - [ ] FSRS migration on top of the append-only review log; log pruning;
       multi-tab coordination; per-variant difficulty calibration
 - [ ] code splitting of the 1.23 MB initial chunk

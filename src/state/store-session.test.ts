@@ -1,0 +1,121 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { Store } from "./store";
+import { STORAGE_KEY, toEnvelope } from "./persistence";
+import { DAY } from "../engine/scheduler";
+import { CONCEPTS } from "../content/concepts";
+import type { MemoryState } from "../types";
+
+// The home screen's one button, driven through the store. The selection rules
+// themselves are unit-tested in src/engine/session.test.ts; this pins down that
+// pressing "Start session" lands where the plan said it would.
+
+const T0 = new Date(2026, 5, 1, 12, 0, 0).getTime();
+
+const seen = (over: Partial<MemoryState> = {}): MemoryState => ({
+  stability: 4,
+  difficulty: 0.3,
+  dueAt: T0 + 4 * DAY,
+  reps: 2,
+  lapses: 0,
+  vNext: 0,
+  ...over,
+});
+
+let map: Map<string, string>;
+
+function makeStore(): Store {
+  return new Store(() => ({
+    run: async () => ({ results: [{ name: "t", pass: true }] }),
+    probe: async () => true,
+  }));
+}
+
+function seedMem(mem: Record<string, MemoryState>) {
+  map.set(
+    STORAGE_KEY,
+    JSON.stringify({ v: 2, mem, clockOffset: 0, streak: { count: 0, last: null }, drafts: {} }),
+  );
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(T0);
+  map = new Map();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => (map.has(k) ? map.get(k)! : null),
+    setItem: (k: string, v: string) => void map.set(k, String(v)),
+    removeItem: (k: string) => void map.delete(k),
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("startSession", () => {
+  it("first run: opens the lesson for the recommended concept, no reviews", () => {
+    const s = makeStore();
+    s.init();
+    const plan = s.sessionPlan();
+    expect(plan.kind).toBe("first-run");
+    s.startSession();
+    expect(s.state.view).toBe("lesson");
+    expect(s.state.conceptId).toBe(plan.newConcept!.id);
+  });
+
+  it("a due review takes priority over the new concept", () => {
+    seedMem({ closures: seen({ dueAt: T0 - DAY }) });
+    const s = makeStore();
+    s.init();
+    const plan = s.sessionPlan();
+    expect(plan.kind).toBe("reviews-and-new");
+    expect(plan.due.map((c) => c.id)).toEqual(["closures"]);
+    s.startSession();
+    expect(s.state.view).toBe("challenge");
+    expect(s.state.mode).toBe("review");
+    expect(s.state.conceptId).toBe("closures");
+  });
+
+  it("nothing due: falls through to the one new concept the graph has cleared", () => {
+    seedMem({ closures: seen() });
+    const s = makeStore();
+    s.init();
+    const plan = s.sessionPlan();
+    expect(plan.kind).toBe("new-only");
+    s.startSession();
+    expect(s.state.view).toBe("lesson");
+    expect(s.state.conceptId).toBe(plan.newConcept!.id);
+    expect(s.unmetPrerequisites(plan.newConcept!)).toEqual([]);
+  });
+
+  it("nothing to do at all: opens the map rather than pretending there is work", () => {
+    const mem: Record<string, MemoryState> = {};
+    for (const c of CONCEPTS) mem[c.id] = seen({ dueAt: T0 + 30 * DAY });
+    seedMem(mem);
+    const s = makeStore();
+    s.init();
+    expect(s.sessionPlan().kind).toBe("caught-up");
+    s.startSession();
+    expect(s.state.view).toBe("home");
+    expect(s.state.mapOpen).toBe(true);
+  });
+
+  it("the recommended concept is never one with an unfinished prerequisite", () => {
+    // walk the whole curriculum the way the button does
+    const s = makeStore();
+    s.init();
+    const mem: Record<string, MemoryState> = {};
+    for (let i = 0; i < s.concepts.length; i++) {
+      const next = s.recommendedNext();
+      expect(next, `stalled after ${i} concepts`).not.toBeNull();
+      expect(s.unmetPrerequisites(next!)).toEqual([]);
+      mem[next!.id] = seen();
+      const envelope = toEnvelope(
+        { mem: { ...mem }, clockOffset: 0, streak: { count: 0, last: null }, drafts: {} },
+        T0,
+      );
+      expect(s.importProgress(JSON.stringify(envelope))).toBe(true);
+    }
+    expect(s.recommendedNext()).toBeNull();
+  });
+});

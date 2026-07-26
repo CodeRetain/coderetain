@@ -1,11 +1,10 @@
 import { store, useStore } from "../../state/store";
 import { TRACKS } from "../../content/concepts";
 import { CONTENT_COUNTS } from "../../content/counts.generated";
-import { fdate } from "../../engine/scheduler";
 import { st, MONO } from "../../lib/style";
 import { NavLink } from "../NavLink";
 import { ConceptCard } from "./ConceptCard";
-import { DueBanner } from "./DueBanner";
+import { TodaySession } from "./TodaySession";
 import ui from "../../styles/ui.module.css";
 
 // Five steps, stated plainly. The claim we can defend is "shaky concepts come
@@ -74,11 +73,6 @@ export function HomeView() {
   const due = store.dueList();
 
   const anyReps = concepts.some((c) => (s.mem[c.id]?.reps ?? 0) > 0);
-  const scheduled = concepts.map((c) => s.mem[c.id]).filter((m) => m && m.reps > 0);
-  const nextDue = scheduled.length ? Math.min(...scheduled.map((m) => m.dueAt ?? 0)) : null;
-  const allDurable =
-    scheduled.length === concepts.length &&
-    concepts.every((c) => store.statusOf(s.mem[c.id]) === "durable");
 
   return (
     <div style={st("max-width:1180px;margin:0 auto;padding:36px 32px 56px")}>
@@ -86,15 +80,7 @@ export function HomeView() {
       {!anyReps && <Hero />}
       {anyReps && <h1 className="visually-hidden">CodeRetain</h1>}
 
-      {due.length > 0 && <DueBanner due={due} />}
-
-      {anyReps && due.length === 0 && (
-        <div style={st(`font-family:${MONO};font-size:12px;color:#8b949e;border:1px dashed #232a34;border-radius:8px;padding:12px 16px;margin-bottom:26px`)}>
-          {allDurable
-            ? `all ${concepts.length} concepts durable (stability ≥ 21d) — long gaps are the point · next review ${fdate(nextDue ?? 0)}`
-            : `nothing due · next review ${fdate(nextDue ?? 0)} — nothing to do is the system working`}
-        </div>
-      )}
+      <TodaySession />
 
       {TRACKS.map((t) => {
         const list = concepts.filter((c) => c.track === t.id);

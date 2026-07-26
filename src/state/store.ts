@@ -37,6 +37,8 @@ import {
   statusOf,
   type Outcome,
 } from "../engine/scheduler";
+import { unmetPrerequisites } from "../engine/prereqs";
+import { planSession, recommendedNext, type DailySession } from "../engine/session";
 import { Sandbox } from "../sandbox/runner";
 import {
   WorkerJsAdapter,
@@ -366,6 +368,10 @@ export class Store {
     return this.state.mode === "review" ? c.variants[this.state.variantIdx] : c.intro;
   };
   dueList = () => dueList(this.concepts, this.state.mem, this.now());
+  sessionPlan = (): DailySession => planSession(this.concepts, this.state.mem, this.now());
+  recommendedNext = (): Concept | null => recommendedNext(this.concepts, this.state.mem);
+  unmetPrerequisites = (c: Concept): Concept[] =>
+    unmetPrerequisites(this.concepts, c, this.state.mem);
 
   // ---- editor buffer plumbing ----
   /** The key the active revision's draft lives under. Components hand this to
@@ -581,6 +587,22 @@ export class Store {
     }
     const c = q[0];
     this.enterItem(c.id, "review", memOf(this.state.mem, c.id).vNext % c.variants.length);
+  };
+  /** The home screen's single entry point. Due reviews are the session while
+   * any remain; once the queue is empty it opens the one new concept the
+   * prerequisite graph has cleared. Nothing left to do falls back to the map,
+   * which is the only view that can explain why. */
+  startSession = () => {
+    const plan = this.sessionPlan();
+    if (plan.due.length > 0) {
+      this.startReviews();
+      return;
+    }
+    if (plan.newConcept) {
+      this.openLesson(plan.newConcept.id);
+      return;
+    }
+    this.set({ mapOpen: true }, false);
   };
   goHome = () => this.navigateTo(HOME);
   continueAfter = () => {

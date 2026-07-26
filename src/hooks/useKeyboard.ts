@@ -38,15 +38,19 @@ export function useKeyboard() {
       }
       if (typing) return;
       if (e.key === "Enter") {
+        // A focused control activates itself on Enter. Without this the global
+        // shortcut fires too, so tabbing to any button on home and pressing
+        // Enter ran that button AND started the session.
+        if ((e.target as HTMLElement | null)?.closest?.('a, button, [role="button"]')) return;
         if (s.view === "lesson") {
           e.preventDefault();
           store.startChallenge();
         } else if (s.view === "challenge" && s.outcome) {
           e.preventDefault();
           store.continueAfter();
-        } else if (s.view === "home" && store.dueList().length) {
+        } else if (s.view === "home") {
           e.preventDefault();
-          store.startReviews();
+          store.startSession();
         }
         return;
       }
