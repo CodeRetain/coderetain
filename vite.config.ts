@@ -96,6 +96,16 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
+  build: {
+    // posthog-js is reached only through a dynamic import, so it is already
+    // out of the initial load; this just stops its chunk being named after
+    // the package's own dist/module.js.
+    rollupOptions: {
+      output: {
+        manualChunks: (id) => (id.includes("node_modules/posthog-js") ? "posthog" : undefined),
+      },
+    },
+  },
   // The TypeScript compiler worker (src/sandbox/ts/ts-worker.ts) is the one
   // Vite-bundled worker. A fixed root-level filename keeps it addressable by
   // the per-path CSP rules exactly like /sandbox-worker.js, and out of the

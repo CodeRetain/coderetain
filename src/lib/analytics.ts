@@ -1,4 +1,5 @@
-import posthog from "posthog-js";
+import type { PostHog } from "posthog-js";
+import { onIdle } from "./idle";
 
 // Usage stats, deliberately small. The rule this file exists to enforce: the
 // only things that leave the browser are the event names below, and nothing
@@ -54,6 +55,14 @@ const KEY = import.meta.env.VITE_POSTHOG_KEY as string | undefined;
 const HOST = (import.meta.env.VITE_POSTHOG_HOST as string | undefined) ?? "https://us.i.posthog.com";
 
 let started = false;
+/** the live client, once its chunk has landed and init() has run on it */
+let client: PostHog | null = null;
+/** in-flight (or settled) load, so opt-in/opt-out can chain onto it */
+let loading: Promise<PostHog | null> | null = null;
+/** events raised before the client arrived. Bounded: a load that never lands
+ * must not turn into an unbounded array for the rest of the session. */
+const pending: Array<[EventName, Record<string, string>]> = [];
+const PENDING_MAX = 50;
 
 function dnt(): boolean {
   if (typeof navigator === "undefined") return false;
@@ -86,32 +95,60 @@ export function setOptOut(optOut: boolean): void {
     if (!optOut) init();
     return;
   }
-  if (optOut) posthog.opt_out_capturing();
-  else posthog.opt_in_capturing();
+  if (optOut) pending.length = 0;
+  // the client may still be in flight, so apply the choice to whatever the
+  // load resolves to rather than to a null instance. With no load started
+  // there is nothing capturing yet, and load() re-checks isEnabled() anyway.
+  if (loading) void loading.then((p) => (optOut ? p?.opt_out_capturing() : p?.opt_in_capturing()));
+}
+
+const POSTHOG_OPTIONS = {
+  api_host: HOST,
+  autocapture: false,
+  capture_pageview: false,
+  capture_pageleave: false,
+  disable_session_recording: true,
+  disable_surveys: true,
+  // The remote-config add-ons (web vitals, dead-click autocapture, web
+  // experiments) load extra scripts from us-assets.i.posthog.com, which
+  // script-src 'self' blocks by design. We don't want them anyway, so turn
+  // them off at the source rather than widen the CSP for scripts we'd
+  // immediately have to audit.
+  capture_performance: false,
+  disable_web_experiments: true,
+  persistence: "localStorage",
+  // No user-level identity: we never call identify(), so events stay tied to
+  // an anonymous device id and nothing else.
+  mask_all_text: true,
+  mask_all_element_attributes: true,
+} as const;
+
+/** Fetches posthog-js and initialises it. Separate from init() because the
+ * ~150 kB client has no business in the first-paint bundle: init() only marks
+ * analytics on, this runs when the browser is idle. */
+function load(): Promise<PostHog | null> {
+  return (loading ??= import("posthog-js")
+    .then(({ default: posthog }) => {
+      if (!isEnabled()) return null;
+      posthog.init(KEY!, POSTHOG_OPTIONS);
+      client = posthog;
+      for (const [event, props] of pending) posthog.capture(event, props);
+      pending.length = 0;
+      return posthog;
+    })
+    .catch(() => {
+      // blocked by an extension, or offline. Usage stats are not worth a retry
+      // loop, and buffered events must not leak for the rest of the session.
+      pending.length = 0;
+      return null;
+    }));
 }
 
 export function init(): void {
   if (started || !isEnabled()) return;
   started = true;
-  posthog.init(KEY!, {
-    api_host: HOST,
-    autocapture: false,
-    capture_pageview: false,
-    capture_pageleave: false,
-    disable_session_recording: true,
-    disable_surveys: true,
-    // The remote-config add-ons (web vitals, dead-click autocapture, web
-    // experiments) load extra scripts from us-assets.i.posthog.com, which
-    // script-src 'self' blocks by design. We don't want them anyway, so turn
-    // them off at the source rather than widen the CSP for scripts we'd
-    // immediately have to audit.
-    capture_performance: false,
-    disable_web_experiments: true,
-    persistence: "localStorage",
-    // No user-level identity: we never call identify(), so events stay tied to
-    // an anonymous device id and nothing else.
-    mask_all_text: true,
-    mask_all_element_attributes: true,
+  onIdle(() => {
+    if (isEnabled()) void load();
   });
 }
 
@@ -124,5 +161,12 @@ export function track(event: EventName, props: EventProps = {}): void {
     const v = props[k];
     if (typeof v === "string") safe[k] = v;
   }
-  posthog.capture(event, safe);
+  if (client) {
+    client.capture(event, safe);
+    return;
+  }
+  // deferring the client must not silently drop the events raised before it
+  // lands — "visit" fires during boot, and a fast learner can open a lesson
+  // before an idle callback ever runs
+  if (pending.length < PENDING_MAX) pending.push([event, safe]);
 }
