@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from "react";
 import * as persistence from "../state/persistence";
-import { track } from "../lib/analytics";
+import { trackError } from "../lib/analytics";
 import { st, MONO } from "../lib/style";
 
 // Last line of defence: a render crash swaps the app for this screen instead
@@ -59,9 +59,11 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, EBState> {
   }
 
   componentDidCatch(error: unknown) {
-    // privacy rule: only the event name leaves the browser. Stacks can quote
-    // challenge code, so the error object goes to the local console alone.
-    track("client_error");
+    // privacy rule: only the event name and a coarse repeat count leave the
+    // browser. Stacks can quote challenge code, so the error object goes to
+    // the local console alone — and, hashed, to the dedupe key that keeps a
+    // crash loop from sending hundreds of identical events.
+    trackError(error);
     console.error(error);
   }
 

@@ -1,4 +1,5 @@
 import posthog from "posthog-js";
+import { ErrorLimiter } from "./error-dedupe";
 
 // Usage stats, deliberately small. The rule this file exists to enforce: the
 // only things that leave the browser are the event names below, and nothing
@@ -25,8 +26,9 @@ export const EVENTS = [
   "lapse_corrective_completion",
   "overdue_delay",
   "review_session_completed",
-  // the top-level error boundary caught a render crash. The bare name is the
-  // whole payload — no message, no stack, nothing derived from user code.
+  // the top-level error boundary caught a render crash. The name and an
+  // occurrence bucket are the whole payload — no message, no stack, nothing
+  // derived from user code. See trackError below for why the bucket exists.
   "client_error",
 ] as const;
 
@@ -38,7 +40,7 @@ export interface EventProps {
   concept?: string;
   mode?: string;
   kind?: string;
-  /** coarse count/delay bucket, e.g. "2" or "4+" or "2_3d" */
+  /** coarse count/delay bucket, e.g. "2" or "4+" or "2_3d" or "100+" */
   bucket?: string;
   /** assistance level enum: none | conceptual_hint | code_hint | solution_revealed */
   level?: string;
@@ -125,4 +127,34 @@ export function track(event: EventName, props: EventProps = {}): void {
     if (typeof v === "string") safe[k] = v;
   }
   posthog.capture(event, safe);
+}
+
+const errors = new ErrorLimiter();
+let flushBound = false;
+
+function bindErrorFlush(): void {
+  if (flushBound || typeof window === "undefined") return;
+  flushBound = true;
+  // a crash loop that ends when the tab closes would otherwise lose its tail
+  window.addEventListener("pagehide", () => {
+    for (const e of errors.flush()) track("client_error", { bucket: e.bucket });
+  });
+}
+
+/**
+ * A render crash caught by the error boundary. Identical crashes repeat — a
+ * loop fires the same one hundreds of times a minute — so only the first few
+ * of each distinct error go out, and the suppressed ones survive as an
+ * occurrence-count bucket instead of as volume.
+ *
+ * The error itself still never leaves the browser: what tells one crash from
+ * another is a local hash (src/lib/error-dedupe.ts), and the bucket is the
+ * same coarse count the one-event-per-crash stream already implied. Opt-out
+ * and DNT short-circuit before anything is recorded, so a disabled session
+ * doesn't even count.
+ */
+export function trackError(error: unknown): void {
+  if (!started || !isEnabled()) return;
+  bindErrorFlush();
+  for (const e of errors.record(error, Date.now())) track("client_error", { bucket: e.bucket });
 }

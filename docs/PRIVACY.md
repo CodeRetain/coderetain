@@ -12,14 +12,25 @@ localStorage under `coderetain-v1` and are never uploaded.
 
 ## What gets sent
 
-A fixed allowlist, defined in `src/lib/analytics.ts`:
+A fixed allowlist, defined in `src/lib/analytics.ts` — the `EVENTS` array there
+is the list the app itself renders, so this stays honest by construction:
 
 `visit`, `lesson_open`, `challenge_start`, `challenge_pass`, `challenge_fail`,
-`review_return`, `email_submit`
+`review_return`, `email_submit`, `first_attempt_success`, `attempt_count`,
+`assistance_level`, `review_rating`, `lapse_corrective_completion`,
+`overdue_delay`, `review_session_completed`, `client_error`
 
 Each may carry the concept id, the track, the mode (intro / practice / review),
-and the challenge kind. `track()` filters to exactly those four keys, so adding
-a caller can't widen the payload by accident.
+the challenge kind, and — for the review-quality events — fixed categories
+only: a coarse bucket, the assistance tier enum, the easy/hard rating, and the
+session-outcome enum. `track()` filters to exactly those keys, so adding a
+caller can't widen the payload by accident.
+
+`client_error` says a render crash happened. Identical crashes are grouped by a
+hash computed in the browser (`src/lib/error-dedupe.ts`) with numbers, quoted
+values, and URLs stripped out first; only the first few of each go out per
+minute, and the rest are folded into a coarse repeat count. The error message
+and stack never leave the page.
 
 Never sent: editor contents, submitted code, predict answers, hint usage, or any
 identifier tied to a person. Autocapture and session replay are disabled in
