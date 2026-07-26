@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { visualizer } from "rollup-plugin-visualizer";
 import pkg from "./package.json";
 import { WORKER_SRC } from "./src/sandbox/worker-src";
 
@@ -83,10 +84,27 @@ const previewDeployHeaders = (): Plugin => ({
   },
 });
 
+// `npm run analyze` only. Writes dist/stats.html so chunk decisions are made
+// against a treemap of what actually landed, not a guess.
+const bundleStats = (): Plugin[] =>
+  process.env.ANALYZE
+    ? [visualizer({ filename: "dist/stats.html", gzipSize: true, brotliSize: true }) as Plugin]
+    : [];
+
 export default defineConfig({
-  plugins: [react(), sandboxWorkerFile(), previewDeployHeaders()],
+  plugins: [react(), sandboxWorkerFile(), previewDeployHeaders(), ...bundleStats()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+  },
+  build: {
+    // posthog-js is reached only through a dynamic import, so it is already
+    // out of the initial load; this just stops its chunk being named after
+    // the package's own dist/module.js.
+    rollupOptions: {
+      output: {
+        manualChunks: (id) => (id.includes("node_modules/posthog-js") ? "posthog" : undefined),
+      },
+    },
   },
   // The TypeScript compiler worker (src/sandbox/ts/ts-worker.ts) is the one
   // Vite-bundled worker. A fixed root-level filename keeps it addressable by

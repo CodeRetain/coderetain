@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { store, useStore } from "../../state/store";
 import { DAY, fdate } from "../../engine/scheduler";
 import type { Concept } from "../../types";
+import { useWarmEditor } from "../../hooks/useCodeMirror";
 import { st, MONO } from "../../lib/style";
 import ui from "../../styles/ui.module.css";
 
@@ -16,6 +17,9 @@ const f1 = (x: number) => String(Math.round(x * 10) / 10);
 
 export function ConceptCard({ concept, isDue }: { concept: Concept; isDue: boolean }) {
   const s = useStore();
+  // a due card's "Review now" (and home's Enter shortcut) opens a challenge
+  // with no lesson in between, so this is where the editor gets warmed
+  useWarmEditor(isDue);
   const m = s.mem[concept.id];
   const status = store.statusOf(m);
   const color = STATUS_COLOR[status];
