@@ -24,13 +24,16 @@
       see docs/A11Y.md for what's covered and what's honestly not
 - [ ] screen-reader session with a real JAWS/NVDA/VoiceOver user (the one a11y
       check code can't do)
-- [x] fresh-clone check: `npm install && npx vitest run` — 188/188 pass on a
+- [x] fresh-clone check: `npm install && npx vitest run` — 422/422 pass on a
       fresh clone with clean node_modules (same machine, not a second box)
 - [ ] ~10 observed usability sessions
 - [ ] record the loop GIF: complete a challenge, see it scheduled, then a later
       variant that differs while testing the same concept
-- [ ] deploy, then verify the CSP the way docs/SANDBOX.md describes
-- [ ] set VITE_TALLY_FORM_URL once the form exists, VITE_POSTHOG_KEY on deploy
+- [x] deploy, then verify the CSP the way docs/SANDBOX.md describes — live on
+      Cloudflare Pages since July 22 (deployment 06e32c82); the CSP is now
+      asserted every run by e2e/sandbox-csp.spec.ts on all three engines
+- [x] set VITE_TALLY_FORM_URL once the form exists, VITE_POSTHOG_KEY on deploy
+      — both set in the Pages environment, Tally form dW4lzd
 
 ## next session (carried from the July 22 review-fixes branch)
 
@@ -57,22 +60,33 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       instead of routing back through home
 - [ ] FSRS migration on top of the append-only review log; log pruning;
       multi-tab coordination; per-variant difficulty calibration
-- [ ] code splitting of the 1.23 MB initial chunk
+- [x] code splitting of the 1.23 MB initial chunk — 1,228 kB → 607 kB raw
+      (372 → 161 kB gzip). CodeMirror and posthog are their own chunks, the
+      editor is warmed from the screens a challenge is one click from, and
+      analytics loads on idle behind a capped buffer. The curriculum is ~65%
+      of what's left and needs a schema split to move; see docs/decisions.md
 - [x] e2e gaps: firefox and webkit projects, predict items, give-up, corrective
       completions, an import/export round trip, and a 320px pass that boots at
       320 instead of resizing into it — 20 tests × 3 engines. e2e/tsconfig now
       runs in the gate; the browser suite itself stays out of CI, reasoning in
       .github/workflows/ci.yml
-- [ ] three rows clip instead of wrapping at 320px, found by the e2e pass: the
-      editor toolbar (Run's right edge lands ~43px past the viewport, the
-      pane's overflow:hidden eats the tail), the header (~70px, taking the
-      help button with it), and the challenge top bar (~12–26px). ui.reviewBar
-      already solves exactly this with flex-wrap
-- [ ] back button from a lesson should return to originating track page;
-      per-route meta/OG tags; crash-loop dedupe on client_error
+- [ ] two rows still clip instead of wrapping at 320px: the header (~70px,
+      taking the help button with it) and the challenge top bar (~12–26px).
+      The editor toolbar is fixed. The header needs its fixed 52px height to
+      become a min-height before it can wrap, which is a design call
+- [x] back button from a lesson should return to originating track page;
+      per-route meta/OG tags; crash-loop dedupe on client_error — the back
+      control is an up-link resolving to the page the lesson was opened from,
+      every route carries its own title/description/OG, and repeated crashes
+      collapse to 3 sends per fingerprint per minute with the rest preserved
+      as a count bucket
+- [ ] link previews still show the home card for every URL: the meta is applied
+      client-side and Slack/Discord/iMessage don't run JS. A build-time
+      prerender of the 29 static routes would fix it — sketch in the
+      fix/routing-polish session notes, not implemented pending a call
 - [ ] DOM runtime + CSS/HTML/a11y tracks (post-launch per frozen scope; use a
       standards-tested a11y library + axe, never a homemade accessible-name
       algorithm)
-- [ ] housekeeping on the Mac: `npm ci` (sandbox repaired a truncated
+- [x] housekeeping on the Mac: `npm ci` (sandbox repaired a truncated
       posthog-js), delete .git/stale-locks/ (inert sandbox leftovers),
       `npx playwright install chromium && npm run test:e2e`
