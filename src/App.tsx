@@ -29,9 +29,16 @@ export default function App() {
   const loc = `${s.view}:${s.conceptId ?? ""}:${s.trackId ?? ""}`;
   const lastLoc = useRef(loc);
   useEffect(() => {
-    if (lastLoc.current !== loc) {
-      lastLoc.current = loc;
-      if (content.current) content.current.scrollTop = 0;
+    if (lastLoc.current === loc) return;
+    lastLoc.current = loc;
+    if (!content.current) return;
+    content.current.scrollTop = 0;
+    // The link that navigated has just unmounted, so focus fell to <body> and
+    // the next Tab would restart from the top of the page. Hand it to the main
+    // landmark instead — unless the new view already claimed focus (the lesson
+    // autofocuses its start button), which is why this checks first.
+    if (document.activeElement === document.body) {
+      content.current.focus({ preventScroll: true });
     }
   }, [loc]);
 

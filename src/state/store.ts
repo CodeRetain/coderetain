@@ -15,12 +15,13 @@ import type {
 import {
   HOME,
   PRIVACY,
+  backRouteFor,
   conceptRoute,
   parsePath,
   pathFor,
-  titleFor,
   type Route,
 } from "../router/routes";
+import { applyHead } from "../lib/head";
 import {
   DAY,
   applyIntro,
@@ -224,6 +225,10 @@ export class Store {
   private volatileLog: ReviewRecord[] = [];
   /** dismissed the storage warning: stay quiet until a save succeeds again */
   private storageWarnMuted = false;
+  /** The index page the current view was navigated in from. Deliberately not
+   * persisted and not in the URL: a refresh or a shared link genuinely has no
+   * origin, and pretending otherwise is how a back control lies. */
+  private origin: Route | null = null;
   /** grading adapters, keyed by lifecycle: worker-js wraps the sandbox; the
    * typescript one is a promise because its chunk loads on demand */
   private workerRuntime: RuntimeAdapter | null = null;
@@ -328,7 +333,7 @@ export class Store {
           /* history quota — the odd spelling still renders the right view */
         }
       }
-      document.title = titleFor(route);
+      applyHead(route);
       this.state = { ...this.state, ...this.routePatch(route) };
       window.addEventListener("popstate", this.onPopState);
     }
@@ -448,11 +453,11 @@ export class Store {
     }
   }
 
-  /** Point the URL bar and tab title at a route; no state change. The query
-   * string rides along so ?demo=1 survives navigation. */
+  /** Point the URL bar and the document head at a route; no state change. The
+   * query string rides along so ?demo=1 survives navigation. */
   private syncUrl(route: Route, how: "push" | "replace") {
     if (typeof window === "undefined") return;
-    document.title = titleFor(route);
+    applyHead(route);
     const target = pathFor(route) + window.location.search;
     if (target === window.location.pathname + window.location.search) return;
     try {
@@ -466,15 +471,41 @@ export class Store {
   /** Parse a pathname and show what it names — the popstate half of routing. */
   applyPath = (path: string) => {
     const route = parsePath(path);
-    if (typeof document !== "undefined") document.title = titleFor(route);
+    applyHead(route);
+    // A history step or a refresh replays a URL; the app can't know what the
+    // learner was looking at before it, so the back control falls back to the
+    // concept's own track page rather than guessing.
+    this.origin = null;
     this.set(this.routePatch(route));
   };
 
   private onPopState = () => this.applyPath(window.location.pathname);
 
   navigateTo = (route: Route) => {
+    this.origin = this.indexRoute();
     this.syncUrl(route, "push");
     this.set(this.routePatch(route));
+  };
+
+  /** The index page currently on screen, if this is one. Only home and track
+   * pages can be a back destination — a lesson is never the page you go "back
+   * to" from another lesson. */
+  private indexRoute(): Route | null {
+    const s = this.state;
+    if (s.view === "home") return HOME;
+    if (s.view === "track" && s.trackId) return { kind: "track", trackId: s.trackId };
+    return null;
+  }
+
+  /**
+   * Where the in-app back control on a lesson leads. This is NOT the browser
+   * back button: that one walks history through popstate and is untouched.
+   * This is an "up" link with a real href, so it also copies and opens in a
+   * new tab like any other link.
+   */
+  backRoute = (): Route => {
+    const current = this.state.conceptId ? conceptRoute(this.state.conceptId) : null;
+    return backRouteFor(current ?? HOME, this.origin);
   };
 
   openLesson = (id: string) => {
