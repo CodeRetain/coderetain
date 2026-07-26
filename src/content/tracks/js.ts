@@ -153,7 +153,7 @@ console.log('value is now', value);`,
         tests: [],
         hints: [
           H('Nudge', ["Settle two counts before typing anything: how many `n` bindings exist, and how many `k` bindings?"]),
-          H('Approach', ["`counterPair()` runs twice — two independent `n`s. The `var k` loop has exactly one binding, and both callbacks read it after the loop finished. `snapshot(value)` copies the number into parameter `x` at call time."]),
+          H('Approach', ["`counterPair()` runs twice — two independent `n`s. The `var k` loop has exactly one binding, and both callbacks read it after the loop has finished, when `k` sits at `2`. `snapshot(value)` copies the number into parameter `x` at call time."]),
           H('Solution', ["Two separate counters give `2 1`. One shared `k` ended at `2` — both callbacks agree. The parameter froze `1`; the binding itself moved on to `99`."],
             `2 1
 k = 2
@@ -234,7 +234,7 @@ console.log('let:', closuresLet[0](), closuresLet[1](), closuresLet[2]());`,
         tests: [],
         hints: [
           H('Nudge', ["Before reading a single call, count the bindings: how many `i`s does the `var` loop create for its whole run, and how many `j`s does `let` mint?"]),
-          H('Approach', ["`var i` is one function-scoped binding that keeps counting past the loop's last true test — every closure reads the same final `i`. `let j` mints a fresh binding each iteration, so each closure keeps its own snapshot of `j`."]),
+          H('Approach', ["`var i` is one function-scoped binding, and it increments one last time after the final passing test — so it ends at `3`, and every closure reads that same final `i`. `let j` mints a fresh binding each iteration, so each closure keeps its own snapshot of `j`."]),
           H('Solution', ["One shared `i` ends at `3` — all three arrows agree. Three independent `j` bindings preserve `0`, `1`, `2` in order."],
             `var: 3 3 3
 let: 0 1 2`),
@@ -303,7 +303,7 @@ console.log(b.dec());`,
 const nothing = [1, 2, 3].forEach((n) => n * 2);
 console.log(doubled); // → [2, 4, 6]
 console.log(nothing); // → undefined   (always -- forEach has no other answer)` },
-      "So `const x = arr.forEach(...)` is a bug every time, and `return` inside the callback only skips that element — there is no `break`.",
+      "So `const x = arr.forEach(...)` is a bug every time. And `return` inside the callback only ends that one invocation and moves on to the next element — it cannot stop the loop, because `forEach` has no `break`.",
       "`reduce` threads an accumulator: whatever the callback returns becomes `acc` for the next iteration. Watch the thread run:",
       { run: `const sum = [3, 1, 4].reduce((acc, n) => {
   console.log('acc', acc, '+', n, '->', acc + n);
@@ -311,7 +311,7 @@ console.log(nothing); // → undefined   (always -- forEach has no other answer)
 }, 0);
 console.log('sum:', sum);` },
       { pitfall: "The return you forget is the accumulator", paras: [
-        "With a braced arrow and an object accumulator, forgetting `return acc` hands `undefined` to the next iteration, which dies on the first property access. And without a seed, element 0 becomes the initial `acc` — so an empty array has nothing to start from and throws. Pass the seed.",
+        "With a braced arrow and an object accumulator, forgetting `return acc` hands `undefined` to the next iteration, and that iteration dies on its first property access. And without a seed, element 0 becomes the initial `acc` — so an empty array has nothing to start from and throws. Pass the seed.",
       ], code: `['a', 'b', 'a'].reduce((acc, k) => { acc[k] = (acc[k] || 0) + 1; }, {});
 // → TypeError: Cannot read properties of undefined (reading 'b')
 
@@ -320,7 +320,7 @@ console.log('sum:', sum);` },
       "One sharper edge: callbacks receive `(value, index, array)` — all three arguments, whether you wanted them or not. Predict this one, then reveal:",
       { code: `console.log(['10', '10', '10'].map(parseInt));`,
         expected: ['[10, NaN, 2]'] },
-      "`parseInt(value, index)` — the index rides in as a radix: base 10, then base 1 (invalid), then base 2. Pass a one-argument wrapper, `(s) => parseInt(s, 10)`, or `Number`. And none of the three await anything: an `async` callback gives `map` an array of promises, and gives `forEach` nothing you can wait for.",
+      "`map` calls `parseInt(value, index)`, so the index rides in as the radix. Index `0` means 'no radix given', which `parseInt` treats as base 10 — hence `10`. Index `1` is not a valid radix at all, so that call gives `NaN`. Index `2` is binary, and `'10'` in base 2 is `2`. Pass a one-argument wrapper, `(s) => parseInt(s, 10)`, or `Number`. And none of the three methods await anything: an `async` callback gives `map` an array of promises, and gives `forEach` nothing you can wait for.",
     ]),
     example: `const ns = [3, 1, 4];
 console.log('map:', ns.map((n) => n * 2));
@@ -516,7 +516,7 @@ console.log('A2: still sync');`,
     intro: {
       key: 'promises.intro', kind: 'fix', kindLabel: 'fix the bug', title: "Fix hydrate's early return", fileLabel: 'hydrate.js',
       paras: P([
-        "`hydrate(ids)` should resolve to the fetched records in input order. It resolves to `[]`: `forEach(async ...)` fires the callbacks and returns immediately — each `await fakeFetch(id)` suspends its own callback, nothing awaits those, and `return records` runs before a single push.",
+        "`hydrate(ids)` should resolve to the fetched records in input order. It resolves to `[]` instead. `forEach(async ...)` fires the callbacks and returns immediately: each `await fakeFetch(id)` suspends its own callback, and `forEach` throws away the promise that callback returned, so nothing can wait for it. `return records` therefore runs before a single push has happened.",
         "Fix `hydrate`. `fakeFetch` is the data source and stays as is — its delays are deliberately uneven, so completion order is not input order. `Promise.all` over a `map` preserves input order; a sequential `for...of` with `await` also passes.",
       ]),
       stub: `// Simulated network: uneven delays on purpose. Do not edit.
@@ -736,7 +736,7 @@ try {
   console.log('no dot:', e.name);
 }`,
         expected: ['with the dot: 7', 'no dot: TypeError'] },
-      "That second call is the classic loss, and it usually hides in a hand-off: passing `obj.method` as a callback is the same move — the plain call just happens inside someone else's code. The method never contained its object; the dot did.",
+      "That second call is the classic way to lose `this`, and it usually hides in a hand-off: passing `obj.method` as a callback is the same move — the plain call just happens inside someone else's code. The method never contained its object; the dot did.",
       "Three tools pin a receiver. `call` and `apply` choose one for a single invocation. `bind` returns a copy welded to a receiver — a later `call` cannot re-aim it. Arrows opt out entirely: no `this` of their own, they read the enclosing scope's, fixed at creation:",
       { code: `const pinned = bare.bind(counter);
 pinned();                      // → 7   (welded -- works at any call-site)
@@ -1000,7 +1000,7 @@ console.log('null == undefined->', null == undefined);`,
         expected: ['null == 0        -> false', "'' == 0          -> true", "'0' == false     -> true", "'1' == true      -> true", "'true' == true   -> false", 'null == undefined-> true'] },
       "The misses are the rules working: `null` matches only `undefined` — never `0`. `Number('')` is `0`, so `'' == 0` holds. `true` becomes `1` before anything else, so `'1' == true` — and `'true' == true` fails because `Number('true')` is `NaN`. Nobody predicts `==` by intuition, only by the rules.",
       { deepdive: "The algorithm, in the order the spec runs it", paras: [
-        "Same types? Behave as `===`. `null` vs `undefined`? Equal, done. Boolean anywhere? Convert it to a number and start over. String vs number? Convert the string and start over. Object vs primitive? Ask the object for a primitive (`valueOf`, then `toString`) and start over. Everything else is `false`.",
+        "Same types? `==` behaves exactly as `===`. `null` vs `undefined`? Equal, done. Boolean on either side? Convert that boolean to a number and start the algorithm over. String vs number? Convert the string to a number and start over. Object vs primitive? Ask the object for a primitive (`valueOf`, then `toString`) and start over. Everything else is `false`.",
         "The restarts are why the results cascade: `'1' == true` is really `'1' == 1`, then `1 == 1`.",
       ] },
       "Truthiness is a third question, and it is not equality. `if (x)` runs ToBoolean; the falsy set is exactly `false`, `0`, `-0`, `0n`, `NaN`, `''`, `null`, `undefined`. So `'0'` is truthy even though `'0' == false` — the two tests disagree. `+` has its own trap: one string operand makes it concatenation, so `'2' + 1` is `'21'` while `'2' - 1` is `1`.",
@@ -1200,7 +1200,7 @@ console.log('loop var leaked:', i);`,
     intro: {
       key: 'tdz.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the leaking flag', fileLabel: 'flag-rows.js',
       paras: P([
-        "`flagRows` marks values over 100 with a `!`. One big value and every value after it comes out flagged: `var flag` is function-scoped, so the `if` block writes a variable the whole loop shares — and the early rows only survive because `var` pre-initializes it to `undefined`.",
+        "`flagRows` marks values over 100 with a `!`. Feed it one big value and every row after it comes out flagged too: `var flag` is function-scoped, so the `if` block writes a variable the whole loop shares, and that value is still sitting there on the next pass. The rows before the first big value survive only because `var` pre-initializes `flag` to `undefined`.",
         "Convert the function to block-scoped declarations, with `flag` born fresh each iteration. Keep the output shape — each row becomes the value then its flag, as a string. The leak test feeds a big row followed by small ones.",
       ]),
       stub: `function flagRows(rows) {
@@ -1296,8 +1296,8 @@ late call: hi`),
       {
         key: 'tdz.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the shadowed accumulator', fileLabel: 'discounts.js',
         paras: P([
-          "`applyDiscounts` caps prices at `cutoff` and reports the total shaved off. The no-discount tests pass; any list with a big price dies with `ReferenceError: Cannot access 'saved' before initialization` — pointing at a line that looks like a plain assignment to the `saved` declared at the top.",
-          "It is not an assignment. One keyword makes it a declaration — a second `saved`, scoped to the `if` block, whose initializer reads the new binding inside its own dead zone. The fix deletes a single word.",
+          "`applyDiscounts` caps prices at `cutoff` and reports the total shaved off. The no-discount tests pass; any list with a big price dies with `ReferenceError: Cannot access 'saved' before initialization`. The error points at a line that looks like a plain assignment to the `saved` declared at the top — but it is not one.",
+          "One keyword turns that line into a declaration instead: it creates a second `saved`, scoped to the `if` block, whose initializer reads that new binding while it is still inside its own dead zone. The fix deletes a single word.",
         ]),
         stub: `function applyDiscounts(prices, cutoff) {
   let saved = 0;

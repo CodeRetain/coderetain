@@ -60,7 +60,7 @@ console.log('head(42) ->', head(42));`,
         ],
       },
       paras: P([
-        "This is real TypeScript, graded by the real compiler under `strict`: your code must type-check before any test runs, and the checker must end up *inferring* `string` as the return type — no annotation, just guards good enough that every arm returns one.",
+        "This is real TypeScript, graded by the real compiler under `strict`: your code must type-check before any test runs, and the checker must end up *inferring* `string` as the return type — no annotation, just guards good enough that every arm returns a string.",
         "The contract: strings come back as `'text: ' + x`, numbers as `'number: ' + x` (`NaN` included — it is a number), arrays as `'list of ' + x.length`, `null` as `'empty'`. Anything else throws a `TypeError`.",
         "Guard order is the concept: one of these values lies about its `typeof`, and the checker knows the lie — narrow in the wrong order and the diagnostic names the exact line.",
       ]),
@@ -133,7 +133,7 @@ if (typeof x === 'string') {
         hints: [
           H('Nudge', ["Three of these lines are the historical accidents the lesson listed. Which built-in check answers 'is this an array?' truthfully? And what does `v === v` evaluate to when `v` is `NaN`?"]),
           H('Approach', ["`typeof` answers `'object'` for both `null` and `[]` — only `Array.isArray` separates them. `NaN` is a `'number'`, and it is the one value that fails `===` against itself — `selfEqual(NaN)` runs `NaN === NaN` at runtime and gets `false`. The final guard narrows `x` to a string, so `.length` is a safe read."]),
-          H('Solution', ["`null` and `[]` both claim `'object'`; `Array.isArray` tells the truth; `NaN` is a number that never equals itself, which `selfEqual` proves at runtime after the compiler refused to watch it happen inline. The guarded read prints `'maybe'.length` — 5."],
+          H('Solution', ["`null` and `[]` both claim `'object'`; `Array.isArray` tells the truth; `NaN` is a number that never equals itself, which `selfEqual` proves at runtime after the compiler refused to let the comparison be written inline. The guarded read prints `'maybe'.length` — 5."],
             `typeof "hi" -> string
 typeof null -> object
 typeof [] -> object
@@ -224,7 +224,7 @@ console.log(describe(42));`,
         tests: [],
         hints: [
           H('Nudge', ["`instanceof` and `in` are guards too, not just `typeof`. Walk `describe` top to bottom for each call — which guard fires first? The types compile away, so the cast on line 2 changes nothing at runtime."]),
-          H('Approach', ["`instanceof Error` catches real errors, not strings that merely look like one — at runtime a primitive left side just answers `false`, which is exactly what the erased cast leaves behind. `'id' in x` needs `x` to be an object with that member, own or inherited. `typeof x === 'function'` narrows callables before anything else gets a chance to read them as objects."]),
+          H('Approach', ["`instanceof Error` catches real errors, not strings that merely look like one — the cast erases at compile time, and what it leaves behind is an ordinary `instanceof` whose primitive left side simply answers `false` at runtime. `'id' in x` needs `x` to be an object with that member, own or inherited. `typeof x === 'function'` narrows callables before anything else gets a chance to read them as objects."]),
           H('Solution', ["`TypeError` is an `Error`, so the first branch wins. A named function hits the function branch before the `id in x` check ever runs. `{ id: 7 }` has the member — `String(7)` prints `7`; `{ name: 'no id' }` and `42` fall through every guard to the default."],
             `err instanceof Error -> true
 str instanceof Error -> false
@@ -273,7 +273,7 @@ console.log('the total    ->', Math.PI * shape.radius * shape.radius);`,
         expected: ['shape.radius -> undefined', 'the total    -> NaN'] },
       "No throw at the read — just `undefined` sliding into the arithmetic and surfacing later as `NaN` in a total nobody can trace back. That is the leak the discriminant check exists to plug, and it survives compilation because the check is ordinary runtime code.",
       { pitfall: "Presence is not identity", paras: [
-        "`if (shape.radius)` sniffs a payload field instead of reading `kind` — it mistakes presence for identity, stray extra properties fool it, and a legitimate `radius: 0` fails the truthiness test on top. The discriminant is the identity; branch on it and let the fields follow.",
+        "`if (shape.radius)` sniffs a payload field instead of reading `kind` — it mistakes presence for identity, it is fooled by stray extra properties, and it fails outright on a legitimate `radius: 0`, which is falsy. The discriminant is the identity; branch on it and let the fields follow.",
       ] },
     ]),
     example: `const shapes = [
@@ -796,7 +796,7 @@ console.log("'move' in s      ->", 'move' in s);
 console.log('own property?    ->', Object.hasOwn(s, 'move'));
 console.log('typeof s.move    ->', typeof s.move);`,
         expected: ["'move' in s      -> true", 'own property?    -> false', 'typeof s.move    -> function'] },
-      "Members living on the prototype count in full — `in` and `typeof` see them; `Object.hasOwn` deliberately does not. What a value can do is decided by what it has, never by what its constructor is called. At every boundary where data arrives untyped, write down the member list and required typeofs, check exactly that, and stop — a constructor-name check is a nominal habit structural code should not have.",
+      "Members living on the prototype count in full — `in` and `typeof` see them; `Object.hasOwn` deliberately does not. What a value can do is decided by what it has, never by what its constructor is called. At every boundary where data arrives untyped, write down the members you need and the `typeof` each one must answer, check exactly those, and stop. A constructor-name check is a nominal habit that structural code should not have.",
     ]),
     example: `function area(rect) { return rect.width * rect.height; }
 
@@ -964,7 +964,7 @@ console.log('own speak, no prototype needed:', speakIfCan({ speak: function () {
         hints: [
           H('Nudge', ["`idOf` reads exactly one member. Does it care that `row` also has `name`, `extra`, and `nested`? Where does `dog.speak` actually live?"]),
           H('Approach', ["`idOf` only ever touches `.id`; the rest of `row`'s members are along for the ride, untouched and unbothered. `speakIfCan` asks `typeof thing.speak === 'function'` — a property read that walks the prototype chain, so `dog.speak` is found on `Animal.prototype` exactly as if it were own. `{ sound: 'meow' }` has no `speak` anywhere in its chain, so it falls to `'silent'`."]),
-          H('Solution', ["Excess members never disqualify a structural match, and inherited members count as fully as own ones — `typeof thing.speak` cannot tell the difference, and neither does anything else at runtime."],
+          H('Solution', ["Excess members never disqualify a structural match, and inherited members count as fully as own ones — `typeof thing.speak` cannot tell the difference, and neither can anything else at runtime."],
             `excess props ok: 42
 excess still there: ignored
 prototype method via duck typing: says woof
@@ -1069,7 +1069,7 @@ console.log('boundary check:', u && typeof u === 'object' ? u.name : 'rejected')
       ],
       hints: [
         H('Nudge', ["List what `JSON.parse` can legally return: objects, arrays, strings, numbers, booleans, `null`. How many of those survive `config.host.toLowerCase()`?"]),
-        H('Approach', ["Three layers, in order: wrap the parse (bad JSON becomes your error, not a raw `SyntaxError`); reject non-objects — remember `typeof null` and `typeof []` both say `'object'`, so check both; then `typeof`-check each member before touching it. Throw `'bad config: ...'` at the first failure."]),
+        H('Approach', ["Three layers, in order. First, wrap the parse so bad JSON becomes your error, not a raw `SyntaxError`. Second, reject anything that is not a plain object — `typeof null` and `typeof []` both answer `'object'`, so rule out `null` and arrays explicitly. Third, `typeof`-check each member before touching it. Throw `'bad config: ...'` at the first failure."]),
         H('Solution', ["Every dereference now happens after the guard that licenses it — the runtime meaning of `unknown`. The string-port case matters most: the stub returned garbage silently, and silent garbage outlives any crash."],
           `function parseConfig(json) {
   let raw;
@@ -1282,7 +1282,7 @@ console.log('guarded, full shape:', readGuarded('{"a":{"b":7}}'));`,
         hints: [
           H('Nudge', ["`{\"c\":1}` has no `a`. What is `data.a`, and what happens when you read `.b` off that?"]),
           H('Approach', ["Reading `data.a.b` is two dereferences, and only the full shape survives both. When `a` is missing, `data.a` is `undefined`, and reading `.b` off `undefined` throws — one level further than a single missing property would. The guarded version checks each level before touching the next, so it can name exactly which level failed."]),
-          H('Solution', ["A nested read fails two levels deep with one crash that names neither level; the boundary check that walks the same path one member at a time can say precisely which one was missing."],
+          H('Solution', ["A nested read fails two levels deep with a single crash that names neither level. A boundary check walks the same path one member at a time, so it can say precisely which member was missing."],
             `blind, full shape: 7
 deep crash: TypeError
 guarded, a is missing: rejected: missing a

@@ -35,7 +35,7 @@ const n = count.value;           // copied the number out -- frozen at 0
 count.value = 9;
 live();  // → 9
 n;       // → 0   (the copy never hears about updates)` },
-      "Copying out is snapshotting: `const n = count.value` moves the number, not the wire, and passing `count.value` into a function does the same thing, because parameters always snapshot. This is the JS closures lesson wearing Vue clothes: capture the binding (the ref) for live reads, copy the value for frozen ones.",
+      "Copying out is snapshotting: `const n = count.value` moves the number, not the wire. Passing `count.value` into a function does the same thing, because parameters always snapshot. This is the JS closures lesson wearing Vue clothes: capture the binding (the ref) for live reads, copy the value for frozen ones.",
       { pitfall: "Replacing the box is the silent version", paras: [
         "`count = ref(0)` or `count += 1` reassigns the *local binding* — consumers holding the original ref keep reading the original ref. With `const` you at least get a TypeError; with `let` you get silence and a dead view — the worse of the two. Mutate through `.value`, never the binding.",
       ] },
@@ -66,7 +66,7 @@ console.log('one box, two names:', count.value);`,
     intro: {
       key: 'v-ref.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the counter composable', fileLabel: 'use-counter.js',
       paras: P([
-        "`useCounter(start)` has two `.value` slips. `report()` serves a string built at setup — `count.value` was copied once and frozen, the stale-snapshot bug from the closures lesson in Vue clothes. And `reset()` assigns a whole new ref to a `const` binding — a TypeError at runtime, and even with `let` it would strand every consumer holding the old box.",
+        "`useCounter(start)` has two `.value` slips. First, `report()` serves a string built once at setup: `count.value` was copied out and frozen there, which is the stale-snapshot bug from the closures lesson in Vue clothes. Second, `reset()` assigns a whole new ref to a `const` binding — a TypeError at runtime, and even with `let` it would strand every consumer still holding the old box.",
         "Fix both. All reads and writes go through `.value` on the one ref created at setup; the returned shape stays `{ count, inc, reset, report }`.",
       ]),
       stub: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
@@ -410,7 +410,7 @@ console.log('gets after mutation    ->', gets);`,
         "A `computed` over destructured primitives evaluates once, registers zero dependencies, and is frozen forever — verified against real Vue: `computed(() => count * 10)` after destructuring serves its first value for good. No warning; it just never updates again.",
       ] },
       "`toRefs(state)` is the escape hatch: it mints one ref per key whose `.value` reads and writes go through the proxy. Those refs you can destructure, return from composables, and pass around freely — they stay wired both directions. The alternative is just as good: keep the proxy and read `state.count` inside the computed or effect, where the get is live.",
-      "One carve-out, and it is the compiler's doing, not the proxy's: since Vue 3.5, props destructured from `defineProps` stay reactive inside the same `<script setup>` block. `const { count } = defineProps(...)` looks like the dead pattern above, but the compiler rewrites every later use of `count` into `props.count` — the get moves to use time, so the wire holds. The scope is exactly that: destructured props, used in that block. Pass such a binding into a `watch` source or a plain function and you are handing over a value again (wrap it in a getter, `() => count`); and destructuring your own `reactive()` state still cuts the wire exactly as above.",
+      "One carve-out, and it is the compiler's doing, not the proxy's: since Vue 3.5, props destructured from `defineProps` stay reactive inside the same `<script setup>` block. `const { count } = defineProps(...)` looks like the dead pattern above, but the compiler rewrites every later use of `count` into `props.count` — the get moves to use time, so the wire holds. The scope is exactly that: destructured props, used in that block. Step outside it and the exception ends. Pass such a binding into a `watch` source or a plain function and you are handing over a value again — wrap it in a getter, `() => count`. And destructuring your own `reactive()` state still cuts the wire exactly as above.",
       "Decision rule: a reactive property may only cross a boundary as a proxy or as a ref — never as a primitive. If you want destructuring syntax, destructure `toRefs(state)`, not `state`; destructured `defineProps` is the one compiler-kept exception, and only inside its own `<script setup>`.",
     ]),
     example: `// -- mini reactivity (Vue semantics) -- do not edit --
@@ -787,7 +787,7 @@ console.log('proxy meta.tag:', state.meta.tag, '| destructured meta.tag:', meta.
         hints: [
           H('Nudge', ["`hits` destructures a number; `meta` destructures an object. What gets copied out in each case — a value, or a reference?"]),
           H('Approach', ["A primitive destructure copies the number itself, so `hits` is frozen at `0` no matter what `state.hits` becomes later. An object destructure copies the reference — `meta` and `state.meta` point at the exact same object, so mutating one's property shows up through the other."]),
-          H('Solution', ["Nothing here is reactive tracking — there's no effect. It's plain object identity: the number was copied and is stuck at `0`; the object reference was copied too, but since the underlying object is mutated (not replaced), both names still see the same live data."],
+          H('Solution', ["Nothing here is reactive tracking — there is no effect. It is plain object identity. The number was copied out, so `hits` is stuck at `0`. The object reference was copied too, but the underlying object is mutated rather than replaced, so `meta` and `state.meta` still point at the same object and both see the change."],
             `proxy hits: 99 | destructured hits: 0
 proxy meta.tag: v2 | destructured meta.tag: v2`),
         ],
@@ -1220,7 +1220,7 @@ console.log('read:', square.value, '| runs =', runs);`,
         hints: [
           H('Nudge', ["A write only marks the computed dirty; it does not recompute. What does the second write find — a clean computed, or one already marked dirty?"]),
           H('Approach', ["The first write flips `dirty` to true. The second write's invalidation checks `dirty` first and finds it already true, so it does nothing further — no second notification, no second run."]),
-          H('Solution', ["The getter runs exactly once per read that finds it dirty, no matter how many writes piled up first: once at the first read, then not again until the next read after both writes — using whatever `n` holds by then, `4`."],
+          H('Solution', ["The getter runs exactly once per read that finds it dirty, no matter how many writes piled up first. It runs at the first read, and then not again until the read that comes after both writes — and that run uses whatever `n` holds by then, which is `4`."],
             `read: 4 | runs = 1
 after two writes, runs = 1
 read: 16 | runs = 2`),
@@ -1252,8 +1252,8 @@ read: 16 | runs = 2`),
 
 watch(() => draft.value, (next, prev) => save(next));
 // quiet until draft itself changes, and prev is there when you need it` },
-      "The breadth of `watchEffect` is the trap, and so is its eagerness: side effects run once at setup, before anything changed. If the reaction should follow *one* thing, or needs the previous value, or must not fire at wiring time, that is `watch` by definition; `{ immediate: true }` opts back into the setup call when you want it.",
-      "One more boundary on that auto-tracking: it only sees reads made during the effect's *synchronous* run. Make the effect `async` and dependency collection stops at the first `await` — `url.value` read before it is tracked, `retries.value` read after it is invisible, and the effect will never re-fire for it. Read everything reactive before the first `await`, or use `watch`, whose explicit source can't fall off the end of a promise.",
+      "Two things about `watchEffect` are traps. Its breadth: it subscribes to everything the callback happens to read, including reads you did not think of as inputs. And its eagerness: the side effect runs once at setup, before anything has changed. If the reaction should follow *one* thing, or needs the previous value, or must not fire at wiring time, that is `watch` by definition — and `{ immediate: true }` opts `watch` back into the setup call on the occasions you want it.",
+      "One more boundary on that auto-tracking: it only sees reads made during the effect's *synchronous* run. Make the effect `async` and dependency collection stops at the first `await`: `url.value`, read before that `await`, is tracked, while `retries.value`, read after it, is invisible — so the effect will never re-fire when `retries` changes. Read everything reactive before the first `await`, or use `watch`, whose explicit source can't fall off the end of a promise.",
       { pitfall: "A source must be re-readable", paras: [
         "`watch(count.value, cb)` passes today's number — a number cannot be re-read, so the watcher never fires again (verified: zero calls after any number of writes). Vue warns about this one in dev; the bug ships when the warning is ignored. A source is a ref, or a getter `watch` can call again later — never an unwrapped value.",
       ] },
@@ -1654,7 +1654,7 @@ watchEffect(() => render(stats.value.views));
 stats.value.views = 1;   // data changed -- effect still saw 0. No notification,
                          // no error, no warning: legal, just invisible.
 stats.value = { views: 2 }; // replaced the reference -- effect saw 2` },
-      "The effect that rendered `views: 0` keeps standing in front of data that now says 1. The contract with shallow state is *replace, don't mutate*: build a new object and assign it to `.value` — the identity change is the one thing a shallow ref can see. This is the same discipline React state demands everywhere; Vue's deep reactivity is the convenience, and shallow is where you trade it back for performance on large or externally-managed objects.",
+      "The effect that rendered `views: 0` keeps standing in front of data that now says 1. The contract with shallow state is *replace, don't mutate*: build a new object and assign it to `.value` — the identity change is the one thing a shallow ref can see. This is the same discipline React state demands everywhere. Vue's deep reactivity is a convenience it normally hands you for free; `shallowRef` is where you give that convenience back in exchange for performance on large or externally-managed objects.",
       "Decision rule: default to `ref`/`reactive` and mutate freely. Reach for `shallowRef` only when the object is big or foreign — and from that moment, every write is a whole-value replacement.",
     ]),
     example: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
@@ -1805,7 +1805,7 @@ console.log('done');`,
         ],
         tests: [],
         hints: [
-          H('Nudge', ["Four writes-or-reads matter after setup: a nested write to `deep`, a nested write to `shallow`, and a replacement of `shallow.value`. Which of the three can each ref see?"]),
+          H('Nudge', ["Three writes matter after setup: a nested write to `deep`, a nested write to `shallow`, and a replacement of `shallow.value`. Which of the three can each ref see?"]),
           H('Approach', ["Both effects log once at wiring. `deep.value.n = 2` goes through the nested proxy — tracked, so the deep effect re-runs. `shallow.value.n = 2` changes data without changing `.value`'s identity — silent. The replacement `{ n: 3 }` is the write a shallow ref tracks."]),
           H('Solution', ["Deep sees nested writes; shallow sees only replacement. The middle log confirms the silent mutation really did land in the data — visibility, not correctness, is what shallow gives up."],
             `deep effect: 1
@@ -1953,7 +1953,7 @@ console.log('shallow replace triggered:', shallowRuns > before3);`,
         hints: [
           H('Nudge', ["Both effects read one index from their array — `deep.value[0]` and `shallow.value[0]` — at setup. Which of the two write paths lands on a proxy that can see an index write, and which one is a plain array with no trap at all?"]),
           H('Approach', ["`deep` wraps its array the same way `reactive` wraps any nested object, so `deep.value[0] = 9` is a normal tracked property write — the deep effect re-runs. `shallow` only instruments `.value` itself; the array underneath is the raw, un-proxied object, so `shallow.value[0] = 9` mutates real data with no trap anywhere to notice. Only reassigning `shallow.value` to a whole new array touches the one thing a shallow ref tracks."]),
-          H('Solution', ["Array elements are just properties: a deep ref/reactive proxies them like any nested field, so writing into one is a tracked write. A shallowRef never wraps the array it holds, so the exact same kind of write is invisible — legal, silent, and provably wrong until the whole array is replaced."],
+          H('Solution', ["Array elements are just properties. A deep `ref` or `reactive` proxies them like any other nested field, so writing into one is a tracked write. A `shallowRef` never wraps the array it holds, so the exact same write is invisible to it — legal and silent, and nothing downstream updates until the whole array is replaced."],
             `deep element write triggered: true
 shallow element write triggered: false
 shallow data is 9 but nobody was told
