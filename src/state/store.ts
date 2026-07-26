@@ -3,6 +3,7 @@ import { CONCEPTS, draftKey, draftKeyAt, itemVersion } from "../content/concepts
 import { norm } from "../content/parse";
 import type {
   AssistanceLevel,
+  CodeDiagnostic,
   Concept,
   Item,
   MemoryState,
@@ -59,6 +60,9 @@ export interface AppState {
   hintTier: number;
   running: boolean;
   results: TestResult[] | null;
+  /** Compiler diagnostics from the last graded run of the active item, for the
+   * editor's inline markers. Empty under runtimes that don't compile. */
+  diagnostics: CodeDiagnostic[];
   fatal: string | null;
   timedOut: boolean;
   passed: boolean;
@@ -131,6 +135,7 @@ const initial = (): AppState => {
     hintTier: 0,
     running: false,
     results: null,
+    diagnostics: [],
     fatal: null,
     timedOut: false,
     passed: false,
@@ -402,6 +407,7 @@ export class Store {
     delete this.drafts[draftKey(it)];
     this.set({
       results: null,
+      diagnostics: [],
       passed: false,
       timedOut: false,
       editorEpoch: this.state.editorEpoch + 1,
@@ -420,6 +426,7 @@ export class Store {
       conceptId: null,
       trackId: null,
       results: null,
+      diagnostics: [],
       passed: false,
       outcome: null,
       fatal: null,
@@ -515,6 +522,7 @@ export class Store {
       variantIdx: vIdx,
       hintTier: 0,
       results: null,
+      diagnostics: [],
       fatal: null,
       timedOut: false,
       passed: false,
@@ -612,14 +620,18 @@ export class Store {
       ts: it.ts,
     });
     if (r.fatal) {
-      this.set({ running: false, fatal: r.fatal, results: null });
+      this.set({ running: false, fatal: r.fatal, results: null, diagnostics: [] });
       return;
     }
+    // a compiling runtime reports what it found even when the run then failed
+    // some other way; worker-js reports nothing, which reads as "clear them"
+    const diagnostics = r.diagnostics ?? [];
     if (r.timeout) {
       this.set({
         running: false,
         timedOut: true,
         passed: false,
+        diagnostics,
         results: it.tests.map((t) => ({
           name: t.name,
           pass: false,
@@ -631,7 +643,7 @@ export class Store {
     }
     const results = r.results || [];
     const passed = results.length > 0 && results.every((t) => t.pass);
-    this.set({ running: false, results, passed });
+    this.set({ running: false, results, passed, diagnostics });
     this.trackOutcome(passed);
     if (passed) this.onPass();
   };

@@ -17,7 +17,10 @@ import {
 } from "@codemirror/language";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
+import { lintGutter, setDiagnostics } from "@codemirror/lint";
 import { oneDark } from "@codemirror/theme-one-dark";
+import { toEditorDiagnostics } from "../lib/diagnostics";
+import type { CodeDiagnostic } from "../types";
 
 const theme = EditorView.theme(
   {
@@ -36,6 +39,8 @@ interface Args {
   doc: string;
   /** TypeScript-runtime items get the TS dialect for correct highlighting. */
   typescript?: boolean;
+  /** Compiler diagnostics from the last graded run, drawn inline. */
+  diagnostics: readonly CodeDiagnostic[];
   onRun: () => void;
   onChange: (doc: string) => void;
 }
@@ -43,7 +48,7 @@ interface Args {
 // Owns the CM6 instance lifecycle: recreate when the active item (or a reset)
 // changes, tear down on unmount. Keeps the "which key is mounted" bookkeeping
 // the prototype did by hand in one place.
-export function useCodeMirror({ itemKey, epoch, doc, typescript, onRun, onChange }: Args) {
+export function useCodeMirror({ itemKey, epoch, doc, typescript, diagnostics, onRun, onChange }: Args) {
   const parent = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const [failed, setFailed] = useState(false);
@@ -79,6 +84,9 @@ export function useCodeMirror({ itemKey, epoch, doc, typescript, onRun, onChange
             }),
             lineNumbers(),
             highlightActiveLineGutter(),
+            // the squiggle gutter is only ever fed by a compiling runtime, so
+            // worker-js items don't pay for the extra column
+            ...(typescript ? [lintGutter()] : []),
             highlightSpecialChars(),
             history(),
             drawSelection(),
@@ -107,6 +115,15 @@ export function useCodeMirror({ itemKey, epoch, doc, typescript, onRun, onChange
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemKey, epoch]);
+
+  // Push the last run's diagnostics into the view. CM6's lint state maps its
+  // decorations through edits, so markers follow the code the learner keeps
+  // typing — they stay put, and stale, until the next run replaces them.
+  useEffect(() => {
+    const v = view.current;
+    if (!v) return;
+    v.dispatch(setDiagnostics(v.state, toEditorDiagnostics(v.state.doc, diagnostics)));
+  }, [diagnostics, itemKey, epoch]);
 
   return { parent, failed };
 }

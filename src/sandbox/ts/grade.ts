@@ -1,5 +1,5 @@
 import ts from "typescript";
-import type { TestResult, TsCheck, TsSpec } from "../../types";
+import type { CodeDiagnostic, TestResult, TsCheck, TsSpec } from "../../types";
 import { SANDBOX_DTS, TS_LIBS } from "./libs";
 
 // The compiler half of the 'typescript' runtime: one in-memory program per
@@ -8,21 +8,11 @@ import { SANDBOX_DTS, TS_LIBS } from "./libs";
 // (no Worker, no DOM) so vitest exercises it directly with the real compiler;
 // ts-worker.ts is the thin browser shell, adapter.ts the composition.
 
-export interface TsDiagnosticInfo {
-  code: number;
-  message: string;
-  /** 1-based position in the learner's file; 0 when there is no location. */
-  line: number;
-  col: number;
-  /** Editor-style: file(line,col): error TScode: message. */
-  formatted: string;
-}
-
 export interface TsCompileReply {
   /** The compiler itself failed — infrastructure, not a grading outcome. */
   fatal?: string;
   /** Every error-severity diagnostic, in source order. */
-  diagnostics: TsDiagnosticInfo[];
+  diagnostics: CodeDiagnostic[];
   /** The spec's type-level checks, graded in order. */
   checks: TestResult[];
   /** No error diagnostics — the gate runtime execution waits behind. */
@@ -118,8 +108,9 @@ function compile(code: string, spec: TsSpec, fileName: string): TsCompileReply {
   return { diagnostics, checks, typesOk: diagnostics.length === 0, emitted };
 }
 
-function formatDiag(d: ts.Diagnostic, main: string): TsDiagnosticInfo {
+function formatDiag(d: ts.Diagnostic, main: string): CodeDiagnostic {
   const message = ts.flattenDiagnosticMessageText(d.messageText, "\n  ");
+  const length = d.length ?? 0;
   if (d.file && typeof d.start === "number") {
     const pos = d.file.getLineAndCharacterOfPosition(d.start);
     const name = d.file.fileName === main ? main.slice(1) : d.file.fileName.replace(/^\//, "");
@@ -128,15 +119,16 @@ function formatDiag(d: ts.Diagnostic, main: string): TsDiagnosticInfo {
       message,
       line: pos.line + 1,
       col: pos.character + 1,
+      length,
       formatted: `${name}(${pos.line + 1},${pos.character + 1}): error TS${d.code}: ${message}`,
     };
   }
-  return { code: d.code, message, line: 0, col: 0, formatted: `error TS${d.code}: ${message}` };
+  return { code: d.code, message, line: 0, col: 0, length, formatted: `error TS${d.code}: ${message}` };
 }
 
 function gradeChecks(
   checks: TsCheck[],
-  diags: TsDiagnosticInfo[],
+  diags: CodeDiagnostic[],
   checker: ts.TypeChecker,
   sf: ts.SourceFile | undefined,
   emitted: string | null,

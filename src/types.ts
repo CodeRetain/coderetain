@@ -85,6 +85,24 @@ export type Difficulty = "foundational" | "intermediate" | "advanced";
  * as schema changes. */
 export type RuntimeId = "worker-js" | "typescript";
 
+/**
+ * One compiler diagnostic, positioned in the learner's own file. Produced by
+ * the 'typescript' runtime, carried on every RunResult, and read twice: the
+ * results dock prints `formatted`, the editor turns line/col/length into an
+ * inline marker. `line` is 0 when the compiler had no position for it.
+ */
+export interface CodeDiagnostic {
+  code: number;
+  message: string;
+  /** 1-based line and column in the learner's file. */
+  line: number;
+  col: number;
+  /** Characters the diagnostic covers, from that position. */
+  length: number;
+  /** Editor-style: file(line,col): error TScode: message. */
+  formatted: string;
+}
+
 /** One type-level expectation graded by the 'typescript' runtime. */
 export type TsCheck =
   | { kind: "no-errors" }

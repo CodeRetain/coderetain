@@ -15,6 +15,7 @@ export function Editor({ item, typescript }: { item: EditorItem; typescript?: bo
     epoch: s.editorEpoch,
     doc,
     typescript,
+    diagnostics: s.diagnostics,
     onRun: () => void store.runTests(),
     onChange: (d) => store.setDraft(store.draftKeyOf(item), d),
   });

@@ -146,6 +146,34 @@ describe("typescript adapter", () => {
     expect(rows[1]).toMatchObject({ name: "doubles", pass: true });
   });
 
+  it("carries positioned diagnostics on every non-fatal result, so the editor can mark them", async () => {
+    const bad = await tsAdapter().execute("const n: number = 'hi';", {
+      mode: "tests",
+      tests: [{ name: "t", code: "assertEqual(1, 1);" }],
+      fileName: "item.ts",
+    });
+    expect(bad.diagnostics).toHaveLength(1);
+    expect(bad.diagnostics![0]).toMatchObject({ code: 2322, line: 1, col: 7, length: 1 });
+
+    const exec = await tsAdapter().execute("console.log(missingName);", { mode: "exec" });
+    expect(exec.diagnostics!.map((d) => d.code)).toEqual([2304]);
+
+    // a clean run reports an empty list rather than nothing: that is what
+    // clears the markers a previous failing run left behind
+    const clean = await tsAdapter().execute("console.log('ok');", { mode: "exec" });
+    expect(clean.diagnostics).toEqual([]);
+    const cleanTests = await tsAdapter().execute("function f() {\n  return 1;\n}", {
+      mode: "tests",
+      tests: [{ name: "t", code: "assertEqual(f(), 1);" }],
+    });
+    expect(cleanTests.diagnostics).toEqual([]);
+  });
+
+  it("worker-js reports no diagnostics at all — it never compiles anything", async () => {
+    const r = await new WorkerJsAdapter({ run: runWorker }).execute("console.log(1);", { mode: "exec" });
+    expect(r.diagnostics).toBeUndefined();
+  });
+
   it("compiler infrastructure failures surface as fatal, not as grading output", async () => {
     const a = new TypeScriptAdapter({
       compile: () => Promise.resolve({ fatal: "boom", diagnostics: [], checks: [], typesOk: false, emitted: null }),
