@@ -89,11 +89,14 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
   // The TypeScript compiler worker (src/sandbox/ts/ts-worker.ts) is the one
-  // Vite-bundled worker. A fixed root-level filename keeps it addressable by
-  // the per-path CSP rules exactly like /sandbox-worker.js, and out of the
-  // /assets/* immutable-cache rule (an unhashed name must not cache forever).
+  // Vite-bundled worker. It stays at the root rather than under /assets/ so
+  // the per-path CSP rules can address it exactly like /sandbox-worker.js, but
+  // it carries a content hash: at ~4.2 MB it is by far the largest thing the
+  // app ever fetches, and a hashed name is what lets it be cached forever.
+  // The host rules match the whole `/ts-worker-*` family (public/_headers,
+  // vercel.json) — renaming this pattern means editing both.
   worker: {
-    rollupOptions: { output: { entryFileNames: "[name].js" } },
+    rollupOptions: { output: { entryFileNames: "[name]-[hash].js" } },
   },
   // dev-only concern: typescript is CJS and loads inside a module worker, so
   // the dep optimizer must have an ESM build ready before the worker asks

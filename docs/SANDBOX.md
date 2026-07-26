@@ -16,7 +16,7 @@ talks to a worker directly; a concept's `meta.runtime` names its adapter.
 | Runtime | What runs | Where |
 | --- | --- | --- |
 | `worker-js` | The learner's JS, tests appended | `/sandbox-worker.js` — everything below applies verbatim |
-| `typescript` | The real TypeScript compiler type-checks the submission first (strict by default; target/lib per item); only when it is clean does the **emitted** JS execute through the ordinary worker-js sandbox | compiler in `/ts-worker.js`, execution in `/sandbox-worker.js` |
+| `typescript` | The real TypeScript compiler type-checks the submission first (strict by default; target/lib per item); only when it is clean does the **emitted** JS execute through the ordinary worker-js sandbox | compiler in `/ts-worker-<hash>.js`, execution in `/sandbox-worker.js` |
 
 The typescript runtime grades type-level outcomes — expected diagnostic codes
 (or none), inferred types of named declarations via the checker's
@@ -29,13 +29,17 @@ are graded by a `diagnostic` expectation alone and carry no runtime tests —
 their whole point is that the compiler refuses. Its compiler worker differs
 from the sandbox worker in two audited ways:
 
-- `/ts-worker.js` is Vite-built (compiler plus its bundled ES lib files,
-  ~4.2 MB raw / ~1.0 MB gzipped), **lazy**: fetched the first time a
-  typescript-runtime item starts, never in the initial bundle. It is kept
-  alive across runs — no learner code ever executes in it, and a fresh boot
-  re-parses the whole compiler. A type-check that exceeds its 10s budget (a
-  runaway recursive type) gets the worker terminated; the next run boots
-  clean. Execution still gets a fresh sandbox worker per run, as below.
+- `/ts-worker-<hash>.js` is Vite-built (compiler plus its bundled ES lib
+  files, ~4.2 MB raw / ~1.0 MB gzipped), **lazy**: fetched the first time a
+  typescript-runtime item starts, never in the initial bundle. It stays at the
+  root rather than under `/assets/` so the per-path CSP rules can address it,
+  and its name carries a content hash so it can be served
+  `Cache-Control: public, max-age=31536000, immutable` — the host rules match
+  the whole `/ts-worker-*` family. It is kept alive across runs — no learner
+  code ever executes in it, and a fresh boot re-parses the whole compiler. A
+  type-check that exceeds its 10s budget (a runaway recursive type) gets the
+  worker terminated; the next run boots clean. Execution still gets a fresh
+  sandbox worker per run, as below.
 - Its CSP is `default-src 'none'` with **no** eval allowance — it parses,
   checks, and emits only. `'unsafe-eval'` stays scoped to
   `/sandbox-worker.js` alone. The same network-global shadowing is applied
@@ -106,6 +110,8 @@ somebody *else* wrote, this design gets replaced, not patched.
 5. Load the site with DevTools → Network. Expect zero requests to
    `fonts.googleapis.com` or `fonts.gstatic.com`.
 6. With Network open, start a TypeScript-track narrowing challenge. Expect
-   `/ts-worker.js` to be fetched only now, and submitting
-   `const n: number = 'no';` to show `error TS2322` with a line/column — not
-   an `EvalError`, and not a passing run.
+   `/ts-worker-<hash>.js` to be fetched only now, served with
+   `content-security-policy: default-src 'none'` and a one-year immutable
+   `cache-control`; and submitting `const n: number = 'no';` to show
+   `error TS2322` with a line/column in the dock *and* a red squiggle under
+   `n` in the editor — not an `EvalError`, and not a passing run.
