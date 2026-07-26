@@ -156,3 +156,26 @@ export async function runAndExpect(page: Page, head: RegExp, timeoutMs = 30_000)
   await page.getByTestId("run-tests").click();
   await expect(page.getByTestId("results-head")).toHaveText(head, { timeout: timeoutMs });
 }
+
+/**
+ * Type a prediction into the predict pane — one console line per row, which is
+ * the contract the pane states and the grader enforces. The textarea is
+ * uncontrolled (React only reads its change events), so the value is asserted
+ * back before anything is graded off it.
+ */
+export async function fillPrediction(page: Page, lines: string[]): Promise<void> {
+  const text = lines.join("\n");
+  const ta = page.getByLabel("Your predicted console output");
+  await ta.fill(text);
+  await expect(ta).toHaveValue(text);
+}
+
+/** Click Check output and wait for the predict verdict. */
+export async function checkPredictionAndExpect(
+  page: Page,
+  head: RegExp,
+  timeoutMs = 30_000,
+): Promise<void> {
+  await page.getByRole("button", { name: /Check output/ }).click();
+  await expect(page.getByTestId("results-head")).toHaveText(head, { timeout: timeoutMs });
+}
