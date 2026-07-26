@@ -4,9 +4,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 // not become a way to send something in a session that sends nothing.
 
 const capture = vi.fn();
+const phInit = vi.fn();
 vi.mock("posthog-js", () => ({
   default: {
-    init: vi.fn(),
+    init: phInit,
     capture,
     opt_in_capturing: vi.fn(),
     opt_out_capturing: vi.fn(),
@@ -21,17 +22,18 @@ async function load() {
   return import("./analytics");
 }
 
-/** init() only arms analytics; the client arrives on an idle callback and the
- * events raised meanwhile sit in a buffer. Tests that assert on captures have
- * to let that land, so they run init() through here. */
+/** init() only arms analytics; the client arrives behind a dynamic import on an
+ * idle callback, and the events raised meanwhile sit in a buffer. Tests that
+ * assert on captures wait for the client itself rather than for a fixed number
+ * of ticks, which is a race the module loader wins often enough to matter. */
 async function started(a: Awaited<ReturnType<typeof load>>) {
   a.init();
-  await new Promise((r) => setTimeout(r, 0));
-  await new Promise((r) => setTimeout(r, 0));
+  await vi.waitFor(() => expect(phInit).toHaveBeenCalled());
 }
 
 beforeEach(() => {
   capture.mockClear();
+  phInit.mockClear();
   store = new Map();
   vi.stubEnv("VITE_POSTHOG_KEY", "phc_test");
   vi.stubGlobal("localStorage", {
@@ -82,10 +84,9 @@ describe("trackError", () => {
     for (let i = 0; i < 200; i++) a.trackError(boom());
     expect(capture).not.toHaveBeenCalled();
 
-    await new Promise((r) => setTimeout(r, 0));
-    await new Promise((r) => setTimeout(r, 0));
     // buffered, then flushed in order — the cap is the limiter's, not the
     // buffer's, so deferring the client must not change what goes out
+    await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(3));
     expect(capture.mock.calls.map((c) => c[1].bucket)).toEqual(["1", "2", "3"]);
   });
 
