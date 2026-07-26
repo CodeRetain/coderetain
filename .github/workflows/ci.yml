@@ -16,5 +16,17 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npx tsc --noEmit
+      # the Playwright layer is its own project so the app build never depends
+      # on @playwright/test; without this line nothing type-checks e2e/
+      - run: npx tsc -p e2e/tsconfig.json --noEmit
       - run: npm test
       - run: npm run build
+      # The Playwright suite itself deliberately stays out of this job. It
+      # needs three browser downloads plus system deps on every run, and its
+      # budgets are wall-clock ones a shared runner can miss: the sandbox
+      # terminates worker execution at a hard 2s, and the TypeScript spec
+      # fetches and runs a ~4 MB compiler worker. That spec already skips
+      # itself where worker-chunk delivery is unreliable, so a green CI run
+      # could mean "did not run" rather than "passed". Until it has been
+      # watched on this hardware it belongs in a non-blocking nightly job, not
+      # in the merge gate. Run it locally: npm run test:e2e.

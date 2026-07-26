@@ -1,19 +1,57 @@
-import { test, expect, type Page } from "@playwright/test";
-import { editorItemByKey, replaceEditorCode, runAndExpect, seedReviewDue, startDueReview } from "./helpers";
+import { test, expect, type Locator, type Page } from "@playwright/test";
+import {
+  conceptById,
+  editorItemByKey,
+  replaceEditorCode,
+  runAndExpect,
+  seedReviewDue,
+  startDueReview,
+} from "./helpers";
 
-// 320px is the narrow-phone floor the review bars were rebuilt for: the
-// buttons and the mono explainer must wrap onto their own rows instead of
-// clipping against the viewport edge. The review itself is driven at desktop
-// width (Playwright's center-point clicks can't reach the editor through the
-// stacked 320px layout's nested scroll containers — see the session log),
-// then the viewport squeezes to 320px with the bars mounted, which is the
-// same relayout a rotating phone performs.
+// 320px is the narrow-phone floor. Two passes live here and they check
+// different things.
+//
+// The first drives the review at desktop width and then squeezes the viewport
+// to 320 with the bars mounted — the same relayout a rotating phone performs.
+// The second boots at 320 and never leaves it, which is the only way to catch
+// anything that depends on the first paint rather than a reflow.
+//
+// One thing to know before adding assertions here: the app shell is
+// `overflow:hidden` and #main is `overflow-x:hidden`, so
+// documentElement.scrollWidth can never exceed the viewport no matter how
+// badly a row overflows. Document-level overflow checks are therefore nearly
+// vacuous; the assertions that bite are per-element — an element's own
+// scrollWidth against its clientWidth, and its box against the viewport edge.
 
-async function expectInsideViewport(page: Page, testId: string): Promise<void> {
-  const box = await page.getByTestId(testId).boundingBox();
-  expect(box, `${testId} should render`).not.toBeNull();
-  expect(box!.x, `${testId} starts inside the viewport`).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width, `${testId} ends inside the viewport`).toBeLessThanOrEqual(321);
+const PHONE = { width: 320, height: 700 } as const;
+
+/** The element's box starts and ends inside the 320px viewport. */
+async function expectFits(target: Locator, label: string): Promise<void> {
+  const box = await target.boundingBox();
+  expect(box, `${label} should render`).not.toBeNull();
+  expect(box!.x, `${label} starts inside the viewport`).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width, `${label} ends inside the viewport`).toBeLessThanOrEqual(321);
+}
+
+/** The element hides nothing beyond its own edge. */
+async function expectNoInnerOverflow(target: Locator, label: string): Promise<void> {
+  expect(
+    await target.evaluate((el) => el.scrollWidth - el.clientWidth),
+    `${label} must not clip its own content`,
+  ).toBeLessThanOrEqual(0);
+}
+
+async function expectBarsFitAt320(page: Page): Promise<void> {
+  const rateBar = page.getByTestId("rate-bar");
+  await expect(rateBar).toBeVisible();
+  await expectNoInnerOverflow(rateBar, "rate-bar");
+  await expectFits(page.getByTestId("rate-hard"), "rate-hard");
+  await expectFits(page.getByTestId("rate-easy"), "rate-easy");
+  await expectFits(page.getByTestId("rate-note"), "rate-note");
+  // it wrapped: the explainer sits on a lower row than the leading label
+  const label = await page.getByText("All green. Rate the recall:").boundingBox();
+  const note = await page.getByTestId("rate-note").boundingBox();
+  expect(note!.y).toBeGreaterThan(label!.y);
 }
 
 test("rating and outcome bars wrap at 320px without horizontal overflow", async ({ page }) => {
@@ -23,20 +61,10 @@ test("rating and outcome bars wrap at 320px without horizontal overflow", async 
 
   await replaceEditorCode(page, item.solution);
   await runAndExpect(page, /tests 4\/4 passing/);
-  const rateBar = page.getByTestId("rate-bar");
-  await expect(rateBar).toBeVisible();
+  await expect(page.getByTestId("rate-bar")).toBeVisible();
 
   await page.setViewportSize({ width: 320, height: 700 });
-
-  // nothing hidden beyond the bar's own edge
-  expect(await rateBar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-  await expectInsideViewport(page, "rate-hard");
-  await expectInsideViewport(page, "rate-easy");
-  await expectInsideViewport(page, "rate-note");
-  // it wrapped: the explainer sits on a lower row than the leading label
-  const label = await page.getByText("All green. Rate the recall:").boundingBox();
-  const note = await page.getByTestId("rate-note").boundingBox();
-  expect(note!.y).toBeGreaterThan(label!.y);
+  await expectBarsFitAt320(page);
   // and the document itself gained no sideways scroll
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
@@ -45,7 +73,94 @@ test("rating and outcome bars wrap at 320px without horizontal overflow", async 
   await page.getByTestId("rate-hard").click();
   const outcomeBar = page.getByTestId("outcome-bar");
   await expect(outcomeBar).toBeVisible();
-  expect(await outcomeBar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-  await expectInsideViewport(page, "outcome-detail");
-  await expectInsideViewport(page, "outcome-continue");
+  await expectNoInnerOverflow(outcomeBar, "outcome-bar");
+  await expectFits(page.getByTestId("outcome-detail"), "outcome-detail");
+  await expectFits(page.getByTestId("outcome-continue"), "outcome-continue");
+});
+
+test.describe("a phone that never sees a wider viewport", () => {
+  test.use({ viewport: PHONE });
+
+  test("the whole review loop works at 320px: home, lesson, editor, run, dock, rating", async ({
+    page,
+  }) => {
+    const concept = conceptById("closures");
+    const item = editorItemByKey("closures.v2");
+    await seedReviewDue(page, "closures", { vNext: 1, stability: 4 });
+
+    // ---- home
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Reviews due · 1" })).toBeVisible();
+    const banner = page.locator("#main").getByTestId("start-reviews");
+    await expectFits(banner, "due banner start-reviews");
+
+    // ---- lesson, reached by tapping the card rather than deep-linking in
+    await page.getByRole("button", { name: concept.title, exact: true }).click();
+    await expect(page).toHaveURL("/javascript/closures");
+    const h1 = page.getByRole("heading", { level: 1 });
+    await expect(h1).toHaveText(concept.lessonTitle);
+    await expectFits(h1, "lesson heading");
+    await expectFits(page.getByTestId("start-challenge"), "start-challenge");
+    // display snippets are wider than the phone by nature: they must scroll
+    // inside their own box instead of stretching the column
+    for (const pre of await page.locator("#main pre").all()) {
+      await expectFits(pre, "lesson code block");
+    }
+
+    // ---- navigation back out, then into the due review
+    await page.getByRole("button", { name: "← concepts" }).click();
+    await expect(page).toHaveURL("/");
+    await page.getByTestId("start-reviews").click();
+    await expect(page.getByTestId("challenge-mode")).toHaveText("review");
+    await expect(page.getByRole("heading", { name: item.title })).toBeVisible();
+    await expectFits(page.getByRole("button", { name: "← esc" }), "esc");
+
+    // the two columns stack: the brief sits entirely above the editor
+    const briefBox = (await page.locator(".crChallengeBrief").boundingBox())!;
+    const editorBox = (await page.locator(".cm-editor").boundingBox())!;
+    expect(editorBox.y).toBeGreaterThanOrEqual(briefBox.y + briefBox.height - 1);
+
+    // ---- run the stub as it ships
+    //
+    // The editor toolbar is the one row at this width that does not wrap: the
+    // Run button's right edge lands past the viewport and the pane's
+    // overflow:hidden clips the tail of it. That is an app layout defect, not
+    // a test problem, and it is reported rather than asserted here — pinning
+    // the clipped geometry as expected would freeze it in place. What the loop
+    // actually needs is that the button is still tappable, so that is what
+    // this checks.
+    const runBox = (await page.getByTestId("run-tests").boundingBox())!;
+    expect(runBox.x, "the Run button starts on screen").toBeGreaterThanOrEqual(0);
+    expect(runBox.x + runBox.width / 2, "the Run button can be tapped").toBeLessThan(PHONE.width);
+
+    await runAndExpect(page, /tests 1\/4 passing/);
+    await expectFits(page.getByTestId("results-head"), "results-head");
+    await expect(page.getByText("✕").first()).toBeVisible();
+
+    // ---- fix it in the real buffer and pass
+    //
+    // focusOnly, not a click: .cm-content is taller and wider than the pane
+    // that clips it, so its centre point sits under the give-up button or a
+    // results row and Playwright's click is intercepted on all three engines.
+    // Focus is where a real tap ends up anyway; every keystroke after it is
+    // identical, so the run below is still graded from the editor's buffer.
+    await replaceEditorCode(page, item.solution, { focusOnly: true });
+    await runAndExpect(page, /tests 4\/4 passing/);
+
+    // ---- the bars, laid out at 320 from the start rather than resized into it
+    await expectBarsFitAt320(page);
+    await page.getByTestId("rate-hard").click();
+
+    const outcomeBar = page.getByTestId("outcome-bar");
+    await expect(outcomeBar).toBeVisible();
+    await expectNoInnerOverflow(outcomeBar, "outcome-bar");
+    await expect(page.getByTestId("outcome-title")).toHaveText("Relearned.");
+    await expectFits(page.getByTestId("outcome-detail"), "outcome-detail");
+    await expectFits(page.getByTestId("outcome-continue"), "outcome-continue");
+
+    // ---- and back out to a drained queue
+    await page.getByTestId("outcome-continue").click();
+    await expect(page).toHaveURL("/");
+    await expect(page.getByText(/nothing due · next review/)).toBeVisible();
+  });
 });

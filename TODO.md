@@ -51,8 +51,16 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
 - [ ] FSRS migration on top of the append-only review log; log pruning;
       multi-tab coordination; per-variant difficulty calibration
 - [ ] code splitting of the 1.23 MB initial chunk
-- [ ] e2e gaps: firefox/webkit, predict items, give-up, corrective completions,
-      import/export, real-device 320px pass; wire e2e/tsconfig into the gate
+- [x] e2e gaps: firefox and webkit projects, predict items, give-up, corrective
+      completions, an import/export round trip, and a 320px pass that boots at
+      320 instead of resizing into it — 20 tests × 3 engines. e2e/tsconfig now
+      runs in the gate; the browser suite itself stays out of CI, reasoning in
+      .github/workflows/ci.yml
+- [ ] three rows clip instead of wrapping at 320px, found by the e2e pass: the
+      editor toolbar (Run's right edge lands ~43px past the viewport, the
+      pane's overflow:hidden eats the tail), the header (~70px, taking the
+      help button with it), and the challenge top bar (~12–26px). ui.reviewBar
+      already solves exactly this with flex-wrap
 - [ ] back button from a lesson should return to originating track page;
       per-route meta/OG tags; crash-loop dedupe on client_error
 - [ ] DOM runtime + CSS/HTML/a11y tracks (post-launch per frozen scope; use a

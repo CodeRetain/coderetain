@@ -7,9 +7,11 @@ package manager.
 
 ```bash
 npm run dev                                              # vite dev server
-npx vitest run && npx tsc --noEmit && npm run lint && npm run build   # the gate, must be green before merge
+# the gate, must be green before merge — mirrored step for step in .github/workflows/ci.yml
+npx vitest run && npx tsc --noEmit && npx tsc -p e2e/tsconfig.json --noEmit && npm run lint && npm run build
 npx vitest run src/sandbox/selftest.test.ts              # content calibration net
-npm run test:e2e                                         # playwright, needs a build first
+npm run test:e2e                                         # playwright on chromium/firefox/webkit; builds itself
+npx playwright install chromium firefox webkit           # once per machine, before the first e2e run
 npm run generate:counts                                  # regenerates content counts (runs on prebuild)
 npm run format                                           # prettier
 ```
