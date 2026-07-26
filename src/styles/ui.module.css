@@ -130,6 +130,9 @@
 .paneHead {
   flex: none;
   display: flex;
+  /* the pane clips its overflow, so an unwrapped row doesn't scroll — at 320px
+     it took the right-hand end of the Run button off screen with it */
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 7px 12px;
