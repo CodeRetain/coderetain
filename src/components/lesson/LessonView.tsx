@@ -1,5 +1,6 @@
 import { store } from "../../state/store";
 import { memOf } from "../../engine/scheduler";
+import { useWarmEditor } from "../../hooks/useCodeMirror";
 import { st, MONO } from "../../lib/style";
 import { RichText } from "./RichText";
 import { ExampleRunner } from "./ExampleRunner";
@@ -7,6 +8,8 @@ import { CalloutBlock, ModelLine, RevealBlock, RunBlock } from "./blocks";
 import ui from "../../styles/ui.module.css";
 
 export function LessonView() {
+  // the challenge is one click from here, so start fetching the editor now
+  useWarmEditor();
   const c = store.concept();
   if (!c) return null;
   const label = memOf(store.state.mem, c.id).reps > 0 ? "Practice the challenge" : "Start the challenge";

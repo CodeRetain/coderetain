@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
+import { onIdle } from "../lib/idle";
 
 // CM6 plus the lezer parsers is the largest single thing the app depends on and
 // only the challenge screen ever shows an editor, so ./codemirror is a chunk of
-// its own. The promise is cached at module scope: the first challenge pays for
-// the fetch, every later mount resolves from memory. main.tsx warms it once the
-// browser is idle, so the ordinary lesson→challenge move finds it already there.
+// its own. The promise is cached at module scope: whoever asks first pays for
+// the fetch, every later mount resolves from memory.
 let pending: Promise<typeof import("./codemirror")> | null = null;
 export const loadEditor = (): Promise<typeof import("./codemirror")> =>
   (pending ??= import("./codemirror").catch((err: unknown) => {
@@ -13,6 +13,24 @@ export const loadEditor = (): Promise<typeof import("./codemirror")> =>
     pending = null;
     throw err;
   }));
+
+/**
+ * Fetch the editor chunk from a screen a challenge is one click away from, so
+ * the click finds it in memory and the pane is never briefly blank. Call it
+ * with `when` false where that isn't true of the render: a first-time visitor
+ * who reads the home page and leaves should never download an editor. The
+ * fetch waits for idle so it never competes with the paint that asked for it.
+ */
+export function useWarmEditor(when = true): void {
+  useEffect(() => {
+    if (!when) return;
+    onIdle(() => {
+      void loadEditor().catch(() => {
+        /* the challenge screen retries, and falls back to the textarea */
+      });
+    });
+  }, [when]);
+}
 
 interface Args {
   itemKey: string;
