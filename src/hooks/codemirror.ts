@@ -16,7 +16,10 @@ import {
 } from "@codemirror/language";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
+import { lintGutter, setDiagnostics } from "@codemirror/lint";
 import { oneDark } from "@codemirror/theme-one-dark";
+import { toEditorDiagnostics } from "../lib/diagnostics";
+import type { CodeDiagnostic } from "../types";
 
 // Every CM6 and lezer import in the app is funnelled through this module so
 // the whole editor stack lands in one chunk that useCodeMirror pulls on
@@ -67,6 +70,9 @@ export function createEditor({ parent, doc, typescript, onRun, onChange }: Creat
         }),
         lineNumbers(),
         highlightActiveLineGutter(),
+        // the squiggle gutter is only ever fed by a compiling runtime, so
+        // worker-js items don't pay for the extra column
+        ...(typescript ? [lintGutter()] : []),
         highlightSpecialChars(),
         history(),
         drawSelection(),
@@ -84,4 +90,18 @@ export function createEditor({ parent, doc, typescript, onRun, onChange }: Creat
       ],
     }),
   });
+}
+
+/**
+ * Draw the last run's compiler diagnostics inline. Lives here rather than in
+ * the hook so @codemirror/lint stays inside the lazy chunk — the hook holds a
+ * view it can only have got from createEditor, so this is always loaded by the
+ * time anything calls it.
+ *
+ * CM6's lint state maps its decorations through edits, so markers follow the
+ * code the learner keeps typing: they stay put, and stale, until the next run
+ * replaces them. An empty list is what clears the previous run.
+ */
+export function applyDiagnostics(view: EditorView, diagnostics: readonly CodeDiagnostic[]): void {
+  view.dispatch(setDiagnostics(view.state, toEditorDiagnostics(view.state.doc, diagnostics)));
 }

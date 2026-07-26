@@ -108,7 +108,12 @@ test.describe("a phone that never sees a wider viewport", () => {
     }
 
     // ---- navigation back out, then into the due review
-    await page.getByRole("button", { name: "← concepts" }).click();
+    //
+    // The lesson's back control resolves to wherever the learner came from,
+    // and this one tapped a card on home, so it points there.
+    const back = page.getByRole("link", { name: "← back to all concepts" });
+    await expectFits(back, "lesson back link");
+    await back.click();
     await expect(page).toHaveURL("/");
     await page.getByTestId("start-reviews").click();
     await expect(page.getByTestId("challenge-mode")).toHaveText("review");

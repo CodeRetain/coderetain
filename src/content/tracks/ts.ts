@@ -1,9 +1,11 @@
-// TypeScript starter track. t-narrow runs on the real 'typescript' runtime:
-// submissions are type-checked by the actual compiler (strict) before the
-// emitted JS executes, and items can assert on diagnostics and inferred types
-// (see src/sandbox/ts/). The remaining concepts still execute plain JS and
-// grade the *runtime* consequence of each TS concept; a full content pass
-// converts them later. Same calibration rules as tracks/js.ts.
+// TypeScript starter track. Every concept here runs on the real 'typescript'
+// runtime: submissions are type-checked by the actual compiler (strict) before
+// the emitted JS executes, and items can assert on diagnostics and inferred
+// types (see src/sandbox/ts/). Two items are graded by a diagnostic alone —
+// the win is the compiler's refusal, so they carry no runtime tests. Lesson
+// bodies and the concept examples stay plain JS: they run in worker-js, where
+// the runtime consequence of each TS concept is the thing being shown. Same
+// calibration rules as tracks/js.ts.
 import type { Concept } from '../../types';
 import { H, L, P, T } from '../parse';
 
@@ -253,7 +255,7 @@ plain value`),
         'Model either/or data as a discriminated union',
       ],
       difficulty: 'intermediate',
-      runtime: 'worker-js',
+      runtime: 'typescript',
       tags: ['typescript', 'unions', 'modeling'],
     },
     lessonTitle: 'One field decides the shape',
@@ -290,12 +292,24 @@ for (const s of shapes) {
   }
 }`,
     intro: {
-      key: 't-union.intro', kind: 'fix', kindLabel: 'fix the bug', title: "Fix area's silent NaN", fileLabel: 'area.js',
+      key: 't-union.intro', version: 2, kind: 'fix', kindLabel: 'fix the bug', title: "Fix area's silent NaN", fileLabel: 'area.ts',
+      ts: {
+        checks: [
+          { kind: 'no-errors' },
+          { kind: 'inferred-type', decl: 'area', expected: '(shape: Shape) => number' },
+        ],
+      },
       paras: P([
-        "`area` was written when every shape was a circle; squares and rects got added since. Now a square's area is `undefined * undefined` — `NaN`, no throw, and it survives every later calculation. In TS, reading `.radius` before narrowing is exactly what the checker refuses to compile.",
+        "`area` was written when every shape was a circle; squares and rects got added since. This is real TypeScript now, so the pre-narrowing read does not even compile — run it and the diagnostic names the exact property and the exact variant that lacks it.",
         "Fix it by switching on `shape.kind`: circles are `PI * radius * radius`, squares `size * size`, rects `width * height`. The tests include a square carrying a stale `radius` property — presence must not decide, `kind` must.",
+        "One of the graded checks is the *inferred* return type: with a case per variant the checker knows the switch is exhaustive and infers `=> number`, no annotation and no `undefined` in it. Leave a variant out and that inference changes.",
       ]),
-      stub: `function area(shape) {
+      stub: `type Shape =
+  | { kind: 'circle'; radius: number }
+  | { kind: 'square'; size: number }
+  | { kind: 'rect'; width: number; height: number };
+
+function area(shape: Shape) {
   // Worked when every shape was { kind: 'circle', radius }.
   // Since then: { kind: 'square', size } and { kind: 'rect', width, height }.
   const r = shape.radius;
@@ -304,7 +318,12 @@ for (const s of shapes) {
   }
   return Math.PI * r * r;
 }`,
-      solution: `function area(shape) {
+      solution: `type Shape =
+  | { kind: 'circle'; radius: number }
+  | { kind: 'square'; size: number }
+  | { kind: 'rect'; width: number; height: number };
+
+function area(shape: Shape) {
   switch (shape.kind) {
     case 'circle': return Math.PI * shape.radius * shape.radius;
     case 'square': return shape.size * shape.size;
@@ -319,10 +338,10 @@ for (const s of shapes) {
         T('kind decides, not property presence', "assertEqual(area({ kind: 'square', size: 3, radius: 10 }), 9, 'stale radius must be ignored');"),
       ],
       hints: [
-        H('Nudge', ["Evaluate `shape.radius` for `{ kind: 'square', size: 3 }` by hand. What number does `undefined * undefined` make — and does it throw?"]),
-        H('Approach', ["Touch nothing but `shape.kind` until you are inside a branch. A `switch` with one `case` per kind gives each branch license to read that variant's fields — the runtime version of narrowing."]),
-        H('Solution', ["Each case reads only its own variant's fields, so a stale `radius` on a square is dead weight instead of a wrong answer. This switch is what TS narrowing compiles down to."],
-          `function area(shape) {
+        H('Nudge', ["The diagnostic points at `shape.radius` and names the variant that has no such property. Which member is the only one every variant carries?"]),
+        H('Approach', ["Touch nothing but `shape.kind` until you are inside a branch. A `switch` with one `case` per kind gives each branch license to read that variant's fields — that is what narrowing means, and the checker follows the same control flow you do."]),
+        H('Solution', ["Each case reads only its own variant's fields, so a stale `radius` on a square is dead weight instead of a wrong answer. With every variant covered the checker also knows nothing falls out the bottom, which is why the inferred return type is `number` rather than `number | undefined`."],
+          `function area(shape: Shape) {
   switch (shape.kind) {
     case 'circle': return Math.PI * shape.radius * shape.radius;
     case 'square': return shape.size * shape.size;
@@ -333,27 +352,39 @@ for (const s of shapes) {
     },
     variants: [
       {
-        key: 't-union.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: fields off the wrong variant', fileLabel: 'read-only',
+        key: 't-union.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: fields off the wrong variant', fileLabel: 'read-only',
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "This is compiled TypeScript. The events come off an untyped bus — `any[]` — which is the only reason the two reads on `click` compile at all; typed as `UiEvent` the checker would reject both by name. In `label`'s `default` the union is exhausted, so `event` is `never` there and the cast is what lets it be printed.",
           "Remember what reading a missing property does — and what it does not do.",
         ]),
-        code: `const click = { kind: 'click', x: 8, y: 6 };
+        code: `type UiEvent =
+  | { kind: 'click'; x: number; y: number }
+  | { kind: 'key'; key: string };
+
+const bus: any[] = [
+  { kind: 'click', x: 8, y: 6 },
+  { kind: 'key', key: 'Esc' },
+  { kind: 'scroll', delta: 3 },
+  { kind: 'key', key: 'Tab', x: 99 },
+];
+
+const click = bus[0];
 console.log('field off the wrong variant:', click.key);
 console.log('and fed into math:', click.x + click.deltaY);
 
-function label(event) {
+function label(event: UiEvent) {
   switch (event.kind) {
     case 'click': return 'click@' + event.x + ',' + event.y;
     case 'key': return 'key:' + event.key;
-    default: return 'unhandled:' + event.kind;
+    default: return 'unhandled:' + (event as UiEvent).kind;
   }
 }
 console.log(label(click));
-console.log(label({ kind: 'key', key: 'Esc' }));
-console.log(label({ kind: 'scroll', delta: 3 }));
-console.log(label({ kind: 'key', key: 'Tab', x: 99 }));`,
+console.log(label(bus[1]));
+console.log(label(bus[2]));
+console.log(label(bus[3]));`,
         expected: [
           'field off the wrong variant: undefined',
           'and fed into math: NaN',
@@ -364,8 +395,8 @@ console.log(label({ kind: 'key', key: 'Tab', x: 99 }));`,
         ],
         tests: [],
         hints: [
-          H('Nudge', ["`click` has no `key` and no `deltaY`. What does each read return, and what does that value become inside `8 + ...`?"]),
-          H('Approach', ["Missing property reads answer `undefined` — no throw. `8 + undefined` is `NaN`. The switch routes each event by `kind` alone: `scroll` hits the default, and the extra `x` on the last key event changes nothing."]),
+          H('Nudge', ["`bus[0]` has no `key` and no `deltaY`. What does each read return, and what does that value become inside `8 + ...`?"]),
+          H('Approach', ["Missing property reads answer `undefined` — no throw. `8 + undefined` is `NaN`. The `any` on the bus buys nothing at runtime: it only stops the checker from objecting. The switch routes each event by `kind` alone: `scroll` hits the default, and the extra `x` on the last key event changes nothing."]),
           H('Solution', ["Two silent leaks (`undefined`, then `NaN`), then the switch behaves: `kind` picks the branch, unknown kinds fall to the default, extra fields are ignored."],
             `field off the wrong variant: undefined
 and fed into math: NaN
@@ -376,20 +407,32 @@ key:Tab`),
         ],
       },
       {
-        key: 't-union.v2', kind: 'write', kindLabel: 'implement', title: 'Write: a reducer over action.kind', fileLabel: 'reducer.js',
+        key: 't-union.v2', version: 2, kind: 'write', kindLabel: 'implement', title: 'Write: a reducer over action.kind', fileLabel: 'reducer.ts',
         paras: P([
-          "Implement `reducer(state, action)` for a counter. State is `{ count }`; the action union, in TS terms: `{ kind: 'add'; amount } | { kind: 'set'; value } | { kind: 'reset' }`.",
+          "Implement `reducer(state, action)` for a counter. The state and action types are already written; the declared return type is what makes the empty body a compile error, so the checker fails you before any test runs.",
           "`add` returns `{ count: state.count + action.amount }`, `set` returns `{ count: action.value }`, `reset` returns `{ count: 0 }`. Any other kind returns the same `state` object, untouched — the reducer convention. Never mutate `state`.",
-          "One test sends an action carrying both `amount` and a stray `value` — the discriminant must decide, not the payload.",
+          "One test sends an action carrying both `amount` and a stray `value` — the discriminant must decide, not the payload. Tests run against the emitted JS, so they can hand you shapes the type says are impossible; that is the point of writing the guard rather than trusting the annotation.",
         ]),
-        stub: `function reducer(state, action) {
+        stub: `type CounterState = { count: number };
+type CounterAction =
+  | { kind: 'add'; amount: number }
+  | { kind: 'set'; value: number }
+  | { kind: 'reset' };
+
+function reducer(state: CounterState, action: CounterAction): CounterState {
   // switch on action.kind:
   //   'add'   -> { count: state.count + action.amount }
   //   'set'   -> { count: action.value }
   //   'reset' -> { count: 0 }
   //   anything else -> the same state object, untouched
 }`,
-        solution: `function reducer(state, action) {
+        solution: `type CounterState = { count: number };
+type CounterAction =
+  | { kind: 'add'; amount: number }
+  | { kind: 'set'; value: number }
+  | { kind: 'reset' };
+
+function reducer(state: CounterState, action: CounterAction): CounterState {
   switch (action.kind) {
     case 'add': return { count: state.count + action.amount };
     case 'set': return { count: action.value };
@@ -407,9 +450,9 @@ key:Tab`),
         ],
         hints: [
           H('Nudge', ["Which single field are you allowed to read before knowing the variant? Start the function there."]),
-          H('Approach', ["`switch (action.kind)` with one `case` per variant, each returning a fresh `{ count: ... }`. The `default` returns `state` itself — same reference, no copy — so unknown actions cost nothing."]),
+          H('Approach', ["`switch (action.kind)` with one `case` per variant, each returning a fresh `{ count: ... }`. The `default` returns `state` itself — same reference, no copy — so unknown actions cost nothing. The checker considers the switch exhaustive, so `action` is `never` in that branch; returning `state` is still perfectly legal there."]),
           H('Solution', ["Each branch reads only its variant's payload, so the stray `value` on an `add` action never matters. Returning `state` itself from the default (not a copy) is what the identity test checks."],
-            `function reducer(state, action) {
+            `function reducer(state: CounterState, action: CounterAction): CounterState {
   switch (action.kind) {
     case 'add': return { count: state.count + action.amount };
     case 'set': return { count: action.value };
@@ -420,13 +463,19 @@ key:Tab`),
         ],
       },
       {
-        key: 't-union.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: a second union, a default that returns undefined', fileLabel: 'read-only',
+        key: 't-union.v3', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: a second union, a default that returns undefined', fileLabel: 'read-only',
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "The switch below handles every known variant — but its `default` does not throw. Track what an unhandled `kind` actually returns, and what happens when that value gets concatenated into a string.",
+          "The switch below handles every known variant — but its `default` does not throw. Track what an unhandled `kind` actually returns, and what happens when that value gets printed and then concatenated.",
+          "This is compiled TypeScript, so the leak is half-visible up front: the checker infers `string | undefined` for `paymentLabel` and then refuses `'total: ' + leaked` outright. The `String(...)` is the price of keeping the demonstration compiling — and it changes nothing about what arrives.",
         ]),
-        code: `function paymentLabel(event) {
+        code: `type PaymentEvent =
+  | { kind: 'charge'; amount: number }
+  | { kind: 'refund'; amount: number }
+  | { kind: 'chargeback'; amount: number };
+
+function paymentLabel(event: PaymentEvent) {
   switch (event.kind) {
     case 'charge': return 'charged $' + event.amount;
     case 'refund': return 'refunded $' + event.amount;
@@ -434,11 +483,14 @@ key:Tab`),
     default: return undefined;
   }
 }
+
+const payout = { kind: 'payout', amount: 100 } as unknown as PaymentEvent;
 console.log('charge:', paymentLabel({ kind: 'charge', amount: 20 }));
 console.log('refund:', paymentLabel({ kind: 'refund', amount: 5 }));
 console.log('chargeback:', paymentLabel({ kind: 'chargeback', amount: 15 }));
-console.log('unknown kind:', paymentLabel({ kind: 'payout', amount: 100 }));
-console.log('coerced into a string:', 'total: ' + paymentLabel({ kind: 'payout', amount: 100 }));`,
+const leaked = paymentLabel(payout);
+console.log('unknown kind:', leaked);
+console.log('coerced into a string:', 'total: ' + String(leaked));`,
         expected: [
           'charge: charged $20',
           'refund: refunded $5',
@@ -448,9 +500,9 @@ console.log('coerced into a string:', 'total: ' + paymentLabel({ kind: 'payout',
         ],
         tests: [],
         hints: [
-          H('Nudge', ["The `default` branch is not missing — it is right there, returning `undefined` on purpose. What does `console.log` print for that, and what does `'total: ' + undefined` make?"]),
-          H('Approach', ["Every known `kind` builds its own string. `'payout'` matches nothing, so `default` runs and returns `undefined` explicitly — no throw, no crash. Logged directly it prints as the word `undefined`; concatenated with `+` it coerces into the string `'undefined'`, silently baked into a sentence."]),
-          H('Solution', ["An exhaustive switch with a non-throwing default still leaks — just as `undefined`, not `NaN`. String concatenation hides the leak in plain sight instead of surfacing it as a crash."],
+          H('Nudge', ["The `default` branch is not missing — it is right there, returning `undefined` on purpose. What does `console.log` print for that, and what does `String(undefined)` make?"]),
+          H('Approach', ["Every known `kind` builds its own string. `'payout'` matches nothing — the double cast is what smuggled it past the checker — so `default` runs and returns `undefined`, no throw, no crash. Logged directly it prints as the word `undefined`; run through `String` it becomes the characters `'undefined'`, silently baked into a sentence."]),
+          H('Solution', ["An exhaustive switch with a non-throwing default still leaks — just as `undefined`, not `NaN`. The checker saw it coming (`string | undefined`), the cast waved the bad value through, and the string conversion hides the leak in plain sight instead of surfacing it as a crash."],
             `charge: charged $20
 refund: refunded $5
 chargeback: disputed $15
@@ -459,22 +511,26 @@ coerced into a string: total: undefined`),
         ],
       },
       {
-        key: 't-union.v4', kind: 'predict', kindLabel: 'predict output', title: 'Predict: sniffing amount instead of switching on kind', fileLabel: 'read-only',
+        key: 't-union.v4', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: sniffing amount instead of switching on kind', fileLabel: 'read-only',
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "Both variants below carry an `amount` field — one function checks whether it is truthy; the other reads `kind`. Only one of them can actually tell a charge from a refund.",
+          "Both variants below carry an `amount` field, so the checker lets either function read it without narrowing — a shared member needs no guard. Only one of them can actually tell a charge from a refund.",
         ]),
-        code: `function sniffKind(event) {
+        code: `type PaymentEvent =
+  | { kind: 'charge'; amount: number }
+  | { kind: 'refund'; amount: number };
+
+function sniffKind(event: PaymentEvent) {
   return event.amount ? 'charge' : 'refund'; // wrong: truthiness stands in for kind
 }
-function trueKind(event) {
+function trueKind(event: PaymentEvent) {
   return event.kind; // right: the discriminant, not the payload
 }
 
-const paidCharge = { kind: 'charge', amount: 40 };
-const freeCharge = { kind: 'charge', amount: 0 };
-const bigRefund = { kind: 'refund', amount: 25 };
+const paidCharge: PaymentEvent = { kind: 'charge', amount: 40 };
+const freeCharge: PaymentEvent = { kind: 'charge', amount: 0 };
+const bigRefund: PaymentEvent = { kind: 'refund', amount: 25 };
 
 console.log('sniff, paid charge:', sniffKind(paidCharge));
 console.log('sniff, free charge (amount 0):', sniffKind(freeCharge));
@@ -492,7 +548,7 @@ console.log('true kind, refund:', trueKind(bigRefund));`,
         hints: [
           H('Nudge', ["Both `paidCharge` and `bigRefund` have a truthy `amount`. If `sniffKind` only checks whether `amount` is truthy, what can it possibly tell them apart by?"]),
           H('Approach', ["`sniffKind` never reads `kind` — it calls anything with a truthy `amount` a `'charge'` and everything else a `'refund'`. Since both variants carry `amount`, that check tracks the payload's truthiness, not the variant: a real refund with a nonzero `amount` gets called `'charge'`, and a legitimate `amount: 0` charge gets called `'refund'`. `trueKind` reads the discriminant directly and is right every time."]),
-          H('Solution', ["Presence — even truthiness — of a shared field says nothing about which variant you are holding when every variant carries it. `0` is a real charge amount but a falsy one, so the sniff misroutes it; a nonzero refund amount looks 'truthy' enough to pass for a charge. Only `kind` decides."],
+          H('Solution', ["Presence — even truthiness — of a shared field says nothing about which variant you are holding when every variant carries it. `0` is a real charge amount but a falsy one, so the sniff misroutes it; a nonzero refund amount looks 'truthy' enough to pass for a charge. Only `kind` decides, and the type system will not catch the difference because both reads are legal."],
             `sniff, paid charge: charge
 sniff, free charge (amount 0): refund
 sniff, refund with an amount: charge
@@ -514,7 +570,7 @@ true kind, refund: refund`),
         'Write assertNever so new variants fail at the switch, not downstream',
       ],
       difficulty: 'intermediate',
-      runtime: 'worker-js',
+      runtime: 'typescript',
       tags: ['typescript', 'exhaustiveness', 'never'],
     },
     lessonTitle: 'Make the missing case loud',
@@ -567,12 +623,15 @@ try {
   console.log('new variant, loud:', e.message);
 }`,
     intro: {
-      key: 't-exhaust.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the silent switch', fileLabel: 'status-label.js',
+      key: 't-exhaust.intro', version: 2, kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the silent switch', fileLabel: 'status-label.ts',
       paras: P([
-        "`'refunded'` joined the order-status union last sprint; nobody told this switch. It does not crash — it returns `undefined`, which the UI happily renders. In TS, an `assertNever` default would have made the gap a compile error.",
-        "Two changes, both required by the tests: add the `'refunded'` case returning `'Money returned'`, and add a default that throws an `Error` naming the unhandled value. A status this function has never heard of must throw, not return `undefined`.",
+        "`'refunded'` joined the `OrderStatus` union last sprint; nobody told this switch. Under the real compiler that omission is already an error — `Function lacks ending return statement and return type does not include 'undefined'` — because the declared `string` return promises something the missing case cannot deliver.",
+        "Two changes, both required: add the `'refunded'` case returning `'Money returned'`, and add a default that throws an `Error` naming the unhandled value. In the default the union is exhausted, so `status` is `never` there — concatenating it into the message is legal and prints whatever really arrived.",
+        "A status this function has never heard of must throw, not return `undefined`. The tests hand it one, because the runtime half of the bargain is the half that survives compilation.",
       ]),
-      stub: `function statusLabel(status) {
+      stub: `type OrderStatus = 'pending' | 'paid' | 'shipped' | 'refunded';
+
+function statusLabel(status: OrderStatus): string {
   switch (status) {
     case 'pending': return 'Awaiting payment';
     case 'paid': return 'Payment received';
@@ -580,7 +639,9 @@ try {
   }
   // 'refunded' was added to the model last sprint...
 }`,
-      solution: `function statusLabel(status) {
+      solution: `type OrderStatus = 'pending' | 'paid' | 'shipped' | 'refunded';
+
+function statusLabel(status: OrderStatus): string {
   switch (status) {
     case 'pending': return 'Awaiting payment';
     case 'paid': return 'Payment received';
@@ -596,10 +657,10 @@ try {
         T('the error names the offending value', "let msg = ''; try { statusLabel('archived'); } catch (e) { msg = String(e.message || e); } assertEqual(msg.includes('archived'), true, 'got: ' + msg);"),
       ],
       hints: [
-        H('Nudge', ["What does this function return for `'refunded'` right now? And for `'banana'`? Same answer — that sameness is the bug."]),
-        H('Approach', ["Adding the missing case fixes today; the throwing default fixes next sprint. Both: `case 'refunded'` returns its label, `default` throws `new Error('unhandled status: ' + status)` so the message carries the evidence."]),
-        H('Solution', ["The case handles the known world; the default makes the unknown world loud. In TS the default would call `assertNever(status)` and the gap would never have compiled."],
-          `function statusLabel(status) {
+        H('Nudge', ["What does this function return for `'refunded'` right now? And for `'banana'`? Same answer — that sameness is the bug, and the compiler is already objecting to half of it."]),
+        H('Approach', ["Adding the missing case satisfies the compiler and fixes today; the throwing default fixes next sprint. Both: `case 'refunded'` returns its label, `default` throws `new Error('unhandled status: ' + status)` so the message carries the evidence."]),
+        H('Solution', ["The case handles the known world; the default makes the unknown world loud. Note that the compile error and the runtime leak had the same cause — a variant the switch never heard of — and only the default covers the values the type system never sees."],
+          `function statusLabel(status: OrderStatus): string {
   switch (status) {
     case 'pending': return 'Awaiting payment';
     case 'paid': return 'Payment received';
@@ -612,13 +673,20 @@ try {
     },
     variants: [
       {
-        key: 't-exhaust.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the missing default', fileLabel: 'read-only',
+        key: 't-exhaust.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: the missing default', fileLabel: 'read-only',
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "This compiles clean, and that is the interesting part: because the switch covers every member of `Plan`, the checker decides `fee` returns `number` — not `number | undefined`. The `asPlan` cast is how a string from a URL becomes a `Plan` the checker will accept, and it is the only lie in the file.",
           "One call throws — the `catch` decides what that prints.",
         ]),
-        code: `function fee(plan) {
+        code: `type Plan = 'free' | 'pro';
+
+// 'team' shipped last sprint and this file never heard about it; the cast is
+// how a plan name off the URL becomes a Plan the checker will accept
+const asPlan = (s: string) => s as Plan;
+
+function fee(plan: Plan) {
   switch (plan) {
     case 'free': return 0;
     case 'pro': return 20;
@@ -626,10 +694,10 @@ try {
 }
 console.log('free:', fee('free'));
 console.log('pro:', fee('pro'));
-console.log('team:', fee('team'));
-console.log('total:', fee('pro') + fee('team'));
+console.log('team:', fee(asPlan('team')));
+console.log('total:', fee('pro') + fee(asPlan('team')));
 
-function feeStrict(plan) {
+function feeStrict(plan: Plan) {
   switch (plan) {
     case 'free': return 0;
     case 'pro': return 20;
@@ -637,9 +705,9 @@ function feeStrict(plan) {
   }
 }
 try {
-  console.log('strict team:', feeStrict('team'));
+  console.log('strict team:', feeStrict(asPlan('team')));
 } catch (e) {
-  console.log('caught:', e.message);
+  console.log('caught:', (e as Error).message);
 }`,
         expected: [
           'free: 0',
@@ -648,40 +716,45 @@ try {
           'total: NaN',
           'caught: unhandled plan: team',
         ],
-        tests: [],
         hints: [
-          H('Nudge', ["What does a `switch` with no matching case and no default return? Then: what is `20 + ` that value?"]),
-          H('Approach', ["`fee('team')` falls out the bottom — `undefined`, no error. Adding it to a number makes `NaN`. `feeStrict('team')` throws before its `console.log` runs, so only the `catch` line prints."]),
-          H('Solution', ["The loose switch leaks `undefined` and then `NaN` — two lines of silent damage. The strict one converts the same gap into one loud message."],
+          H('Nudge', ["What does a `switch` with no matching case and no default return? Then: what is `20 + ` that value? The checker said `number` — it was told to."]),
+          H('Approach', ["`fee(asPlan('team'))` falls out the bottom — `undefined`, no error, even though the declared type says `number`. Adding it to a number makes `NaN`. `feeStrict` throws before its `console.log` runs, so only the `catch` line prints."]),
+          H('Solution', ["The loose switch leaks `undefined` and then `NaN` — two lines of silent damage the type system had already been talked out of catching. The strict one converts the same gap into one loud message that names the value."],
             `free: 0
 pro: 20
 team: undefined
 total: NaN
 caught: unhandled plan: team`),
         ],
+        tests: [],
       },
       {
-        key: 't-exhaust.v2', kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: assertNever, two missing lines', fileLabel: 'toggle.js',
+        key: 't-exhaust.v2', version: 2, kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: assertNever, two missing lines', fileLabel: 'toggle.ts',
         paras: P([
-          "This is the runtime skeleton of the `assertNever` pattern: a helper that always throws, and a switch whose default routes through it. In TS the helper's signature is `(x: never) => never`; at runtime it is one line.",
+          "This is the `assertNever` pattern with its two load-bearing lines removed: a helper whose declared return type is `never`, and a switch whose default routes through it. Both blanks are compile errors as they stand — a function returning `never` may not have a reachable end point, and `toggle` promises a `Switch` it never returns.",
           "Fill blank (1) with the helper's body — throw an `Error` whose message includes the value — and blank (2) with the default branch that hands the leftover to the helper. Leave everything else untouched.",
+          "`value: never` is what makes this pattern earn its keep: add a third state to `Switch` and this exact call becomes the compile error that finds every switch needing an update.",
         ]),
-        stub: `function assertNever(value) {
+        stub: `type Switch = 'on' | 'off';
+
+function assertNever(value: never): never {
   /* (1) make the impossible loud -- an Error whose message includes value */
 }
 
-function toggle(state) {
+function toggle(state: Switch): Switch {
   switch (state) {
     case 'on': return 'off';
     case 'off': return 'on';
     default: /* (2) route the leftover through assertNever */
   }
 }`,
-        solution: `function assertNever(value) {
+        solution: `type Switch = 'on' | 'off';
+
+function assertNever(value: never): never {
   throw new Error('unexpected value: ' + value);
 }
 
-function toggle(state) {
+function toggle(state: Switch): Switch {
   switch (state) {
     case 'on': return 'off';
     case 'off': return 'on';
@@ -695,29 +768,33 @@ function toggle(state) {
           T('assertNever itself always throws', "let threw = false; try { assertNever('x'); } catch (e) { threw = true; } assertEqual(threw, true);"),
         ],
         hints: [
-          H('Nudge', ["A function that returns is useless here. What is the one statement that guarantees `assertNever` never returns?"]),
-          H('Approach', ["Blank (1): `throw new Error('unexpected value: ' + value);` — concatenating the value in makes every future bug report name itself. Blank (2): `return assertNever(state);` — the `return` is convention; the throw means it never actually returns."]),
-          H('Solution', ["Any message wording passes as long as the value is in it; the structure — helper throws, default delegates — is the pattern under test."],
+          H('Nudge', ["A function that returns is useless here — and the compiler says so in as many words. What is the one statement that guarantees `assertNever` never returns?"]),
+          H('Approach', ["Blank (1): `throw new Error('unexpected value: ' + value);` — concatenating the value in makes every future bug report name itself, and it satisfies the `never` return type by never reaching the end. Blank (2): `return assertNever(state);` — the `return` is what satisfies `toggle`'s declared return type; the throw means it never actually returns."]),
+          H('Solution', ["Any message wording passes as long as the value is in it; the structure — helper throws, default delegates — is the pattern under test, and both compile errors disappear together."],
             `throw new Error('unexpected value: ' + value);
 // ...
 default: return assertNever(state);`),
         ],
       },
       {
-        key: 't-exhaust.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: a closed set, two ways to handle the gap', fileLabel: 'read-only',
+        key: 't-exhaust.v3', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: a closed set, two ways to handle the gap', fileLabel: 'read-only',
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "`Number.isNaN` only returns `true` for the actual value `NaN` — not for anything that later *becomes* `NaN` once you do math with it.",
+          "As in the previous predict, `asLight` is the cast that lets an unlisted value in; everything downstream is compiled TypeScript that believes the annotation.",
         ]),
-        code: `function waitTimeLoose(light) {
+        code: `type Light = 'red' | 'yellow' | 'green';
+const asLight = (s: string) => s as Light;
+
+function waitTimeLoose(light: Light) {
   switch (light) {
     case 'red': return 30;
     case 'yellow': return 3;
     case 'green': return 0;
   }
 }
-function waitTimeStrict(light) {
+function waitTimeStrict(light: Light) {
   switch (light) {
     case 'red': return 30;
     case 'yellow': return 3;
@@ -727,14 +804,14 @@ function waitTimeStrict(light) {
 }
 const lights = ['red', 'green', 'flashing'];
 for (const l of lights) {
-  console.log(l + ':', waitTimeLoose(l));
+  console.log(l + ':', waitTimeLoose(asLight(l)));
 }
-console.log('sum includes the leak:', waitTimeLoose('red') + waitTimeLoose('flashing'));
-console.log('NaN check:', Number.isNaN(waitTimeLoose('flashing')));
+console.log('sum includes the leak:', waitTimeLoose('red') + waitTimeLoose(asLight('flashing')));
+console.log('NaN check:', Number.isNaN(waitTimeLoose(asLight('flashing'))));
 try {
-  waitTimeStrict('flashing');
+  waitTimeStrict(asLight('flashing'));
 } catch (e) {
-  console.log('strict caught:', e.message);
+  console.log('strict caught:', (e as Error).message);
 }`,
         expected: [
           'red: 30',
@@ -746,15 +823,67 @@ try {
         ],
         tests: [],
         hints: [
-          H('Nudge', ["`waitTimeLoose('flashing')` itself — before any arithmetic touches it — what value is that, exactly? Is that value `NaN`?"]),
-          H('Approach', ["The loop shows the loose switch falling out the bottom for `'flashing'`: `undefined`, no throw. Adding it to a number gives `NaN` — but the bare value returned by `waitTimeLoose('flashing')` is `undefined`, not `NaN`, so `Number.isNaN` on it answers `false`. `waitTimeStrict` throws before its own `console.log` can run, so only the `catch` line for it prints."]),
-          H('Solution', ["`undefined` and `NaN` are two different failures, not one: the switch leaks `undefined`, and only the arithmetic downstream turns it into `NaN`. `Number.isNaN` cannot catch the leak at its source — only the throwing default can."],
+          H('Nudge', ["`waitTimeLoose(asLight('flashing'))` itself — before any arithmetic touches it — what value is that, exactly? Is that value `NaN`?"]),
+          H('Approach', ["The loop shows the loose switch falling out the bottom for `'flashing'`: `undefined`, no throw. Adding it to a number gives `NaN` — but the bare value returned is `undefined`, not `NaN`, so `Number.isNaN` on it answers `false`. `waitTimeStrict` throws before its own statement finishes, so only the `catch` line for it prints."]),
+          H('Solution', ["`undefined` and `NaN` are two different failures, not one: the switch leaks `undefined`, and only the arithmetic downstream turns it into `NaN`. `Number.isNaN` cannot catch the leak at its source — only the throwing default can, and it is the only line here that survives a value the types never admitted existed."],
             `red: 30
 green: 0
 flashing: undefined
 sum includes the leak: NaN
 NaN check: false
 strict caught: unhandled light: flashing`),
+        ],
+      },
+      {
+        key: 't-exhaust.v4', kind: 'fix', kindLabel: 'fix the types', title: 'Make the forgotten variant a compile error', fileLabel: 'ship-label.ts',
+        ts: {
+          checks: [
+            { kind: 'diagnostic', code: 2345, label: "type-check: the forgotten variant is now an error (TS2345)" },
+          ],
+        },
+        paras: P([
+          "This challenge is graded by a *diagnostic*, not by a test run: passing means the compiler rejects the file, and rejects it for the right reason. There are no runtime tests — the whole value of the pattern is that the failure happens before anything runs.",
+          "`'returned'` was added to `Shipment` and `shipLabel` never got its case. The switch still compiles, because `assertNever` was typed to accept anything, so the default swallows the gap and throws at runtime — in production, on a real shipment.",
+          "Change the helper so the gap becomes a compile error instead: the parameter type must be the one type that nothing is assignable to. Do not add the missing case — the point is to see the checker name it for you (`Argument of type '\"returned\"' is not assignable to parameter of type 'never'`).",
+        ]),
+        stub: `type Shipment = 'label_created' | 'in_transit' | 'delivered' | 'returned';
+
+// typed to accept anything, so the gap below sails through the compiler and
+// only shows up as a 500 the first time a shipment comes back
+function assertNever(value: any): never {
+  throw new Error('unhandled shipment status: ' + value);
+}
+
+function shipLabel(status: Shipment): string {
+  switch (status) {
+    case 'label_created': return 'Label created';
+    case 'in_transit': return 'On the way';
+    case 'delivered': return 'Delivered';
+    default: return assertNever(status);
+  }
+}`,
+        solution: `type Shipment = 'label_created' | 'in_transit' | 'delivered' | 'returned';
+
+function assertNever(value: never): never {
+  throw new Error('unhandled shipment status: ' + value);
+}
+
+function shipLabel(status: Shipment): string {
+  switch (status) {
+    case 'label_created': return 'Label created';
+    case 'in_transit': return 'On the way';
+    case 'delivered': return 'Delivered';
+    default: return assertNever(status);
+  }
+}`,
+        tests: [],
+        hints: [
+          H('Nudge', ["Only one line needs to change. What type has no values at all, so that reaching the default with a real one is a contradiction the checker can see?"]),
+          H('Approach', ["`any` accepts everything, which is why the helper hides the gap. `never` accepts nothing, so the call only type-checks when the switch really has exhausted the union. With `'returned'` unhandled, `status` is still `'returned'` in the default and the argument is rejected — error TS2345, naming the variant."]),
+          H('Solution', ["`function assertNever(value: never): never` is the whole pattern. The error is the feature: it appears at every switch that needs a new case, at the moment the union grows, instead of at 3am. Adding `case 'returned'` would make the file compile again — which is exactly the workflow this error is designed to start."],
+            `function assertNever(value: never): never {
+  throw new Error('unhandled shipment status: ' + value);
+}`),
         ],
       },
     ],
@@ -771,7 +900,7 @@ strict caught: unhandled light: flashing`),
         'Check a shape at runtime the way the checker does at compile time',
       ],
       difficulty: 'foundational',
-      runtime: 'worker-js',
+      runtime: 'typescript',
       tags: ['typescript', 'structural-typing', 'shapes'],
     },
     lessonTitle: 'Types match by shape',
@@ -807,21 +936,26 @@ class Box { constructor() { this.width = 2; this.height = 5; } }
 console.log('class instances too:', area(new Box()));
 console.log('names never checked, only members:', area({ height: 10, width: 1 }));`,
     intro: {
-      key: 't-structural.intro', kind: 'write', kindLabel: 'implement', title: 'Implement hasShape from spec', fileLabel: 'has-shape.js',
+      key: 't-structural.intro', version: 2, kind: 'write', kindLabel: 'implement', title: 'Implement hasShape from spec', fileLabel: 'has-shape.ts',
       paras: P([
-        "Implement `hasShape(obj, spec)` — a runtime structural check. `spec` maps member names to expected `typeof` strings: `hasShape({ x: 1, y: 2 }, { x: 'number', y: 'number' })` is `true`.",
+        "Implement `hasShape(obj, spec)` — a runtime structural check, the thing the checker does at compile time written out as code that survives compilation. `spec` maps member names to expected `typeof` strings: `hasShape({ x: 1, y: 2 }, { x: 'number', y: 'number' })` is `true`.",
         "The rules: `obj` must be a non-null object; every member in `spec` must exist on `obj` with a matching `typeof`; extra members on `obj` are fine — that is the structural part. Missing or mis-typed members mean `false`, never a throw.",
-        "One refinement: `null` satisfies nothing — not even a member spec'd as `'object'`, despite what `typeof` claims.",
+        "`obj` is `unknown` on purpose, so the checker will not let you index it until you have narrowed and said what you are treating it as. One refinement: `null` satisfies nothing — not even a member spec'd as `'object'`, despite what `typeof` claims.",
       ]),
-      stub: `function hasShape(obj, spec) {
+      stub: `type Spec = Record<string, string>;
+
+function hasShape(obj: unknown, spec: Spec): boolean {
   // true only when obj is a real object carrying every member in spec
   // with a matching typeof. spec looks like { x: 'number', name: 'string' }.
   // Extra members on obj are fine. null never counts as an object.
 }`,
-      solution: `function hasShape(obj, spec) {
+      solution: `type Spec = Record<string, string>;
+
+function hasShape(obj: unknown, spec: Spec): boolean {
   if (typeof obj !== 'object' || obj === null) return false;
+  const record = obj as Record<string, unknown>;
   for (const key of Object.keys(spec)) {
-    const value = obj[key];
+    const value = record[key];
     if (typeof value !== spec[key]) return false;
     if (spec[key] === 'object' && value === null) return false;
   }
@@ -837,12 +971,13 @@ console.log('names never checked, only members:', area({ height: 10, width: 1 })
       ],
       hints: [
         H('Nudge', ["Two gates: is `obj` something that can carry members at all, and does each spec'd member pass its `typeof` test? Where does `null` sneak through each gate?"]),
-        H('Approach', ["Reject non-objects and `null` up front. Then loop `Object.keys(spec)`: `typeof obj[key] !== spec[key]` means `false`. A missing member reads as `undefined`, so the same `typeof` comparison catches it — no separate existence check needed."]),
-        H('Solution', ["The `typeof` comparison does double duty: wrong type and missing member both fail it. The extra `null` guard covers the one value whose `typeof` lies about being an object."],
-          `function hasShape(obj, spec) {
+        H('Approach', ["Reject non-objects and `null` up front. After that the checker has narrowed `obj` to `object`, which still has no index signature — one `as Record<string, unknown>` says what you are treating it as. Then loop `Object.keys(spec)`: `typeof record[key] !== spec[key]` means `false`. A missing member reads as `undefined`, so the same `typeof` comparison catches it — no separate existence check needed."]),
+        H('Solution', ["The `typeof` comparison does double duty: wrong type and missing member both fail it. The extra `null` guard covers the one value whose `typeof` lies about being an object. Note the cast is the only place types enter at all — everything doing the work is a member check."],
+          `function hasShape(obj: unknown, spec: Spec): boolean {
   if (typeof obj !== 'object' || obj === null) return false;
+  const record = obj as Record<string, unknown>;
   for (const key of Object.keys(spec)) {
-    const value = obj[key];
+    const value = record[key];
     if (typeof value !== spec[key]) return false;
     if (spec[key] === 'object' && value === null) return false;
   }
@@ -852,12 +987,13 @@ console.log('names never checked, only members:', area({ height: 10, width: 1 })
     },
     variants: [
       {
-        key: 't-structural.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: if it quacks', fileLabel: 'read-only',
+        key: 't-structural.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: if it quacks', fileLabel: 'read-only',
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log('n:', 5)` prints `n: 5`.",
+          "This is compiled TypeScript and it type-checks clean — including `magnitude(enemy)`, where `enemy` carries two members `magnitude` never asked for. Extra members via a variable are exactly what structural typing allows.",
         ]),
-        code: `function magnitude(p) {
+        code: `function magnitude(p: { x: number; y: number }) {
   return Math.sqrt(p.x * p.x + p.y * p.y);
 }
 const point = { x: 3, y: 4 };
@@ -868,7 +1004,7 @@ console.log('same shape?', 'x' in enemy && 'y' in enemy);
 
 const duck = { quack: function () { return 'quack!'; } };
 const impostor = { quack: function () { return 'I am quacking'; } };
-function makeItQuack(d) { return d.quack(); }
+function makeItQuack(d: { quack: () => string }) { return d.quack(); }
 console.log(makeItQuack(duck));
 console.log(makeItQuack(impostor));
 console.log('has quack:', typeof impostor.quack);`,
@@ -883,8 +1019,8 @@ console.log('has quack:', typeof impostor.quack);`,
         tests: [],
         hints: [
           H('Nudge', ["Does `magnitude` care that `enemy` has `hp` and `name`? What does it actually read?"]),
-          H('Approach', ["`magnitude` reads `x` and `y` and nothing else — 3-4-5 and 6-8-10 triangles. `makeItQuack` calls whatever `quack` it finds; both objects carry a callable one. Nothing ever asks what the objects are called."]),
-          H('Solution', ["Extra members never disqualify; missing ones do. Every check here is a member check, which is all runtime ever has."],
+          H('Approach', ["`magnitude` reads `x` and `y` and nothing else — 3-4-5 and 6-8-10 triangles. `makeItQuack` calls whatever `quack` it finds; both objects carry a callable one. Neither the checker nor the runtime ever asks what the objects are called."]),
+          H('Solution', ["Extra members never disqualify; missing ones do. Every check here is a member check at compile time and a member read at runtime — the two agree because the compile-time rule was written to describe the runtime one."],
             `point: 5
 enemy works too: 10
 same shape? true
@@ -894,25 +1030,34 @@ has quack: function`),
         ],
       },
       {
-        key: 't-structural.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: inherited members are members', fileLabel: 'render.js',
+        key: 't-structural.v2', version: 2, kind: 'debug', kindLabel: 'find the bug', title: 'Debug: inherited members are members', fileLabel: 'render.ts',
         paras: P([
           "`renderAll` draws everything drawable and skips the rest. Object literals with a `draw` function render fine; class instances silently vanish from the output — and the class-instance tests fail.",
-          "The filter checks `Object.keys(obj)` — own enumerable keys. A class puts its methods on the prototype, so instances own no `draw` key at all. The shape check should ask what the object has, not what it owns. Fix `isRenderable`; `renderAll` stays as is.",
+          "This file type-checks perfectly, which is the lesson: `isRenderable` is a type predicate, so the checker takes its word for it and narrows the `filter` result to `Drawable[]`. A predicate that lies still compiles — the compiler grades the signature, not the body.",
+          "The filter body checks `Object.keys(obj)` — own enumerable keys. A class puts its methods on the prototype, so instances own no `draw` key at all. The shape check should ask what the object has, not what it owns. Fix `isRenderable`; `renderAll` stays as is.",
         ]),
-        stub: `function isRenderable(obj) {
-  if (obj === null || typeof obj !== 'object') return false;
-  return Object.keys(obj).includes('draw') && typeof obj.draw === 'function';
+        stub: `interface Drawable {
+  draw(): string;
 }
 
-function renderAll(items) {
+function isRenderable(obj: unknown): obj is Drawable {
+  if (obj === null || typeof obj !== 'object') return false;
+  return Object.keys(obj).includes('draw') && typeof (obj as Drawable).draw === 'function';
+}
+
+function renderAll(items: unknown[]): string[] {
   return items.filter(isRenderable).map(function (item) { return item.draw(); });
 }`,
-        solution: `function isRenderable(obj) {
-  if (obj === null || typeof obj !== 'object') return false;
-  return typeof obj.draw === 'function'; // inherited members count
+        solution: `interface Drawable {
+  draw(): string;
 }
 
-function renderAll(items) {
+function isRenderable(obj: unknown): obj is Drawable {
+  if (obj === null || typeof obj !== 'object') return false;
+  return typeof (obj as Drawable).draw === 'function'; // inherited members count
+}
+
+function renderAll(items: unknown[]): string[] {
   return items.filter(isRenderable).map(function (item) { return item.draw(); });
 }`,
         tests: [
@@ -923,32 +1068,36 @@ function renderAll(items) {
           T('a non-callable draw is skipped', "assertDeepEqual(renderAll([{ draw: 42 }]), []);"),
         ],
         hints: [
-          H('Nudge', ["Run `Object.keys(new Dot())` in your head. Where does `draw` actually live for a class instance?"]),
+          H('Nudge', ["Run `Object.keys(new Dot())` in your head. Where does `draw` actually live for a class instance? The compiler will not help here — it believed the predicate."]),
           H('Approach', ["`Object.keys` lists own enumerable properties; class methods sit on the prototype, so instances fail the check while `obj.draw` would have found the method fine. Property reads walk the prototype chain — `typeof obj.draw === 'function'` is the whole structural question."]),
-          H('Solution', ["Drop the own-keys sniff; keep the `typeof` check. It already covers missing (`undefined` is not a function) and non-callable members, and it sees inherited ones — which is what 'has the member' means."],
-            `function isRenderable(obj) {
+          H('Solution', ["Drop the own-keys sniff; keep the `typeof` check. It already covers missing (`undefined` is not a function) and non-callable members, and it sees inherited ones — which is what 'has the member' means. The signature never changed; only the body stopped lying."],
+            `function isRenderable(obj: unknown): obj is Drawable {
   if (obj === null || typeof obj !== 'object') return false;
-  return typeof obj.draw === 'function'; // inherited members count
+  return typeof (obj as Drawable).draw === 'function'; // inherited members count
 }`),
         ],
       },
       {
-        key: 't-structural.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: excess members, and a method from the prototype', fileLabel: 'read-only',
+        key: 't-structural.v3', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: excess members, and a method from the prototype', fileLabel: 'read-only',
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "Compiled TypeScript. `speakIfCan` takes `unknown` and casts to the members it wants to ask about — the runtime mirror of a structural check, which is all it can be, since a class method is not where a fresh object literal keeps one.",
         ]),
-        code: `function idOf(record) { return record.id; }
+        code: `function idOf(record: { id: number }) { return record.id; }
 const row = { id: 42, name: 'Ada', extra: 'ignored', nested: { a: 1 } };
 console.log('excess props ok:', idOf(row));
 console.log('excess still there:', row.extra);
 
-function Animal(sound) { this.sound = sound; }
-Animal.prototype.speak = function () { return 'says ' + this.sound; };
+class Animal {
+  constructor(private sound: string) {}
+  speak() { return 'says ' + this.sound; }
+}
 const dog = new Animal('woof');
 
-function speakIfCan(thing) {
-  return typeof thing.speak === 'function' ? thing.speak() : 'silent';
+function speakIfCan(thing: unknown) {
+  const maybe = thing as { speak?: () => string };
+  return typeof maybe.speak === 'function' ? maybe.speak() : 'silent';
 }
 console.log('prototype method via duck typing:', speakIfCan(dog));
 console.log('object literal, no speak:', speakIfCan({ sound: 'meow' }));
@@ -963,8 +1112,8 @@ console.log('own speak, no prototype needed:', speakIfCan({ speak: function () {
         tests: [],
         hints: [
           H('Nudge', ["`idOf` reads exactly one member. Does it care that `row` also has `name`, `extra`, and `nested`? Where does `dog.speak` actually live?"]),
-          H('Approach', ["`idOf` only ever touches `.id`; the rest of `row`'s members are along for the ride, untouched and unbothered. `speakIfCan` asks `typeof thing.speak === 'function'` — a property read that walks the prototype chain, so `dog.speak` is found on `Animal.prototype` exactly as if it were own. `{ sound: 'meow' }` has no `speak` anywhere in its chain, so it falls to `'silent'`."]),
-          H('Solution', ["Excess members never disqualify a structural match, and inherited members count as fully as own ones — `typeof thing.speak` cannot tell the difference, and neither can anything else at runtime."],
+          H('Approach', ["`idOf` only ever touches `.id`; the rest of `row`'s members are along for the ride, untouched and unbothered — passing it as a variable is what keeps the freshness rule out of the way. `speakIfCan` asks `typeof maybe.speak === 'function'` — a property read that walks the prototype chain, so `dog.speak` is found on `Animal.prototype` exactly as if it were own. `{ sound: 'meow' }` has no `speak` anywhere in its chain, so it falls to `'silent'`."]),
+          H('Solution', ["Excess members never disqualify a structural match, and inherited members count as fully as own ones — `typeof maybe.speak` cannot tell the difference, and neither can anything else at runtime. Class methods on the prototype are the everyday case."],
             `excess props ok: 42
 excess still there: ignored
 prototype method via duck typing: says woof
@@ -986,7 +1135,7 @@ own speak, no prototype needed: says hi`),
         'Predict where bad data crashes under any vs unknown',
       ],
       difficulty: 'intermediate',
-      runtime: 'worker-js',
+      runtime: 'typescript',
       tags: ['typescript', 'unknown', 'validation'],
     },
     lessonTitle: 'Validate at the boundary',
@@ -1028,12 +1177,19 @@ try {
 const u = hostile.user; // the unknown experience: guard before use
 console.log('boundary check:', u && typeof u === 'object' ? u.name : 'rejected');`,
     intro: {
-      key: 't-unknown.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the config that trusts the wire', fileLabel: 'parse-config.js',
+      key: 't-unknown.intro', version: 2, kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the config that trusts the wire', fileLabel: 'parse-config.ts',
       paras: P([
-        "`parseConfig` treats `JSON.parse`'s result as `any`: it dereferences whatever came off the wire. Feed it `'null'` or `'{}'` and it dies with a `TypeError` about `toLowerCase` — a crash that names the symptom, never the cause. Feed it a string port and it returns garbage without complaint.",
+        "`parseConfig` compiles — every line of it — because `JSON.parse` is declared to return `any` and `any` silences the checker for everything downstream. That clean type-check is the bug: feed it `'null'` or `'{}'` and it dies with a `TypeError` about `toLowerCase`, a crash that names the symptom and never the cause. Feed it a string port and it returns garbage without complaint.",
         "Make it a boundary. Valid input — an object with a string `host` and a number `port`, optional number `timeout` (default 5000) — returns `{ host, port, timeout }` with `host` lowercased. Everything else throws an `Error` whose message starts with `'bad config'`: bad JSON, non-objects (arrays included), wrong member types.",
+        "The move that makes the compiler your ally is one annotation: name the parsed value `unknown` instead of letting `any` through, and every dereference below becomes an error until you have earned it with a guard.",
       ]),
-      stub: `function parseConfig(json) {
+      stub: `interface Config {
+  host: string;
+  port: number;
+  timeout: number;
+}
+
+function parseConfig(json: string): Config {
   const config = JSON.parse(json);
   return {
     host: config.host.toLowerCase(),
@@ -1041,22 +1197,29 @@ console.log('boundary check:', u && typeof u === 'object' ? u.name : 'rejected')
     timeout: config.timeout || 5000,
   };
 }`,
-      solution: `function parseConfig(json) {
-  let raw;
+      solution: `interface Config {
+  host: string;
+  port: number;
+  timeout: number;
+}
+
+function parseConfig(json: string): Config {
+  let raw: unknown;
   try {
     raw = JSON.parse(json);
-  } catch (e) {
+  } catch {
     throw new Error('bad config: not valid JSON');
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     throw new Error('bad config: not an object');
   }
-  if (typeof raw.host !== 'string') throw new Error('bad config: host must be a string');
-  if (typeof raw.port !== 'number') throw new Error('bad config: port must be a number');
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.host !== 'string') throw new Error('bad config: host must be a string');
+  if (typeof obj.port !== 'number') throw new Error('bad config: port must be a number');
   return {
-    host: raw.host.toLowerCase(),
-    port: raw.port,
-    timeout: typeof raw.timeout === 'number' ? raw.timeout : 5000,
+    host: obj.host.toLowerCase(),
+    port: obj.port,
+    timeout: typeof obj.timeout === 'number' ? obj.timeout : 5000,
   };
 }`,
       tests: [
@@ -1068,46 +1231,48 @@ console.log('boundary check:', u && typeof u === 'object' ? u.name : 'rejected')
         T('a string port must throw, not flow through', `let msg = ''; try { parseConfig('{"host":"a","port":"80"}'); } catch (e) { msg = String(e.message || e); } assertEqual(msg.includes('bad config'), true, 'got: ' + msg);`),
       ],
       hints: [
-        H('Nudge', ["List what `JSON.parse` can legally return: objects, arrays, strings, numbers, booleans, `null`. How many of those survive `config.host.toLowerCase()`?"]),
-        H('Approach', ["Three layers, in order. First, wrap the parse so bad JSON becomes your error, not a raw `SyntaxError`. Second, reject anything that is not a plain object — `typeof null` and `typeof []` both answer `'object'`, so rule out `null` and arrays explicitly. Third, `typeof`-check each member before touching it. Throw `'bad config: ...'` at the first failure."]),
-        H('Solution', ["Every dereference now happens after the guard that licenses it — the runtime meaning of `unknown`. The string-port case matters most: the stub returned garbage silently, and silent garbage outlives any crash."],
-          `function parseConfig(json) {
-  let raw;
+        H('Nudge', ["List what `JSON.parse` can legally return: objects, arrays, strings, numbers, booleans, `null`. How many of those survive `config.host.toLowerCase()` — and why did the compiler not mention any of them?"]),
+        H('Approach', ["Three layers, in order. First, wrap the parse so bad JSON becomes your error, not a raw `SyntaxError`, and land it in a variable typed `unknown`. Second, reject anything that is not a plain object — `typeof null` and `typeof []` both answer `'object'`, so rule out `null` and arrays explicitly, then one `as Record<string, unknown>` to say what you are treating the survivor as. Third, `typeof`-check each member before touching it. Throw `'bad config: ...'` at the first failure."]),
+        H('Solution', ["Every dereference now happens after the guard that licenses it, and the checker enforces that order for you once the value is `unknown` rather than `any`. The string-port case matters most: the stub returned garbage silently, and silent garbage outlives any crash."],
+          `function parseConfig(json: string): Config {
+  let raw: unknown;
   try {
     raw = JSON.parse(json);
-  } catch (e) {
+  } catch {
     throw new Error('bad config: not valid JSON');
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     throw new Error('bad config: not an object');
   }
-  if (typeof raw.host !== 'string') throw new Error('bad config: host must be a string');
-  if (typeof raw.port !== 'number') throw new Error('bad config: port must be a number');
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.host !== 'string') throw new Error('bad config: host must be a string');
+  if (typeof obj.port !== 'number') throw new Error('bad config: port must be a number');
   return {
-    host: raw.host.toLowerCase(),
-    port: raw.port,
-    timeout: typeof raw.timeout === 'number' ? raw.timeout : 5000,
+    host: obj.host.toLowerCase(),
+    port: obj.port,
+    timeout: typeof obj.timeout === 'number' ? obj.timeout : 5000,
   };
 }`),
       ],
     },
     variants: [
       {
-        key: 't-unknown.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: where bad data crashes', fileLabel: 'read-only',
+        key: 't-unknown.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: where bad data crashes', fileLabel: 'read-only',
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "Compiled TypeScript, and it compiles clean — including `totalAny`, whose parameter is `any`. That is the whole demonstration: the checker had nothing to say about the line that crashes.",
           "One call throws — the `catch` decides what that prints.",
         ]),
-        code: `function totalAny(order) {
+        code: `function totalAny(order: any) {
   // JSON.parse's result, trusted as-is: the any experience.
   return order.items.length + ' items';
 }
-function totalChecked(order) {
-  if (order === null || typeof order !== 'object' || !Array.isArray(order.items)) {
-    return 'rejected at the boundary';
-  }
-  return order.items.length + ' items';
+function totalChecked(order: unknown) {
+  if (order === null || typeof order !== 'object') return 'rejected at the boundary';
+  const items = (order as { items?: unknown }).items;
+  if (!Array.isArray(items)) return 'rejected at the boundary';
+  return items.length + ' items';
 }
 
 console.log(totalAny(JSON.parse('{"items":[1,2,3]}')));
@@ -1117,7 +1282,7 @@ console.log(totalChecked(JSON.parse('null')));
 try {
   console.log(totalAny(JSON.parse('{"count":7}')));
 } catch (e) {
-  console.log('crashed deep:', e.name);
+  console.log('crashed deep:', (e as Error).name);
 }`,
         expected: [
           '3 items',
@@ -1129,8 +1294,8 @@ try {
         tests: [],
         hints: [
           H('Nudge', ["For `{\"count\":7}`: what is `order.items`, and what happens when you read `.length` off it?"]),
-          H('Approach', ["Both functions agree on well-shaped input. On `{count: 7}` the checked one returns its rejection string; the trusting one reads `.length` off `undefined` and throws a `TypeError`, so only the `catch` line prints. `null` is caught by the first guard clause."]),
-          H('Solution', ["Same hostile inputs, two fates: the boundary check answers politely, the blind dereference crashes — and the crash names the symptom (`TypeError`), not the cause."],
+          H('Approach', ["Both functions agree on well-shaped input. On `{count: 7}` the checked one returns its rejection string; the trusting one reads `.length` off `undefined` and throws a `TypeError`, so only the `catch` line prints. `null` is caught by the first guard clause. The `catch` binding is `unknown` under strict, which is why reading `.name` needs the cast."]),
+          H('Solution', ["Same hostile inputs, two fates: the boundary check answers politely, the blind dereference crashes — and the crash names the symptom (`TypeError`), not the cause. `any` bought a clean compile and nothing else."],
             `3 items
 2 items
 rejected at the boundary
@@ -1139,29 +1304,25 @@ crashed deep: TypeError`),
         ],
       },
       {
-        key: 't-unknown.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the guard that guards nothing', fileLabel: 'score-label.js',
+        key: 't-unknown.v2', version: 2, kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the guard that guards nothing', fileLabel: 'score-label.ts',
         paras: P([
-          "`scoreLabel` looks disciplined — there is a guard before the dereference. But the guard checks the wrong thing: `typeof data === 'object'` admits `null` and arrays, and it says nothing about `data.score` being a number. Three hostile-input tests crash straight through it.",
-          "Deepen the guard until it licenses exactly the dereference that follows: non-null, non-array object with a number `score`. Everything else returns `'invalid'` — never a throw.",
+          "`scoreLabel` looks disciplined — the parsed value is named `unknown`, and there is a guard before the dereference. But the guard checks the wrong thing, and because the value is `unknown` rather than `any` the compiler says so out loud: `typeof data === 'object'` still admits `null`, and it proves nothing about `data.score`.",
+          "Read the two diagnostics; between them they describe both hostile inputs the tests send. Deepen the guard until it licenses exactly the dereference that follows: non-null, non-array object with a number `score`. Everything else returns `'invalid'` — never a throw.",
         ]),
-        stub: `function scoreLabel(json) {
-  const data = JSON.parse(json);
+        stub: `function scoreLabel(json: string): string {
+  // JSON.parse hands back \`any\`; naming it \`unknown\` is the whole discipline
+  const data: unknown = JSON.parse(json);
   if (typeof data === 'object') {
     return 'score: ' + data.score.toFixed(1);
   }
   return 'invalid';
 }`,
-        solution: `function scoreLabel(json) {
-  const data = JSON.parse(json);
-  if (
-    data !== null &&
-    typeof data === 'object' &&
-    !Array.isArray(data) &&
-    typeof data.score === 'number'
-  ) {
-    return 'score: ' + data.score.toFixed(1);
-  }
-  return 'invalid';
+        solution: `function scoreLabel(json: string): string {
+  const data: unknown = JSON.parse(json);
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) return 'invalid';
+  const score = (data as { score?: unknown }).score;
+  if (typeof score !== 'number') return 'invalid';
+  return 'score: ' + score.toFixed(1);
 }`,
         tests: [
           T('labels a valid score', `assertEqual(scoreLabel('{"score":9.5}'), 'score: 9.5'); assertEqual(scoreLabel('{"score":7}'), 'score: 7.0');`),
@@ -1171,52 +1332,47 @@ crashed deep: TypeError`),
           T('arrays and primitives are invalid', `assertEqual(scoreLabel('[4]'), 'invalid', 'array'); assertEqual(scoreLabel('"hi"'), 'invalid', 'string');`),
         ],
         hints: [
-          H('Nudge', ["List the values that pass `typeof data === 'object'` but explode at `data.score.toFixed(1)`. The test names are that list."]),
-          H('Approach', ["A guard must license the exact dereference after it. `data.score.toFixed(1)` needs: `data` non-null (typeof lies about `null`), a real object (not an array), and `data.score` a number (`toFixed` on a string throws). Check all four; anything less is decoration."]),
-          H('Solution', ["The fixed guard reads as the dereference's preconditions, in order. This is `unknown` discipline in runtime form: the check before the touch, not a check near the touch."],
-            `function scoreLabel(json) {
-  const data = JSON.parse(json);
-  if (
-    data !== null &&
-    typeof data === 'object' &&
-    !Array.isArray(data) &&
-    typeof data.score === 'number'
-  ) {
-    return 'score: ' + data.score.toFixed(1);
-  }
-  return 'invalid';
+          H('Nudge', ["List the values that pass `typeof data === 'object'` but explode at `data.score.toFixed(1)`. The test names are that list, and the first diagnostic names the first entry."]),
+          H('Approach', ["A guard must license the exact dereference after it. `data.score.toFixed(1)` needs: `data` non-null (typeof lies about `null`), a real object (not an array), and `data.score` a number (`toFixed` on a string throws). Rejecting early — `if (bad) return 'invalid';` — leaves a narrowed value behind, and pulling `score` into its own variable lets one `typeof` check narrow it for the call."]),
+          H('Solution', ["The fixed guard reads as the dereference's preconditions, in order. This is `unknown` discipline in runtime form: the check before the touch, not a check near the touch — and with `unknown` the compiler refuses to compile anything less."],
+            `function scoreLabel(json: string): string {
+  const data: unknown = JSON.parse(json);
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) return 'invalid';
+  const score = (data as { score?: unknown }).score;
+  if (typeof score !== 'number') return 'invalid';
+  return 'score: ' + score.toFixed(1);
 }`),
         ],
       },
       {
-        key: 't-unknown.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the wrong parsed shape, two ways to fail', fileLabel: 'read-only',
+        key: 't-unknown.v3', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: the wrong parsed shape, two ways to fail', fileLabel: 'read-only',
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "Not every wrong shape crashes. Some fail loud, some fail quiet — track which is which.",
+          "Compiled TypeScript. The two blind functions type-check because `JSON.parse` returns `any`; the two guarded ones name the parsed value `unknown` and narrow it first. Not every wrong shape crashes — track which is which.",
         ]),
-        code: `function priceBlind(json) {
+        code: `function priceBlind(json: string) {
   const data = JSON.parse(json);
   return data.toFixed(2);
 }
-function priceGuarded(json) {
-  const data = JSON.parse(json);
+function priceGuarded(json: string) {
+  const data: unknown = JSON.parse(json);
   return typeof data === 'number' ? data.toFixed(2) : 'rejected: not a number';
 }
 console.log('blind, given a number:', priceBlind('9.5'));
 try {
   console.log('blind, given an array:', priceBlind('[1,2,3]'));
 } catch (e) {
-  console.log('blind crashed:', e.name);
+  console.log('blind crashed:', (e as Error).name);
 }
 console.log('guarded, given an array:', priceGuarded('[1,2,3]'));
 
-function countBlind(json) {
+function countBlind(json: string) {
   const data = JSON.parse(json);
   return data.length;
 }
-function countGuarded(json) {
-  const data = JSON.parse(json);
+function countGuarded(json: string) {
+  const data: unknown = JSON.parse(json);
   return Array.isArray(data) ? data.length : 'rejected: not an array';
 }
 console.log('blind, given an array:', countBlind('[1,2,3]'));
@@ -1234,7 +1390,7 @@ console.log('guarded, given a number:', countGuarded('9.5'));`,
         hints: [
           H('Nudge', ["Arrays have no `.toFixed`; numbers have no `.length`. One of those reads throws, the other just answers `undefined`. Which is which?"]),
           H('Approach', ["`priceBlind` assumes a number: an array has no `toFixed` method, so calling it throws a `TypeError`, caught by the `try`. `countBlind` assumes an array: a number simply has no `length` property, so the read succeeds and quietly returns `undefined` — no crash at all. Both guarded versions check first and reject by name instead of guessing."]),
-          H('Solution', ["Two different failure shapes for the same mistake: a missing *method* throws, a missing *property* just answers `undefined`. Only the boundary check catches both the same way."],
+          H('Solution', ["Two different failure shapes for the same mistake: a missing *method* throws, a missing *property* just answers `undefined`. Only the boundary check catches both the same way — and only `unknown` makes writing it non-optional."],
             `blind, given a number: 9.50
 blind crashed: TypeError
 guarded, given an array: rejected: not a number
@@ -1244,29 +1400,30 @@ guarded, given a number: rejected: not an array`),
         ],
       },
       {
-        key: 't-unknown.v4', kind: 'predict', kindLabel: 'predict output', title: 'Predict: two levels deep into unvalidated JSON', fileLabel: 'read-only',
+        key: 't-unknown.v4', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: two levels deep into unvalidated JSON', fileLabel: 'read-only',
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "One call throws — the `catch` decides what that prints.",
+          "`readBlind` trusts two levels deep on an `any`; `readGuarded` walks the same path one `unknown` at a time. One call throws — the `catch` decides what that prints.",
         ]),
-        code: `function readBlind(json) {
+        code: `function readBlind(json: string) {
   const data = JSON.parse(json);
   return data.a.b; // trusts two levels deep
 }
-function readGuarded(json) {
-  const data = JSON.parse(json);
-  if (data === null || typeof data !== 'object' || typeof data.a !== 'object' || data.a === null) {
-    return 'rejected: missing a';
-  }
-  if (typeof data.a.b === 'undefined') return 'rejected: missing a.b';
-  return data.a.b;
+function readGuarded(json: string) {
+  const data: unknown = JSON.parse(json);
+  if (data === null || typeof data !== 'object') return 'rejected: missing a';
+  const a = (data as { a?: unknown }).a;
+  if (a === null || typeof a !== 'object') return 'rejected: missing a';
+  const b = (a as { b?: unknown }).b;
+  if (typeof b === 'undefined') return 'rejected: missing a.b';
+  return b;
 }
 console.log('blind, full shape:', readBlind('{"a":{"b":7}}'));
 try {
   console.log('blind, a is missing:', readBlind('{"c":1}'));
 } catch (e) {
-  console.log('deep crash:', e.name);
+  console.log('deep crash:', (e as Error).name);
 }
 console.log('guarded, a is missing:', readGuarded('{"c":1}'));
 console.log('guarded, a present but b missing:', readGuarded('{"a":{}}'));
@@ -1282,12 +1439,45 @@ console.log('guarded, full shape:', readGuarded('{"a":{"b":7}}'));`,
         hints: [
           H('Nudge', ["`{\"c\":1}` has no `a`. What is `data.a`, and what happens when you read `.b` off that?"]),
           H('Approach', ["Reading `data.a.b` is two dereferences, and only the full shape survives both. When `a` is missing, `data.a` is `undefined`, and reading `.b` off `undefined` throws — one level further than a single missing property would. The guarded version checks each level before touching the next, so it can name exactly which level failed."]),
-          H('Solution', ["A nested read fails two levels deep with a single crash that names neither level. A boundary check walks the same path one member at a time, so it can say precisely which member was missing."],
+          H('Solution', ["A nested read fails two levels deep with a single crash that names neither level. A boundary check walks the same path one member at a time, so it can say precisely which member was missing — and `unknown` is what forces each step to be written."],
             `blind, full shape: 7
 deep crash: TypeError
 guarded, a is missing: rejected: missing a
 guarded, a present but b missing: rejected: missing a.b
 guarded, full shape: 7`),
+        ],
+      },
+      {
+        key: 't-unknown.v5', kind: 'fix', kindLabel: 'fix the types', title: 'Make the checker demand the guard', fileLabel: 'read-port.ts',
+        ts: {
+          checks: [
+            { kind: 'diagnostic', code: 18046, label: "type-check: the unguarded read is now an error (TS18046)" },
+          ],
+        },
+        paras: P([
+          "This challenge is graded by a *diagnostic*, not by a test run: passing means the compiler refuses the dereference, and refuses it for the right reason. There are no runtime tests — the point is that the failure moves from production to the keyboard.",
+          "`readPort` compiles today and ships a `TypeError` to whoever sends a payload without a `port`. Nothing about the code is wrong-looking; the annotation is what turned the checker off.",
+          "Change the one annotation that makes the read below illegal — the type that means the same ignorance as `any` but refuses to act on it. Do not add the guard: the diagnostic is the deliverable, and `'data' is of type 'unknown'` is exactly the sentence a boundary check gets written in response to.",
+        ]),
+        stub: `function readPort(json: string): number {
+  // JSON.parse is declared to return \`any\`, and this annotation keeps it that
+  // way — every dereference below is allowed, none of them is checked
+  const data: any = JSON.parse(json);
+  return data.port;
+}`,
+        solution: `function readPort(json: string): number {
+  const data: unknown = JSON.parse(json);
+  return data.port;
+}`,
+        tests: [],
+        hints: [
+          H('Nudge', ["One word changes. Which type says 'I do not know what this is' *and* makes the compiler hold you to it?"]),
+          H('Approach', ["`any` and `unknown` describe the same ignorance. `any` lets `data.port` through untouched; `unknown` allows you to hold, pass, and compare the value but not to reach into it, so the member access becomes error TS18046 naming the variable."]),
+          H('Solution', ["`const data: unknown = JSON.parse(json);` — that is the entire change, and the error it produces is the feature. In a real file the next commit narrows `data` with a `typeof` check until the error goes away, which is how the guard gets written instead of skipped."],
+            `function readPort(json: string): number {
+  const data: unknown = JSON.parse(json);
+  return data.port;
+}`),
         ],
       },
     ],

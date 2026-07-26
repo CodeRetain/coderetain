@@ -5,7 +5,7 @@
 | JavaScript | 6 | 26 | 20 | 13 |
 | React | 6 | 26 | 20 | 14 |
 | Vue | 6 | 26 | 20 | 14 |
-| TypeScript | 5 | 22 | 17 | 12 |
-| **Total** | **23** | **100** | **77** | **53** |
+| TypeScript | 5 | 24 | 19 | 12 |
+| **Total** | **23** | **102** | **79** | **53** |
 
-Each concept is a lesson, one intro challenge, and 3–4 review variants. Content version 2.
+Each concept is a lesson, one intro challenge, and 3–5 review variants. Content version 2.

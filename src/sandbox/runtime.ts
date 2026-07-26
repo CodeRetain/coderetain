@@ -1,4 +1,4 @@
-import type { NamedTest, RuntimeId, TestResult, TsSpec } from "../types";
+import type { CodeDiagnostic, NamedTest, RuntimeId, TestResult, TsSpec } from "../types";
 
 // The grading protocol every runtime implements. The store grades items only
 // through this interface; which adapter an item gets is named by its concept's
@@ -33,6 +33,9 @@ export interface RunSpec {
  * load); `timeout` means execution was terminated at its budget; `results`
  * carries per-check outcomes in tests mode (type-level checks first for the
  * typescript runtime); `ok`/`logs`/`error` describe an exec-mode run.
+ * `diagnostics` is what a compiling runtime found in the learner's own file —
+ * absent under worker-js, empty when the code compiled clean. The editor draws
+ * it inline; the dock prints it inside the failing type-check row.
  */
 export interface RunResult {
   ok?: boolean;
@@ -41,6 +44,7 @@ export interface RunResult {
   results?: TestResult[];
   timeout?: boolean;
   fatal?: string;
+  diagnostics?: CodeDiagnostic[];
 }
 
 export interface RuntimeAdapter {

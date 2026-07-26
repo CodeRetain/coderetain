@@ -1,11 +1,12 @@
 // Browser shell of the TypeScript compiler: gradeTs behind postMessage, built
-// by Vite as its own chunk (dist/ts-worker.js) that only loads when a
+// by Vite as its own chunk (dist/ts-worker-<hash>.js) that only loads when a
 // typescript-runtime item starts. This worker never executes learner code —
 // it parses, checks, and emits only — so unlike /sandbox-worker.js it gets no
-// eval allowance: its deploy CSP is default-src 'none' with nothing added
-// (public/_headers, vercel.json). The global shadowing below is the same
-// defense-in-depth the sandbox worker uses; the compiler needs no I/O because
-// its lib files ship inside this chunk (libs.ts).
+// eval allowance: its deploy CSP is default-src 'none' with nothing added,
+// and the content hash lets it cache forever (public/_headers and vercel.json
+// match the whole /ts-worker-* family). The global shadowing below is the
+// same defense-in-depth the sandbox worker uses; the compiler needs no I/O
+// because its lib files ship inside this chunk (libs.ts).
 import { gradeTs } from "./grade";
 import type { TsSpec } from "../../types";
 

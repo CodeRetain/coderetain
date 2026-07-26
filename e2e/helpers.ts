@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import { CONCEPTS } from "../src/content/concepts";
 import type { Concept, EditorItem, MemoryState, PredictItem } from "../src/types";
@@ -102,6 +103,22 @@ export async function storedMemory(page: Page, conceptId: string): Promise<Memor
   const m = snap.mem[conceptId];
   expect(m, `no persisted memory for '${conceptId}'`).toBeTruthy();
   return m;
+}
+
+/**
+ * The built TypeScript compiler worker's URL path. Its filename carries a
+ * content hash (vite.config.ts), so the specs read it out of the artifact they
+ * are running against rather than hard-coding a name that changes every time
+ * the compiler chunk does.
+ */
+export function tsWorkerPath(): string {
+  const built = readdirSync(new URL("../dist", import.meta.url)).filter((f) =>
+    /^ts-worker-[^/]+\.js$/.test(f),
+  );
+  if (built.length !== 1) {
+    throw new Error(`expected exactly one dist/ts-worker-*.js, found ${built.length}: ${built.join(", ")}`);
+  }
+  return "/" + built[0];
 }
 
 /** Home → due banner → the review challenge for the seeded concept. */

@@ -36,9 +36,13 @@
 
 Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
 
-- [ ] convert the remaining four TS concepts (closures of `t-narrow` pattern) to
+- [x] convert the remaining four TS concepts (closures of `t-narrow` pattern) to
       the real `typescript` runtime; add `diagnostic`-expectation content items;
       in-editor diagnostics (dock-only today); hash + immutable-cache ts-worker.js
+      — all five TS concepts compile under strict now, two items are graded by a
+      diagnostic alone, markers render inline via @codemirror/lint, and the
+      worker is `/ts-worker-<hash>.js` with a one-year immutable cache. Markers
+      still only refresh on a run; see docs/REVIEW-FIXES-LOG.md session 6
 - [ ] real React/Vue runtime adapters (`dom`, `react`, `vue`) behind the
       RuntimeAdapter protocol — iframe/real-package grading for production-facing
       exercises; keep plain-JS models for demonstrations only

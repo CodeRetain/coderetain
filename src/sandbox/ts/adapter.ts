@@ -40,12 +40,15 @@ export class TypeScriptAdapter implements RuntimeAdapter {
   async execute(code: string, spec: RunSpec): Promise<RunResult> {
     const reply = await this.deps.compile(code, spec.ts, spec.fileName);
     if (reply.fatal) return { fatal: reply.fatal };
+    // every non-fatal path carries the diagnostics, clean runs included: an
+    // empty list is what clears the editor's markers from the previous run
+    const diagnostics = reply.diagnostics;
 
     if (spec.mode === "exec") {
       if (!reply.typesOk) {
-        return { ok: false, logs: [], error: reply.diagnostics.map((d) => d.formatted).join("\n") };
+        return { ok: false, logs: [], error: diagnostics.map((d) => d.formatted).join("\n"), diagnostics };
       }
-      return this.deps.runJs({ mode: "exec", code: reply.emitted ?? "" });
+      return { ...(await this.deps.runJs({ mode: "exec", code: reply.emitted ?? "" })), diagnostics };
     }
 
     const tests = spec.tests ?? [];
@@ -53,6 +56,7 @@ export class TypeScriptAdapter implements RuntimeAdapter {
       // type errors = fail, diagnostics shown; runtime checks are reported
       // as skipped, never executed
       return {
+        diagnostics,
         results: [
           ...reply.checks,
           ...tests.map((t) => ({ name: t.name, pass: false, error: NOT_RUN_TYPE_ERRORS })),
@@ -60,8 +64,8 @@ export class TypeScriptAdapter implements RuntimeAdapter {
       };
     }
     const run = await this.deps.runJs({ mode: "tests", code: reply.emitted ?? "", tests });
-    if (run.fatal || run.timeout) return run;
-    return { results: [...reply.checks, ...(run.results ?? [])] };
+    if (run.fatal || run.timeout) return { ...run, diagnostics };
+    return { diagnostics, results: [...reply.checks, ...(run.results ?? [])] };
   }
 
   dispose(): void {

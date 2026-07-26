@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { onIdle } from "../lib/idle";
+import type { CodeDiagnostic } from "../types";
 
 // CM6 plus the lezer parsers is the largest single thing the app depends on and
 // only the challenge screen ever shows an editor, so ./codemirror is a chunk of
@@ -32,12 +33,22 @@ export function useWarmEditor(when = true): void {
   }, [when]);
 }
 
+/** Draw diagnostics through the lazy chunk, so @codemirror/lint never reaches
+ * the entry bundle. A null view is the pre-load state and simply has nothing to
+ * mark yet; the create path redraws once it has one. */
+function draw(view: EditorView | null, diagnostics: readonly CodeDiagnostic[]): void {
+  if (!view) return;
+  void loadEditor().then(({ applyDiagnostics }) => applyDiagnostics(view, diagnostics));
+}
+
 interface Args {
   itemKey: string;
   epoch: number;
   doc: string;
   /** TypeScript-runtime items get the TS dialect for correct highlighting. */
   typescript?: boolean;
+  /** Compiler diagnostics from the last graded run, drawn inline. */
+  diagnostics: readonly CodeDiagnostic[];
   onRun: () => void;
   onChange: (doc: string) => void;
 }
@@ -45,13 +56,13 @@ interface Args {
 // Owns the CM6 instance lifecycle: recreate when the active item (or a reset)
 // changes, tear down on unmount. Keeps the "which key is mounted" bookkeeping
 // the prototype did by hand in one place.
-export function useCodeMirror({ itemKey, epoch, doc, typescript, onRun, onChange }: Args) {
+export function useCodeMirror({ itemKey, epoch, doc, typescript, diagnostics, onRun, onChange }: Args) {
   const parent = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const [failed, setFailed] = useState(false);
   // latest callbacks without re-instantiating the editor every render
-  const cbs = useRef({ onRun, onChange, doc });
-  cbs.current = { onRun, onChange, doc };
+  const cbs = useRef({ onRun, onChange, doc, diagnostics });
+  cbs.current = { onRun, onChange, doc, diagnostics };
 
   useEffect(() => {
     let dropped = false;
@@ -65,6 +76,9 @@ export function useCodeMirror({ itemKey, epoch, doc, typescript, onRun, onChange
           onRun: () => cbs.current.onRun(),
           onChange: (d) => cbs.current.onChange(d),
         });
+        // the editor arrives after the run that produced them on a cold chunk
+        // fetch, so draw whatever is current instead of waiting for the next run
+        draw(view.current, cbs.current.diagnostics);
       })
       .catch(() => {
         // a dead chunk fetch and a constructor throw are the same story to the
@@ -78,6 +92,13 @@ export function useCodeMirror({ itemKey, epoch, doc, typescript, onRun, onChange
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemKey, epoch]);
+
+  // Push the last run's diagnostics into the view. A view can only exist once
+  // the chunk resolved, so the cached promise is already settled here and the
+  // markers land in the same task.
+  useEffect(() => {
+    draw(view.current, diagnostics);
+  }, [diagnostics, itemKey, epoch]);
 
   return { parent, failed };
 }

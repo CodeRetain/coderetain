@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { editorItemByKey, replaceEditorCode, runAndExpect } from "./helpers";
+import { editorItemByKey, replaceEditorCode, runAndExpect, tsWorkerPath } from "./helpers";
 
 // The sandbox design only exists under the deployed response headers: eval
 // scoped to /sandbox-worker.js, none for the compiler worker, none for the
@@ -24,9 +24,12 @@ test("preview serves the deployed per-path CSP", async ({ request }) => {
     "default-src 'none'; script-src 'unsafe-eval'",
   );
 
-  const tsWorker = await request.get("/ts-worker.js");
+  // the compiler worker's name is content-hashed, so the per-path rules have
+  // to match the family — and the hash is what earns the immutable cache
+  const tsWorker = await request.get(tsWorkerPath());
   expect(tsWorker.headers()["content-type"]).toContain("javascript");
   expect(tsWorker.headers()["content-security-policy"]).toBe("default-src 'none'");
+  expect(tsWorker.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
 });
 
 test("worker-js grading runs under the production CSP", async ({ page }) => {

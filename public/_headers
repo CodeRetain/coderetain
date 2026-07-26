@@ -13,10 +13,13 @@
 
 # The TypeScript compiler worker parses, checks, and emits — it never executes
 # learner code, so unlike the sandbox worker it gets no eval allowance, and it
-# needs no network: its lib files ship inside the chunk.
-/ts-worker.js
+# needs no network: its lib files ship inside the chunk. The name carries a
+# content hash (vite.config.ts), so the rule matches the family and the file
+# is safe to cache forever.
+/ts-worker-*
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'none'
+  Cache-Control: public, max-age=31536000, immutable
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
