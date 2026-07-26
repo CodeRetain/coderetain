@@ -1,6 +1,11 @@
 import { expect, type Page } from "@playwright/test";
 import { CONCEPTS } from "../src/content/concepts";
-import type { Concept, EditorItem } from "../src/types";
+import type { Concept, EditorItem, MemoryState, PredictItem } from "../src/types";
+
+/** The one localStorage key the whole app persists its snapshot under. */
+export const STORAGE_KEY = "coderetain-v1";
+/** The append-only review history, versioned separately from the snapshot. */
+export const LOG_KEY = "coderetain-log-v1";
 
 // Shared plumbing for the e2e specs. Content comes straight from the registry
 // (the same import the app builds from), so specs never carry a copied stub or
@@ -25,23 +30,37 @@ export function editorItemByKey(key: string): EditorItem {
   throw new Error(`no item '${key}' in the registry`);
 }
 
+/** Predict item (has code/expected) by its item key. */
+export function predictItemByKey(key: string): PredictItem {
+  for (const c of CONCEPTS) {
+    for (const it of [c.intro, ...c.variants]) {
+      if (it.key === key) {
+        if (it.kind !== "predict") throw new Error(`item '${key}' is not a predict`);
+        return it;
+      }
+    }
+  }
+  throw new Error(`no item '${key}' in the registry`);
+}
+
 /**
  * Seed a snapshot where one concept is due for review, before the app boots.
  * Guarded so a reload later in the test keeps whatever the app wrote instead
  * of re-seeding over it. vNext picks the variant a review will serve
- * (variants[vNext % variants.length]).
+ * (variants[vNext % variants.length]); `relearn` puts the concept in the
+ * post-lapse state a corrective review has to clear.
  */
 export async function seedReviewDue(
   page: Page,
   conceptId: string,
-  opts: { vNext?: number; stability?: number } = {},
+  opts: { vNext?: number; stability?: number; relearn?: boolean; lapses?: number } = {},
 ): Promise<void> {
   await page.addInitScript(
     (seed) => {
       try {
-        if (localStorage.getItem("coderetain-v1")) return;
+        if (localStorage.getItem(seed.key)) return;
         localStorage.setItem(
-          "coderetain-v1",
+          seed.key,
           JSON.stringify({
             v: 2,
             mem: {
@@ -50,8 +69,9 @@ export async function seedReviewDue(
                 difficulty: 0.3,
                 dueAt: Date.now() - 5 * 60_000,
                 reps: 2,
-                lapses: 0,
+                lapses: seed.lapses,
                 vNext: seed.vNext,
+                relearn: seed.relearn,
               },
             },
             clockOffset: 0,
@@ -63,8 +83,25 @@ export async function seedReviewDue(
         /* opaque origin (about:blank) — nothing to seed there */
       }
     },
-    { id: conceptId, vNext: opts.vNext ?? 1, stability: opts.stability ?? 4 },
+    {
+      key: STORAGE_KEY,
+      id: conceptId,
+      vNext: opts.vNext ?? 1,
+      stability: opts.stability ?? 4,
+      relearn: opts.relearn ?? false,
+      lapses: opts.lapses ?? 0,
+    },
   );
+}
+
+/** The persisted memory record for one concept, read back out of the browser. */
+export async function storedMemory(page: Page, conceptId: string): Promise<MemoryState> {
+  const raw = await page.evaluate((k) => localStorage.getItem(k), STORAGE_KEY);
+  expect(raw, "the app should have persisted a snapshot").not.toBeNull();
+  const snap = JSON.parse(raw as string) as { mem: Record<string, MemoryState> };
+  const m = snap.mem[conceptId];
+  expect(m, `no persisted memory for '${conceptId}'`).toBeTruthy();
+  return m;
 }
 
 /** Home → due banner → the review challenge for the seeded concept. */
@@ -78,15 +115,33 @@ export async function startDueReview(page: Page): Promise<void> {
  * Replace the whole CodeMirror buffer. Select-all plus a synthetic paste event
  * goes through CM's own input path (the DOM has no textarea to fill), then the
  * longest line is asserted back out of the rendered document.
+ *
+ * `focusOnly` skips the click and focuses the contenteditable directly: at
+ * 320px the editor sits inside two nested scroll containers, and a
+ * center-point click lands on whatever the outer container has scrolled over
+ * it. Focus is the same entry point CodeMirror gets from a tap, minus the
+ * hit-testing — everything after it is identical, so the run is still graded
+ * from a buffer the editor itself accepted.
  */
-export async function replaceEditorCode(page: Page, code: string): Promise<void> {
+export async function replaceEditorCode(
+  page: Page,
+  code: string,
+  opts: { focusOnly?: boolean } = {},
+): Promise<void> {
   const content = page.locator(".cm-content");
-  await content.click();
+  if (opts.focusOnly) await content.focus();
+  else await content.click();
   await page.keyboard.press("ControlOrMeta+a");
   await content.evaluate((el, text) => {
     const data = new DataTransfer();
     data.setData("text/plain", text);
-    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    const ev = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    // Firefox drops the clipboardData init member (it reads back null), so
+    // CodeMirror would fall through to its capture-paste path and land an
+    // empty document. An own property shadows the prototype getter in every
+    // engine, so all three browsers see the same DataTransfer.
+    Object.defineProperty(ev, "clipboardData", { value: data });
+    el.dispatchEvent(ev);
   }, code);
   const probe = code
     .split("\n")
