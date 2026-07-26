@@ -26,7 +26,7 @@ the in-app privacy page for exactly what's collected.
 
 ## What's in it
 
-23 concepts across 4 tracks, 100 graded items. These numbers are generated from
+23 concepts across 4 tracks, 102 graded items. These numbers are generated from
 the content registry (`npm run generate:counts` →
 `src/content/counts.generated.ts` and `docs/counts.generated.md`); a test fails
 if this section drifts from the registry.
@@ -36,10 +36,10 @@ if this section drifts from the registry.
 | JavaScript | 6 | 26 | six mechanics treated in depth — closures, array-method contracts, promises & microtasks, `this`, coercion, hoisting/TDZ |
 | React | 6 | 26 | starter set: hooks, renders, and the closure problem in a new outfit |
 | Vue | 6 | 26 | starter set: refs, reactivity, and where it silently disconnects |
-| TypeScript | 5 | 22 | starter set: what the types actually do at runtime |
+| TypeScript | 5 | 24 | starter set: what the types actually do at runtime, graded by the real compiler |
 
-Each concept is a lesson, one intro challenge, and 3–4 review variants; 53 of
-the 100 items are predict-the-output. CSS, HTML, and accessibility tracks exist
+Each concept is a lesson, one intro challenge, and 3–5 review variants; 53 of
+the 102 items are predict-the-output. CSS, HTML, and accessibility tracks exist
 only as outlines — grading them needs a DOM harness, which is a different
 engine.
 

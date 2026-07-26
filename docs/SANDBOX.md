@@ -21,10 +21,13 @@ talks to a worker directly; a concept's `meta.runtime` names its adapter.
 The typescript runtime grades type-level outcomes — expected diagnostic codes
 (or none), inferred types of named declarations via the checker's
 type-to-string, emitted-JS characteristics — and shows diagnostics the way an
-editor would: `label-of.ts(3,36): error TS2769: …`. Type errors are a failed
-run: runtime tests report "not run — fix the type errors first" and nothing
-executes. Its compiler worker differs from the sandbox worker in two audited
-ways:
+editor would: `label-of.ts(3,36): error TS2769: …`, in the results dock and as
+inline markers in the editor itself. Type errors are a failed run: runtime
+tests report "not run — fix the type errors first" and nothing executes. All
+five TypeScript concepts run on it; two items (`t-exhaust.v4`, `t-unknown.v5`)
+are graded by a `diagnostic` expectation alone and carry no runtime tests —
+their whole point is that the compiler refuses. Its compiler worker differs
+from the sandbox worker in two audited ways:
 
 - `/ts-worker.js` is Vite-built (compiler plus its bundled ES lib files,
   ~4.2 MB raw / ~1.0 MB gzipped), **lazy**: fetched the first time a
@@ -53,7 +56,7 @@ adapter; the protocol, the store, and this table's discipline don't change.
 | No state leaks between submissions | A fresh `new Worker(url)` per run, terminated on every exit path | `src/sandbox/runner.ts` — `finish()` always terminates |
 | Challenge code can't reach the network | `self.fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `indexedDB`, `caches` are set to `undefined` before user code runs, **and** the worker's own deploy CSP is `default-src 'none'` — no `connect-src` at all inside the sandbox scope | `src/sandbox/hardening.test.ts`; `public/_headers` |
 | A logging loop can't freeze the UI | `mkConsole` caps output at 500 lines and 2000 chars per line, then says it truncated | `src/sandbox/hardening.test.ts` |
-| Content stays calibrated | Every one of the 100 graded items is executed on each test run: stub must fail, solution must pass, predict output must match (the count itself is generated — see `docs/counts.generated.md`) | `src/sandbox/selftest.test.ts` |
+| Content stays calibrated | Every one of the 102 graded items is executed on each test run: stub must fail, solution must pass, predict output must match (the count itself is generated — see `docs/counts.generated.md`) | `src/sandbox/selftest.test.ts` |
 
 ## The two layers, and why both
 
