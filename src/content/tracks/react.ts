@@ -134,8 +134,8 @@ effectFromRender0();`,
   return () => clearInterval(id);
 }, []); // never replaced -- the counter reaches 1 and sticks` },
       "The events are fine; the closure is just old. Three honest exits. If the callback only writes state, switch to the functional updater: `setCount((c) => c + 1)` reads nothing from the closure — React supplies the current value at apply time. If the callback must read state, the closure itself has to be replaced: put the value in the deps array and let cleanup-plus-re-run swap in a fresh one on every change.",
-      "The third exit is for reading without resubscribing: `useEffectEvent` (stable since React 19.2). Wrap the reading callback in an Effect Event and call it from inside the effect — an Effect Event always sees the latest committed values, and it never goes in the deps array, so the mount-only subscription stays mount-only while its callback stops being frozen. It exists for exactly this seam — an effect-fired callback that needs current values — not as a general licence to hide things from deps.",
-      "For every callback that outlives its render, decide which vintage of values it may see. Writing state: updater, keep the deps tight. Reading state: name it in the deps and pay the re-run — or wrap the reader in `useEffectEvent` when tearing down the subscription is the cost you're avoiding. What you may not do is read the past and call it current.",
+      "The third exit is for reading without resubscribing: `useEffectEvent` (stable since React 19.2). Wrap the reading callback in an Effect Event and call it from inside the effect — an Effect Event always sees the latest committed values, and it never goes in the deps array, so the mount-only subscription stays mount-only while its callback stops being frozen. It exists for exactly this seam — an effect-fired callback that needs current values — not as a general license to hide things from deps.",
+      "For every callback that outlives its render, decide which vintage of values it may see. Writing state: updater, keep the deps tight. Reading state: name it in the deps and pay the re-run — or, when the cost you are trying to avoid is tearing the subscription down and rebuilding it, wrap the reader in `useEffectEvent` instead. What you may not do is read the past and call it current.",
     ]),
     example: `// One render of a component, reduced to plain closures.
 function mountEffect(count, setCount) {
@@ -641,7 +641,7 @@ useEffect(() => {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "`config` is a fresh object literal, rebuilt inside the component on every render — but its contents never change. `stash` is declared once, outside the component, and this script writes into its field directly, in place, between renders, so the same object is passed as the dep every time. `Object.is` only ever compares the dep slot itself, never what is stored inside it.",
+          "`config` is a fresh object literal, rebuilt inside the component on every render — but its contents never change. `stash` is the mirror image: it is declared once, outside the component, and between renders this script writes into its field in place. That means the dep slot holds the same object every time, even after the contents change. `Object.is` only ever compares the dep slot itself, never what is stored inside it.",
         ]),
         code: MINI_SE + `
 
@@ -971,7 +971,7 @@ renders after the next rerender: 3`),
     },
     lessonTitle: 'Three kinds of box',
     lessonBody: L([
-      { model: "Two questions sort every value: does it survive the next render, and does writing it cause one. Local: no/no. State: yes/yes. Ref: yes/no — and the no is the trap." },
+      { model: "Two questions sort every value: does it survive the next render, and does writing to it cause a render? Local: no/no. State: yes/yes. Ref: yes/no — and that second no is the trap." },
       "A component has three places to keep a value. A plain local survives nothing — the body re-runs and rebuilds it. State survives and re-renders: the setter queues a render, and the next call of the body sees the new value. A ref survives and stays silent: `ref.current = x` takes effect immediately, and React is not told:",
       { code: `const renders = useRef(0);   // same { current } object, every render
 renders.current += 1;        // immediate -- and invisible to React
@@ -1065,7 +1065,7 @@ r.rerender();`,
         hints: [
           H('Nudge', ["Three boxes: `renders` (a ref), `local`, and `v` (state). Which write in the script is the only one that does not cause a render?"]),
           H('Approach', ["`bumpRef` writes the ref: silent, no render line — but the `+100` is not lost. `setV` renders: the ref shows 1 + 100 + 1 = 102 and the local rebuilds to 1. `rerender()` runs the body once more: 103."]),
-          H('Solution', ["The ref accumulates across renders (1, 102, 103) and its mutation alone never renders; the local is 1 every single time; only state and `rerender()` run the body."],
+          H('Solution', ["The ref accumulates across renders (1, 102, 103), and mutating it never triggers a render on its own; the local is 1 every single time; only `setV` and `rerender()` run the body."],
             `render 1: local = 1 v = a
 after bumpRef: nothing re-rendered
 render 102: local = 1 v = b
@@ -1196,7 +1196,7 @@ cleanup();                      // deps changed: cleanup N first...
 cleanup = setup('general');     // ...then effect run, render N+1
 cleanup();                      // unmount`,
         expected: ['subscribe lobby', 'unsubscribe lobby', 'subscribe general', 'unsubscribe general'] },
-      "Old subscription out before the new one in, never two live setups from the same effect, nothing surviving unmount. With several effects in one component, all due cleanups run first, then the setups, each pass in hook order.",
+      "Three guarantees follow from that schedule: the old subscription goes out before the new one comes in, a single effect never has two live setups at once, and nothing survives unmount. With several effects in one component, all due cleanups run first, then all the setups, each pass in hook order.",
       { pitfall: "The leak is the default", paras: [
         "`subscribe` without returning the unsubscribe means every re-run stacks one more live subscription and unmount abandons them all. It passes every quick test — one mount, no changes — and surfaces later as double-fired handlers and counts that drift.",
       ] },
@@ -1470,7 +1470,7 @@ setup B 2`),
     lessonBody: L([
       { model: "`useMemo` trades a deps comparison for a recompute — buying skipped work, or a stable reference for some downstream `Object.is` to trust." },
       "`useMemo(fn, deps)` calls `fn` during render and keeps the result. On later renders React compares deps slot by slot with `Object.is`: all equal hands back the cached value — the same reference, zero calls — and any change runs `fn` again and replaces the cache.",
-      "That buys two different things. Skipped work is the obvious one: an expensive derive stops re-running on renders that did not touch its inputs. The subtler one is stable identity — because without the memo, doing the same work twice does not give you the same answer twice. Decide both lines, then reveal:",
+      "That buys two different things. Skipped work is the obvious one: an expensive derive stops re-running on renders that did not touch its inputs. The subtler one is stable identity — because without the memo, running the same computation twice gives you two different references, even when the contents are identical. Decide both lines, then reveal:",
       { code: `const rows = [{ active: true }, { active: false }];
 const a = rows.filter((r) => r.active); // render N
 const b = rows.filter((r) => r.active); // render N+1, same work
@@ -1481,7 +1481,7 @@ console.log('Object.is(a, b) ->', Object.is(a, b));`,
       { pitfall: "A memo with literal deps is no memo", paras: [
         "The failure modes are symmetric. Deps too narrow: a stale value served after an input changed. Deps that are fresh references — an object literal in the deps array — recompute on every render; the memo moved the churn one hook up and bought nothing.",
       ] },
-      "And be clear about what `useMemo` is: a performance optimization, not a semantic guarantee. React may discard the cache and run `fn` again with the same deps — it reserves the right, for offscreen trees today and memory reclamation tomorrow — so nothing may *depend* on the recompute being skipped. Keep `fn` pure and side-effect free, and your code cannot tell the difference between a cache hit and a recompute; if forgetting the cache would break correctness, `useMemo` was the wrong tool.",
+      "And be clear about what `useMemo` is: a performance optimization, not a semantic guarantee. React may discard the cache and run `fn` again with the same deps — it already does this for offscreen trees, and reserves the right to do it for memory reclamation later — so nothing may *depend* on the recompute being skipped. Keep `fn` pure and side-effect free, and your code cannot tell the difference between a cache hit and a recompute; if forgetting the cache would break correctness, `useMemo` was the wrong tool.",
       "Memoize when the compute is heavy or when the result's identity feeds another comparison — an effect's deps, a memoized child. And give the memo primitive or stable deps, or you have bought nothing.",
     ]),
     example: `// useMemo's core, outside React: cache one result, keyed by deps.
