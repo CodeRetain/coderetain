@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { visualizer } from "rollup-plugin-visualizer";
 import pkg from "./package.json";
 import { WORKER_SRC } from "./src/sandbox/worker-src";
 
@@ -83,8 +84,15 @@ const previewDeployHeaders = (): Plugin => ({
   },
 });
 
+// `npm run analyze` only. Writes dist/stats.html so chunk decisions are made
+// against a treemap of what actually landed, not a guess.
+const bundleStats = (): Plugin[] =>
+  process.env.ANALYZE
+    ? [visualizer({ filename: "dist/stats.html", gzipSize: true, brotliSize: true }) as Plugin]
+    : [];
+
 export default defineConfig({
-  plugins: [react(), sandboxWorkerFile(), previewDeployHeaders()],
+  plugins: [react(), sandboxWorkerFile(), previewDeployHeaders(), ...bundleStats()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },

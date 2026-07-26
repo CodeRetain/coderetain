@@ -8,6 +8,7 @@
     "generate:counts": "vite-node scripts/generate-counts.ts",
     "prebuild": "npm run generate:counts",
     "build": "tsc -b && vite build",
+    "analyze": "ANALYZE=1 npm run build",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -39,6 +40,7 @@
     "eslint": "^8.57.0",
     "eslint-plugin-react-hooks": "^4.6.2",
     "prettier": "^3.3.3",
+    "rollup-plugin-visualizer": "^7.0.1",
     "typescript": "^5.5.3",
     "vite": "^5.3.4",
     "vitest": "^2.0.5"
