@@ -1,6 +1,8 @@
 import type { CSSProperties } from "react";
 import { store, useStore } from "../../state/store";
 import { fdate } from "../../engine/scheduler";
+import { unmetPrerequisites } from "../../engine/prereqs";
+import { recommendedNext } from "../../engine/session";
 import { st, MONO } from "../../lib/style";
 import { StabilityRing } from "./StabilityRing";
 import ui from "../../styles/ui.module.css";
@@ -12,10 +14,12 @@ const STATUS_COLOR = {
   durable: "#3fb950",
 } as const;
 const f1 = (x: number) => String(Math.round(x * 10) / 10);
+const names = (list: { title: string }[]) => list.map((c) => c.title).join(" · ");
 
 export function SkillMapDrawer() {
   const s = useStore();
   const concepts = store.concepts;
+  const rec = recommendedNext(concepts, s.mem);
   const scheduled = concepts.map((c) => s.mem[c.id]).filter((m) => m && m.reps > 0);
   const nextDue = scheduled.length ? Math.min(...scheduled.map((m) => m.dueAt ?? 0)) : null;
   const introduced = concepts.filter((c) => (s.mem[c.id]?.reps ?? 0) > 0).length;
@@ -38,6 +42,22 @@ export function SkillMapDrawer() {
           </span>
         ))}
       </div>
+      {rec && (
+        <div data-testid="map-recommended" className={ui.sessionHead} style={st("margin-top:16px;background:rgba(86,212,200,0.06);border:1px solid rgba(86,212,200,0.35);border-radius:8px;padding:12px 14px")}>
+          <div className={ui.sessionHeadText}>
+            <div className={ui.sessionTitle}>Recommended next</div>
+            <div style={st("font-size:13.5px;font-weight:650;margin-top:3px;overflow-wrap:anywhere")}>{rec.title}</div>
+            <div className={ui.nodeNote} style={st("margin-top:3px")}>
+              {rec.meta.prerequisites.length
+                ? `unlocked — you finished ${names(rec.meta.prerequisites.map((id) => concepts.find((x) => x.id === id)).filter((x) => x !== undefined))}`
+                : "no prerequisites — it stands on its own"}
+            </div>
+          </div>
+          <button data-testid="map-recommended-learn" className="hbright" onClick={() => store.openLesson(rec.id)} aria-label={`Learn the recommended next concept: ${rec.title}`} style={st("background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:6px;padding:6px 14px;font-size:12.5px;font-weight:650")}>
+            Learn
+          </button>
+        </div>
+      )}
       <div style={st("margin-top:14px")}>
         {concepts.map((c, i) => {
           const m = s.mem[c.id];
@@ -45,19 +65,32 @@ export function SkillMapDrawer() {
           const started = !!(m && m.reps > 0);
           const p = started ? Math.max(0.05, Math.min(1, m.stability / 21)) : 0;
           const gain = s.lastGain && s.lastGain.id === c.id ? s.lastGain.text : null;
+          const missing = started ? [] : unmetPrerequisites(concepts, c, s.mem);
+          const prereqs = c.meta.prerequisites
+            .map((id) => concepts.find((x) => x.id === id))
+            .filter((x) => x !== undefined);
+          const note = missing.length
+            ? `locked · finish ${names(missing)} first`
+            : prereqs.length
+              ? `builds on ${names(prereqs)}`
+              : "";
           return (
             <div key={c.id}>
               <button className="hmapnode" onClick={() => store.openLesson(c.id)} title={c.title + (started ? ` — stability ${f1(m.stability)}d, next ${fdate(m.dueAt ?? 0)}` : " — not started")} style={st("position:relative;display:flex;align-items:flex-start;gap:14px;width:100%;text-align:left;background:transparent;border:1px solid transparent;border-radius:10px;padding:10px")}>
                 <StabilityRing color={STATUS_COLOR[status]} p={p} />
                 <span style={st("display:flex;flex-direction:column;gap:3px;min-width:0")}>
-                  <span style={st("display:flex;align-items:center;gap:8px")}>
+                  <span style={st("display:flex;align-items:center;gap:8px;flex-wrap:wrap")}>
                     <span className={ui.monoMuted10}>{c.num}</span>
-                    <span style={st("font-size:13.5px;font-weight:650;color:#e6edf3")}>{c.title}</span>
+                    <span className={ui.nodeTitle}>{c.title}</span>
+                    {rec && rec.id === c.id && (
+                      <span style={st(`font-family:${MONO};font-size:10px;letter-spacing:0.6px;text-transform:uppercase;color:#0b1016;background:var(--ac,#56d4c8);border-radius:4px;padding:1px 6px`)}>recommended next</span>
+                    )}
                   </span>
                   <span className={ui.statusLabel} style={{ ["--fg"]: STATUS_COLOR[status] } as CSSProperties}>{status}</span>
                   <span className={ui.monoSubtle11}>{started ? `stability ${f1(m.stability)}d · difficulty ${m.difficulty.toFixed(2)}` : "not started"}</span>
                   <span className={ui.monoSubtle11}>{started ? `next review ${fdate(m.dueAt ?? 0)}` : "lesson ≈ 2 min"}</span>
                   <span className={ui.monoMuted105}>{started ? `${m.reps} reps · ${m.lapses} lapses` : ""}</span>
+                  {note && <span className={ui.nodeNote}>{note}</span>}
                 </span>
                 {gain && (
                   <span style={st(`position:absolute;top:8px;right:10px;font-family:${MONO};font-size:11px;font-weight:700;color:var(--ac,#56d4c8);animation:crFloat 2.4s ease-out both`)}>{gain}</span>
@@ -68,7 +101,7 @@ export function SkillMapDrawer() {
           );
         })}
       </div>
-      <div style={st(`margin-top:18px;font-family:${MONO};font-size:10.5px;color:#7a848e;line-height:1.7`)}>durable = 4+ reps and stability ≥ 21d · fragile = overdue by &gt;50% of its interval · the ring fills toward 21d</div>
+      <div style={st(`margin-top:18px;font-family:${MONO};font-size:10.5px;color:#7a848e;line-height:1.7`)}>durable = 4+ reps and stability ≥ 21d · fragile = overdue by &gt;50% of its interval · the ring fills toward 21d · locked concepts are still openable — the label says what they assume, it doesn&rsquo;t bar the door</div>
     </div>
   );
 }

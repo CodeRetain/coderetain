@@ -295,6 +295,17 @@
   overflow-wrap: anywhere;
 }
 
+/* map: a node's title. `button { white-space: nowrap }` is a global, and the
+   longest concept titles ran 7px past the drawer's clipped right edge at
+   320px — inside a button they have to opt back into wrapping. */
+.nodeTitle {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: #e6edf3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* map: the locked / recommended annotation under a node, wrapping freely */
 .nodeNote {
   font-family: var(--mono);
