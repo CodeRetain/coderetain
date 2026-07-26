@@ -4,7 +4,7 @@ import { st, MONO } from "../lib/style";
 import ui from "../styles/ui.module.css";
 
 const ROWS = [
-  { keys: "↩", desc: "lesson → challenge · continue after a pass · start due reviews from home" },
+  { keys: "↩", desc: "lesson → challenge · continue after a pass · start today's session from home" },
   { keys: "⌘/Ctrl ↩", desc: "run tests / check output — works inside the editor" },
   { keys: "1 2 3", desc: "reveal hint tiers, in order" },
   { keys: "m", desc: "toggle the skill map" },
