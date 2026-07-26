@@ -56,9 +56,11 @@ export function PrivacyView() {
         ))}
       </ul>
       <p style={st(P)}>
-        If the app itself crashes, a bare <code style={st(`font-family:${MONO};font-size:12px;color:#8fd8cf`)}>client_error</code>{" "}
-        event records that it happened — the error text and stack trace, which could quote your
-        code, never leave the browser.
+        If the app itself crashes, a <code style={st(`font-family:${MONO};font-size:12px;color:#8fd8cf`)}>client_error</code>{" "}
+        event records that it happened, with a coarse repeat count so a crash that loops sends a
+        handful of events instead of hundreds. The error text and stack trace, which could quote
+        your code, never leave the browser — telling one crash from another is done inside the page,
+        against a hash of the error with every number and quoted value stripped out first.
       </p>
       <p style={st(P)}>
         Not sent, ever: editor contents, submitted code, predict answers, the text of any hint or

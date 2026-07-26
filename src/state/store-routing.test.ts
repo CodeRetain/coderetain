@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Store } from "./store";
+import { HOME } from "../router/routes";
 
 // Route → view wiring at the store level: what a refresh or a back/forward
 // step applies (applyPath) and what internal navigation sets. Runs without a
@@ -112,6 +113,69 @@ describe("internal navigation", () => {
     s.applyPath("/javascript/closures");
     expect(s.state.view).toBe("lesson");
     expect(s.state.conceptId).toBe("closures");
+  });
+});
+
+// The in-app back control on a lesson. Distinct from the browser back button,
+// which never consults any of this — it replays history through popstate.
+describe("back-target resolution", () => {
+  it("returns to the track page the lesson was opened from", () => {
+    const s = makeStore();
+    s.init();
+    s.openTrack("react");
+    s.openLesson("r-stale");
+    expect(s.backRoute()).toEqual({ kind: "track", trackId: "react" });
+  });
+
+  it("returns home when the lesson was opened from home", () => {
+    const s = makeStore();
+    s.init();
+    s.openLesson("closures");
+    expect(s.backRoute()).toEqual(HOME);
+  });
+
+  it("falls back to the concept's own track on a deep link", () => {
+    const s = makeStore();
+    s.init();
+    s.applyPath("/javascript/closures");
+    expect(s.backRoute()).toEqual({ kind: "track", trackId: "js" });
+  });
+
+  it("falls back to the concept's own track after a lesson-to-lesson jump", () => {
+    const s = makeStore();
+    s.init();
+    s.openTrack("js");
+    s.openLesson("closures");
+    // the skill map reaches any concept from anywhere, including another track
+    s.openLesson("r-stale");
+    expect(s.backRoute()).toEqual({ kind: "track", trackId: "react" });
+  });
+
+  it("forgets the origin when the browser walks history", () => {
+    const s = makeStore();
+    s.init();
+    s.openLesson("closures"); // origin: home
+    s.applyPath("/javascript/closures"); // a popstate replay knows nothing
+    expect(s.backRoute()).toEqual({ kind: "track", trackId: "js" });
+  });
+
+  it("leads home from views that have no concept", () => {
+    const s = makeStore();
+    s.init();
+    expect(s.backRoute()).toEqual(HOME);
+    s.openTrack("vue");
+    expect(s.backRoute()).toEqual(HOME);
+    s.applyPath("/definitely/not/a/page");
+    expect(s.backRoute()).toEqual(HOME);
+  });
+
+  it("survives a challenge, which keeps the concept as its location", () => {
+    const s = makeStore();
+    s.init();
+    s.openTrack("vue");
+    s.openLesson("v-ref");
+    s.startChallenge();
+    expect(s.backRoute()).toEqual({ kind: "track", trackId: "vue" });
   });
 });
 

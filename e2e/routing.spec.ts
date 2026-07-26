@@ -34,3 +34,57 @@ test("unknown paths render the not-found view", async ({ page }) => {
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { name: /Stop relearning/ })).toBeVisible();
 });
+
+test("the lesson back control returns to the page the lesson was opened from", async ({
+  page,
+}) => {
+  const c = conceptById("closures");
+
+  await page.goto("/javascript");
+  await page.getByRole("button", { name: `Learn: ${c.title}` }).click();
+  await expect(page).toHaveURL("/javascript/closures");
+  await page.getByRole("link", { name: "← back to JavaScript" }).click();
+  await expect(page).toHaveURL("/javascript");
+
+  await page.goto("/");
+  await page.getByRole("button", { name: `Learn: ${c.title}` }).click();
+  await expect(page).toHaveURL("/javascript/closures");
+  await page.getByRole("link", { name: "← back to all concepts" }).click();
+  await expect(page).toHaveURL("/");
+
+  // a deep link has no originating page: one level up, never a dead end
+  await page.goto("/javascript/closures");
+  await page.getByRole("link", { name: "← back to JavaScript" }).click();
+  await expect(page).toHaveURL("/javascript");
+
+  // and the browser's own back button still just walks history
+  await page.goBack();
+  await expect(page).toHaveURL("/javascript/closures");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(c.lessonTitle);
+});
+
+test("each route carries its own title, description, and Open Graph tags", async ({
+  page,
+}) => {
+  const c = conceptById("closures");
+  const meta = (sel: string) =>
+    page.locator(`head > meta[${sel}]`).getAttribute("content");
+
+  await page.goto("/javascript/closures");
+  const origin = new URL(page.url()).origin;
+  expect(await meta('property="og:title"')).toBe(`${c.title} · CodeRetain`);
+  expect(await meta('property="og:type"')).toBe("article");
+  expect(await meta('property="og:url"')).toBe(`${origin}/javascript/closures`);
+  expect(await meta('name="description"')).toContain(c.short);
+  expect(await meta('property="og:description"')).toContain(c.short);
+  expect(await meta('name="twitter:card"')).toBe("summary");
+
+  await page.getByRole("link", { name: "← back to JavaScript" }).click();
+  expect(await meta('property="og:title"')).toBe("JavaScript · CodeRetain");
+  expect(await meta('property="og:type"')).toBe("website");
+  expect(await meta('property="og:url"')).toBe(`${origin}/javascript`);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    `${origin}/javascript`,
+  );
+});

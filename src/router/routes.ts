@@ -1,4 +1,5 @@
 import { CONCEPTS, TRACKS } from "../content/concepts";
+import { CONTENT_COUNTS } from "../content/counts.generated";
 import type { Concept, TrackId } from "../types";
 
 // Path routing without a router dependency. This module is deliberately pure:
@@ -116,6 +117,31 @@ export function pathFor(route: Route): string {
   }
 }
 
+/**
+ * Where a concept page's in-app back control leads. `origin` is the index page
+ * the learner navigated in from, when there was one — a deep link, a fresh
+ * tab, or a jump from another concept (the skill map) has none, and then the
+ * concept's own track page is the answer. One level up always exists, so the
+ * control is never a dead end.
+ *
+ * A track origin from a DIFFERENT track is discarded for the same reason: the
+ * learner reached this concept some other way, and its own track is the honest
+ * destination.
+ */
+export function backRouteFor(current: Route, origin: Route | null): Route {
+  if (current.kind !== "concept") return HOME;
+  if (origin?.kind === "home") return HOME;
+  if (origin?.kind === "track" && origin.trackId === current.trackId) return origin;
+  return { kind: "track", trackId: current.trackId };
+}
+
+/** How a back control names where it goes. */
+export function backLabel(route: Route): string {
+  if (route.kind !== "track") return "all concepts";
+  const t = TRACKS.find((x) => x.id === route.trackId);
+  return t ? t.label : route.trackId;
+}
+
 const APP = "CodeRetain";
 
 export function titleFor(route: Route): string {
@@ -135,4 +161,68 @@ export function titleFor(route: Route): string {
     case "notFound":
       return `Page not found · ${APP}`;
   }
+}
+
+const TRACK_LIST = TRACKS.map((t) => t.label)
+  .join(", ")
+  .replace(/, ([^,]+)$/, ", and $1");
+
+/** The home page's description, and the one static index.html ships with —
+ * `src/router/routes.test.ts` asserts the two still match. */
+export const HOME_DESCRIPTION =
+  "Retention practice for frontend developers who have learned the concepts before: " +
+  "two-minute refreshers, real challenges graded by tests in your browser, and review " +
+  `variants on a spaced-repetition schedule — ${CONTENT_COUNTS.concepts} concepts and ` +
+  `${CONTENT_COUNTS.items} graded items across ${TRACK_LIST}.`;
+
+const PRACTICE_LINE =
+  "A two-minute refresher, then challenges graded by tests in your own browser and " +
+  "scheduled for review.";
+
+export function descriptionFor(route: Route): string {
+  switch (route.kind) {
+    case "home":
+      return HOME_DESCRIPTION;
+    case "privacy":
+      return "What CodeRetain stores in your browser, the short list of events it sends, and how to turn those off.";
+    case "track": {
+      const t = TRACKS.find((x) => x.id === route.trackId);
+      const n = CONCEPTS.filter((c) => c.track === route.trackId).length;
+      const blurb = t ? `${t.blurb} ` : "";
+      return `${blurb}${n} concept${n === 1 ? "" : "s"} on CodeRetain. ${PRACTICE_LINE}`;
+    }
+    case "concept": {
+      const c = CONCEPTS.find((x) => x.id === route.conceptId);
+      return c ? `${c.short} ${PRACTICE_LINE}` : HOME_DESCRIPTION;
+    }
+    case "notFound":
+      return "That page isn't part of CodeRetain.";
+  }
+}
+
+/** Everything the document head needs for one route. */
+export interface RouteMeta {
+  /** the tab title */
+  title: string;
+  /** og:title — home's tab title is the bare app name, which makes a thin
+   * share card, so the shared headline is spelled out */
+  shareTitle: string;
+  description: string;
+  type: "website" | "article";
+  /** absolute og:url and canonical, against the origin the app is served from */
+  url: string;
+}
+
+export function metaFor(route: Route, origin: string): RouteMeta {
+  return {
+    title: titleFor(route),
+    shareTitle:
+      route.kind === "home"
+        ? `${APP} — stop relearning the same frontend concepts`
+        : titleFor(route),
+    description: descriptionFor(route),
+    // lesson pages are the only routes with a body of writing behind them
+    type: route.kind === "concept" ? "article" : "website",
+    url: origin + pathFor(route),
+  };
 }

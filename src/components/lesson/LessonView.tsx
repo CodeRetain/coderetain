@@ -1,7 +1,9 @@
 import { store } from "../../state/store";
 import { memOf } from "../../engine/scheduler";
 import { useWarmEditor } from "../../hooks/useCodeMirror";
+import { backLabel } from "../../router/routes";
 import { st, MONO } from "../../lib/style";
+import { NavLink } from "../NavLink";
 import { RichText } from "./RichText";
 import { ExampleRunner } from "./ExampleRunner";
 import { CalloutBlock, ModelLine, RevealBlock, RunBlock } from "./blocks";
@@ -13,11 +15,20 @@ export function LessonView() {
   const c = store.concept();
   if (!c) return null;
   const label = memOf(store.state.mem, c.id).reps > 0 ? "Practice the challenge" : "Start the challenge";
+  // an "up" link, not the browser's back button: it names where it goes, so a
+  // deep link lands on this concept's track page instead of nowhere
+  const back = store.backRoute();
 
   return (
     <div style={st("max-width:780px;margin:0 auto;padding:30px 32px 60px")}>
       <div style={st("display:flex;align-items:center;gap:12px;margin-bottom:18px")}>
-        <button className="hghost" onClick={store.goHome} style={st("background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:4px 10px;font-size:12px")}>← concepts</button>
+        <NavLink
+          route={back}
+          className="hghost"
+          style={st("display:inline-block;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:4px 10px;font-size:12px;text-decoration:none;white-space:nowrap")}
+        >
+          ← back to {backLabel(back)}
+        </NavLink>
         <span className={ui.monoMuted11}>{c.num} · {c.title}</span>
       </div>
       <h1 style={st("margin:0 0 18px;font-size:24px;font-weight:700;letter-spacing:-0.4px;line-height:1.25")}>{c.lessonTitle}</h1>

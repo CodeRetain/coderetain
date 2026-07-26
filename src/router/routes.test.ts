@@ -1,10 +1,16 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { CONCEPTS, TRACKS } from "../content/concepts";
 import {
   HOME,
+  HOME_DESCRIPTION,
   PRIVACY,
+  backLabel,
+  backRouteFor,
   conceptRoute,
   conceptSlug,
+  descriptionFor,
+  metaFor,
   parsePath,
   pathFor,
   titleFor,
@@ -149,6 +155,114 @@ describe("titleFor", () => {
     expect(titleFor({ kind: "notFound", path: "/x" })).toContain("not found");
     for (const c of CONCEPTS) {
       expect(titleFor(conceptRoute(c.id)!)).toContain(c.title);
+    }
+  });
+});
+
+describe("backRouteFor", () => {
+  const closures = conceptRoute("closures")!;
+  const jsTrack = { kind: "track", trackId: "js" } as const;
+
+  it("returns to the track page the learner arrived from", () => {
+    expect(backRouteFor(closures, jsTrack)).toEqual(jsTrack);
+  });
+
+  it("returns home when home is where they arrived from", () => {
+    expect(backRouteFor(closures, HOME)).toEqual(HOME);
+  });
+
+  it("falls back to the concept's own track when there is no origin", () => {
+    expect(backRouteFor(closures, null)).toEqual(jsTrack);
+    expect(backRouteFor(conceptRoute("r-stale")!, null)).toEqual({ kind: "track", trackId: "react" });
+  });
+
+  it("discards an origin from a different track", () => {
+    expect(backRouteFor(closures, { kind: "track", trackId: "react" })).toEqual(jsTrack);
+  });
+
+  it("discards an origin that isn't an index page", () => {
+    expect(backRouteFor(closures, conceptRoute("coercion"))).toEqual(jsTrack);
+    expect(backRouteFor(closures, PRIVACY)).toEqual(jsTrack);
+    expect(backRouteFor(closures, { kind: "notFound", path: "/x" })).toEqual(jsTrack);
+  });
+
+  it("resolves to a route that actually exists, for every concept", () => {
+    for (const c of CONCEPTS) {
+      const back = backRouteFor(conceptRoute(c.id)!, null);
+      expect(parsePath(pathFor(back))).toEqual(back);
+    }
+  });
+
+  it("leads home from anything that isn't a concept page", () => {
+    expect(backRouteFor(HOME, null)).toEqual(HOME);
+    expect(backRouteFor(jsTrack, null)).toEqual(HOME);
+    expect(backRouteFor({ kind: "notFound", path: "/x" }, jsTrack)).toEqual(HOME);
+  });
+
+  it("names its destination", () => {
+    expect(backLabel(jsTrack)).toBe("JavaScript");
+    expect(backLabel({ kind: "track", trackId: "ts" })).toBe("TypeScript");
+    expect(backLabel(HOME)).toBe("all concepts");
+  });
+});
+
+describe("per-route metadata", () => {
+  it("gives every route a distinct, non-empty description", () => {
+    const routes = [
+      HOME,
+      PRIVACY,
+      ...TRACKS.map((t) => ({ kind: "track", trackId: t.id }) as const),
+      ...CONCEPTS.map((c) => conceptRoute(c.id)!),
+    ];
+    const seen = new Set<string>();
+    for (const r of routes) {
+      const d = descriptionFor(r);
+      expect(d.length).toBeGreaterThan(40);
+      expect(seen.has(d)).toBe(false);
+      seen.add(d);
+    }
+  });
+
+  it("a concept description leads with the concept's own summary", () => {
+    const c = CONCEPTS.find((x) => x.id === "closures")!;
+    expect(descriptionFor(conceptRoute("closures")!).startsWith(c.short)).toBe(true);
+  });
+
+  it("a track description carries the track blurb and its concept count", () => {
+    const d = descriptionFor({ kind: "track", trackId: "js" });
+    expect(d).toContain(TRACKS[0].blurb);
+    expect(d).toContain(`${CONCEPTS.filter((c) => c.track === "js").length} concepts`);
+  });
+
+  it("og:url is absolute and canonical, og:type marks lessons as articles", () => {
+    const origin = "https://coderetain.dev";
+    expect(metaFor(HOME, origin).url).toBe("https://coderetain.dev/");
+    expect(metaFor(conceptRoute("closures")!, origin).url).toBe(
+      "https://coderetain.dev/javascript/closures",
+    );
+    expect(metaFor(conceptRoute("closures")!, origin).type).toBe("article");
+    expect(metaFor({ kind: "track", trackId: "js" }, origin).type).toBe("website");
+    expect(metaFor(HOME, origin).type).toBe("website");
+  });
+
+  it("the share title spells out what home is, where the tab title can't", () => {
+    const m = metaFor(HOME, "");
+    expect(m.title).toBe("CodeRetain");
+    expect(m.shareTitle).toContain("stop relearning");
+    const c = metaFor(conceptRoute("closures")!, "");
+    expect(c.shareTitle).toBe(c.title);
+  });
+
+  // index.html is what a crawler that doesn't run JavaScript reads on every
+  // path. It can't import anything, so this is the guard against it drifting
+  // away from the home route the app renders.
+  it("index.html ships the same home description the app applies", () => {
+    const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+    const contents = [...html.matchAll(/content="([^"]+)"/g)].map((m) => m[1]);
+    expect(contents).toContain(HOME_DESCRIPTION);
+    expect(contents).toContain(metaFor(HOME, "").shareTitle);
+    for (const tag of ["og:title", "og:description", "og:url", "og:type", "twitter:card"]) {
+      expect(html).toContain(`"${tag}"`);
     }
   });
 });

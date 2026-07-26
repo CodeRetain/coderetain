@@ -31,9 +31,13 @@ test("fail, hint, fix, pass: capped rating, relearn scheduling surfaced", async 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(lesson.lessonTitle);
   await expect(page.getByTestId("start-challenge")).toHaveText(/Practice the challenge/);
 
-  // the due review lives behind the home queue (the header repeats the count,
-  // so scope the banner assertion to main)
-  await page.getByRole("button", { name: "← concepts" }).click();
+  // the due review lives behind the home queue. A deep link has no originating
+  // page, so the lesson's back control goes one level up to the track, and home
+  // is one more step from there. (The header repeats the due count, so scope
+  // the banner assertion to main.)
+  await page.getByRole("link", { name: "← back to JavaScript" }).click();
+  await expect(page).toHaveURL("/javascript");
+  await page.getByRole("link", { name: "← all tracks" }).click();
   await expect(page.locator("#main").getByText(/Reviews due · 1/)).toBeVisible();
   await page.getByTestId("start-reviews").click();
   await expect(page.getByTestId("challenge-mode")).toHaveText("review");
