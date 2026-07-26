@@ -465,3 +465,115 @@ Full suite this session: 11 passed headless in ~3s after the build.
   off-mount. None of this applies on macOS. More `tmp_obj_*`, `HEAD.lock`/
   `index.lock`, timestamped vite configs, and superseded `dist` trees moved
   to `.git/stale-locks/`, as ever.
+
+## Session 6 (`feat/ts-runtime-concepts`): the rest of the TypeScript track
+
+Closes the four deferrals session 4 left behind: the remaining concepts, the
+`diagnostic` check that no item used, in-editor diagnostics, and the unhashed
+compiler worker.
+
+**All five TS concepts now run on the `typescript` runtime.** t-union,
+t-exhaust, t-structural and t-unknown were converted the way t-narrow was —
+annotated stubs and solutions that calibrate under `strict`, TS-aware paras
+and hints — not by flipping `meta.runtime`. Every item is at `version: 2` so
+drafts written against the JS versions stop auto-loading, and editor items
+have `.ts` file labels because the label is the filename the compiler reads
+(a `.js` name would have been type-checked as JavaScript).
+
+The stubs fail on their merits under the compiler, which is the point:
+
+- `t-union.intro` (`area.ts`) — `shape.radius` on the union is TS2339 naming
+  the variant that lacks it; the solution's graded checks are no-errors plus
+  the inferred `(shape: Shape) => number`, which only holds once the switch is
+  exhaustive.
+- `t-union.v2` (`reducer.ts`), `t-structural.intro` (`has-shape.ts`) — the
+  declared return type makes the empty body TS2355.
+- `t-exhaust.intro` (`status-label.ts`) — the missing `'refunded'` case is
+  TS2366 before it is a runtime leak.
+- `t-exhaust.v2` (`toggle.ts`) — both blanks are compile errors: TS2534 (a
+  `never`-returning function with a reachable end point) and TS2366.
+- `t-unknown.v2` (`score-label.ts`) — naming the parsed value `unknown`
+  instead of `any` turns the shallow guard into TS18047 + TS2339, so the
+  compiler refuses before the tests can even run.
+- `t-structural.v2` (`render.ts`) and `t-unknown.intro` (`parse-config.ts`)
+  type-check **clean** and still fail their tests — a lying type predicate and
+  `JSON.parse`'s `any` respectively. Both are the concept's own lesson.
+
+Where a predict has to demonstrate a leak the checker would have caught, the
+escape hatch is in the code and named in the brief: an `any[]` event bus, an
+`asPlan`/`asLight` cast that launders a string into a literal union, a
+`String(...)` where the checker refused `string + (string | undefined)`. "This
+is what it costs to write the bug in TypeScript" is the lesson, not a porting
+accident. Every predict's expected output is byte-identical to the JS version
+it replaces except where a line was deliberately restructured.
+
+**Two items graded by a diagnostic alone**, which the `TsCheck` schema already
+supported and no content used (session 4 deferred it explicitly). They carry
+`tests: []` — an expected error means `typesOk` is false, so runtime rows
+could only ever read "not run", and the compiler's refusal is the whole
+deliverable:
+
+- `t-exhaust.v4` (`ship-label.ts`) — the stub's `assertNever(value: any)`
+  compiles and hides a forgotten variant; changing the parameter to `never`
+  produces TS2345 naming `'returned'`. Check: `{ kind: 'diagnostic', code:
+  2345 }`.
+- `t-unknown.v5` (`read-port.ts`) — `const data: any = JSON.parse(json)`
+  compiles; `unknown` makes the unguarded read TS18046. Check:
+  `{ kind: 'diagnostic', code: 18046 }`.
+
+Content is 102 graded items (was 100); README, `index.html`, `docs/SANDBOX.md`
+and the generated counts move with it.
+
+**In-editor diagnostics** — `RunResult` gained `diagnostics: CodeDiagnostic[]`
+(code, message, 1-based line/col, length, formatted). The TypeScript adapter
+attaches it to every non-fatal result including clean ones, because an empty
+list is what clears the previous run's markers; worker-js attaches nothing,
+which reads the same way. The store holds it as `AppState.diagnostics`,
+cleared on navigation, item entry and reset-to-stub. The editor draws them
+with `@codemirror/lint` (`setDiagnostics` + `lintGutter`, the gutter only for
+typescript items so JS items don't gain a column). The line/col-to-offset
+translation is a pure function over a CodeMirror `Text`
+(`src/lib/diagnostics.ts`) with tests that assert on the text a marker covers
+rather than on the numbers. The dock output is unchanged.
+
+**The compiler worker is hashed and cached forever** — `ts-worker-<hash>.js`,
+still at the root so the per-path CSP rules can address it and it stays out of
+`/assets/*`. `public/_headers` and `vercel.json` now match the `/ts-worker-*`
+family and add `Cache-Control: public, max-age=31536000, immutable` alongside
+`default-src 'none'`. Nothing in the app names the file — Vite rewrites the
+`new Worker(new URL(...))` call site — and the CSP spec reads the hashed name
+out of the artifact it is testing.
+
+Tests: 348 passing (337 kept green, 11 added — 7 diagnostic-offset mapping, 2
+adapter diagnostic pass-through, 2 new content items). Full e2e: 11 passed on
+chromium against the production build, the TS spec graded for real rather
+than skipping.
+
+## Deferred (session 6)
+
+- **Markers go stale between runs** — CM6's lint state maps decorations
+  through edits, so a marker follows the code it was attached to, but nothing
+  re-checks as you type. There is no tsserver/LSP and no debounced background
+  compile; the markers describe the last graded run until the next one. A
+  learner who fixes a type error sees the squiggle persist until they re-run.
+- **No hover-to-explain beyond the compiler's own message** — `source` is set
+  to `TS<code>` so the code is visible in the lint tooltip, but there is no
+  link-out and no "did you mean" quick fix.
+- **The dock footer still says "isolated Web Worker · 2s execution timeout"**
+  on typescript items, with no mention of the type-check phase or its 10s
+  budget. Carried from session 4, still true.
+- **Lesson snippets stay worker-js** — run/reveal blocks and the concept
+  `example` execute as plain JS even in a typescript concept, by design: they
+  demonstrate the runtime consequence, which is what survives compilation.
+  The converted concepts' lesson bodies are untouched.
+- **Diagnostic items are graded on the code, not the reasoning** — passing
+  `t-exhaust.v4` needs TS2345 to be present; a submission that produces it
+  some other way (deleting a case) would also pass. The prose asks for the
+  intended change and the hints teach it, but nothing enforces it.
+- **`vercel.json` uses `/ts-worker-:hash.js`** — path-to-regexp, unverified
+  against a live Vercel deploy; the production host is Cloudflare Pages and
+  `public/_headers` (verified against `vite preview`, which replays it) is
+  the one that ships. Anyone switching hosts should re-check that rule.
+- **Content versioning cost** — every converted item is `version: 2`, so any
+  draft a learner had on the old JS versions is now recoverable text rather
+  than a loaded buffer. Correct, and worth saying out loud.
