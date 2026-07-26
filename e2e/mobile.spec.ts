@@ -127,16 +127,10 @@ test.describe("a phone that never sees a wider viewport", () => {
 
     // ---- run the stub as it ships
     //
-    // The editor toolbar is the one row at this width that does not wrap: the
-    // Run button's right edge lands past the viewport and the pane's
-    // overflow:hidden clips the tail of it. That is an app layout defect, not
-    // a test problem, and it is reported rather than asserted here — pinning
-    // the clipped geometry as expected would freeze it in place. What the loop
-    // actually needs is that the button is still tappable, so that is what
-    // this checks.
-    const runBox = (await page.getByTestId("run-tests").boundingBox())!;
-    expect(runBox.x, "the Run button starts on screen").toBeGreaterThanOrEqual(0);
-    expect(runBox.x + runBox.width / 2, "the Run button can be tapped").toBeLessThan(PHONE.width);
+    // The editor toolbar wraps rather than clipping: the pane's overflow is
+    // hidden, so a row that overflows loses its tail instead of scrolling to
+    // it. Assert the whole Run button is on screen, not merely tappable.
+    await expectFits(page.getByTestId("run-tests"), "run-tests");
 
     await runAndExpect(page, /tests 1\/4 passing/);
     await expectFits(page.getByTestId("results-head"), "results-head");
