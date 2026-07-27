@@ -577,3 +577,81 @@ than skipping.
 - **Content versioning cost** — every converted item is `version: 2`, so any
   draft a learner had on the old JS versions is now recoverable text rather
   than a loaded buffer. Correct, and worth saying out loud.
+
+---
+
+# Session 7 — review integrity (`fix/review-integrity`, 2026-07-27)
+
+Two defects that let a measurement record something the learner never did.
+Both were found by re-reading `src/state/store.ts` against the review outline;
+neither had a tracking entry. Everything downstream — FSRS, per-variant
+calibration, the item-mix rebalance — reads or rewrites what these two
+corrupt, so they went first.
+
+## What changed
+
+**A grading run can no longer outlive its item** (`src/state/store.ts`)
+`runOnce` and `gradePredict` awaited the runtime and then wrote their result
+unconditionally. Navigate mid-run and the reply landed on whatever was on
+screen: results, `passed`, memory, streak, and a review-log line for an item
+that was never answered. Every run now opens a `RunContext` — `runId`,
+concept, item key, mode, variant index — frozen before the first await and
+re-checked after it. A run that is no longer the newest, or whose item has
+moved, writes nothing at all. `enterItem`, `navigateTo` and `applyPath`
+withdraw the run in flight, which also covers the next review in a queue,
+since that enters through `enterItem` without a navigation.
+
+`routePatch` now clears `running`. Without it the withdrawn run's `set` was
+the only thing that would have stopped the spinner, and it no longer fires.
+
+**Withdrawal reaches the runtime, not just the store**
+`RuntimeAdapter.execute` takes an `AbortSignal` and `RunResult` grew an
+`aborted` flag. `Sandbox.run` treats abort exactly like its timeout — it
+terminates the Worker — which is free here because worker-js already builds a
+fresh Worker per run. The TypeScript adapter checks the signal before and
+after the compile and passes it to the execution half, but deliberately does
+not terminate the compiler worker: no learner code runs in it and killing it
+throws away the parsed compiler and lib cache. Doing this at two adapters is
+the cheap moment; `dom`/`react`/`vue` would each have needed it.
+
+The first draft of this passed the signal into `WorkerJsAdapter` but the
+`JsRunner` closure in `runtimeFor` still dropped it on the floor. The
+"withdraws the run at the sandbox" test is what caught that, and it is why
+that test asserts on the signal the sandbox actually received rather than on
+observable store state.
+
+**A completed item no longer prefills its own answer** (`src/state/store.ts`)
+Drafts are keyed by item and were only ever deleted by reset-to-stub. When a
+variant cycled back the learner's own correct solution was already in the
+buffer: open, run, pass. The scheduler credited an unassisted first-attempt
+pass and `logReview` wrote one into the append-only log, where it is
+indistinguishable from real recall and immutable by design. `commitMem` and
+the practice branch now drop the current revision's draft before the state is
+persisted, covering intro pass, practice pass, rated review, corrective
+completion and marked lapse. Failed and abandoned work keeps its draft, and
+older revisions stay recoverable through `staleDraftFor`.
+
+## Tests
+
+`src/state/store-runguard.test.ts` (9) and eight cases added to
+`store-drafts.test.ts`. The sandbox fake parks each run until the test
+releases it, so "finished after navigation" is deterministic rather than a
+race. Checked against `main`'s `store.ts`: 13 of the new cases fail there and
+all pass on the branch. 439 tests total, gate green.
+
+## Deferred (session 7)
+
+- **The log still contains whatever the prefill defect already wrote.**
+  Records are immutable and carry no provenance field, so a fabricated
+  unassisted pass cannot be told from a real one after the fact. Anything
+  that calibrates on this history — FSRS especially — needs a policy for the
+  pre-fix window: date-cut it, or accept the contamination and say so.
+- **No e2e coverage for either regression.** The store tests are the net;
+  the browser suite has no stale-run or completed-draft spec, and the outline
+  wants both in the Chromium CI subset.
+- **Multi-tab is still unhandled.** `appendReview` is a read-modify-write on
+  one localStorage key with no `storage` listener and no `BroadcastChannel`,
+  so two open tabs can lose review records. Unrelated to these two defects,
+  found while reading the same paths.
+- **`continueAfter` still routes home instead of chaining into the new
+  concept** (outline Phase 2.1), untouched here.

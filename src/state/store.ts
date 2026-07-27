@@ -42,6 +42,7 @@ import { planSession, recommendedNext, type DailySession } from "../engine/sessi
 import { Sandbox } from "../sandbox/runner";
 import {
   WorkerJsAdapter,
+  type Payload,
   type RunResult,
   type RunSpec,
   type RuntimeAdapter,
@@ -200,14 +201,37 @@ const emptySession = (): ItemSession => ({
   prevDueAt: null,
 });
 
+/**
+ * Which item a grading request was issued for, frozen before the first await.
+ *
+ * Grading is asynchronous and navigation is not, so a submission can outlive
+ * the item that made it: leave a challenge mid-run and the reply arrives with
+ * nothing to belong to. Applied blindly it would land on whatever is on
+ * screen now — writing memory, streak, results and a review-log line for an
+ * item the learner never answered. Every path that resumes after an await
+ * re-checks this against the live state and drops the result if it moved.
+ */
+interface RunContext {
+  runId: number;
+  conceptId: string;
+  itemKey: string;
+  mode: Mode;
+  variantIdx: number;
+}
+
 /** What the store needs from the sandbox — injectable so store tests can run
  * full challenge flows without a real Worker. */
 type SandboxLike = Pick<Sandbox, "run" | "probe">;
 
+/** How the typescript runtime reaches the JS sandbox for the execution half:
+ * the emitted code, and the signal that withdraws it. The 2s budget is the
+ * sandbox's own default — the compile has its own, longer one. */
+type TsJsRunner = (payload: Payload, signal?: AbortSignal) => Promise<RunResult>;
+
 /** Default 'typescript' runtime factory: dynamic import, so the compiler is a
  * separate chunk that never rides in the initial bundle — it is fetched the
  * first time a typescript-runtime item is graded (or prefetched on entry). */
-const loadTsRuntime = async (runJs: SandboxLike["run"]): Promise<RuntimeAdapter> => {
+const loadTsRuntime = async (runJs: TsJsRunner): Promise<RuntimeAdapter> => {
   const m = await import("../sandbox/ts/adapter");
   return m.makeBrowserTsRuntime(runJs);
 };
@@ -222,6 +246,10 @@ export class Store {
   // CM doc at run time.
   private drafts: Record<string, string> = {};
   private rerunQueued = false;
+  /** monotonic id per grading request; only the newest one may write */
+  private runSeq = 0;
+  private activeRun: RunContext | null = null;
+  private runAbort: AbortController | null = null;
   private gainTimer: ReturnType<typeof setTimeout> | undefined;
   private wipeTimer: ReturnType<typeof setTimeout> | undefined;
   private resetTimer: ReturnType<typeof setTimeout> | undefined;
@@ -243,7 +271,7 @@ export class Store {
 
   constructor(
     private makeSandbox: () => SandboxLike = () => new Sandbox(),
-    private makeTsRuntime: (runJs: SandboxLike["run"]) => Promise<RuntimeAdapter> = loadTsRuntime,
+    private makeTsRuntime: (runJs: TsJsRunner) => Promise<RuntimeAdapter> = loadTsRuntime,
   ) {}
 
   subscribe = (cb: () => void) => {
@@ -445,6 +473,9 @@ export class Store {
       sessionDone: false,
       mapOpen: false,
       settingsOpen: false,
+      // the run that was in flight is withdrawn on the way here, so nothing
+      // is left to clear this and the spinner would never stop
+      running: false,
     };
     switch (route.kind) {
       case "home":
@@ -483,6 +514,7 @@ export class Store {
 
   /** Parse a pathname and show what it names — the popstate half of routing. */
   applyPath = (path: string) => {
+    this.cancelRun();
     const route = parsePath(path);
     applyHead(route);
     // A history step or a refresh replays a URL; the app can't know what the
@@ -495,6 +527,7 @@ export class Store {
   private onPopState = () => this.applyPath(window.location.pathname);
 
   navigateTo = (route: Route) => {
+    this.cancelRun();
     this.origin = this.indexRoute();
     this.syncUrl(route, "push");
     this.set(this.routePatch(route));
@@ -530,6 +563,9 @@ export class Store {
   openTrack = (id: TrackId) => this.navigateTo({ kind: "track", trackId: id });
   private trackOf = (id: string) => this.concepts.find((c) => c.id === id)?.track;
   private enterItem(id: string, mode: Mode, vIdx: number) {
+    // the previous item's run can no longer mean anything, and the next
+    // review in a queue enters through here without a navigation
+    this.cancelRun();
     const c = this.concepts.find((x) => x.id === id);
     const item = mode === "review" ? c?.variants[vIdx] : c?.intro;
     // A review session lives at its entry point: the queue and the item are
@@ -621,22 +657,74 @@ export class Store {
   private runtimeFor(id: RuntimeId): Promise<RuntimeAdapter> {
     if (id === "typescript") {
       if (!this.tsRuntime) {
-        this.tsRuntime = this.makeTsRuntime((p, t) => this.sandbox!.run(p, t));
+        this.tsRuntime = this.makeTsRuntime((p, signal) => this.sandbox!.run(p, undefined, signal));
         // a failed chunk load must not poison every later attempt
         this.tsRuntime.catch(() => (this.tsRuntime = null));
       }
       return this.tsRuntime;
     }
     if (!this.workerRuntime) {
-      this.workerRuntime = new WorkerJsAdapter({ run: (p, t) => this.sandbox!.run(p, t) });
+      this.workerRuntime = new WorkerJsAdapter({
+        run: (p, t, signal) => this.sandbox!.run(p, t, signal),
+      });
     }
     return Promise.resolve(this.workerRuntime);
   }
 
-  private async gradeItem(c: Concept, code: string, spec: RunSpec): Promise<RunResult> {
+  /** Open a run for the item on screen, withdrawing whatever preceded it.
+   * Nothing may be written on this run's behalf once it stops being active. */
+  private beginRun(c: Concept, it: Item): RunContext {
+    this.cancelRun();
+    const ctx: RunContext = {
+      runId: ++this.runSeq,
+      conceptId: c.id,
+      itemKey: it.key,
+      mode: this.state.mode,
+      variantIdx: this.state.variantIdx,
+    };
+    this.activeRun = ctx;
+    this.runAbort = new AbortController();
+    return ctx;
+  }
+
+  /** Withdraw the in-flight run: its result becomes unwritable and the
+   * runtime terminates whatever it can. Called on every navigation and on
+   * entering any item, including the next one in a review queue. */
+  private cancelRun() {
+    this.activeRun = null;
+    this.rerunQueued = false;
+    this.runAbort?.abort();
+    this.runAbort = null;
+  }
+
+  /** Whether `ctx` still describes both the newest run and the item on
+   * screen. The run id alone would do while every invalidation point is
+   * covered; comparing the item too means a missed one degrades into a
+   * dropped result rather than a corrupted record. */
+  private isCurrentRun(ctx: RunContext): boolean {
+    if (this.activeRun?.runId !== ctx.runId) return false;
+    const s = this.state;
+    return (
+      s.view === "challenge" &&
+      s.conceptId === ctx.conceptId &&
+      s.mode === ctx.mode &&
+      s.variantIdx === ctx.variantIdx &&
+      this.item()?.key === ctx.itemKey
+    );
+  }
+
+  private async gradeItem(
+    c: Concept,
+    code: string,
+    spec: RunSpec,
+    signal: AbortSignal,
+  ): Promise<RunResult> {
     try {
       const adapter = await this.runtimeFor(c.meta.runtime);
-      return await adapter.execute(code, spec);
+      // the chunk load above is itself awaited, so re-check before handing
+      // learner code to a runtime nobody is waiting on any more
+      if (signal.aborted) return { aborted: true };
+      return await adapter.execute(code, spec, signal);
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
       return { fatal: `the ${c.meta.runtime} runtime failed to load (${why}) — check your connection and re-run` };
@@ -652,29 +740,33 @@ export class Store {
     }
     do {
       this.rerunQueued = false;
-      await this.runOnce();
+      // a discarded run takes the queued rerun with it — the item it would
+      // have re-run is gone
+      if (!(await this.runOnce())) return;
     } while (this.rerunQueued && this.state.view === "challenge" && !this.state.passed);
   };
 
-  private runOnce = async () => {
+  /** Grade once. Returns false when the result was discarded as stale, which
+   * also means no state was touched. */
+  private runOnce = async (): Promise<boolean> => {
     const it = this.item();
     const c = this.concept();
-    if (!it || !c || !this.sandbox) return;
-    if (it.kind === "predict") {
-      await this.gradePredict(it, c);
-      return;
-    }
+    if (!it || !c || !this.sandbox) return false;
+    if (it.kind === "predict") return this.gradePredict(it, c);
     const code = this.draftFor(it);
+    const ctx = this.beginRun(c, it);
+    const signal = this.runAbort!.signal;
     this.set({ running: true, fatal: null, timedOut: false });
-    const r = await this.gradeItem(c, code, {
-      mode: "tests",
-      tests: it.tests,
-      fileName: it.fileLabel,
-      ts: it.ts,
-    });
+    const r = await this.gradeItem(
+      c,
+      code,
+      { mode: "tests", tests: it.tests, fileName: it.fileLabel, ts: it.ts },
+      signal,
+    );
+    if (!this.isCurrentRun(ctx)) return false;
     if (r.fatal) {
       this.set({ running: false, fatal: r.fatal, results: null, diagnostics: [] });
-      return;
+      return true;
     }
     // a compiling runtime reports what it found even when the run then failed
     // some other way; worker-js reports nothing, which reads as "clear them"
@@ -692,27 +784,31 @@ export class Store {
         })),
       });
       this.trackOutcome(false);
-      return;
+      return true;
     }
     const results = r.results || [];
     const passed = results.length > 0 && results.every((t) => t.pass);
     this.set({ running: false, results, passed, diagnostics });
     this.trackOutcome(passed);
     if (passed) this.onPass();
+    return true;
   };
 
-  private async gradePredict(it: Item, c: Concept) {
-    if (it.kind !== "predict" || !this.sandbox) return;
+  private async gradePredict(it: Item, c: Concept): Promise<boolean> {
+    if (it.kind !== "predict" || !this.sandbox) return false;
     const text = this.drafts[draftKey(it)] || "";
+    const ctx = this.beginRun(c, it);
+    const signal = this.runAbort!.signal;
     this.set({ running: true, fatal: null, timedOut: false });
-    const r = await this.gradeItem(c, it.code, { mode: "exec", ts: it.ts });
+    const r = await this.gradeItem(c, it.code, { mode: "exec", ts: it.ts }, signal);
+    if (!this.isCurrentRun(ctx)) return false;
     if (r.fatal) {
       this.set({ running: false, fatal: r.fatal });
-      return;
+      return true;
     }
     if (r.timeout) {
       this.set({ running: false, timedOut: true, results: [] });
-      return;
+      return true;
     }
     const actual = (r.logs || []).map(norm).filter(Boolean);
     const mine = text.split("\n").map(norm).filter(Boolean);
@@ -739,6 +835,7 @@ export class Store {
     this.set({ running: false, results, passed });
     this.trackOutcome(passed);
     if (passed) this.onPass();
+    return true;
   }
 
   // Every graded run lands here: session measurement first, then the pass/fail
@@ -778,6 +875,8 @@ export class Store {
       const { mem, outcome } = applyIntro(memOf(this.state.mem, c.id), this.now());
       this.commitMem(c.id, mem, outcome);
     } else if (this.state.mode === "practice") {
+      // no schedule change, but it is still a finished answer
+      this.dropCompletedDraft();
       this.set({ outcome: practiceOutcome(memOf(this.state.mem, c.id)), sessionDone: true });
     } else if (memOf(this.state.mem, c.id).relearn) {
       // corrective completion commits at pass time — relearn items skip the
@@ -888,7 +987,29 @@ export class Store {
     trackEvent("review_session_completed", { ...base, outcome });
   }
 
+  /**
+   * A finished item must not hand the learner their own answer back.
+   *
+   * Drafts are keyed by item, so without this the solution to a completed
+   * variant is still sitting in the buffer when that variant comes round
+   * again — the learner opens a review already answered, hits run, and the
+   * log records an unassisted first-attempt pass that measured nothing. That
+   * record is indistinguishable from real recall and it is what the scheduler
+   * calibrates on, so the draft goes before the state it would corrupt is
+   * written.
+   *
+   * Only the current revision, and only on a terminal outcome. Failed and
+   * abandoned work keeps its draft so a reload resumes it, and drafts written
+   * against earlier revisions stay recoverable through staleDraftFor.
+   */
+  private dropCompletedDraft() {
+    const it = this.item();
+    if (!it) return;
+    delete this.drafts[draftKey(it)];
+  }
+
   private commitMem(id: string, m: MemoryState, outcome: Outcome) {
+    this.dropCompletedDraft();
     this.set({
       mem: { ...this.state.mem, [id]: m },
       outcome,

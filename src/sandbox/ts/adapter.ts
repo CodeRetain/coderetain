@@ -22,9 +22,11 @@ export const NOT_RUN_TYPE_ERRORS = "not run — fix the type errors first";
 
 export interface TsAdapterDeps {
   compile(code: string, spec: TsSpec | undefined, fileName: string | undefined): Promise<TsCompileReply>;
-  runJs(payload: Payload): Promise<RunResult>;
+  runJs(payload: Payload, signal?: AbortSignal): Promise<RunResult>;
   dispose?(): void;
 }
+
+const ABORTED: RunResult = { aborted: true };
 
 export class TypeScriptAdapter implements RuntimeAdapter {
   readonly id = "typescript" as const;
@@ -37,8 +39,15 @@ export class TypeScriptAdapter implements RuntimeAdapter {
     await this.deps.compile("", undefined, undefined);
   }
 
-  async execute(code: string, spec: RunSpec): Promise<RunResult> {
+  async execute(code: string, spec: RunSpec, signal?: AbortSignal): Promise<RunResult> {
+    if (signal?.aborted) return ABORTED;
+    // The compiler worker is deliberately not terminated on withdrawal: no
+    // learner code runs in it, and killing it would throw away the parsed
+    // compiler and lib cache that every later run depends on. A withdrawn
+    // type-check is left to finish into a reply nobody reads; only the
+    // execution half, where learner code actually runs, gets terminated.
     const reply = await this.deps.compile(code, spec.ts, spec.fileName);
+    if (signal?.aborted) return ABORTED;
     if (reply.fatal) return { fatal: reply.fatal };
     // every non-fatal path carries the diagnostics, clean runs included: an
     // empty list is what clears the editor's markers from the previous run
@@ -48,7 +57,8 @@ export class TypeScriptAdapter implements RuntimeAdapter {
       if (!reply.typesOk) {
         return { ok: false, logs: [], error: diagnostics.map((d) => d.formatted).join("\n"), diagnostics };
       }
-      return { ...(await this.deps.runJs({ mode: "exec", code: reply.emitted ?? "" })), diagnostics };
+      const exec = await this.deps.runJs({ mode: "exec", code: reply.emitted ?? "" }, signal);
+      return exec.aborted ? ABORTED : { ...exec, diagnostics };
     }
 
     const tests = spec.tests ?? [];
@@ -63,7 +73,8 @@ export class TypeScriptAdapter implements RuntimeAdapter {
         ],
       };
     }
-    const run = await this.deps.runJs({ mode: "tests", code: reply.emitted ?? "", tests });
+    const run = await this.deps.runJs({ mode: "tests", code: reply.emitted ?? "", tests }, signal);
+    if (run.aborted) return ABORTED;
     if (run.fatal || run.timeout) return { ...run, diagnostics };
     return { diagnostics, results: [...reply.checks, ...(run.results ?? [])] };
   }
@@ -88,7 +99,9 @@ const fatalReply = (fatal: string): TsCompileReply => ({
  * its budget (a runaway recursive type) gets the worker terminated; the next
  * run boots a clean one.
  */
-export function makeBrowserTsRuntime(runJs: (payload: Payload) => Promise<RunResult>): RuntimeAdapter {
+export function makeBrowserTsRuntime(
+  runJs: (payload: Payload, signal?: AbortSignal) => Promise<RunResult>,
+): RuntimeAdapter {
   let worker: Worker | null = null;
   let seq = 0;
   interface Pending {
