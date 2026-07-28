@@ -332,6 +332,69 @@ export class Store {
     this.set({ storageError: false }, false);
   };
 
+  /**
+   * Another tab wrote to storage. `storage` fires only in the tabs that did
+   * not do the writing, which makes it the one honest signal that this tab's
+   * in-memory state has fallen behind. That matters because the snapshot is
+   * saved wholesale: a tab left open since before a review session will, on
+   * its next keystroke, write its boot-time state over everything the other
+   * tab earned. Folding the other tab's work in here is what stops that.
+   *
+   * Nothing is written back. The merged state reaches disk on this tab's next
+   * real action, and a handler that saved would bounce an event straight back
+   * at the tab that started it.
+   *
+   * The view is left alone. Whatever challenge is open here belongs to this
+   * tab; only the progress underneath it is reconciled.
+   *
+   * Takes the key rather than the event: the event's `newValue` is a snapshot
+   * of the moment it was queued, and by the time this runs a third write may
+   * have landed. Storage is read back instead, so the merge always folds in
+   * what is actually on disk.
+   */
+  applyExternalWrite = (key: string | null) => {
+    if (this.state.storage !== "local") return;
+    if (key === persistence.LOG_KEY) {
+      // the log is append-only and merges cleanly, so this only ever restores
+      // records the other tab's write was too old to know about
+      persistence.repairLog();
+      return;
+    }
+    // a null key is localStorage.clear(); anything else is not ours
+    if (key !== null && key !== persistence.STORAGE_KEY) return;
+    this.reconcile();
+  };
+
+  /**
+   * Fold what is on disk right now into this tab's state.
+   *
+   * Also runs when the tab comes back to the foreground, because a `storage`
+   * event is delivered once and never replayed: a tab frozen or restored from
+   * the back/forward cache misses every write that happened while it was away
+   * and would wake up holding state old enough to undo them.
+   */
+  reconcile = () => {
+    if (this.state.storage !== "local") return;
+    const incoming = persistence.load();
+    if (!incoming) {
+      // Nothing on disk. If this tab has never saved there is simply nothing
+      // to adopt; if it has, the snapshot was deleted — a reset in another
+      // tab, which is adopted in memory only, or the next save here would put
+      // the wiped progress straight back.
+      if (this.state.savedAt !== null) this.resetInMemory();
+      return;
+    }
+    const merged = persistence.mergeSnapshots(this.snapshot(), incoming);
+    this.drafts = merged.drafts;
+    this.state = {
+      ...this.state,
+      mem: merged.mem,
+      streak: merged.streak,
+      savedAt: merged.savedAt ?? this.state.savedAt,
+    };
+    this.emit();
+  };
+
   private inited = false;
   init() {
     if (this.inited) return; // StrictMode double-invokes effects in dev
@@ -375,9 +438,15 @@ export class Store {
     // last chance to save before a closing/backgrounded tab is frozen — this is
     // what keeps a debounced draft from dying with the tab
     if (typeof window !== "undefined") {
+      window.addEventListener("storage", (e) => this.applyExternalWrite(e.key));
       window.addEventListener("pagehide", this.flushPendingSaves);
       document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "hidden") this.flushPendingSaves();
+        if (document.visibilityState === "hidden") {
+          this.flushPendingSaves();
+        } else {
+          this.reconcile();
+          persistence.repairLog();
+        }
       });
     }
     this.sandbox = this.makeSandbox();
@@ -1131,10 +1200,17 @@ export class Store {
   };
 
   private wipeAll() {
-    this.drafts = {};
-    this.volatileLog = [];
     persistence.clear();
     persistence.clearLog();
+    this.resetInMemory();
+  }
+
+  /** The state-only half of a reset. Split out because a tab adopting another
+   * tab's reset must not clear storage again — that would bounce the wipe back
+   * at the tab that asked for it, and around. */
+  private resetInMemory() {
+    this.drafts = {};
+    this.volatileLog = [];
     this.syncUrl(HOME, "push");
     this.set({
       mem: {},
