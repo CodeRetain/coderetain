@@ -655,3 +655,108 @@ all pass on the branch. 439 tests total, gate green.
   found while reading the same paths.
 - **`continueAfter` still routes home instead of chaining into the new
   concept** (outline Phase 2.1), untouched here.
+
+# Session 8 — multi-tab coordination (`fix/multi-tab-coordination`, 2026-07-28)
+
+Carried from session 7's deferred list, where it was written down as "two open
+tabs can lose review records". Reading the paths again turned up a second,
+wider hole under the same assumption: both storage keys were written as if
+there were only ever one tab.
+
+## What changed
+
+**The snapshot could revert a whole session** (`src/state/persistence.ts`,
+`src/state/store.ts`)
+`persist()` writes `mem`, `streak` and `drafts` wholesale from memory. A tab
+left open since before another tab's review session still holds its boot-time
+state, so its next debounced draft save — one keystroke — put that state back
+over everything the other tab earned. This was never tracked and is strictly
+worse than the log race it was found next to: the log at least kept the
+history, the snapshot is what the scheduler reads.
+
+`mergeSnapshots` folds another tab's snapshot into this one under rules that
+can only move progress forward. `reps` only ever increases, so the higher
+count is the later state for a concept, with lapses, `vNext` and `dueAt` as
+tie-breaks for the outcomes that leave reps alone. The streak keeps the later
+day, and the longer count within the same day. Drafts keep local text — that
+is the buffer being typed into right now — and adopt keys only the other tab
+has. `clockOffset` stays local because the demo clock is per-tab tooling.
+
+**The review log could drop a record** (`src/state/persistence.ts`)
+`appendReview` was a read-modify-write on one key with no lock between the
+read and the write, so of two concurrent appends the later could be built on a
+read that predates the earlier one. Records now carry an `id`, which makes two
+views of the log mergeable; records written before ids fall back to a
+structural identity (`ts`, concept, variant, attempts, elapsed — one learner
+cannot finish the same variant twice in the same millisecond). Each append
+folds in a tab-local shadow of its own records, so a clobbering write repairs
+itself on the next append, and `repairLog` does the same without waiting for
+one.
+
+`mergeLogs` deliberately does not sort. `ts` is the ordering key for anything
+that cares, and rewriting positions would be editing a log whose entire value
+is that it is never edited.
+
+**Telling an append from a wipe**
+The shadow creates a new hazard: after a reset or an import in another tab, a
+tab that still holds its own records would helpfully restore exactly what the
+learner asked to be rid of. The persisted log now carries an `epoch` that
+changes only on `replaceLog` (import) and `clearLog` (reset); a tab that sees
+an epoch it did not write drops its shadow instead of repairing. For that
+signal to survive, reset leaves an empty log behind rather than removing the
+key — a missing key now means "this origin has no history yet", which is also
+what makes the module-level shadow safe to carry between tests.
+
+**Two reconcile points, neither of which writes back**
+A `storage` listener folds another tab's write in as it lands. `storage` fires
+only in the tabs that did not do the writing, which is what makes it the
+honest signal, but it is delivered once and never replayed — a tab frozen or
+restored from the back/forward cache misses every write it slept through. So
+the same `reconcile()` also runs when the tab returns to the foreground.
+Neither path saves: the merged state reaches disk on this tab's next real
+action, and a handler that wrote would bounce an event straight back at the
+tab that started it. The listener takes the event's key rather than its
+`newValue`, which is only a snapshot of the moment the event was queued.
+
+The view is left alone in both paths. Whatever challenge is open in this tab
+belongs to this tab; only the progress underneath it is reconciled. The one
+exception is an adopted reset, which mirrors `wipeAll` in memory — split out
+as `resetInMemory` precisely so honouring another tab's wipe cannot clear
+storage again and bounce the wipe back around.
+
+A snapshot key that is absent is only read as a reset when this tab has saved
+before (`savedAt !== null`). Otherwise a brand-new learner switching tabs
+would be bounced home by a wipe that never happened.
+
+## Tests
+
+26 new cases: 17 in `src/state/persistence.test.ts` (merge semantics, the
+stale-read race, repair, epoch handover, the tombstone) and a new
+`src/state/store-multitab.test.ts` (9) driving the store's public surface with
+a second tab's write going straight into the same map.
+
+Verified by mutation rather than by assertion alone: neutering the three fixes
+in turn — `mergeSnapshots` returning the local state, `appendReview` going
+back to a blind push, `repairLog` returning false — fails 12 of the 26. The
+other 14 pin the give-up paths, which those mutations leave intact. 465 tests
+total, gate green.
+
+## Deferred (session 8)
+
+- **Nothing coordinates a run in flight.** Two tabs can hold the same item
+  open and both grade it. The records merge cleanly and the memory merge takes
+  the further-along side, so nothing is lost or double-counted in the
+  scheduler, but the learner did the review once and the log says twice. A
+  lock would need a real leader election; not attempted.
+- **`mergeSnapshots` is a heuristic, not a CRDT.** It cannot lose progress,
+  but a concept reviewed in two tabs within the same interval keeps one tab's
+  stability and difficulty and discards the other's. Honest per-field
+  reconciliation needs a per-concept updated-at stamp, which is a schema
+  change and belongs with the FSRS migration.
+- **No e2e coverage.** Playwright can drive two contexts against one origin,
+  which would exercise the real `storage` event rather than a called method.
+  The store tests are the net today.
+- **`npm run format` is not safe to run.** Prettier reformats the entire repo
+  under the current config — the committed tree was never formatted with it.
+  It is listed in AGENTS.md but is not in the gate; running it produces a
+  repo-wide diff and nothing else.

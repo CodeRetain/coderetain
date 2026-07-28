@@ -58,9 +58,18 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       they read as unassisted first-attempt passes and nothing distinguishes
       them. Either date-cut the pre-fix window or accept and document it.
       Blocks honest FSRS calibration
-- [ ] multi-tab coordination: `appendReview` is a read-modify-write on one
+- [x] multi-tab coordination: `appendReview` is a read-modify-write on one
       localStorage key with no `storage` listener and no BroadcastChannel, so
-      two open tabs can drop review records
+      two open tabs can drop review records — and, found alongside it and
+      worse, the snapshot is saved wholesale, so a tab open since before
+      another tab's session reverted it on the next keystroke. Records carry
+      an id and merge, the log carries an epoch so a reset elsewhere isn't
+      undone, and the snapshot merges under rules that only move progress
+      forward, reconciled on the storage event and on foreground. 26 new
+      tests, 12 of which fail against mutated fixes. See
+      docs/REVIEW-FIXES-LOG.md session 8. Still open: two tabs can both grade
+      the same item, and per-field stability/difficulty reconciliation needs
+      a schema stamp that belongs with the FSRS migration
 - [ ] e2e specs for both review-integrity regressions (stale-run navigation,
       completed-draft rotation) — store tests cover them, the browser suite
       does not
