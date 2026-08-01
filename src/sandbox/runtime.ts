@@ -36,6 +36,8 @@ export interface RunSpec {
  * `diagnostics` is what a compiling runtime found in the learner's own file —
  * absent under worker-js, empty when the code compiled clean. The editor draws
  * it inline; the dock prints it inside the failing type-check row.
+ * `aborted` means the caller withdrew the request before it finished: nothing
+ * was measured and nothing may be written from it.
  */
 export interface RunResult {
   ok?: boolean;
@@ -45,6 +47,7 @@ export interface RunResult {
   timeout?: boolean;
   fatal?: string;
   diagnostics?: CodeDiagnostic[];
+  aborted?: boolean;
 }
 
 export interface RuntimeAdapter {
@@ -53,13 +56,23 @@ export interface RuntimeAdapter {
    * to call — execute() must self-prepare — but calling it while the learner
    * reads the brief hides the cold start. */
   prepare(): Promise<void>;
-  execute(code: string, spec: RunSpec): Promise<RunResult>;
+  /**
+   * Grade one submission. `signal` withdraws the request: the adapter stops
+   * as soon as it can, kills any worker it owns outright, and resolves
+   * `{ aborted: true }`. It never rejects and never leaves a worker running.
+   *
+   * Withdrawal exists because a submission can outlive the item that issued
+   * it — navigate mid-run and the result belongs to nothing. The store
+   * discards stale results by run identity regardless; the signal is what
+   * stops the work itself, which matters more the longer a runtime takes.
+   */
+  execute(code: string, spec: RunSpec, signal?: AbortSignal): Promise<RunResult>;
   dispose(): void;
 }
 
 /** The slice of the worker-js sandbox the adapters (and store tests) consume. */
 export interface JsRunner {
-  run(payload: Payload, timeoutMs?: number): Promise<RunResult>;
+  run(payload: Payload, timeoutMs?: number, signal?: AbortSignal): Promise<RunResult>;
 }
 
 /** The original sandbox behind the adapter protocol. Grading behavior is the
@@ -73,10 +86,12 @@ export class WorkerJsAdapter implements RuntimeAdapter {
     // a fresh Worker is created per run by design — nothing to warm
   }
 
-  execute(code: string, spec: RunSpec): Promise<RunResult> {
-    return spec.mode === "tests"
-      ? this.sandbox.run({ mode: "tests", code, tests: spec.tests ?? [] })
-      : this.sandbox.run({ mode: "exec", code });
+  execute(code: string, spec: RunSpec, signal?: AbortSignal): Promise<RunResult> {
+    const payload: Payload =
+      spec.mode === "tests"
+        ? { mode: "tests", code, tests: spec.tests ?? [] }
+        : { mode: "exec", code };
+    return this.sandbox.run(payload, undefined, signal);
   }
 
   dispose(): void {

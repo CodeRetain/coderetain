@@ -25,11 +25,15 @@ export class Sandbox {
     this.url = WORKER_URL;
   }
 
-  run(payload: Payload, timeoutMs = 2000): Promise<ExecResult> {
+  run(payload: Payload, timeoutMs = 2000, signal?: AbortSignal): Promise<ExecResult> {
     const url = this.url;
     return new Promise((resolve) => {
       if (!url || typeof Worker === "undefined") {
         resolve({ fatal: "sandbox unavailable — Web Workers are blocked in this browser" });
+        return;
+      }
+      if (signal?.aborted) {
+        resolve({ aborted: true });
         return;
       }
       let w: Worker | null = null;
@@ -39,6 +43,7 @@ export class Sandbox {
         if (done) return;
         done = true;
         if (to) clearTimeout(to);
+        signal?.removeEventListener("abort", onAbort);
         if (w) {
           try {
             w.terminate();
@@ -48,10 +53,15 @@ export class Sandbox {
         }
         resolve(r);
       };
+      // withdrawing takes the same path as a timeout: terminate() is the only
+      // thing that stops learner code mid-loop, and a fresh Worker per run is
+      // exactly what makes that safe to do
+      const onAbort = () => finish({ aborted: true });
+      signal?.addEventListener("abort", onAbort, { once: true });
       try {
         w = new Worker(url);
       } catch (e) {
-        resolve({ fatal: "sandbox unavailable: " + (e as Error).message });
+        finish({ fatal: "sandbox unavailable: " + (e as Error).message });
         return;
       }
       to = setTimeout(() => finish({ timeout: true }), timeoutMs);

@@ -173,6 +173,9 @@ export type AssistanceLevel = "none" | "conceptual_hint" | "code_hint" | "soluti
  * every real inter-review gap.
  */
 export interface ReviewRecord {
+  /** Stable identity, so the same review read by two tabs merges to one line
+   * instead of two. Stamped on write; absent in records that predate it. */
+  id?: string;
   ts: number;
   conceptId: string;
   variantId: string;

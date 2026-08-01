@@ -46,6 +46,33 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       diagnostic alone, markers render inline via @codemirror/lint, and the
       worker is `/ts-worker-<hash>.js` with a one-year immutable cache. Markers
       still only refresh on a run; see docs/REVIEW-FIXES-LOG.md session 6
+- [x] review-integrity defects, neither previously tracked: a grading run
+      could outlive its item and apply to whatever replaced it, and a
+      completed item kept its own answer in the draft buffer and handed it
+      back when the variant cycled round. Both wrote fabricated
+      unassisted-recall records into the append-only log. Runs now carry a
+      RunContext and an AbortSignal, terminal completions drop the current
+      revision's draft; 17 new store tests, 13 of which fail against the
+      previous main. See docs/REVIEW-FIXES-LOG.md session 7
+- [ ] decide what to do about log records written before the draft fix —
+      they read as unassisted first-attempt passes and nothing distinguishes
+      them. Either date-cut the pre-fix window or accept and document it.
+      Blocks honest FSRS calibration
+- [x] multi-tab coordination: `appendReview` is a read-modify-write on one
+      localStorage key with no `storage` listener and no BroadcastChannel, so
+      two open tabs can drop review records — and, found alongside it and
+      worse, the snapshot is saved wholesale, so a tab open since before
+      another tab's session reverted it on the next keystroke. Records carry
+      an id and merge, the log carries an epoch so a reset elsewhere isn't
+      undone, and the snapshot merges under rules that only move progress
+      forward, reconciled on the storage event and on foreground. 26 new
+      tests, 12 of which fail against mutated fixes. See
+      docs/REVIEW-FIXES-LOG.md session 8. Still open: two tabs can both grade
+      the same item, and per-field stability/difficulty reconciliation needs
+      a schema stamp that belongs with the FSRS migration
+- [ ] e2e specs for both review-integrity regressions (stale-run navigation,
+      completed-draft rotation) — store tests cover them, the browser suite
+      does not
 - [ ] real React/Vue runtime adapters (`dom`, `react`, `vue`) behind the
       RuntimeAdapter protocol — iframe/real-package grading for production-facing
       exercises; keep plain-JS models for demonstrations only

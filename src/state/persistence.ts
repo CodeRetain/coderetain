@@ -80,6 +80,53 @@ export function clear(): void {
   }
 }
 
+/** Which of two states for the same concept came later. `reps` only ever goes
+ * up, so a higher count is strictly further along; the rest are tie-breaks for
+ * the outcomes that leave reps alone. */
+function laterMem(a: MemoryState, b: MemoryState): MemoryState {
+  if (a.reps !== b.reps) return a.reps > b.reps ? a : b;
+  if (a.lapses !== b.lapses) return a.lapses > b.lapses ? a : b;
+  if (a.vNext !== b.vNext) return a.vNext > b.vNext ? a : b;
+  return (b.dueAt ?? -Infinity) > (a.dueAt ?? -Infinity) ? b : a;
+}
+
+function laterStreak(a: Streak, b: Streak): Streak {
+  const al = a.last ?? -Infinity;
+  const bl = b.last ?? -Infinity;
+  if (al !== bl) return al > bl ? a : b;
+  return a.count >= b.count ? a : b;
+}
+
+/**
+ * Fold another tab's snapshot into this one.
+ *
+ * The snapshot is rewritten wholesale on every save, so without this a second
+ * tab that has been sitting open since before a review session will, on its
+ * next keystroke, write its boot-time state over everything the first tab
+ * earned. localStorage gives no write ordering to arbitrate with, so each
+ * field gets a rule that can only move progress forward:
+ *
+ * - `mem` merges per concept and keeps whichever side is further along
+ * - `streak` keeps the later day, and the longer count on the same day
+ * - `drafts` keeps local text — that is what the learner is typing in this
+ *   tab — and adopts keys only the other tab has
+ * - `clockOffset` stays local: the demo clock is per-tab tooling
+ */
+export function mergeSnapshots(local: Snapshot, incoming: Snapshot): Snapshot {
+  const mem: Record<string, MemoryState> = { ...incoming.mem };
+  for (const [id, m] of Object.entries(local.mem)) {
+    const other = incoming.mem[id];
+    mem[id] = other ? laterMem(m, other) : m;
+  }
+  return {
+    mem,
+    clockOffset: local.clockOffset,
+    streak: laterStreak(local.streak, incoming.streak),
+    drafts: { ...incoming.drafts, ...local.drafts },
+    savedAt: Math.max(local.savedAt ?? 0, incoming.savedAt ?? 0) || undefined,
+  };
+}
+
 // ---- append-only review log ----
 //
 // Lives under its own key, versioned separately from the snapshot: the
@@ -92,6 +139,11 @@ export const LOG_SCHEMA_VERSION = 1;
 
 interface PersistedLog {
   v: number;
+  /** changes only when the log is replaced wholesale (import) or cleared
+   * (reset). Lets another tab tell "someone appended" from "someone threw the
+   * history away", which decides whether its own records should be restored
+   * or forgotten. Absent in logs written before this existed. */
+  epoch?: string;
   records: ReviewRecord[];
 }
 
@@ -108,6 +160,9 @@ export function isReviewRecord(v: unknown): v is ReviewRecord {
   const num = (k: string) => typeof r[k] === "number" && Number.isFinite(r[k] as number);
   return (
     num("ts") &&
+    // absent in records written before cross-tab merging; identity falls back
+    // to the record's own fields
+    (r.id === undefined || typeof r.id === "string") &&
     typeof r.conceptId === "string" &&
     typeof r.variantId === "string" &&
     // absent in records written before content versioning; reads as 1
@@ -122,46 +177,133 @@ export function isReviewRecord(v: unknown): v is ReviewRecord {
   );
 }
 
-export function loadLog(): ReviewRecord[] {
+function readLog(): { present: boolean; epoch?: string; records: ReviewRecord[] } {
   try {
     const raw = localStorage.getItem(LOG_KEY);
-    if (!raw) return [];
+    if (!raw) return { present: false, records: [] };
     const l = JSON.parse(raw) as Partial<PersistedLog>;
-    return Array.isArray(l.records) ? l.records.filter(isReviewRecord) : [];
+    return {
+      present: true,
+      epoch: typeof l.epoch === "string" ? l.epoch : undefined,
+      records: Array.isArray(l.records) ? l.records.filter(isReviewRecord) : [],
+    };
   } catch {
-    return [];
+    return { present: false, records: [] };
   }
 }
 
-/** Append one record; existing records are read back and left untouched.
- * Returns false when the write failed so the caller can surface it. */
-export function appendReview(rec: ReviewRecord): boolean {
+export function loadLog(): ReviewRecord[] {
+  return readLog().records;
+}
+
+function writeLog(epoch: string | undefined, records: ReviewRecord[]): boolean {
   try {
-    const records = loadLog();
-    records.push(rec);
-    localStorage.setItem(LOG_KEY, JSON.stringify({ v: LOG_SCHEMA_VERSION, records }));
+    localStorage.setItem(LOG_KEY, JSON.stringify({ v: LOG_SCHEMA_VERSION, epoch, records }));
     return true;
   } catch {
     return false;
   }
+}
+
+let idCounter = 0;
+export function newRecordId(): string {
+  const rand =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : Math.random().toString(36).slice(2);
+  return `${rand}-${idCounter++}`;
+}
+
+/** Records written before ids existed still have to survive a merge, so they
+ * fall back to the fields that identify a review: one learner cannot finish
+ * the same variant twice in the same millisecond. */
+function identity(r: ReviewRecord): string {
+  return r.id ?? `${r.ts}|${r.conceptId}|${r.variantId}|${r.attempts}|${r.elapsedMs}`;
+}
+
+/** Two logs of the same history, differing only in what each tab happened to
+ * see. Union by identity, keeping `a`'s order and appending whatever only `b`
+ * has: records are immutable, so the same id always means the same review and
+ * either copy will do. Nothing is sorted — `ts` is the ordering key for
+ * anything that cares, and rewriting positions would edit a log whose whole
+ * value is that it is never edited. */
+export function mergeLogs(a: readonly ReviewRecord[], b: readonly ReviewRecord[]): ReviewRecord[] {
+  const seen = new Set(a.map(identity));
+  const out = a.slice();
+  for (const r of b) {
+    const k = identity(r);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(r);
+  }
+  return out;
+}
+
+/** Records this tab wrote, kept so a concurrent write from another tab that
+ * read the log before they existed can't retire them. Bounded by the reviews
+ * of one session. Dropped when the log is replaced or cleared anywhere. */
+let written: ReviewRecord[] = [];
+let seenEpoch: string | undefined;
+
+/** True when the log on disk is no longer the one this tab's records belong
+ * to, in which case restoring them would undo whatever replaced it. A missing
+ * key counts: reset leaves a tombstone behind, so nothing there at all means
+ * this origin has no history yet. */
+function historyChanged(disk: { present: boolean; epoch?: string }): boolean {
+  if (disk.present && disk.epoch === seenEpoch) return false;
+  written = [];
+  seenEpoch = disk.present ? disk.epoch : undefined;
+  return true;
+}
+
+/**
+ * Append one record. Existing records are read back and left untouched, and
+ * this tab's own earlier records are folded back in: two tabs each do
+ * read-modify-write on one key with no lock between them, so the later write
+ * can be built on a read that predates the earlier one. Merging on every
+ * append makes that self-healing instead of silent.
+ *
+ * Returns false when the write failed so the caller can surface it.
+ */
+export function appendReview(rec: ReviewRecord): boolean {
+  const stamped = rec.id ? rec : { ...rec, id: newRecordId() };
+  const disk = readLog();
+  historyChanged(disk);
+  written.push(stamped);
+  return writeLog(seenEpoch, mergeLogs(disk.records, written));
+}
+
+/**
+ * Another tab rewrote the log. Put back anything of ours its write dropped,
+ * unless it replaced the history wholesale, in which case ours is stale and
+ * goes quietly. Returns true when a repair was written.
+ */
+export function repairLog(): boolean {
+  const disk = readLog();
+  if (historyChanged(disk) || written.length === 0) return false;
+  const merged = mergeLogs(disk.records, written);
+  if (merged.length === disk.records.length) return false;
+  return writeLog(seenEpoch, merged);
 }
 
 /** Wholesale replacement — only for restoring a backup, never for edits. */
 export function replaceLog(records: ReviewRecord[]): boolean {
-  try {
-    localStorage.setItem(LOG_KEY, JSON.stringify({ v: LOG_SCHEMA_VERSION, records }));
-    return true;
-  } catch {
-    return false;
-  }
+  written = [];
+  seenEpoch = newRecordId();
+  return writeLog(seenEpoch, records);
 }
 
+/**
+ * Reset leaves an empty log behind rather than removing the key. The snapshot
+ * can be deleted outright, but another tab holding its own records needs to
+ * be able to tell "the history was thrown away" from "the history has not
+ * been written yet" — without the tombstone's new epoch it would helpfully
+ * restore everything the learner just asked to be rid of.
+ */
 export function clearLog(): void {
-  try {
-    localStorage.removeItem(LOG_KEY);
-  } catch {
-    /* noop */
-  }
+  written = [];
+  seenEpoch = newRecordId();
+  writeLog(seenEpoch, []);
 }
 
 // ---- export / import ----

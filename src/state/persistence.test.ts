@@ -6,13 +6,17 @@ import {
   save,
   loadLog,
   appendReview,
+  clearLog,
+  mergeLogs,
+  mergeSnapshots,
+  repairLog,
   SCHEMA_VERSION,
   STORAGE_KEY,
   LOG_KEY,
   type Snapshot,
 } from "./persistence";
 import { DAY, localDayNumber, migrateStreakToLocalDays } from "../engine/scheduler";
-import type { ReviewRecord } from "../types";
+import type { MemoryState, ReviewRecord } from "../types";
 
 const snapshot: Snapshot = {
   mem: {
@@ -207,6 +211,85 @@ describe("localStorage round trips", () => {
     expect(save(snapshot)).toBeNull();
   });
 
+  // Two tabs, one key, no lock between the read and the write. The "other tab"
+  // here is a raw write into the map, which is exactly how its work arrives.
+  describe("a second tab writing the same log", () => {
+    const ids = () => loadLog().map((r) => r.ts);
+    const stored = () => JSON.parse(map.get(LOG_KEY)!) as { epoch?: string; records: ReviewRecord[] };
+    /** what another tab writes after building on the read it holds */
+    const otherTabWrites = (base: { epoch?: string; records: ReviewRecord[] }, rec: ReviewRecord) =>
+      map.set(LOG_KEY, JSON.stringify({ v: 1, epoch: base.epoch, records: [...base.records, rec] }));
+
+    const r1 = record({ ts: 1 });
+    const r2 = record({ ts: 2 });
+    const r3 = record({ ts: 3 });
+    const other = record({ ts: 99, conceptId: "arrays" });
+
+    it("stamps an id on write and leaves an existing one alone", () => {
+      appendReview(r1);
+      expect(typeof stored().records[0].id).toBe("string");
+      appendReview({ ...r2, id: "already-mine" });
+      expect(stored().records[1].id).toBe("already-mine");
+    });
+
+    it("restores a record the other tab's stale read wrote over", () => {
+      appendReview(r1);
+      const staleRead = stored(); // what a second tab holding an older read has
+      appendReview(r2);
+      otherTabWrites(staleRead, other); // r2 is gone from disk
+
+      expect(ids()).toEqual([1, 99]);
+      appendReview(r3);
+      expect(ids()).toEqual([1, 99, 2, 3]);
+    });
+
+    it("repairs without waiting for the next review", () => {
+      appendReview(r1);
+      appendReview(r2);
+      map.set(LOG_KEY, JSON.stringify({ v: 1, records: [stored().records[0]] }));
+
+      expect(repairLog()).toBe(true);
+      expect(ids()).toEqual([1, 2]);
+      expect(repairLog()).toBe(false); // nothing left to put back
+    });
+
+    it("does not duplicate a record the other tab already saw", () => {
+      appendReview(r1);
+      otherTabWrites(stored(), other); // its read included r1
+      appendReview(r2);
+      expect(ids()).toEqual([1, 99, 2]);
+    });
+
+    it("gives up its records when the other tab replaced the history wholesale", () => {
+      appendReview(r1);
+      // an import in another tab: new epoch, and r1 belongs to a log that is gone
+      map.set(LOG_KEY, JSON.stringify({ v: 1, epoch: "imported", records: [other] }));
+
+      expect(repairLog()).toBe(false);
+      expect(ids()).toEqual([99]);
+      appendReview(r2);
+      expect(ids()).toEqual([99, 2]); // r1 stays gone
+    });
+
+    it("honours a reset in the other tab instead of restoring what it wiped", () => {
+      appendReview(r1);
+      appendReview(r2);
+      map.set(LOG_KEY, JSON.stringify({ v: 1, epoch: "after-reset", records: [] }));
+
+      expect(repairLog()).toBe(false);
+      appendReview(r3);
+      expect(ids()).toEqual([3]);
+    });
+
+    it("clearLog leaves a tombstone, not an absent key", () => {
+      appendReview(r1);
+      clearLog();
+      expect(map.has(LOG_KEY)).toBe(true);
+      expect(loadLog()).toEqual([]);
+      expect(stored().epoch).toEqual(expect.any(String));
+    });
+  });
+
   it("load() migrates a v1 snapshot's streak and passes a v2 streak through", () => {
     const reviewedAt = new Date(2026, 5, 1, 12).getTime();
     const v1 = { v: 1, ...snapshot, streak: { count: 3, last: Math.floor(reviewedAt / DAY) } };
@@ -216,5 +299,113 @@ describe("localStorage round trips", () => {
     const v2 = { v: 2, ...snapshot, streak: { count: 3, last: 12_345 } };
     map.set(STORAGE_KEY, JSON.stringify(v2));
     expect(load()?.streak).toEqual({ count: 3, last: 12_345 });
+  });
+});
+
+describe("mergeLogs", () => {
+  const r = (id: string, ts: number): ReviewRecord => ({
+    id,
+    ts,
+    conceptId: "closures",
+    variantId: "closures.v1",
+    firstAttemptResult: "pass",
+    attempts: 1,
+    assistanceLevel: "none",
+    rating: "easy",
+    elapsedMs: 60_000,
+    scheduledIntervalDays: 4.6,
+    actualDelayDays: 0.2,
+  });
+
+  it("keeps the first log's order and appends only what the second adds", () => {
+    const merged = mergeLogs([r("a", 3), r("b", 1)], [r("b", 1), r("c", 2)]);
+    expect(merged.map((x) => x.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("does not reorder by timestamp — the log is never rewritten, only extended", () => {
+    const merged = mergeLogs([r("a", 30)], [r("b", 1)]);
+    expect(merged.map((x) => x.ts)).toEqual([30, 1]);
+  });
+
+  it("identifies id-less records by their fields so pre-id history still dedupes", () => {
+    const old = { ...r("x", 5) };
+    delete old.id;
+    expect(mergeLogs([old], [{ ...old }])).toHaveLength(1);
+  });
+
+  it("treats two different reviews of the same variant as distinct", () => {
+    const a = { ...r("x", 5) };
+    const b = { ...r("y", 6) };
+    delete a.id;
+    delete b.id;
+    expect(mergeLogs([a], [b])).toHaveLength(2);
+  });
+});
+
+describe("mergeSnapshots", () => {
+  const mem = (over: Partial<MemoryState> = {}): MemoryState => ({
+    stability: 4,
+    difficulty: 0.3,
+    dueAt: 1_700_000_000_000,
+    reps: 2,
+    lapses: 0,
+    vNext: 0,
+    ...over,
+  });
+  const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
+    mem: {},
+    clockOffset: 0,
+    streak: { count: 0, last: null },
+    drafts: {},
+    ...over,
+  });
+
+  it("keeps whichever side is further along, per concept, in both directions", () => {
+    const merged = mergeSnapshots(
+      snap({ mem: { closures: mem({ reps: 5 }), arrays: mem({ reps: 1 }) } }),
+      snap({ mem: { closures: mem({ reps: 2 }), arrays: mem({ reps: 4 }) } }),
+    );
+    expect(merged.mem.closures.reps).toBe(5);
+    expect(merged.mem.arrays.reps).toBe(4);
+  });
+
+  it("keeps concepts only one tab has ever seen", () => {
+    const merged = mergeSnapshots(
+      snap({ mem: { closures: mem() } }),
+      snap({ mem: { arrays: mem() } }),
+    );
+    expect(Object.keys(merged.mem).sort()).toEqual(["arrays", "closures"]);
+  });
+
+  it("breaks a rep tie on lapses, then variant cursor, then due date", () => {
+    const lapsed = mergeSnapshots(snap({ mem: { c: mem({ lapses: 1 }) } }), snap({ mem: { c: mem() } }));
+    expect(lapsed.mem.c.lapses).toBe(1);
+
+    const cycled = mergeSnapshots(snap({ mem: { c: mem() } }), snap({ mem: { c: mem({ vNext: 3 }) } }));
+    expect(cycled.mem.c.vNext).toBe(3);
+
+    const later = mergeSnapshots(snap({ mem: { c: mem() } }), snap({ mem: { c: mem({ dueAt: 1_800_000_000_000 }) } }));
+    expect(later.mem.c.dueAt).toBe(1_800_000_000_000);
+  });
+
+  it("keeps the local draft — that is the buffer being typed into right now", () => {
+    const merged = mergeSnapshots(
+      snap({ drafts: { "closures.v1": "mine" } }),
+      snap({ drafts: { "closures.v1": "theirs", "arrays.intro": "only theirs" } }),
+    );
+    expect(merged.drafts).toEqual({ "closures.v1": "mine", "arrays.intro": "only theirs" });
+  });
+
+  it("takes the later streak day, and the longer count on the same day", () => {
+    expect(
+      mergeSnapshots(snap({ streak: { count: 9, last: 5 } }), snap({ streak: { count: 1, last: 7 } })).streak,
+    ).toEqual({ count: 1, last: 7 });
+    expect(
+      mergeSnapshots(snap({ streak: { count: 3, last: 7 } }), snap({ streak: { count: 6, last: 7 } })).streak,
+    ).toEqual({ count: 6, last: 7 });
+  });
+
+  it("leaves the demo clock alone — the offset is this tab's tooling", () => {
+    expect(mergeSnapshots(snap({ clockOffset: 0 }), snap({ clockOffset: 9 * DAY })).clockOffset).toBe(0);
   });
 });
