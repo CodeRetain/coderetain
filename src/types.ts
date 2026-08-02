@@ -145,17 +145,37 @@ export interface Concept {
   variants: [Item, Item, ...Item[]];
 }
 
-/** Per-concept memory record. Defaults live in engine/scheduler. */
+/**
+ * Per-concept memory record. Defaults live in engine/scheduler.
+ *
+ * `stability` and `difficulty` are FSRS-6 quantities as of schema v3.
+ * Stability is days-until-90%-recall and means roughly what it did under the
+ * old SM-2-ish model; **difficulty changed scale**, from 0–1 to FSRS's 1–10,
+ * and v2 records are converted on load. Anything reading `difficulty` for
+ * display has to know which it is holding — there is no way to tell from the
+ * number alone, since 1 is valid on both scales.
+ */
 export interface MemoryState {
+  /** Days until recall probability falls to 90%. 0 means never reviewed. */
   stability: number;
+  /** FSRS difficulty, 1–10. 0 means never reviewed. */
   difficulty: number;
   dueAt: number | null;
+  /** When the last review happened. FSRS schedules on elapsed time since the
+   * previous review, which the old model never needed to store — it is
+   * reconstructed for v2 records as `dueAt - stability` days. */
+  lastReview?: number | null;
   reps: number;
   lapses: number;
   vNext: number;
   /** Set by "mark lapsed": the concept must be completed again (corrective
    * success) before it rejoins the normal schedule. Absent means false. */
   relearn?: boolean;
+  /** When this record last changed, for cross-tab reconciliation. Two tabs that
+   * both reviewed a concept can now keep the later side's stability and
+   * difficulty together rather than merging them field by field into a state
+   * neither tab ever held. Absent in records written before v3. */
+  updatedAt?: number;
 }
 
 /** How much help the hint ladder gave before an item was completed, derived
@@ -176,6 +196,20 @@ export interface ReviewRecord {
   /** Stable identity, so the same review read by two tabs merges to one line
    * instead of two. Stamped on write; absent in records that predate it. */
   id?: string;
+  /**
+   * Which build wrote this record, and therefore how far it can be trusted.
+   *
+   * Absent means it was written before the review-integrity fixes of July 2026,
+   * when a completed item could hand its own answer back on the next rotation
+   * and a run could outlive the item it was grading. Both produced records that
+   * claim unassisted first-attempt recall and are indistinguishable from the
+   * real thing by content. The log is append-only, so those records cannot be
+   * corrected — they can only be labelled by what is missing from them.
+   *
+   * Calibration reads this and nothing else: see `calibrationSet` in
+   * state/calibration.
+   */
+  provenance?: "verified";
   ts: number;
   conceptId: string;
   variantId: string;

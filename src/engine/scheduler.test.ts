@@ -21,6 +21,28 @@ const T0 = new Date(2026, 5, 1, 12, 0, 0).getTime();
 
 const mem = (over: Partial<MemoryState> = {}): MemoryState => ({ ...defaultMemory(), ...over });
 
+/**
+ * A concept with real FSRS quantities behind it, reviewed `sinceDays` ago.
+ *
+ * `defaultMemory` is the never-reviewed sentinel (stability and difficulty both
+ * 0), which the scheduler correctly treats as a first exposure. Any test about
+ * *review* behaviour has to supply a genuine prior state or it is quietly
+ * testing the intro path instead.
+ */
+const reviewed = (over: Partial<MemoryState> & { sinceDays?: number } = {}): MemoryState => {
+  const { sinceDays = 0, ...rest } = over;
+  const stability = rest.stability ?? 10;
+  return {
+    ...defaultMemory(),
+    stability,
+    difficulty: 5,
+    reps: 3,
+    lastReview: T0 - sinceDays * DAY,
+    dueAt: T0 - sinceDays * DAY + stability * DAY,
+    ...rest,
+  };
+};
+
 const hint = (hasCode: boolean): Hint => ({
   label: "h",
   paras: [],
@@ -36,52 +58,116 @@ describe("statusOf", () => {
     expect(statusOf(mem(), T0)).toBe("new");
   });
 
-  it("checks fragile before durable — an overdue durable reads fragile", () => {
-    const m = mem({ stability: 30, reps: 5, dueAt: T0 });
+  it("checks fragile before durable — a long-overdue durable reads fragile", () => {
+    const m = reviewed({ stability: 30, reps: 5 });
     expect(statusOf(m, T0)).toBe("durable");
-    expect(statusOf(m, T0 + 16 * DAY)).toBe("fragile"); // >50% of 30d overdue
+    // R falls under 0.85 at roughly 1.9x stability elapsed
+    expect(statusOf(m, T0 + 60 * DAY)).toBe("fragile");
+  });
+
+  it("does not call a concept fragile the moment it ticks past due", () => {
+    // The whole argument for a recall curve over a lateness ratio: a 30-day
+    // concept one day late is still about a 90% recall, not a crisis.
+    const m = reviewed({ stability: 30, reps: 5 });
+    expect(statusOf(m, T0 + 31 * DAY)).toBe("durable");
+  });
+
+  it("falls back to learning when a record has no usable fsrs state", () => {
+    // reps > 0 but zeroed quantities — a shape only a corrupt or partly
+    // migrated record can have. It must not throw and must not read durable.
+    expect(statusOf(mem({ reps: 3, stability: 0, difficulty: 0 }), T0)).toBe("learning");
   });
 });
 
 describe("applyIntro", () => {
-  it("reps=1, stability=1, due tomorrow", () => {
+  it("starts the schedule from FSRS's fitted initial stability", () => {
     const { mem: m, outcome } = applyIntro(mem(), T0);
-    expect(m).toMatchObject({ reps: 1, stability: 1, dueAt: T0 + DAY });
+    expect(m.reps).toBe(1);
+    expect(m.lastReview).toBe(T0);
     expect(outcome.kind).toBe("learned");
+    // ~2.3d for a Good first exposure, so the first review lands on day two.
+    // The old model hard-coded 1 day; that was a guess, this is fitted.
+    expect(m.stability).toBeGreaterThan(2);
+    expect(m.stability).toBeLessThan(3);
+    expect(m.dueAt).toBe(T0 + 2 * DAY);
+  });
+
+  it("stamps updatedAt so a second tab can tell which state is newer", () => {
+    expect(applyIntro(mem(), T0).mem.updatedAt).toBe(T0);
   });
 });
 
 describe("applyReviewPass", () => {
-  it("hard: 1.0d → 2.1d, reps+1, vNext increments", () => {
-    const { mem: m, outcome } = applyReviewPass(mem({ reps: 1 }), { easy: false, now: T0 });
-    expect(m.stability).toBe(2.1); // 1*(2.2-0.09)=2.11 → 2.1
-    expect(m.reps).toBe(2);
-    expect(m.vNext).toBe(1);
-    expect(outcome.gain).toBe("+1.1d");
+  it("grows stability and advances reps and vNext", () => {
+    const before = reviewed({ stability: 10, sinceDays: 10 });
+    const { mem: m, outcome } = applyReviewPass(before, { easy: false, now: T0 });
+    expect(m.stability).toBeGreaterThan(before.stability);
+    expect(m.reps).toBe(before.reps + 1);
+    expect(m.vNext).toBe(before.vNext + 1);
+    expect(m.dueAt).toBe(T0 + Math.round(m.stability) * DAY);
+    expect(outcome.gain).toMatch(/^\+\d/);
   });
 
-  it("easy stacks an extra ×1.3", () => {
-    const { mem: m } = applyReviewPass(mem({ reps: 1, vNext: 1 }), { easy: true, now: T0 });
-    expect(m.stability).toBe(2.7); // 2.11*1.3=2.743 → 2.7
-    expect(m.vNext).toBe(2);
+  it("rates easy above hard, at the same elapsed time", () => {
+    const before = reviewed({ stability: 10, sinceDays: 10 });
+    const easy = applyReviewPass(before, { easy: true, now: T0 }).mem;
+    const good = applyReviewPass(before, { easy: false, now: T0 }).mem;
+    expect(easy.stability).toBeGreaterThan(good.stability);
+    expect(easy.difficulty).toBeLessThan(good.difficulty);
+  });
+
+  it("rewards a review that was nearly forgotten over one done immediately", () => {
+    // The spacing argument, as an assertion. Recalling something at the edge of
+    // forgetting teaches the schedule more than recalling it the same week.
+    const soon = applyReviewPass(reviewed({ stability: 10, sinceDays: 2 }), {
+      easy: false,
+      now: T0,
+    }).mem;
+    const late = applyReviewPass(reviewed({ stability: 10, sinceDays: 18 }), {
+      easy: false,
+      now: T0,
+    }).mem;
+    expect(late.stability).toBeGreaterThan(soon.stability);
   });
 });
 
 describe("applyLapse", () => {
-  it("lapse shortens, never resets — and flags the concept for relearning", () => {
-    const { mem: m, outcome } = applyLapse(mem({ stability: 10, reps: 3 }), T0);
-    expect(m.stability).toBe(4); // 10*0.4
-    expect(m.difficulty).toBe(0.45);
-    expect(m.reps).toBe(4);
-    expect(m.dueAt).toBe(T0 + DAY);
+  it("shortens without resetting, and flags the concept for relearning", () => {
+    const before = reviewed({ stability: 10, sinceDays: 10 });
+    const { mem: m, outcome } = applyLapse(before, T0);
+    expect(m.stability).toBeLessThan(before.stability);
+    expect(m.stability).toBeGreaterThan(0);
+    expect(m.difficulty).toBeGreaterThan(before.difficulty);
+    expect(m.reps).toBe(before.reps + 1);
+    expect(m.lapses).toBe(before.lapses + 1);
+    expect(m.dueAt).toBe(T0 + RELEARN_DAYS * DAY);
     expect(m.relearn).toBe(true);
     expect(outcome.kind).toBe("lapsed");
   });
 
-  it("floors stability at 0.5 and caps difficulty at 1", () => {
-    const { mem: m } = applyLapse(mem({ stability: 1, difficulty: 0.95 }), T0);
-    expect(m.stability).toBe(0.5);
-    expect(m.difficulty).toBe(1);
+  it("leaves a well-established concept more to stand on than a shaky one", () => {
+    // The reason for moving off the flat x0.4: losing a concept you have held
+    // for a year says less than losing one you learned last week, so it comes
+    // back with more stability intact.
+    //
+    // Note this is an absolute claim, not a proportional one. Post-lapse
+    // stability goes as (s+1)^w13 with w13 well under 1, so the *fraction*
+    // retained actually falls as stability rises — the 200-day concept keeps
+    // ~2.4% of its stability where the 3-day one keeps ~23%. Days retained is
+    // the quantity that matters for scheduling, and it is the one that behaves.
+    const established = applyLapse(reviewed({ stability: 200, sinceDays: 200 }), T0).mem;
+    const shaky = applyLapse(reviewed({ stability: 3, sinceDays: 3 }), T0).mem;
+    expect(established.stability).toBeGreaterThan(shaky.stability);
+  });
+
+  it("keeps difficulty inside the FSRS 1-10 range under repeated lapses", () => {
+    let m = reviewed({ stability: 10, sinceDays: 10 });
+    for (let i = 0; i < 30; i++) {
+      m = applyLapse({ ...m, lastReview: T0 - DAY }, T0).mem;
+      expect(m.difficulty).toBeGreaterThanOrEqual(1);
+      expect(m.difficulty).toBeLessThanOrEqual(10);
+      expect(m.stability).toBeGreaterThan(0);
+    }
   });
 });
 
@@ -113,62 +199,84 @@ describe("resolveReview", () => {
     ...over,
   });
 
-  it("unassisted first-attempt pass keeps the full growth model", () => {
-    const independent = resolveReview(mem({ stability: 10, reps: 3 }), sig({ easy: true }));
-    const direct = applyReviewPass(mem({ stability: 10, reps: 3 }), { easy: true, now: T0 });
+  it("unassisted first-attempt pass takes the plain pass path", () => {
+    const before = reviewed({ sinceDays: 10 });
+    const independent = resolveReview(before, sig({ easy: true }));
+    const direct = applyReviewPass(before, { easy: true, now: T0 });
     expect(independent.mem).toEqual(direct.mem);
     expect(independent.outcome.kind).toBe("reviewPass");
   });
 
   it("solution revealed + felt easy does NOT get the long interval", () => {
-    const m = mem({ stability: 10, reps: 3 });
-    const gamed = resolveReview(m, sig({ assistance: "solution_revealed", easy: true }));
-    const honest = applyReviewPass(m, { easy: true, now: T0 });
-    // the exploit interval would have been ~27d; the relearn interval is 1d
-    expect(honest.mem.dueAt).toBe(T0 + 27.4 * DAY);
+    // The exploit this scheduler exists to refuse: read the answer, click easy,
+    // buy a month. It is graded Again like any other failure to recall.
+    const before = reviewed({ sinceDays: 10 });
+    const gamed = resolveReview(before, sig({ assistance: "solution_revealed", easy: true }));
+    const honest = applyReviewPass(before, { easy: true, now: T0 });
+    expect(honest.mem.dueAt).toBeGreaterThan(T0 + 20 * DAY);
     expect(gamed.mem.dueAt).toBe(T0 + RELEARN_DAYS * DAY);
-    expect(gamed.mem.stability).toBe(4); // scheduled as a lapse: 10*0.4
-    expect(gamed.mem.lapses).toBe(1);
+    expect(gamed.mem.stability).toBeLessThan(before.stability);
+    expect(gamed.mem.lapses).toBe(before.lapses + 1);
     expect(gamed.outcome.kind).toBe("relearned");
   });
 
   it("the felt rating cannot move any assisted outcome", () => {
     for (const assistance of ["conceptual_hint", "code_hint", "solution_revealed"] as const) {
-      const easy = resolveReview(mem({ stability: 10 }), sig({ assistance, easy: true }));
-      const hard = resolveReview(mem({ stability: 10 }), sig({ assistance, easy: false }));
+      const before = reviewed({ sinceDays: 10 });
+      const easy = resolveReview(before, sig({ assistance, easy: true }));
+      const hard = resolveReview(before, sig({ assistance, easy: false }));
       expect(easy.mem).toEqual(hard.mem);
     }
   });
 
   it("first-attempt failure schedules the short relearn interval even when rated easy", () => {
+    const before = reviewed({ sinceDays: 10 });
     const { mem: m, outcome } = resolveReview(
-      mem({ stability: 10, reps: 3 }),
+      before,
       sig({ firstAttemptPass: false, easy: true }),
     );
     expect(m.dueAt).toBe(T0 + RELEARN_DAYS * DAY);
-    expect(m.stability).toBe(10); // recovered in-session: holds, doesn't grow
-    expect(m.reps).toBe(4);
+    expect(m.stability).toBeLessThan(before.stability);
+    expect(m.reps).toBe(before.reps + 1);
     expect(outcome.kind).toBe("relearned");
   });
 
-  it("a conceptual hint on a first-attempt pass earns reduced flat growth", () => {
-    const { mem: m, outcome } = resolveReview(
-      mem({ stability: 10, reps: 3 }),
-      sig({ assistance: "conceptual_hint", easy: true }),
-    );
-    expect(m.stability).toBe(13); // ×1.3, no easy stacking
-    expect(m.dueAt).toBe(T0 + 13 * DAY);
-    expect(outcome.kind).toBe("reviewPass");
+  it("a conceptual hint grows the interval, but less than unaided recall", () => {
+    const before = reviewed({ sinceDays: 10 });
+    const hinted = resolveReview(before, sig({ assistance: "conceptual_hint", easy: true }));
+    const unaided = resolveReview(before, sig({ easy: false }));
+    expect(hinted.outcome.kind).toBe("reviewPass");
+    expect(hinted.mem.stability).toBeGreaterThan(before.stability);
+    expect(hinted.mem.stability).toBeLessThan(unaided.mem.stability);
+    expect(hinted.mem.difficulty).toBeGreaterThan(unaided.mem.difficulty);
   });
 
-  it("hint code seen on a first-attempt pass holds stability, due tomorrow", () => {
-    const { mem: m } = resolveReview(mem({ stability: 10 }), sig({ assistance: "code_hint" }));
-    expect(m.stability).toBe(10);
+  it("hint code seen on a first-attempt pass is a lapse, due tomorrow", () => {
+    const before = reviewed({ sinceDays: 10 });
+    const { mem: m } = resolveReview(before, sig({ assistance: "code_hint" }));
+    expect(m.stability).toBeLessThan(before.stability);
     expect(m.dueAt).toBe(T0 + RELEARN_DAYS * DAY);
   });
 
+  it("orders every outcome by how much help it took", () => {
+    // One assertion for the property the whole mapping serves. Any reordering
+    // of the branches in resolveReview breaks this even if each case still
+    // passes on its own.
+    const before = reviewed({ sinceDays: 10 });
+    const at = (over: Parameters<typeof sig>[0]) => resolveReview(before, sig(over)).mem.stability;
+    const easyPass = at({ easy: true });
+    const goodPass = at({});
+    const hinted = at({ assistance: "conceptual_hint" });
+    const codeHint = at({ assistance: "code_hint" });
+    const revealed = at({ assistance: "solution_revealed" });
+    expect(easyPass).toBeGreaterThan(goodPass);
+    expect(goodPass).toBeGreaterThan(hinted);
+    expect(hinted).toBeGreaterThan(codeHint);
+    expect(codeHint).toBeGreaterThanOrEqual(revealed);
+  });
+
   it("a relearn concept returns to schedule only through corrective success", () => {
-    const lapsed = applyLapse(mem({ stability: 10, reps: 3 }), T0).mem;
+    const lapsed = applyLapse(reviewed({ sinceDays: 10 }), T0).mem;
     expect(lapsed.relearn).toBe(true);
 
     // revealing the solution does not correct anything: still relearning
@@ -178,21 +286,43 @@ describe("resolveReview", () => {
     expect(stillIn.outcome.kind).toBe("relearn");
 
     // completing it without the solution is the corrective success
-    const corrected = resolveReview(stillIn.mem, sig({ firstAttemptPass: false, now: T0 + 2 * DAY }));
+    const corrected = resolveReview(
+      stillIn.mem,
+      sig({ firstAttemptPass: true, now: T0 + 2 * DAY }),
+    );
     expect(corrected.mem.relearn).toBe(false);
     expect(corrected.outcome.kind).toBe("corrective");
-    expect(corrected.mem.dueAt).toBe(T0 + 2 * DAY + 4 * DAY); // rides the shortened stability
+    // At the floor, and legitimately so: two failures in a row have taken
+    // stability under a day, so "back on the schedule" means back on a one-day
+    // schedule. Being released from relearning is the outcome under test here,
+    // not the size of the interval.
+    expect(corrected.mem.dueAt).toBeGreaterThanOrEqual(T0 + 2 * DAY + RELEARN_DAYS * DAY);
 
     // and only then does normal growth resume
-    const next = resolveReview(corrected.mem, sig({ now: T0 + 6 * DAY, easy: false }));
+    const next = resolveReview(corrected.mem, sig({ now: T0 + 20 * DAY, easy: false }));
     expect(next.outcome.kind).toBe("reviewPass");
-    expect(next.mem.stability).toBeGreaterThan(4);
+    expect(next.mem.stability).toBeGreaterThan(corrected.mem.stability);
+  });
+
+  it("a failed attempt during relearning keeps the concept in relearning", () => {
+    const lapsed = applyLapse(reviewed({ sinceDays: 10 }), T0).mem;
+    const retried = resolveReview(lapsed, sig({ firstAttemptPass: false, now: T0 + DAY }));
+    expect(retried.mem.relearn).toBe(true);
+    expect(retried.outcome.kind).toBe("relearn");
   });
 
   it("corrective success never schedules shorter than the relearn floor", () => {
-    const m = mem({ stability: 0.5, relearn: true });
+    const m = reviewed({ stability: 0.5, relearn: true, sinceDays: 1 });
     const { mem: out } = resolveReview(m, sig());
-    expect(out.dueAt).toBe(T0 + RELEARN_DAYS * DAY);
+    expect(out.dueAt).toBeGreaterThanOrEqual(T0 + RELEARN_DAYS * DAY);
+  });
+
+  it("stamps updatedAt on every path", () => {
+    const before = reviewed({ sinceDays: 10 });
+    for (const assistance of ["none", "conceptual_hint", "code_hint", "solution_revealed"] as const) {
+      expect(resolveReview(before, sig({ assistance })).mem.updatedAt).toBe(T0);
+    }
+    expect(applyLapse(before, T0).mem.updatedAt).toBe(T0);
   });
 });
 

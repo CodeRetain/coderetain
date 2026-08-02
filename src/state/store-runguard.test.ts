@@ -16,10 +16,14 @@ import * as analytics from "../lib/analytics";
 
 const T0 = new Date(2026, 6, 1, 12, 0, 0).getTime();
 
+// v3 (FSRS) shape: difficulty on the 1-10 scale, lastReview present. These
+// tests are about run guarding, so they seed post-migration state and leave
+// schema migration to persistence.test.ts.
 const baseMem = (over: Partial<MemoryState> = {}): MemoryState => ({
   stability: 10,
-  difficulty: 0.3,
+  difficulty: 5,
   dueAt: T0 - DAY / 2,
+  lastReview: T0 - DAY / 2 - 10 * DAY,
   reps: 3,
   lapses: 0,
   vNext: 0,
@@ -59,7 +63,7 @@ function release(r: RunResult = pass()) {
 function seed(mem: Record<string, MemoryState>, drafts: Record<string, string> = {}) {
   map.set(
     STORAGE_KEY,
-    JSON.stringify({ v: 2, mem, clockOffset: 0, streak: { count: 0, last: null }, drafts }),
+    JSON.stringify({ v: 3, mem, clockOffset: 0, streak: { count: 0, last: null }, drafts }),
   );
 }
 
@@ -277,7 +281,7 @@ describe("a run that outlives its item", () => {
     expect(s.state.passed).toBe(true);
     expect(s.state.results).toHaveLength(1);
     s.rate(true);
-    expect(s.state.mem[c.id].stability).toBe(27.4);
+    expect(s.state.mem[c.id].stability).toBeGreaterThan(10); // the run landed
     expect(logRecords()).toHaveLength(1);
   });
 });

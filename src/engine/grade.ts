@@ -81,8 +81,8 @@ export function gradeReason(sig: GradeSignals): string {
 }
 
 export const GRADE_NAMES: Record<Grade, string> = {
-  [Again]: "Again",
-  [Hard]: "Hard",
-  [Good]: "Good",
-  [Easy]: "Easy",
+  1: "Again",
+  2: "Hard",
+  3: "Good",
+  4: "Easy",
 };

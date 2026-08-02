@@ -54,10 +54,11 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       RunContext and an AbortSignal, terminal completions drop the current
       revision's draft; 17 new store tests, 13 of which fail against the
       previous main. See docs/REVIEW-FIXES-LOG.md session 7
-- [ ] decide what to do about log records written before the draft fix —
-      they read as unassisted first-attempt passes and nothing distinguishes
-      them. Either date-cut the pre-fix window or accept and document it.
-      Blocks honest FSRS calibration
+- [x] decide what to do about log records written before the draft fix —
+      labelled rather than deleted. Records from a fixed build carry
+      `provenance: "verified"`; absence is the signal. state/calibration reads
+      only stamped records, display and export read everything, nothing is
+      rewritten. Landed with FSRS, session 9
 - [x] multi-tab coordination: `appendReview` is a read-modify-write on one
       localStorage key with no `storage` listener and no BroadcastChannel, so
       two open tabs can drop review records — and, found alongside it and
@@ -85,8 +86,17 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
 - [ ] e2e coverage for the session card's four states and the map's locked /
       recommended labels; chain the last review straight into the new concept
       instead of routing back through home
-- [ ] FSRS migration on top of the append-only review log; log pruning;
-      multi-tab coordination; per-variant difficulty calibration
+- [x] FSRS migration on top of the append-only review log; log pruning;
+      multi-tab coordination; per-variant difficulty calibration — FSRS-6
+      hand-rolled in src/engine/fsrs.ts and fuzzed against ts-fsrs (a
+      devDependency that never ships); grades derived from the session in
+      engine/grade; schema v3 rescales difficulty to 1–10, reconstructs
+      lastReview and adds updatedAt so cross-tab merges know which side is
+      newer; pruning caps the log at 20k worst-value-first with a per-concept
+      floor; per-variant clean/gave-up rates in state/calibration. 574 tests,
+      five mutations verified. See docs/REVIEW-FIXES-LOG.md session 9. Still
+      open: the weights are population defaults and nothing fits them yet, and
+      nothing surfaces calibration coverage
 - [x] code splitting of the 1.23 MB initial chunk — 1,228 kB → 607 kB raw
       (372 → 161 kB gzip). CodeMirror and posthog are their own chunks, the
       editor is warmed from the screens a challenge is one click from, and

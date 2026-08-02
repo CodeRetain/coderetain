@@ -11,10 +11,13 @@ import type { MemoryState, ReviewRecord } from "../types";
 
 const T0 = new Date(2026, 5, 1, 12, 0, 0).getTime();
 
+// v3 (FSRS) shape: difficulty on the 1-10 scale, lastReview present. Schema
+// migration from v1/v2 has its own coverage in persistence.test.ts.
 const baseMem = (over: Partial<MemoryState> = {}): MemoryState => ({
   stability: 10,
-  difficulty: 0.3,
+  difficulty: 5,
   dueAt: T0 - DAY / 2, // half a day overdue when the session starts
+  lastReview: T0 - DAY / 2 - 10 * DAY,
   reps: 3,
   lapses: 0,
   vNext: 0,
@@ -35,7 +38,7 @@ function makeStore(): Store {
 function seed(id: string, m: MemoryState) {
   map.set(
     STORAGE_KEY,
-    JSON.stringify({ v: 2, mem: { [id]: m }, clockOffset: 0, streak: { count: 0, last: null }, drafts: {} }),
+    JSON.stringify({ v: 3, mem: { [id]: m }, clockOffset: 0, streak: { count: 0, last: null }, drafts: {} }),
   );
 }
 
@@ -90,8 +93,8 @@ describe("assistance-aware review scheduling", () => {
 
     s.rate(true); // "felt easy" after reading the answer
     const m = s.state.mem[c.id];
-    expect(m.dueAt).toBe(T0 + DAY); // NOT the ~27d easy interval
-    expect(m.stability).toBe(4); // scheduled as a lapse: 10 × 0.4
+    expect(m.dueAt).toBe(T0 + DAY); // NOT the multi-week easy interval
+    expect(m.stability).toBeLessThan(10); // scheduled as a lapse
     expect(m.lapses).toBe(1);
     expect(s.state.outcome?.kind).toBe("relearned");
 
@@ -126,7 +129,7 @@ describe("assistance-aware review scheduling", () => {
 
     const m = s.state.mem[c.id];
     expect(m.dueAt).toBe(T0 + DAY);
-    expect(m.stability).toBe(4);
+    expect(m.stability).toBeLessThan(10);
     expect(logRecords()[0]).toMatchObject({
       firstAttemptResult: "pass",
       attempts: 1,
@@ -147,8 +150,11 @@ describe("assistance-aware review scheduling", () => {
     s.rate(true);
 
     const m = s.state.mem[c.id];
-    expect(m.stability).toBe(27.4); // 10 × (2.2 − 0.09) × 1.3
-    expect(m.dueAt).toBe(T0 + 27.4 * DAY);
+    // Grows well past the 10d it came in at, and the interval is that stability
+    // rounded to whole days — the exact figure is FSRS's to decide and is
+    // pinned against the reference in engine/fsrs-oracle.test.ts, not here.
+    expect(m.stability).toBeGreaterThan(20);
+    expect(m.dueAt).toBe(T0 + Math.round(m.stability) * DAY);
     expect(s.state.outcome?.kind).toBe("reviewPass");
     expect(s.state.streak.count).toBe(1);
     expect(logRecords()[0]).toMatchObject({
@@ -156,7 +162,7 @@ describe("assistance-aware review scheduling", () => {
       attempts: 1,
       assistanceLevel: "none",
       rating: "easy",
-      scheduledIntervalDays: 27.4,
+      scheduledIntervalDays: Math.round(m.stability),
     });
   });
 
@@ -172,7 +178,7 @@ describe("assistance-aware review scheduling", () => {
     s.revealHint(1); // peeking after the pass, before rating
     expect(s.reviewCapped()).toBe(false);
     s.rate(false);
-    expect(s.state.mem[c.id].stability).toBe(21.1); // full hard growth
+    expect(s.state.mem[c.id].stability).toBeGreaterThan(20); // full unaided growth
     expect(logRecords()[0]).toMatchObject({ assistanceLevel: "none", rating: "hard" });
   });
 
@@ -188,7 +194,9 @@ describe("assistance-aware review scheduling", () => {
     s.giveUp();
 
     let m = s.state.mem[c.id];
-    expect(m).toMatchObject({ relearn: true, stability: 4, lapses: 1, dueAt: T0 + DAY });
+    expect(m).toMatchObject({ relearn: true, lapses: 1, dueAt: T0 + DAY });
+    expect(m.stability).toBeLessThan(10); // shortened, not reset
+    expect(m.stability).toBeGreaterThan(0);
     expect(s.state.outcome?.kind).toBe("lapsed");
 
     // next day: the corrective review commits at pass time, no rating asked
@@ -200,7 +208,9 @@ describe("assistance-aware review scheduling", () => {
     expect(s.state.outcome?.kind).toBe("corrective");
     m = s.state.mem[c.id];
     expect(m.relearn).toBe(false);
-    expect(m.dueAt).toBe(T0 + DAY + 4 * DAY); // rides the shortened stability
+    // rides the shortened stability rather than jumping back to the old interval
+    expect(m.dueAt).toBe(T0 + DAY + Math.round(m.stability) * DAY);
+    expect(m.dueAt).toBeLessThan(T0 + DAY + 10 * DAY);
 
     s.rate(true); // rating after the fact must change nothing
     expect(s.state.mem[c.id]).toEqual(m);

@@ -1,30 +1,93 @@
 import type { AssistanceLevel, Concept, Hint, MemoryState, Status, Streak } from "../types";
+import {
+  Again,
+  FSRS6_W,
+  intervalDays,
+  nextState,
+  retrievability,
+  type FsrsState,
+  type Grade,
+} from "./fsrs";
+import { gradeOf, gradeReason, isLapse } from "./grade";
 
-// The review engine, lifted out of the prototype component into pure functions.
-// No React, no Date.now(): callers pass `now` so this stays testable and the
-// demo clock (time-travel) works by offsetting a single value.
+// The review engine. No React, no Date.now(): callers pass `now` so this stays
+// testable and the demo clock (time-travel) works by offsetting a single value.
 //
-// This is deliberately the prototype's simplified SM-2-ish model, ported number
-// for number. FSRS replaces it later (see docs/decisions.md) — same call shape.
+// The scheduling model is FSRS-6 as of schema v3 — the arithmetic lives in
+// engine/fsrs and is checked against a reference implementation there. What
+// remains here is everything FSRS does not have an opinion about: how a coding
+// session becomes a grade (engine/grade), what the learner is told afterwards,
+// and the relearning flag that "mark lapsed" sets.
 //
-// One rule the numbers all serve: the scheduler measures recall, not eventual
-// success. Only an unassisted first-attempt pass earns the full interval; help
-// or retries downgrade the credit no matter how the pass felt afterwards.
+// The rule the old SM-2 model was built around survives the swap unchanged,
+// because FSRS does not conflict with it: the scheduler measures recall, not
+// eventual success. Help or retries mean the memory was not there today, and
+// that is what gets recorded — whatever the pass felt like afterwards.
 
 export const DAY = 86_400_000;
 
-/** Relearning confirmations (recovered in-session, solution seen, corrective
- * reviews) come back after this many days regardless of the felt rating. */
+/** Relearning confirmations come back after this many days. FSRS would often
+ * say sooner; a coding challenge is not a flashcard and there is no value in
+ * re-serving one twice in an afternoon. */
 export const RELEARN_DAYS = 1;
 
+/**
+ * Recall probability below which a concept reads as slipping away.
+ *
+ * Chosen to land where the old rule landed rather than picked for roundness.
+ * v2 called a concept fragile once it was overdue by half its own stability;
+ * on the FSRS-6 curve that point is R ≈ 0.87, so 0.85 keeps the label meaning
+ * what learners already saw it mean — while now saying it in terms of the thing
+ * actually being claimed. It fires at roughly 1.9× stability elapsed.
+ *
+ * Resist lowering this to a rounder 0.7 or 0.8: the power curve is very flat
+ * out at long intervals, and 0.7 would not flag a 30-day concept until it was
+ * nine months overdue.
+ */
+const FRAGILE_BELOW = 0.85;
+
 export const defaultMemory = (): MemoryState => ({
-  stability: 1,
-  difficulty: 0.3,
+  stability: 0,
+  difficulty: 0,
   dueAt: null,
+  lastReview: null,
   reps: 0,
   lapses: 0,
   vNext: 0,
 });
+
+/** FSRS memory, or null when this concept has never been reviewed. The zero
+ * sentinel matches FSRS's own "no state yet" convention. */
+export function fsrsStateOf(m: MemoryState): FsrsState | null {
+  if (m.reps === 0 || m.stability <= 0 || m.difficulty <= 0) return null;
+  return { stability: m.stability, difficulty: m.difficulty };
+}
+
+/** Days since the previous review. FSRS reads elapsed time, not lateness, so
+ * this is measured from `lastReview` rather than from `dueAt`. Negative clock
+ * movement (a time-travel demo, a corrected system clock) floors at 0, which
+ * takes the same-day path rather than throwing. */
+export function elapsedDays(m: MemoryState, now: number): number {
+  if (m.lastReview == null) return 0;
+  return Math.max(0, (now - m.lastReview) / DAY);
+}
+
+/** Apply one graded review and produce the next memory state. The single place
+ * FSRS is entered from; everything else here decides the grade or the wording. */
+function advance(m: MemoryState, g: Grade, now: number): MemoryState {
+  const next = nextState(FSRS6_W, fsrsStateOf(m), elapsedDays(m, now), g);
+  const days = isLapse(g) ? RELEARN_DAYS : intervalDays(FSRS6_W, next.stability);
+  return {
+    ...m,
+    stability: next.stability,
+    difficulty: next.difficulty,
+    dueAt: now + days * DAY,
+    lastReview: now,
+    reps: m.reps + 1,
+    lapses: m.lapses + (isLapse(g) ? 1 : 0),
+    updatedAt: now,
+  };
+}
 
 export const memOf = (mem: Record<string, MemoryState>, id: string): MemoryState =>
   mem[id] || defaultMemory();
@@ -38,11 +101,22 @@ export function fdate(ts: number): string {
   return `${DAYS[d.getDay()]} ${MONTHS[d.getMonth()]} ${d.getDate()}`;
 }
 
-// fragile is checked before durable on purpose: an overdue durable reads fragile.
+/**
+ * fragile is checked before durable on purpose: an overdue durable reads
+ * fragile.
+ *
+ * Under FSRS this can ask the honest question directly — "how likely is recall
+ * right now" — instead of the old proxy of how far past due it is as a fraction
+ * of stability. The two mostly agree; they part company on a concept with a
+ * very long interval, which the proxy called fragile a week late and the curve
+ * correctly still puts above 90%.
+ */
 export function statusOf(m: MemoryState | undefined, now: number): Status {
   if (!m || m.reps === 0) return "new";
-  const over = (now - (m.dueAt ?? 0)) / (m.stability * DAY);
-  if (over > 0.5) return "fragile";
+  const state = fsrsStateOf(m);
+  if (state && retrievability(FSRS6_W, elapsedDays(m, now), state.stability) < FRAGILE_BELOW) {
+    return "fragile";
+  }
   if (m.reps >= 4 && m.stability >= 21) return "durable";
   return "learning";
 }
@@ -89,14 +163,23 @@ export interface ReviewSignals {
   now: number;
 }
 
-// First-ever pass: due tomorrow, stability resets to the 1-day floor.
+/**
+ * First-ever pass.
+ *
+ * This used to hard-code "due tomorrow, stability 1", on the reasoning that day
+ * one is where forgetting is fastest. FSRS agrees with the reasoning and
+ * disagrees with the number: its initial stability for a Good first exposure is
+ * about 2.3 days, fitted against a very large amount of real review data. The
+ * hard-coded 1 was a guess, so the fitted value wins and the first review now
+ * lands on day two. See docs/decisions.md.
+ */
 export function applyIntro(m: MemoryState, now: number): Applied {
-  const dueAt = now + DAY;
+  const mem = advance({ ...m, reps: 0 }, 3, now);
   return {
-    mem: { ...m, reps: 1, stability: 1, dueAt },
+    mem,
     outcome: {
       kind: "learned",
-      detail: `first review tomorrow — ${fdate(dueAt)} · day one is where forgetting is fastest`,
+      detail: `first review ${fdate(mem.dueAt ?? now)} · early, while forgetting is fastest`,
     },
   };
 }
@@ -109,51 +192,47 @@ export function practiceOutcome(m: MemoryState): Outcome {
   };
 }
 
+/** A clean pass, graded Good or Easy. Kept as its own export because the intro
+ * and practice paths need to schedule a pass without assembling a full
+ * ReviewSignals. */
 export function applyReviewPass(m: MemoryState, opts: { easy: boolean; now: number }): Applied {
   const before = m.stability;
-  let st = m.stability * (2.2 - 0.3 * m.difficulty);
-  if (opts.easy) st *= 1.3;
-  const stability = Math.round(st * 10) / 10;
-  const dueAt = opts.now + stability * DAY;
-  const gain = f1(stability - before);
+  const mem = advance({ ...m, vNext: m.vNext + 1 }, opts.easy ? 4 : 3, opts.now);
   return {
-    mem: { ...m, stability, reps: m.reps + 1, dueAt, vNext: m.vNext + 1 },
+    mem,
     outcome: {
       kind: "reviewPass",
-      gain: `+${gain}d`,
+      gain: `+${f1(mem.stability - before)}d`,
       detail:
-        `stability ${f1(before)}d → ${f1(stability)}d · next due ${fdate(dueAt)}` +
-        (opts.easy ? " · easy ×1.3" : ""),
+        `stability ${f1(before)}d → ${f1(mem.stability)}d · next due ${fdate(mem.dueAt ?? opts.now)}` +
+        (opts.easy ? " · rated easy" : ""),
     },
   };
 }
 
-const lapseNumbers = (m: MemoryState) => ({
-  stability: Math.max(0.5, Math.round(m.stability * 0.4 * 10) / 10),
-  difficulty: Math.min(1, Math.round((m.difficulty + 0.15) * 100) / 100),
-});
-
-// lapse shortens, never resets — that distinction is the whole point. It also
-// flags the concept for relearning: due tomorrow AND it must be completed
-// again before the normal schedule resumes, not just "tomorrow and done".
+/**
+ * "Mark lapsed" — an explicit give-up.
+ *
+ * Graded Again like any other failure, so the stability arithmetic is FSRS's
+ * rather than the old flat ×0.4. Lapse still shortens rather than resets, which
+ * was always the point; FSRS just does it in proportion to how established the
+ * memory was, so a concept held for a year lands much softer than one held for
+ * a week.
+ *
+ * `relearn` is ours and survives the migration: due tomorrow AND it must be
+ * completed again before the normal schedule resumes.
+ */
 export function applyLapse(m: MemoryState, now: number): Applied {
   const before = m.stability;
-  const { stability, difficulty } = lapseNumbers(m);
-  const dueAt = now + RELEARN_DAYS * DAY;
+  const beforeD = m.difficulty;
+  const mem = { ...advance({ ...m, vNext: m.vNext + 1 }, Again, now), relearn: true };
   return {
-    mem: {
-      ...m,
-      lapses: m.lapses + 1,
-      stability,
-      difficulty,
-      reps: m.reps + 1,
-      dueAt,
-      vNext: m.vNext + 1,
-      relearn: true,
-    },
+    mem,
     outcome: {
       kind: "lapsed",
-      detail: `stability ${f1(before)}d → ${f1(stability)}d · difficulty +0.15 · due tomorrow — shortened, not reset · pass it once to rejoin the schedule`,
+      detail:
+        `stability ${f1(before)}d → ${f1(mem.stability)}d · difficulty ${f1(beforeD)} → ${f1(mem.difficulty)} · ` +
+        `due tomorrow — shortened, not reset · pass it once to rejoin the schedule`,
     },
   };
 }
@@ -182,65 +261,60 @@ export function assistanceOf(hints: Hint[], tier: number): AssistanceLevel {
  *   revealing the solution keeps it in relearn
  */
 export function resolveReview(m: MemoryState, sig: ReviewSignals): Applied {
-  if (m.relearn) return resolveCorrective(m, sig);
-  if (sig.firstAttemptPass && sig.assistance === "none") {
-    return applyReviewPass(m, { easy: sig.easy, now: sig.now });
-  }
-  if (sig.firstAttemptPass && sig.assistance === "conceptual_hint") {
-    const before = m.stability;
-    const stability = Math.round(m.stability * 1.3 * 10) / 10;
-    const dueAt = sig.now + stability * DAY;
+  const grade = gradeOf(sig);
+  if (m.relearn) return resolveCorrective(m, sig, grade);
+
+  const before = m.stability;
+  const mem = advance({ ...m, vNext: m.vNext + 1 }, grade, sig.now);
+  const due = fdate(mem.dueAt ?? sig.now);
+
+  if (!isLapse(grade)) {
     return {
-      mem: { ...m, stability, reps: m.reps + 1, dueAt, vNext: m.vNext + 1 },
+      mem,
       outcome: {
         kind: "reviewPass",
-        gain: `+${f1(stability - before)}d`,
-        detail: `recalled with a hint · stability ${f1(before)}d → ${f1(stability)}d · next due ${fdate(dueAt)} — hinted recall grows less, whatever it felt like`,
+        gain: `+${f1(mem.stability - before)}d`,
+        detail:
+          `${gradeReason(sig)} · stability ${f1(before)}d → ${f1(mem.stability)}d · next due ${due}` +
+          (grade === 2 ? " — hinted recall grows less, whatever it felt like" : ""),
       },
     };
   }
-  if (sig.assistance === "solution_revealed") {
-    const before = m.stability;
-    const { stability, difficulty } = lapseNumbers(m);
-    const dueAt = sig.now + RELEARN_DAYS * DAY;
-    return {
-      mem: { ...m, stability, difficulty, lapses: m.lapses + 1, reps: m.reps + 1, dueAt, vNext: m.vNext + 1 },
-      outcome: {
-        kind: "relearned",
-        detail: `solution revealed — scheduled as a lapse · stability ${f1(before)}d → ${f1(stability)}d · confirm it tomorrow, ${fdate(dueAt)}`,
-      },
-    };
-  }
-  // recovered in-session: failed attempts first, or leaned on hint code
-  const dueAt = sig.now + RELEARN_DAYS * DAY;
   return {
-    mem: { ...m, reps: m.reps + 1, dueAt, vNext: m.vNext + 1 },
+    mem,
     outcome: {
       kind: "relearned",
-      detail:
-        (sig.firstAttemptPass ? "passed after seeing hint code" : "recovered after failed attempts") +
-        ` · stability holds at ${f1(m.stability)}d · confirm it tomorrow, ${fdate(dueAt)}`,
+      detail: `${gradeReason(sig)} — scheduled as a lapse · stability ${f1(before)}d → ${f1(mem.stability)}d · confirm it tomorrow, ${due}`,
     },
   };
 }
 
-function resolveCorrective(m: MemoryState, sig: ReviewSignals): Applied {
-  if (sig.assistance === "solution_revealed") {
-    const dueAt = sig.now + RELEARN_DAYS * DAY;
+/**
+ * A concept in relearning, i.e. one "mark lapsed" put there.
+ *
+ * The stability arithmetic is the same FSRS call as anywhere else — what
+ * differs is only whether the concept is released back onto the normal
+ * schedule. Any grade above Again is the corrective success that releases it;
+ * Again keeps it in relearning.
+ */
+function resolveCorrective(m: MemoryState, sig: ReviewSignals, grade: Grade): Applied {
+  const advanced = advance({ ...m, vNext: m.vNext + 1 }, grade, sig.now);
+  if (isLapse(grade)) {
+    const mem = { ...advanced, relearn: true };
     return {
-      mem: { ...m, reps: m.reps + 1, dueAt, vNext: m.vNext + 1, relearn: true },
+      mem,
       outcome: {
         kind: "relearn",
-        detail: `solution revealed — still relearning · due tomorrow, ${fdate(dueAt)}`,
+        detail: `${gradeReason(sig)} — still relearning · due tomorrow, ${fdate(mem.dueAt ?? sig.now)}`,
       },
     };
   }
-  const dueAt = sig.now + Math.max(RELEARN_DAYS, m.stability) * DAY;
+  const mem = { ...advanced, relearn: false };
   return {
-    mem: { ...m, reps: m.reps + 1, dueAt, vNext: m.vNext + 1, relearn: false },
+    mem,
     outcome: {
       kind: "corrective",
-      detail: `corrected — back on the schedule · stability ${f1(m.stability)}d · next due ${fdate(dueAt)}`,
+      detail: `corrected — back on the schedule · stability ${f1(mem.stability)}d · next due ${fdate(mem.dueAt ?? sig.now)}`,
     },
   };
 }

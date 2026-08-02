@@ -72,3 +72,63 @@ selftest at once. That's a content-pipeline decision, not a bundling one.
 
 `npm run analyze` writes `dist/stats.html`. Decide with the treemap, not by
 eye.
+
+## FSRS-6 in the repo, not from npm
+
+The scheduler is the one part of this app whose behaviour I have to be able to
+defend line by line, and FSRS is about 150 lines of arithmetic. `ts-fsrs` is
+excellent and I use it — as a devDependency the oracle test fuzzes our
+implementation against, function by function, across the whole state space
+(`src/engine/fsrs-oracle.test.ts`). `src/engine/fsrs-bundle.test.ts` asserts it
+never reaches an import that ships.
+
+This paid for itself on the first run. Mean reversion targets the *unclamped*
+D₀(Easy), which with the FSRS-6 defaults is about −4.77; clamping it to 1 first
+looks obviously right and shifts every difficulty update by w₇ × 5.77. That is
+a ~0.006-per-review drift, invisible in any hand-picked test case and wrong
+forever.
+
+FSRS-6 rather than 5 because `ts-fsrs` ships 6 as its default — pinning to 5
+would mean testing against a non-default code path indefinitely.
+
+## What the intro pass schedules
+
+v2 hard-coded "first review tomorrow, stability 1", reasoning that day one is
+where forgetting is fastest. The reasoning is right and the number was a guess.
+FSRS's fitted initial stability for a Good first exposure is ~2.3 days, so the
+first review now lands on day two. Same argument, better constant.
+
+## Grades are derived, never asked
+
+FSRS expects Again/Hard/Good/Easy — in Anki, four buttons about how it felt. We
+don't have those buttons and shouldn't: how recall felt *after* you have seen
+the answer is not evidence about recall. `src/engine/grade.ts` derives the grade
+from what the session did. Three distinct sessions collapse to Again (solution
+revealed, failed first attempt, hint code seen) because all three mean "could
+not produce this from memory today".
+
+The self-reported easy rating survives in exactly one place: it can promote a
+clean unaided pass from Good to Easy. It can never rescue a session that needed
+help, which is asserted directly rather than left to the branch order.
+
+## The pre-fix log window is labelled, not deleted
+
+Records written before the July 2026 review-integrity fixes can claim unassisted
+first-attempt recall that never happened, and nothing in their content
+distinguishes them. The log is append-only, so they cannot be corrected, and
+deleting them would mean editing a history whose whole value is that it is never
+edited.
+
+So every record written by a fixed build carries `provenance: "verified"`, and
+the absence of that stamp is the signal. `state/calibration` reads only stamped
+records; display and export read everything. This costs whatever real reviews
+happened before the cut, which is the right trade — a scheduler fitted partly on
+fabricated recall would be confidently wrong for months and nobody could tell.
+
+## Cross-tab merges take whole memory records
+
+`mergeSnapshots` picks a side per concept rather than merging field by field.
+Under FSRS stability and difficulty are derived from each other, so a per-field
+merge produces a state neither tab ever held. `updatedAt` (v3) answers "which
+happened last"; the v2 reps ladder stays as the fallback for records written
+before the stamp.
