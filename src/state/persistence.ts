@@ -1,5 +1,6 @@
 import type { AssistanceLevel, MemoryState, ReviewRecord, Streak } from "../types";
-import { migrateStreakToLocalDays } from "../engine/scheduler";
+import { DAY, migrateStreakToLocalDays } from "../engine/scheduler";
+import { clamp, S_MAX, S_MIN } from "../engine/fsrs";
 
 // localStorage persistence. The key is kept compatible with the prototype so
 // an existing user's progress survives the migration untouched; the shape is
@@ -8,11 +9,13 @@ import { migrateStreakToLocalDays } from "../engine/scheduler";
 export const STORAGE_KEY = "coderetain-v1";
 
 /** Bumped when the persisted shape changes. v2: streak days are local calendar
- * days (v1 used UTC) and memory records may carry a `relearn` flag. */
-export const SCHEMA_VERSION = 2;
+ * days (v1 used UTC) and memory records may carry a `relearn` flag. v3:
+ * stability and difficulty are FSRS-6 quantities, difficulty moved from a 0–1
+ * scale to 1–10, and records carry `lastReview` and `updatedAt`. */
+export const SCHEMA_VERSION = 3;
 
 export interface Persisted {
-  v: 2;
+  v: 3;
   mem: Record<string, MemoryState>;
   clockOffset: number;
   streak: Streak;
@@ -42,16 +45,63 @@ export function probe(): boolean {
   }
 }
 
+/**
+ * Convert one v2 memory record to FSRS quantities.
+ *
+ * Three things move:
+ *
+ * - **difficulty** was 0–1 (0.3 to start, +0.15 per lapse, capped at 1) and is
+ *   now FSRS's 1–10. The old value only ever encoded "how many lapses", so a
+ *   linear remap preserves everything it actually meant. It will not equal what
+ *   FSRS would have derived from a real history — nothing can, that history was
+ *   never recorded — but the ordering between concepts survives, and FSRS
+ *   reverts difficulty toward the mean over the next few reviews anyway.
+ * - **stability** carries over unchanged. Both models measure it in days and
+ *   both mean "about how long this holds", so the number is a fair starting
+ *   point even though the two grew it differently.
+ * - **lastReview** did not exist, because the old model never needed elapsed
+ *   time. It is reconstructed exactly: under v2, `dueAt` was always set to
+ *   `now + stability` days at review time, so `dueAt - stability` days *is*
+ *   the moment of the last review.
+ *
+ * A concept never reviewed keeps the zero sentinel rather than being handed a
+ * fabricated 1-day stability, which is what v2's defaults would otherwise
+ * migrate into.
+ */
+export function migrateMemoryToFsrs(m: MemoryState): MemoryState {
+  if (m.reps === 0) {
+    return { ...m, stability: 0, difficulty: 0, lastReview: null };
+  }
+  const stability = clamp(m.stability, S_MIN, S_MAX);
+  return {
+    ...m,
+    stability,
+    difficulty: clamp(1 + m.difficulty * 9, 1, 10),
+    lastReview: m.dueAt != null ? m.dueAt - stability * DAY : null,
+  };
+}
+
+function migrateMemMap(
+  mem: Record<string, MemoryState>,
+  from: number,
+): Record<string, MemoryState> {
+  if (from >= 3) return mem;
+  const out: Record<string, MemoryState> = {};
+  for (const [id, m] of Object.entries(mem)) out[id] = migrateMemoryToFsrs(m);
+  return out;
+}
+
 export function load(): Snapshot | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as Partial<Persisted> & { v?: number };
     const streak = s.streak || { count: 0, last: null };
+    const v = s.v ?? 1;
     return {
-      mem: s.mem || {},
+      mem: migrateMemMap(s.mem || {}, v),
       clockOffset: s.clockOffset || 0,
-      streak: (s.v ?? 1) < 2 ? migrateStreakToLocalDays(streak) : streak,
+      streak: v < 2 ? migrateStreakToLocalDays(streak) : streak,
       drafts: s.drafts || {},
       savedAt: s.savedAt,
     };
@@ -80,10 +130,27 @@ export function clear(): void {
   }
 }
 
-/** Which of two states for the same concept came later. `reps` only ever goes
- * up, so a higher count is strictly further along; the rest are tie-breaks for
- * the outcomes that leave reps alone. */
+/** Which of two states for the same concept came later.
+ *
+ * `updatedAt` is the honest answer and is checked first — it is stamped on
+ * every write from v3 on, and it settles the case session 8 could not: two tabs
+ * that each reviewed the same concept within one interval. Before it existed
+ * the merge fell through to `reps`, which is a good proxy but keeps whichever
+ * side happened to have more reviews rather than whichever happened last.
+ *
+ * Everything below it is the v2 ladder, still needed for records written before
+ * the stamp: `reps` only ever goes up, so a higher count is strictly further
+ * along; the rest are tie-breaks for the outcomes that leave reps alone.
+ *
+ * Note this picks a whole record rather than merging field by field. Stability
+ * and difficulty from two different reviews are not independently meaningful —
+ * FSRS derives each from the other — so a per-field merge would produce a state
+ * neither tab ever held.
+ */
 function laterMem(a: MemoryState, b: MemoryState): MemoryState {
+  if (a.updatedAt != null && b.updatedAt != null && a.updatedAt !== b.updatedAt) {
+    return a.updatedAt > b.updatedAt ? a : b;
+  }
   if (a.reps !== b.reps) return a.reps > b.reps ? a : b;
   if (a.lapses !== b.lapses) return a.lapses > b.lapses ? a : b;
   if (a.vNext !== b.vNext) return a.vNext > b.vNext ? a : b;
@@ -163,6 +230,9 @@ export function isReviewRecord(v: unknown): v is ReviewRecord {
     // absent in records written before cross-tab merging; identity falls back
     // to the record's own fields
     (r.id === undefined || typeof r.id === "string") &&
+    // absent in records written before the review-integrity fixes; that absence
+    // is load-bearing, so an unknown value is rejected rather than coerced
+    (r.provenance === undefined || r.provenance === "verified") &&
     typeof r.conceptId === "string" &&
     typeof r.variantId === "string" &&
     // absent in records written before content versioning; reads as 1
@@ -266,11 +336,21 @@ function historyChanged(disk: { present: boolean; epoch?: string }): boolean {
  * Returns false when the write failed so the caller can surface it.
  */
 export function appendReview(rec: ReviewRecord): boolean {
-  const stamped = rec.id ? rec : { ...rec, id: newRecordId() };
+  // `provenance` is stamped here rather than at the call site for the same
+  // reason `id` is: this is the only write path, so a record cannot reach disk
+  // without it, and a future caller cannot forget. Its meaning is entirely
+  // negative — records lacking it were written by a build whose grading could
+  // fabricate unassisted passes. See ReviewRecord in types.ts.
+  const stamped: ReviewRecord = { ...rec, id: rec.id ?? newRecordId(), provenance: "verified" };
   const disk = readLog();
   historyChanged(disk);
   written.push(stamped);
-  return writeLog(seenEpoch, mergeLogs(disk.records, written));
+  const merged = mergeLogs(disk.records, written);
+  if (merged.length <= LOG_LIMIT) return writeLog(seenEpoch, merged);
+  // Over the cap. Prune and retry once — a review that happened must reach
+  // disk, and losing the oldest low-value record is a better failure than
+  // losing the review the learner just did.
+  return writeLog(seenEpoch, pruneLog(merged).kept);
 }
 
 /**
@@ -284,6 +364,75 @@ export function repairLog(): boolean {
   const merged = mergeLogs(disk.records, written);
   if (merged.length === disk.records.length) return false;
   return writeLog(seenEpoch, merged);
+}
+
+/**
+ * Largest log we keep. At roughly 200 bytes a record this is ~4 MB, which is
+ * most of a 5 MB origin quota — the snapshot and drafts need the rest.
+ *
+ * A learner doing 50 reviews a day reaches this in about a year, so for almost
+ * everyone pruning never runs at all. It exists so that the one person who does
+ * reach it gets a working app rather than a failed write.
+ */
+export const LOG_LIMIT = 20_000;
+
+/**
+ * Drop records to fit a limit, worst-value first.
+ *
+ * Pruning edits an append-only log, which is not something to do casually, so
+ * the order is chosen to give up as little as possible:
+ *
+ * 1. **Pre-fix records go first.** They already cannot be calibrated against
+ *    (see state/calibration) so their only remaining value is display, and they
+ *    are by definition the oldest thing on file.
+ * 2. **Then oldest-first among the rest**, but never the last `keepPerConcept`
+ *    records for any concept — a concept reviewed twice a year would otherwise
+ *    lose its entire history to a concept reviewed daily, and per-variant
+ *    calibration needs a spread across concepts more than it needs depth in
+ *    one.
+ *
+ * Returns the kept records in their original relative order. Nothing is
+ * reordered; `ts` remains the ordering key for anything that cares.
+ */
+export function pruneLog(
+  records: readonly ReviewRecord[],
+  limit = LOG_LIMIT,
+  keepPerConcept = 20,
+): { kept: ReviewRecord[]; dropped: number } {
+  if (records.length <= limit) return { kept: records.slice(), dropped: 0 };
+
+  // Newest-first per concept, so the first `keepPerConcept` seen are protected.
+  const byTsDesc = records.map((r, i) => ({ r, i })).sort((a, b) => b.r.ts - a.r.ts || b.i - a.i);
+  const seen = new Map<string, number>();
+  const protectedIdx = new Set<number>();
+  for (const { r, i } of byTsDesc) {
+    const n = seen.get(r.conceptId) ?? 0;
+    if (n < keepPerConcept) {
+      protectedIdx.add(i);
+      seen.set(r.conceptId, n + 1);
+    }
+  }
+
+  const candidates = byTsDesc
+    .filter(({ i }) => !protectedIdx.has(i))
+    // worst value last in this list, so pop from the end: unverified before
+    // verified, then oldest before newest
+    .sort((a, b) => {
+      const av = a.r.provenance === "verified" ? 1 : 0;
+      const bv = b.r.provenance === "verified" ? 1 : 0;
+      if (av !== bv) return av - bv;
+      return a.r.ts - b.r.ts;
+    });
+
+  const drop = new Set<number>();
+  let need = records.length - limit;
+  for (const { i } of candidates) {
+    if (need <= 0) break;
+    drop.add(i);
+    need--;
+  }
+  const kept = records.filter((_, i) => !drop.has(i));
+  return { kept, dropped: drop.size };
 }
 
 /** Wholesale replacement — only for restoring a backup, never for edits. */
@@ -328,7 +477,10 @@ function isMemoryState(v: unknown): v is MemoryState {
     num("lapses") &&
     num("vNext") &&
     (m.dueAt === null || typeof m.dueAt === "number") &&
-    (m.relearn === undefined || typeof m.relearn === "boolean")
+    (m.relearn === undefined || typeof m.relearn === "boolean") &&
+    // both absent in v1/v2 backups, added in v3
+    (m.lastReview === undefined || m.lastReview === null || num("lastReview")) &&
+    (m.updatedAt === undefined || num("updatedAt"))
   );
 }
 
@@ -353,10 +505,11 @@ export function parseEnvelope(raw: string): ParseResult {
     return { ok: false, error: "That file isn't a CodeRetain backup." };
   }
   const env = parsed as Partial<ExportEnvelope>;
-  if (env.schemaVersion !== SCHEMA_VERSION && env.schemaVersion !== 1) {
+  const version = env.schemaVersion;
+  if (typeof version !== "number" || version < 1 || version > SCHEMA_VERSION) {
     return {
       ok: false,
-      error: `Backup is schema version ${String(env.schemaVersion)}; this build reads versions 1–${SCHEMA_VERSION}.`,
+      error: `Backup is schema version ${String(version)}; this build reads versions 1–${SCHEMA_VERSION}.`,
     };
   }
   const state = env.state;
@@ -379,11 +532,11 @@ export function parseEnvelope(raw: string): ParseResult {
     rawStreak && typeof rawStreak.count === "number"
       ? { count: rawStreak.count, last: typeof rawStreak.last === "number" ? rawStreak.last : null }
       : { count: 0, last: null };
-  if (env.schemaVersion === 1) streak = migrateStreakToLocalDays(streak);
+  if (version === 1) streak = migrateStreakToLocalDays(streak);
   return {
     ok: true,
     state: {
-      mem: state.mem,
+      mem: migrateMemMap(state.mem, version),
       clockOffset: typeof state.clockOffset === "number" ? state.clockOffset : 0,
       streak,
       drafts,

@@ -170,6 +170,25 @@ export async function replaceEditorCode(
   await expect(content).toContainText(probe.slice(0, 60));
 }
 
+/**
+ * The `stability Xd → Yd` transition out of a rendered outcome line.
+ *
+ * Specs assert the *direction* of the move rather than the pair of numbers.
+ * Under SM-2 those numbers were arithmetic a spec could reproduce by hand;
+ * under FSRS they fall out of a 21-parameter fit and pinning them turns every
+ * spec into a change-detector that has to be re-blessed whenever the weights
+ * move. What the product actually promises is the direction: a clean pass
+ * grows the interval, a lapse shortens it without resetting it. Exact figures
+ * belong in the unit oracle, where they are checked against a reference
+ * implementation rather than against themselves.
+ */
+export async function stabilityShift(page: Page): Promise<{ before: number; after: number }> {
+  const text = (await page.getByTestId("outcome-detail").textContent()) ?? "";
+  const m = /stability ([\d.]+)d → ([\d.]+)d/.exec(text);
+  if (!m) throw new Error(`no "stability Xd → Yd" in outcome detail: "${text}"`);
+  return { before: Number(m[1]), after: Number(m[2]) };
+}
+
 /** Click Run and wait for the results header to state the expected verdict. */
 export async function runAndExpect(page: Page, head: RegExp, timeoutMs = 30_000): Promise<void> {
   await page.getByTestId("run-tests").click();

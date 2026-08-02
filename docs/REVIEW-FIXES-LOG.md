@@ -760,3 +760,183 @@ total, gate green.
   under the current config — the committed tree was never formatted with it.
   It is listed in AGENTS.md but is not in the gate; running it produces a
   repo-wide diff and nothing else.
+
+# Session 9 — FSRS migration (`feat/fsrs-migration`, 2026-08-02)
+
+The item TODO.md called "FSRS migration on top of the append-only review log;
+log pruning; multi-tab coordination; per-variant difficulty calibration". Those
+turned out to be one change rather than four: each of the others needed a schema
+field, and there is no sense bumping the persisted shape twice.
+
+## What changed
+
+**FSRS-6 replaces the SM-2-ish model** (`src/engine/fsrs.ts`, new)
+Hand-rolled, no runtime dependency. `ts-fsrs` enters as a devDependency so
+`fsrs-oracle.test.ts` can fuzz every function against it — ~30k cases across
+the state space, agreement asserted to 1e-8, plus 200 forty-review chains
+because per-call agreement can hold while drift accumulates. `fsrs-bundle.test.ts`
+asserts it stays out of anything that ships.
+
+It caught a bug on its first run. `nextDifficulty` reverts toward D₀(Easy),
+which must be the *unclamped* value — about −4.77 under the FSRS-6 defaults.
+Clamping it into 1–10 first is the obvious reading and shifts every difficulty
+update by a constant 0.0058. No hand-written test case would have found it.
+
+**Grades are derived from the session** (`src/engine/grade.ts`, new)
+FSRS wants Again/Hard/Good/Easy; we have no how-did-it-feel buttons and
+shouldn't. Solution revealed, failed first attempt, and hint code seen all map
+to Again — all three mean the memory was not there today. A conceptual hint that
+carries no code is Hard: the learner still produced the answer. The easy rating
+can only promote a clean unaided pass, which is now asserted as a property
+across the whole signal space rather than left to branch order.
+
+**Schema v3** (`src/state/persistence.ts`)
+`difficulty` moves from 0–1 to FSRS's 1–10 and is rescaled linearly on load —
+the old value only ever encoded lapse count, so ordering is what survives, and
+FSRS reverts difficulty toward the mean within a few reviews anyway. `stability`
+carries over untouched; both models count days. `lastReview` is new and is
+reconstructed *exactly* rather than estimated: v2 always set `dueAt` to review
+time plus stability days, so subtracting inverts the rule that wrote it. A
+never-reviewed concept migrates to the zero sentinel rather than v2's default
+1-day memory, which would have invented a schedule.
+
+**The pre-fix window is labelled** (`provenance` on ReviewRecord)
+Decided in session 7's deferred list, implemented here. Records written by a
+fixed build carry `provenance: "verified"`; absence is the signal. `state/calibration`
+reads only stamped records, display and export read everything. Nothing is
+deleted and nothing is rewritten.
+
+**Per-field cross-tab reconciliation** (`updatedAt`)
+Session 8 deferred this as needing a schema stamp. `laterMem` now asks
+`updatedAt` first and falls back to the v2 reps ladder for older records. It
+still picks a whole record rather than merging fields — under FSRS stability and
+difficulty are derived from each other, so a field-wise merge yields a state
+neither tab ever held.
+
+**Log pruning** (`pruneLog`)
+Cap of 20,000 records, ~4 MB, which a learner doing 50 reviews a day reaches in
+about a year. Worst-value-first: unstamped records go before stamped ones (they
+already cannot be calibrated against), then oldest before newest, but never the
+last 20 records of any concept — a concept reviewed twice a year must not lose
+its history to one reviewed daily. Survivors keep their original order.
+
+**Per-variant calibration** (`state/calibration.ts`, new)
+Clean-rate, gave-up rate and median elapsed time per variant, grouped by variant
+*and* item version because a rewrite is a different measurement instrument.
+`miscalibratedVariants` flags items nobody passes and items everybody passes.
+This does not feed the scheduler — it feeds authoring.
+
+**`statusOf` asks the real question**
+"Fragile" was "overdue by more than half your stability", a proxy. It is now
+"recall probability below 0.85", which is what the label claims. The threshold
+is calibrated to land where the old rule landed (R ≈ 0.87 at the old trigger)
+rather than picked for roundness: the power curve is very flat at long
+intervals, and a rounder 0.7 would not flag a 30-day concept until it was nine
+months overdue.
+
+## Tests
+
+109 new (465 → 574). Verified by mutation, five reverts:
+
+| mutation | caught by |
+|---|---|
+| mean reversion targets the clamped D₀(Easy) | 4 oracle cases |
+| `appendReview` stops stamping provenance | 4 persistence-v3 cases |
+| `isReviewRecord` accepts any provenance value | 1 |
+| `laterMem` ignores `updatedAt` | 1 |
+| `pruneLog` drops the per-concept floor | 1 |
+
+The provenance mutation initially caught **nothing** — every calibration test
+built its records by hand, so the one place the stamp is applied had no coverage
+and the entire date-cut policy rested on an untested line. That is the gap
+mutation testing exists to find, and it is why the five reverts are run rather
+than assumed.
+
+Existing scheduler and store tests moved off pinned SM-2 numbers onto
+properties — orderings, bounds, and "the interval is the stability rounded".
+Exact figures belong in the oracle test, where they are checked against a
+reference rather than against themselves.
+
+## The browser suite, and the copy the model made untrue
+
+The above was declared done on a green `vitest`. It wasn't. The Playwright
+suite is excluded from CI on purpose (reasoning in `.github/workflows/ci.yml`),
+so it has to be run by hand, and it was not: **nine of the 27 chromium specs
+were failing.** For any change that touches the scheduler, the outcome copy or
+the persisted schema, the unit gate alone is not sufficient. That is the
+process lesson, and it is the reason this section exists.
+
+Three of the nine were pure copy drift. Two were the schema version pinned to
+the literal `2` and the intro's "first review tomorrow", which is now day two.
+The other four were **behavioural**, and updating them was a deliberate
+re-blessing of the contract rather than a find-and-replace:
+
+- A pass that *recovered* after a failed first attempt used to hold its
+  stability and come back tomorrow — SM-2 had a separate relearning branch that
+  charged nothing for the failure. FSRS grades the first attempt, so this is a
+  lapse: stability shortens (4d → 0.9d on the seeded fixture). The specs
+  asserted `not.toContainText("next due")` on the strength of the old
+  behaviour; that assertion survives, because the lapse line still says
+  "confirm it tomorrow" instead, but it now means something different.
+- A corrective completion after "mark lapsed" used to hold the shortened
+  stability flat. It now recovers — from the lapsed value, not back to where it
+  started. The lapse still costs something, which is the property worth
+  asserting.
+- Reading the solution *during* relearning now shortens stability again rather
+  than holding it. It lapses on top of a lapse, which is what it is.
+
+Two pieces of product copy became false the moment the model changed, and both
+were fixed here rather than left for later — they were promises the scheduler
+no longer keeps:
+
+- The rate bar advertised **"easy multiplies the new interval by 1.3"**, with a
+  `×1.3` badge on the button. That was literally what SM-2 did. FSRS has no
+  such multiplier: "felt easy" grades the review Easy instead of Good, and how
+  far that stretches the interval depends on the concept's own stability and
+  difficulty. The copy now states the direction — "easy stretches the next
+  interval further than a plain pass" — and leaves the arithmetic to the
+  outcome line, which reports the actual before → after.
+- The give-up affordance promised **"stability ×0.4 (min 0.5d) · difficulty
+  +0.15"**. Also literally SM-2's flat rule. FSRS scales the lapse by how
+  established the memory was, so a concept held for a year lands far softer
+  than one held for a week. It now reads "stability shortens in proportion to
+  how established it was — never to zero · difficulty rises".
+
+The specs themselves moved onto properties, the same move the unit suite made.
+A new `stabilityShift(page)` helper in `e2e/helpers.ts` reads the rendered
+`stability Xd → Yd` transition back out of the outcome line, and the specs
+assert its *direction*: a clean pass grows it, a lapse shortens it without
+reaching zero. Pinning the pair would make every spec a change-detector that
+needs re-blessing whenever the weights move, and the weights are exactly what
+the oracle test already checks against a reference implementation. The
+export spec now reads `SCHEMA_VERSION` from the source instead of pinning `2`,
+so the next bump cannot silently pass.
+
+Verified by mutation, chromium only:
+
+| mutation | caught by |
+|---|---|
+| `gradeOf` returns Good for a failed first attempt | 2 specs |
+| the FSRS `Again` branch holds stability instead of shortening it | 6 specs |
+
+**81/81 across chromium, firefox and webkit.** The three specs `main` added in
+session 8's follow-up seed a `v: 2` snapshot with a 0–1 difficulty and no
+`lastReview`, and they pass on the merged tree — so the browser suite now
+drives the v2 → v3 migration end to end, which closes the last deferred item
+below.
+
+## Deferred (session 9)
+
+- **Weights are the population defaults.** Per-learner optimisation needs a fit
+  over the log; `canCalibrate` gates it at 400 stamped records and nothing
+  implements the fit yet. Until then everyone gets the same schedule.
+- **Nothing surfaces calibration coverage.** `calibrationCoverage` and
+  `miscalibratedVariants` compute; no view reads them. The honest answer to "why
+  does my scheduler feel generic" may be "there are 40 usable records", and
+  right now nobody can see that.
+- **Two tabs can still both grade one item.** Unchanged from session 8 and now
+  the last multi-tab hole; the records merge and the memory merge takes the
+  later side, but the log says two reviews for one.
+- ~~**No e2e for the upgrade path.**~~ Closed incidentally: `e2e/helpers.ts`
+  seeds a `v: 2` snapshot, so every spec that seeds a due review also drives
+  `load()`'s v2 → v3 migration in a real browser.

@@ -964,7 +964,9 @@ export class Store {
   };
 
   /** True when this pass can't earn the full easy interval (hints were used or
-   * the first attempt failed) — the rate bar drops its ×1.3 promise. */
+   * the first attempt failed) — the rate bar says so instead of promising a
+   * longer one. Under FSRS the rating cannot reach the grade at all on these
+   * sessions: `gradeOf` returns Again or Hard whatever the learner clicks. */
   reviewCapped = () =>
     this.session.firstResult !== "pass" || this.session.assistAtPass !== "none";
 
