@@ -391,6 +391,16 @@ export const LOG_LIMIT = 20_000;
  *    calibration needs a spread across concepts more than it needs depth in
  *    one.
  *
+ * The per-concept floor is a *preference*, not a veto. If honouring it in full
+ * would leave the log over `limit`, it yields: the caller's alternative is a
+ * write that exceeds the origin quota and fails, which loses the review that
+ * just happened. A quota is physics; the floor is a value judgement, so the
+ * floor gives way. It gives way in order — protected-but-not-newest first,
+ * each concept's single newest record last — so the degradation is graceful
+ * rather than arbitrary. With 23 concepts against a 20k limit this cannot
+ * happen in the app; it is reachable through the exported `limit` parameter,
+ * and an exported function should honour the contract it states.
+ *
  * Returns the kept records in their original relative order. Nothing is
  * reordered; `ts` remains the ordering key for anything that cares.
  */
@@ -401,28 +411,30 @@ export function pruneLog(
 ): { kept: ReviewRecord[]; dropped: number } {
   if (records.length <= limit) return { kept: records.slice(), dropped: 0 };
 
-  // Newest-first per concept, so the first `keepPerConcept` seen are protected.
+  // Newest-first per concept, so the first `keepPerConcept` seen are protected
+  // and the very first is the concept's most recent review.
   const byTsDesc = records.map((r, i) => ({ r, i })).sort((a, b) => b.r.ts - a.r.ts || b.i - a.i);
   const seen = new Map<string, number>();
-  const protectedIdx = new Set<number>();
+  /** 0 unprotected · 1 inside the floor · 2 the concept's newest review. */
+  const tier = new Map<number, 0 | 1 | 2>();
   for (const { r, i } of byTsDesc) {
     const n = seen.get(r.conceptId) ?? 0;
-    if (n < keepPerConcept) {
-      protectedIdx.add(i);
-      seen.set(r.conceptId, n + 1);
-    }
+    tier.set(i, n === 0 ? 2 : n < keepPerConcept ? 1 : 0);
+    seen.set(r.conceptId, n + 1);
   }
 
-  const candidates = byTsDesc
-    .filter(({ i }) => !protectedIdx.has(i))
-    // worst value last in this list, so pop from the end: unverified before
-    // verified, then oldest before newest
-    .sort((a, b) => {
-      const av = a.r.provenance === "verified" ? 1 : 0;
-      const bv = b.r.provenance === "verified" ? 1 : 0;
-      if (av !== bv) return av - bv;
-      return a.r.ts - b.r.ts;
-    });
+  // Worst value FIRST, so the drop loop reads front to back. Tier outranks
+  // provenance: the floor exists precisely to stop a rare concept losing its
+  // history to a busy one, and that has to beat "this record is unverified".
+  const candidates = [...byTsDesc].sort((a, b) => {
+    const at = tier.get(a.i) as number;
+    const bt = tier.get(b.i) as number;
+    if (at !== bt) return at - bt;
+    const av = a.r.provenance === "verified" ? 1 : 0;
+    const bv = b.r.provenance === "verified" ? 1 : 0;
+    if (av !== bv) return av - bv;
+    return a.r.ts - b.r.ts;
+  });
 
   const drop = new Set<number>();
   let need = records.length - limit;

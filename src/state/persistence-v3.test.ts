@@ -377,6 +377,39 @@ describe("pruning the log", () => {
     expect(kept.some((r) => r.id === "r99")).toBe(true);
   });
 
+  it("honours the limit even when the floor would protect everything", () => {
+    // The floor is a preference; the quota is physics. 30 concepts with 4
+    // records each and a floor of 20 protects all 120, and the old code
+    // returned all 120 for a limit of 50 — leaving `appendReview` to retry a
+    // write it had already been told was too big.
+    const log = Array.from({ length: 120 }, (_, i) =>
+      rec({ ts: T0 + i, id: `r${i}`, conceptId: `c${i % 30}` }),
+    );
+    const { kept, dropped } = pruneLog(log, 50, 20);
+    expect(kept).toHaveLength(50);
+    expect(dropped).toBe(70);
+  });
+
+  it("gives up the floor gracefully: newest-per-concept goes last", () => {
+    // Three concepts, four records each, floor of 4 so every record is inside
+    // it. Nine have to go, which is every record except one per concept — and
+    // the one that survives must be each concept's newest.
+    const log = Array.from({ length: 12 }, (_, i) =>
+      rec({ ts: T0 + i, id: `r${i}`, conceptId: `c${i % 3}` }),
+    );
+    const { kept } = pruneLog(log, 3, 4);
+    expect(kept.map((r) => r.id).sort()).toEqual(["r10", "r11", "r9"]);
+  });
+
+  it("still honours the limit when it is smaller than the concept count", () => {
+    // Nothing left to protect: one record each for five concepts, limit two.
+    const log = Array.from({ length: 5 }, (_, i) =>
+      rec({ ts: T0 + i, id: `r${i}`, conceptId: `c${i}` }),
+    );
+    const { kept } = pruneLog(log, 2, 20);
+    expect(kept.map((r) => r.id)).toEqual(["r3", "r4"]);
+  });
+
   it("has a limit large enough that almost nobody reaches it", () => {
     // 50 reviews a day for a year is ~18k. If this ever drops low enough to
     // prune a normal user, that is a decision, not an accident.

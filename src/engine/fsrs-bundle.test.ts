@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // `ts-fsrs` is a devDependency and must stay one. It exists so the oracle test
 // can check our arithmetic against a reference; if it ever leaks into an
@@ -11,7 +12,13 @@ import { join } from "node:path";
 // would bundle it happily and only show up in the treemap, which nobody reads
 // on a normal day. So assert it directly.
 
-const SRC = join(import.meta.dirname, "..");
+// `import.meta.dirname` would read better and needs Node >= 20.11. package.json
+// pins no `engines`, so a contributor on 20.9 would get `undefined` here and a
+// failure at module evaluation rather than a useful message. `import.meta.url`
+// has been in every ESM runtime from the start. `new URL("..", …)` resolves to
+// a directory, so it ends in a slash — dropped, because `file.slice(SRC.length
+// + 1)` below counts on SRC not having one.
+const SRC = fileURLToPath(new URL("..", import.meta.url)).replace(/[/\\]$/, "");
 
 function* sourceFiles(dir: string): Generator<string> {
   for (const entry of readdirSync(dir)) {

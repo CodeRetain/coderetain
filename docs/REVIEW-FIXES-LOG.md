@@ -1000,6 +1000,52 @@ compared it against disk, so any write another tab made *before* this session
 started read as a supersede. A false positive here silently stops recording
 reviews, which is worse than the duplicate it was meant to prevent.
 
+## Two follow-ups from the review on PR #6
+
+Copilot left two comments on the FSRS pull request. Both were assessed against
+the code and reproduced before being acted on; both were right, one of them
+for a reason it didn't state.
+
+**`pruneLog` could return more than `limit`.** The per-concept floor was an
+absolute veto, so when it protected more records than the limit allowed, the
+drop loop ran out of candidates and returned the log unchanged. Reproduced: 30
+concepts × 4 records, `pruneLog(records, 50, 20)` returned all 120, dropped 0.
+`appendReview` then wrote a log it had already been told was too big — no
+retry loop, but the write fails and every later append fails the same way.
+
+The floor is now a *preference*. Records carry a tier — unprotected, inside the
+floor, or the concept's single newest review — and the tier is the primary sort
+key, ahead of provenance and age. The limit is therefore always met, and the
+floor degrades in order rather than all at once. The reasoning is that a quota
+is physics and a floor is a value judgement: when they conflict, the alternative
+to giving up the floor is losing the review that just happened.
+
+Copilot flagged this as a production risk. It isn't — `CONCEPTS.length` is 23,
+so the floor can protect at most 460 records against a 20,000 limit, and it
+would take a thousand-concept catalog to fire. It is reachable through the
+exported `limit` parameter, which is enough: an exported function should honour
+the contract its own docstring states.
+
+It also caught a comment that said the opposite of the code — "worst value last
+in this list, so pop from the end", above a sort that ordered worst *first* and
+a loop that read from the front. The code was right. In a codebase where the
+comments carry the reasoning, a comment that inverts its own code is the more
+expensive of the two to leave.
+
+**`import.meta.dirname` in `fsrs-bundle.test.ts`.** Copilot claimed it "is not
+a standard Node ESM feature and can be undefined in many Node/Vitest
+environments". That is wrong as stated — it has been standard since Node 20.11,
+CI runs 22, and the test passes. But `package.json` pins no `engines`, so
+nothing stops a contributor on 20.9 from getting `undefined` and a failure at
+module evaluation. `fileURLToPath(new URL("..", import.meta.url))` costs one
+line and removes the version dependency entirely, which is cheaper than adding
+an `engines` field and arguing about its floor.
+
+Three mutations verified: making the floor a veto again fails 3 of the new
+tests; dropping the tier comparison so provenance outranks it fails the
+existing "never strands a rarely-reviewed concept"; leaving the trailing slash
+on `SRC` fails the bundle test with `ngine/fsrs-oracle.test.ts`.
+
 ## Deferred (session 10)
 
 - **Still no e2e.** Playwright can drive two contexts against one origin and
@@ -1007,3 +1053,6 @@ reviews, which is worse than the duplicate it was meant to prevent.
 - **Another tab's drafts can still be flattened by our save.** Unchanged
   behaviour, now explicit and commented rather than incidental. Fixing it needs
   per-key deletion tombstones.
+- **No `engines` field in `package.json`.** The Node floor is implicit — CI
+  says 22, nothing else says anything. Worth pinning on its own, separately
+  from any one test's workaround.
