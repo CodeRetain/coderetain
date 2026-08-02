@@ -857,6 +857,74 @@ properties — orderings, bounds, and "the interval is the stability rounded".
 Exact figures belong in the oracle test, where they are checked against a
 reference rather than against themselves.
 
+## The browser suite, and the copy the model made untrue
+
+The above was declared done on a green `vitest`. It wasn't. The Playwright
+suite is excluded from CI on purpose (reasoning in `.github/workflows/ci.yml`),
+so it has to be run by hand, and it was not: **nine of the 27 chromium specs
+were failing.** For any change that touches the scheduler, the outcome copy or
+the persisted schema, the unit gate alone is not sufficient. That is the
+process lesson, and it is the reason this section exists.
+
+Three of the nine were pure copy drift. Two were the schema version pinned to
+the literal `2` and the intro's "first review tomorrow", which is now day two.
+The other four were **behavioural**, and updating them was a deliberate
+re-blessing of the contract rather than a find-and-replace:
+
+- A pass that *recovered* after a failed first attempt used to hold its
+  stability and come back tomorrow — SM-2 had a separate relearning branch that
+  charged nothing for the failure. FSRS grades the first attempt, so this is a
+  lapse: stability shortens (4d → 0.9d on the seeded fixture). The specs
+  asserted `not.toContainText("next due")` on the strength of the old
+  behaviour; that assertion survives, because the lapse line still says
+  "confirm it tomorrow" instead, but it now means something different.
+- A corrective completion after "mark lapsed" used to hold the shortened
+  stability flat. It now recovers — from the lapsed value, not back to where it
+  started. The lapse still costs something, which is the property worth
+  asserting.
+- Reading the solution *during* relearning now shortens stability again rather
+  than holding it. It lapses on top of a lapse, which is what it is.
+
+Two pieces of product copy became false the moment the model changed, and both
+were fixed here rather than left for later — they were promises the scheduler
+no longer keeps:
+
+- The rate bar advertised **"easy multiplies the new interval by 1.3"**, with a
+  `×1.3` badge on the button. That was literally what SM-2 did. FSRS has no
+  such multiplier: "felt easy" grades the review Easy instead of Good, and how
+  far that stretches the interval depends on the concept's own stability and
+  difficulty. The copy now states the direction — "easy stretches the next
+  interval further than a plain pass" — and leaves the arithmetic to the
+  outcome line, which reports the actual before → after.
+- The give-up affordance promised **"stability ×0.4 (min 0.5d) · difficulty
+  +0.15"**. Also literally SM-2's flat rule. FSRS scales the lapse by how
+  established the memory was, so a concept held for a year lands far softer
+  than one held for a week. It now reads "stability shortens in proportion to
+  how established it was — never to zero · difficulty rises".
+
+The specs themselves moved onto properties, the same move the unit suite made.
+A new `stabilityShift(page)` helper in `e2e/helpers.ts` reads the rendered
+`stability Xd → Yd` transition back out of the outcome line, and the specs
+assert its *direction*: a clean pass grows it, a lapse shortens it without
+reaching zero. Pinning the pair would make every spec a change-detector that
+needs re-blessing whenever the weights move, and the weights are exactly what
+the oracle test already checks against a reference implementation. The
+export spec now reads `SCHEMA_VERSION` from the source instead of pinning `2`,
+so the next bump cannot silently pass.
+
+Verified by mutation, chromium only:
+
+| mutation | caught by |
+|---|---|
+| `gradeOf` returns Good for a failed first attempt | 2 specs |
+| the FSRS `Again` branch holds stability instead of shortening it | 6 specs |
+
+**81/81 across chromium, firefox and webkit.** The three specs `main` added in
+session 8's follow-up seed a `v: 2` snapshot with a 0–1 difficulty and no
+`lastReview`, and they pass on the merged tree — so the browser suite now
+drives the v2 → v3 migration end to end, which closes the last deferred item
+below.
+
 ## Deferred (session 9)
 
 - **Weights are the population defaults.** Per-learner optimisation needs a fit
@@ -869,5 +937,6 @@ reference rather than against themselves.
 - **Two tabs can still both grade one item.** Unchanged from session 8 and now
   the last multi-tab hole; the records merge and the memory merge takes the
   later side, but the log says two reviews for one.
-- **No e2e for the upgrade path.** The migration is covered by unit tests
-  driving `load()`; nothing boots a browser against a v2 snapshot.
+- ~~**No e2e for the upgrade path.**~~ Closed incidentally: `e2e/helpers.ts`
+  seeds a `v: 2` snapshot, so every spec that seeds a due review also drives
+  `load()`'s v2 → v3 migration in a real browser.
