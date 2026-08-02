@@ -48,8 +48,8 @@ test("worker-js grading runs under the production CSP", async ({ page }) => {
   await replaceEditorCode(page, intro.solution);
   await runAndExpect(page, /tests 5\/5 passing/);
   await expect(page.getByTestId("outcome-title")).toHaveText("Learned.");
-  // the intro commits and names a date. Which date is the scheduler's business
-  // — FSRS's fitted first interval is ~2.3 days, so it is no longer "tomorrow"
+  // the intro commits and names a date. Which date is the scheduler's business.
+  // FSRS's fitted first interval is about 2.3 days, so it isn't "tomorrow" now.
   await expect(page.getByTestId("outcome-detail")).toContainText(
     /first review \w{3} \w{3} \d{1,2} · early, while forgetting is fastest/,
   );

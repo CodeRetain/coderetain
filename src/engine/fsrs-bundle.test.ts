@@ -12,12 +12,13 @@ import { fileURLToPath } from "node:url";
 // would bundle it happily and only show up in the treemap, which nobody reads
 // on a normal day. So assert it directly.
 
-// `import.meta.dirname` would read better and needs Node >= 20.11. package.json
-// pins no `engines`, so a contributor on 20.9 would get `undefined` here and a
-// failure at module evaluation rather than a useful message. `import.meta.url`
-// has been in every ESM runtime from the start. `new URL("..", …)` resolves to
-// a directory, so it ends in a slash — dropped, because `file.slice(SRC.length
-// + 1)` below counts on SRC not having one.
+// `import.meta.dirname` reads better and needs Node 20.11 or newer. We don't
+// pin `engines` anywhere, so someone on 20.9 gets `undefined` here and a crash
+// at import time with nothing useful to go on. `import.meta.url` has been in
+// every ESM runtime since the start.
+//
+// `new URL("..", …)` resolves to a directory so it ends in a slash. We strip
+// it, because `file.slice(SRC.length + 1)` below assumes SRC doesn't have one.
 const SRC = fileURLToPath(new URL("..", import.meta.url)).replace(/[/\\]$/, "");
 
 function* sourceFiles(dir: string): Generator<string> {

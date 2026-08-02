@@ -238,15 +238,15 @@ describe("a second tab writing the review log", () => {
 });
 
 describe("two tabs grading the same item", () => {
-  // The last multi-tab hole, deferred in session 8 as needing "a real leader
-  // election". It doesn't. `reps` and `vNext` advance exactly once per graded
-  // review, so the revision captured when the item opens is an
-  // optimistic-concurrency token: check it at commit and the stale grade
+  // The last multi-tab hole. Session 8 deferred it, guessing it needed real
+  // leader election. It doesn't. `reps` and `vNext` go up exactly once per
+  // graded review, so the revision captured when the item opens works as an
+  // optimistic-concurrency token. Check it at commit and the stale grade
   // identifies itself.
   //
-  // The scenario is one act of recall, not two sessions: the same item is open
-  // in two tabs, the learner solves it in one, then switches to the other where
-  // the answer is already in the buffer and presses run.
+  // This is one act of recall, not two sessions. The same item is open in two
+  // tabs, the learner solves it in one, then switches to the other where the
+  // answer is already in the buffer and presses run.
 
   const conceptOf = (s: Store) =>
     s.concepts.find((x) => x.variants[0].kind !== "predict" && x.intro.kind !== "predict")!;
@@ -334,8 +334,8 @@ describe("two tabs grading the same item", () => {
   });
 
   it("lets a normal single-tab review through untouched", async () => {
-    // The guard must not fire on the ordinary path — a false positive here
-    // silently stops recording reviews, which is worse than the bug it fixes.
+    // The guard must not fire on the ordinary path. A false positive here
+    // quietly stops recording reviews, which is worse than the bug it fixes.
     const s = makeStore();
     const c = conceptOf(s);
     seed(c.id);

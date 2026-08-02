@@ -391,18 +391,20 @@ export const LOG_LIMIT = 20_000;
  *    calibration needs a spread across concepts more than it needs depth in
  *    one.
  *
- * The per-concept floor is a *preference*, not a veto. If honouring it in full
- * would leave the log over `limit`, it yields: the caller's alternative is a
- * write that exceeds the origin quota and fails, which loses the review that
- * just happened. A quota is physics; the floor is a value judgement, so the
- * floor gives way. It gives way in order — protected-but-not-newest first,
- * each concept's single newest record last — so the degradation is graceful
- * rather than arbitrary. With 23 concepts against a 20k limit this cannot
- * happen in the app; it is reachable through the exported `limit` parameter,
- * and an exported function should honour the contract it states.
+ * The per-concept floor is a preference, not a veto. If keeping it in full
+ * would leave the log over `limit`, it gives way. The alternative is a write
+ * that blows the origin quota and fails, and then the learner loses the review
+ * they just did. Keeping a rare concept's history is worth a lot but it isn't
+ * worth that. The floor gives way in order, protected-but-not-newest records
+ * first and each concept's single newest record last, so what we lose is at
+ * least the least valuable thing available.
+ *
+ * With 23 concepts against a 20k limit this can't happen in the app. It is
+ * reachable through the exported `limit` parameter though, and an exported
+ * function should do what its own docstring says it does.
  *
  * Returns the kept records in their original relative order. Nothing is
- * reordered; `ts` remains the ordering key for anything that cares.
+ * reordered. `ts` is still the ordering key for anything that cares.
  */
 export function pruneLog(
   records: readonly ReviewRecord[],
@@ -423,9 +425,10 @@ export function pruneLog(
     seen.set(r.conceptId, n + 1);
   }
 
-  // Worst value FIRST, so the drop loop reads front to back. Tier outranks
-  // provenance: the floor exists precisely to stop a rare concept losing its
-  // history to a busy one, and that has to beat "this record is unverified".
+  // Worst value FIRST, so the drop loop reads front to back. Tier has to sort
+  // ahead of provenance. The floor exists to stop a rare concept losing its
+  // history to a busy one, and that matters more than whether any single
+  // record is unverified.
   const candidates = [...byTsDesc].sort((a, b) => {
     const at = tier.get(a.i) as number;
     const bt = tier.get(b.i) as number;

@@ -378,10 +378,10 @@ describe("pruning the log", () => {
   });
 
   it("honours the limit even when the floor would protect everything", () => {
-    // The floor is a preference; the quota is physics. 30 concepts with 4
-    // records each and a floor of 20 protects all 120, and the old code
-    // returned all 120 for a limit of 50 — leaving `appendReview` to retry a
-    // write it had already been told was too big.
+    // The floor is a preference, the limit isn't. 30 concepts with 4 records
+    // each and a floor of 20 protects all 120, and the old code handed back
+    // all 120 for a limit of 50. That left `appendReview` writing a log it had
+    // already been told wouldn't fit.
     const log = Array.from({ length: 120 }, (_, i) =>
       rec({ ts: T0 + i, id: `r${i}`, conceptId: `c${i % 30}` }),
     );
@@ -391,9 +391,9 @@ describe("pruning the log", () => {
   });
 
   it("gives up the floor gracefully: newest-per-concept goes last", () => {
-    // Three concepts, four records each, floor of 4 so every record is inside
-    // it. Nine have to go, which is every record except one per concept — and
-    // the one that survives must be each concept's newest.
+    // Three concepts, four records each, floor of 4 so every record sits
+    // inside it. Nine have to go, which is everything except one per concept,
+    // and the one that survives should be each concept's newest.
     const log = Array.from({ length: 12 }, (_, i) =>
       rec({ ts: T0 + i, id: `r${i}`, conceptId: `c${i % 3}` }),
     );
@@ -402,7 +402,7 @@ describe("pruning the log", () => {
   });
 
   it("still honours the limit when it is smaller than the concept count", () => {
-    // Nothing left to protect: one record each for five concepts, limit two.
+    // Nothing left to protect. One record each for five concepts, limit two.
     const log = Array.from({ length: 5 }, (_, i) =>
       rec({ ts: T0 + i, id: `r${i}`, conceptId: `c${i}` }),
     );

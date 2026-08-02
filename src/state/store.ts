@@ -310,27 +310,27 @@ export class Store {
   /**
    * This tab's state folded over whatever is on disk right now.
    *
-   * Session 8 made the snapshot *mergeable* and reconciled on the `storage`
-   * event and on foreground. Both are notifications, and a notification can be
-   * missed — a frozen tab, a bfcache restore, or simply two writes closer
-   * together than the event loop. Until now every save in between still went
-   * out wholesale, so the merge was a repair rather than a guarantee.
+   * Session 8 made the snapshot mergeable and reconciled it on the `storage`
+   * event and on foreground. Both of those are notifications, and
+   * notifications get missed. A frozen tab will miss one. So will a bfcache
+   * restore, or two writes landing closer together than the event loop. Every
+   * save in between still went out wholesale until now, so the merge was a
+   * repair rather than a guarantee.
    *
-   * Merging at the point of writing makes it a guarantee: a save can no longer
-   * move progress backwards even if this tab never hears about the other one.
-   * It also makes disk trustworthy enough to read as the revision token in
-   * `revisionSuperseded`, which is how this was found — the intro guard could
-   * not see the other tab's review because our own save had already flattened
-   * it.
+   * Merging at the point of writing makes it a guarantee. A save can't move
+   * progress backwards any more, even if this tab never hears about the other
+   * one. It also makes disk reliable enough to read as the revision token in
+   * `revisionSuperseded`, which is how I found this. The intro guard couldn't
+   * see the other tab's review because our own save had already flattened it.
    *
-   * Only `mem` and `streak` are taken from the merge. Drafts are deliberately
-   * left as this tab's own map: `mergeSnapshots` unions draft keys, and a union
-   * cannot express a deletion, so folding disk back in on every save resurrects
-   * exactly the drafts the review-integrity fix drops when an item is completed
-   * — the finished answer returns to the buffer and hands itself back on the
-   * next rotation, which is the defect session 7 existed to fix. Another tab's
-   * drafts still arrive through `reconcile`, which is the path that has the
-   * context to adopt them.
+   * Only `mem` and `streak` come from the merge. Drafts stay as this tab's own
+   * map on purpose. `mergeSnapshots` unions draft keys and a union can't say
+   * "this one was deleted", so folding disk back in on every save brings back
+   * exactly the drafts the review-integrity fix clears when an item is
+   * completed. The finished answer lands back in the buffer and gets handed
+   * over again on the next rotation, which is the bug session 7 existed to fix.
+   * Another tab's drafts still arrive through `reconcile`, which is the path
+   * that has the context to adopt them.
    */
   private mergedSnapshot(): persistence.Snapshot {
     const mine = this.snapshot();
@@ -1133,17 +1133,17 @@ export class Store {
   /**
    * True when another tab already graded the revision this session is holding.
    *
-   * The last multi-tab hole, carried from session 8, which parked it as needing
-   * "a real leader election". It doesn't: a lease would have to be acquired
-   * before the learner starts typing and released on a tab that may simply be
-   * closed, and the whole apparatus would be guarding a counter that already
-   * exists. `reps` and `vNext` advance exactly once per graded review, so the
-   * revision captured on entry is an optimistic-concurrency token — check it
-   * at commit and a stale grade identifies itself.
+   * The last multi-tab hole, carried over from session 8, which parked it as
+   * needing real leader election. It doesn't. A lease would have to be taken
+   * before the learner starts typing and released on a tab that might just get
+   * closed, and all of that machinery would be protecting a counter we already
+   * have. `reps` and `vNext` go up exactly once per graded review, so the
+   * revision captured on entry works as an optimistic-concurrency token. Check
+   * it at commit and a stale grade identifies itself.
    *
-   * Disk is re-read rather than trusting `this.state`, because the `storage`
+   * We re-read disk instead of trusting `this.state` because the `storage`
    * event that would have reconciled the other tab's write fires whenever the
-   * browser gets round to it, and the commit path cannot wait for it.
+   * browser gets round to it, and the commit path can't wait for that.
    */
   private revisionSuperseded(id: string): boolean {
     const started = this.session.revision;
@@ -1157,11 +1157,11 @@ export class Store {
    * This concept's memory as it stands on disk, falling back to ours.
    *
    * Both ends of the revision check have to read the same source or the
-   * comparison is meaningless. Reading disk at commit but memory at entry means
-   * any write another tab made *before* this session started reads as a
-   * supersede — a false positive, which silently stops recording reviews and is
-   * worse than the duplicate it was meant to prevent. Caught by the "lets a
-   * genuine second review through" case.
+   * comparison means nothing. Reading disk at commit but memory at entry means
+   * any write another tab made *before* this session started looks like a
+   * supersede. That false positive quietly stops recording reviews, which is
+   * worse than the duplicate it was meant to prevent. The "lets a genuine
+   * second review through" case caught it.
    */
   private liveMem(id: string): MemoryState | undefined {
     const onDisk = this.state.storage === "local" ? persistence.load()?.mem[id] : undefined;

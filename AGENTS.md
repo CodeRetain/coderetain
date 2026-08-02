@@ -46,10 +46,11 @@ Every code change is incomplete until the full gate passes. `src/sandbox/selftes
 calibration net: every stub must fail at least one test, every solution must pass all, and every
 predict's expected output must match real worker execution.
 
-`npm run test:e2e` is **not** in the gate above and **not** in CI — deliberately, for the reasons
-in `.github/workflows/ci.yml`. Run it by hand before opening a PR that touches the scheduler, any
-outcome or affordance copy, or the persisted schema. The FSRS migration was declared done on a
-green `vitest` with nine browser specs failing; see `docs/REVIEW-FIXES-LOG.md` session 9.
+`npm run test:e2e` is **not** in the gate above and **not** in CI. That's deliberate and the
+reasoning is in `.github/workflows/ci.yml`, but it means you have to run it yourself. Do that
+before opening a PR that touches the scheduler, any outcome or affordance copy, or the persisted
+schema. The FSRS migration got called done on a green `vitest` while nine browser specs were
+failing. See `docs/REVIEW-FIXES-LOG.md` session 9.
 
 ## Layout
 

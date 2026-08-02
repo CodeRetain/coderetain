@@ -74,8 +74,8 @@ test("a wrong predicted line is diffed, and the corrected pass is scheduled as r
   await expect(page.getByTestId("rate-easy")).not.toContainText("longer");
   await page.getByTestId("rate-easy").click();
 
-  // same contract as the editor path: a failed first attempt is graded Again,
-  // so the pass is a lapse — shortened, due tomorrow, no grown interval
+  // same contract as the editor path. A failed first attempt grades Again, so
+  // the pass is a lapse. Shortened, due tomorrow, no grown interval.
   await expect(page.getByTestId("outcome-title")).toHaveText("Relearned.");
   const detail = page.getByTestId("outcome-detail");
   await expect(detail).toContainText("passed after failed attempts — scheduled as a lapse");

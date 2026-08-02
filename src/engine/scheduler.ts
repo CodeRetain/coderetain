@@ -61,12 +61,12 @@ export const defaultMemory = (): MemoryState => ({
  * FSRS memory, or null when this concept has no usable state. The zero sentinel
  * matches FSRS's own "no state yet" convention.
  *
- * The rejection condition deliberately mirrors the one `nextState` throws on,
- * so anything this lets through is guaranteed schedulable. A record that is
- * corrupt, hand-edited, or half-migrated — difficulty still on the old 0–1
- * scale, say — degrades to "treat as a first review" instead of throwing in the
- * middle of someone's review. Losing one concept's history is bad; a store
- * exception on the commit path loses the session.
+ * The rejection check deliberately mirrors the one `nextState` throws on, so
+ * anything this lets through is schedulable. A record that's corrupt,
+ * hand-edited or half-migrated, say with difficulty still on the old 0 to 1
+ * scale, reads as "treat this as a first review" rather than throwing in the
+ * middle of someone's session. Losing one concept's history is annoying. A
+ * store exception on the commit path loses the whole session.
  */
 export function fsrsStateOf(m: MemoryState): FsrsState | null {
   if (m.reps === 0) return null;
