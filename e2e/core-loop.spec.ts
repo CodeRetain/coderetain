@@ -5,6 +5,7 @@ import {
   replaceEditorCode,
   runAndExpect,
   seedReviewDue,
+  stabilityShift,
   startDueReview,
 } from "./helpers";
 
@@ -16,6 +17,12 @@ import {
 // The scheduler assertions are the point: what the outcome bar SAYS must
 // follow the assistance-aware rules, and an assisted pass must never show the
 // long-interval outcome.
+//
+// Those assertions are about direction, not arithmetic. A clean pass grows the
+// interval and says "next due"; an assisted one shortens it and says "confirm
+// it tomorrow". The figures themselves come out of the FSRS fit and are
+// checked against a reference implementation in the unit oracle, so pinning
+// them here would only make this spec re-blessable rather than meaningful.
 
 const CONCEPT = "closures";
 // seeded vNext 1 → variants[1] = closures.v2, an editor (debug) item
@@ -63,19 +70,27 @@ test("fail, hint, fix, pass: capped rating, relearn scheduling surfaced", async 
   await replaceEditorCode(page, item.solution);
   await runAndExpect(page, /tests 4\/4 passing/);
 
-  // rating bar: collected, but capped — the ×1.3 promise is gone
+  // rating bar: collected, but capped — no promise of a longer interval
   const rateBar = page.getByTestId("rate-bar");
   await expect(rateBar).toBeVisible();
   await expect(page.getByTestId("rate-note")).toHaveText(/assisted recall — the rating is recorded/);
-  await expect(page.getByTestId("rate-easy")).not.toContainText("×1.3");
+  await expect(page.getByTestId("rate-easy")).not.toContainText("longer");
   await page.getByTestId("rate-hard").click();
 
-  // scheduler consequence, as shown to the learner: relearn tomorrow, not growth
+  // Scheduler consequence, as shown to the learner: a failed first attempt is
+  // graded Again, so this is a lapse and it comes back tomorrow. SM-2 held
+  // stability flat here; FSRS shortens it, which is the honest reading of "I
+  // could not produce this from memory today".
   await expect(page.getByTestId("outcome-title")).toHaveText("Relearned.");
   const detail = page.getByTestId("outcome-detail");
-  await expect(detail).toContainText("recovered after failed attempts");
+  await expect(detail).toContainText("passed after failed attempts — scheduled as a lapse");
   await expect(detail).toContainText("confirm it tomorrow");
   await expect(detail).not.toContainText("next due");
+
+  // shortened, and specifically not reset: the whole point of lapsing under FSRS
+  const lapse = await stabilityShift(page);
+  expect(lapse.after).toBeLessThan(lapse.before);
+  expect(lapse.after).toBeGreaterThan(0);
 
   // queue is drained → Done → home
   await expect(page.getByTestId("outcome-continue")).toHaveText(/Done/);
@@ -102,7 +117,7 @@ test("solution-revealed pass is scheduled as a lapse, never the long interval", 
   await runAndExpect(page, /tests 4\/4 passing/);
 
   await expect(page.getByTestId("rate-note")).toHaveText(/assisted recall/);
-  await expect(page.getByTestId("rate-easy")).not.toContainText("×1.3");
+  await expect(page.getByTestId("rate-easy")).not.toContainText("longer");
   await page.getByTestId("rate-easy").click();
 
   // "felt easy" after reading the answer is not recall: lapse messaging,
@@ -112,7 +127,12 @@ test("solution-revealed pass is scheduled as a lapse, never the long interval", 
   await expect(detail).toContainText("solution revealed — scheduled as a lapse");
   await expect(detail).toContainText("confirm it tomorrow");
   await expect(detail).not.toContainText("next due");
-  await expect(detail).not.toContainText("easy ×1.3");
+  await expect(detail).not.toContainText("rated easy");
+
+  // the rating reached neither the grade nor the interval
+  const lapse = await stabilityShift(page);
+  expect(lapse.after).toBeLessThan(lapse.before);
+  expect(lapse.after).toBeGreaterThan(0);
 });
 
 test("unassisted first-attempt pass earns the full interval", async ({ page }) => {
@@ -124,15 +144,20 @@ test("unassisted first-attempt pass earns the full interval", async ({ page }) =
   await runAndExpect(page, /tests 4\/4 passing/);
 
   // uncapped: the bar advertises what easy will do
-  await expect(page.getByTestId("rate-note")).toHaveText("easy multiplies the new interval by 1.3");
-  await expect(page.getByTestId("rate-easy")).toContainText("×1.3");
+  await expect(page.getByTestId("rate-note")).toHaveText(
+    "easy stretches the next interval further than a plain pass",
+  );
+  await expect(page.getByTestId("rate-easy")).toContainText("longer");
   await page.getByTestId("rate-easy").click();
 
   // the control that gives the not-long-interval assertions their teeth
   await expect(page.getByTestId("outcome-title")).toHaveText("Retained.");
   const detail = page.getByTestId("outcome-detail");
-  await expect(detail).toContainText("stability 4d → 11d");
+  await expect(detail).toContainText("recalled unaided, rated easy");
   await expect(detail).toContainText("next due");
-  await expect(detail).toContainText("easy ×1.3");
-  await expect(page.getByText("+7d stability")).toBeVisible();
+
+  // grew, and the gain floats up as a positive number of days
+  const grown = await stabilityShift(page);
+  expect(grown.after).toBeGreaterThan(grown.before);
+  await expect(page.getByText(/^\+[\d.]+d stability$/)).toBeVisible();
 });

@@ -4,8 +4,15 @@ import ui from "../../styles/ui.module.css";
 
 // Shown after an all-green review run: the learner rates recall before credit.
 // When the pass leaned on hints or retries, the rating is still collected (it
-// goes into the review log) but the ×1.3 promise disappears — assisted recall
-// schedules a short confirmation whatever it felt like.
+// goes into the review log) but it can no longer reach the interval — assisted
+// recall schedules a short confirmation whatever it felt like.
+//
+// The note used to promise "×1.3", which is what SM-2 literally did to the
+// interval. FSRS has no such multiplier: "felt easy" grades the review Easy
+// rather than Good, and how far that stretches the next interval depends on
+// the concept's own stability and difficulty. A fixed number would be a lie,
+// so the copy states the direction and leaves the arithmetic to the outcome
+// line, which reports the actual before → after.
 export function RateBar() {
   const capped = store.reviewCapped();
   return (
@@ -13,12 +20,12 @@ export function RateBar() {
       <span style={st("font-size:13px;font-weight:600;color:#e6edf3")}>All green. Rate the recall:</span>
       <button data-testid="rate-hard" autoFocus className={`${ui.ghostBtn} hbtn`} onClick={() => store.rate(false)}>Pass — felt hard</button>
       <button data-testid="rate-easy" className={`${ui.ghostBtn} hbtn`} onClick={() => store.rate(true)}>
-        Pass — felt easy {!capped && <span style={st("color:#8b949e")}>×1.3</span>}
+        Pass — felt easy {!capped && <span style={st("color:#8b949e")}>longer</span>}
       </button>
       <span data-testid="rate-note" className={`${ui.monoMuted105} ${ui.reviewBarNote}`}>
         {capped
           ? "assisted recall — the rating is recorded but can't stretch the interval"
-          : "easy multiplies the new interval by 1.3"}
+          : "easy stretches the next interval further than a plain pass"}
       </span>
     </div>
   );

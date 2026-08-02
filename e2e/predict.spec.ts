@@ -4,6 +4,7 @@ import {
   fillPrediction,
   predictItemByKey,
   seedReviewDue,
+  stabilityShift,
   startDueReview,
 } from "./helpers";
 
@@ -70,14 +71,20 @@ test("a wrong predicted line is diffed, and the corrected pass is scheduled as r
   await checkPredictionAndExpect(page, new RegExp(`output matches · ${item.expected.length}/${item.expected.length} lines`));
 
   await expect(page.getByTestId("rate-note")).toHaveText(/assisted recall — the rating is recorded/);
-  await expect(page.getByTestId("rate-easy")).not.toContainText("×1.3");
+  await expect(page.getByTestId("rate-easy")).not.toContainText("longer");
   await page.getByTestId("rate-easy").click();
 
+  // same contract as the editor path: a failed first attempt is graded Again,
+  // so the pass is a lapse — shortened, due tomorrow, no grown interval
   await expect(page.getByTestId("outcome-title")).toHaveText("Relearned.");
   const detail = page.getByTestId("outcome-detail");
-  await expect(detail).toContainText("recovered after failed attempts");
+  await expect(detail).toContainText("passed after failed attempts — scheduled as a lapse");
   await expect(detail).toContainText("confirm it tomorrow");
   await expect(detail).not.toContainText("next due");
+
+  const lapse = await stabilityShift(page);
+  expect(lapse.after).toBeLessThan(lapse.before);
+  expect(lapse.after).toBeGreaterThan(0);
 });
 
 test("an unassisted predict pass earns the full interval, and whitespace is forgiven", async ({
@@ -95,13 +102,18 @@ test("an unassisted predict pass earns the full interval, and whitespace is forg
   await fillPrediction(page, sloppy);
   await checkPredictionAndExpect(page, new RegExp(`output matches · ${item.expected.length}/${item.expected.length} lines`));
 
-  await expect(page.getByTestId("rate-note")).toHaveText("easy multiplies the new interval by 1.3");
-  await expect(page.getByTestId("rate-easy")).toContainText("×1.3");
+  await expect(page.getByTestId("rate-note")).toHaveText(
+    "easy stretches the next interval further than a plain pass",
+  );
+  await expect(page.getByTestId("rate-easy")).toContainText("longer");
   await page.getByTestId("rate-easy").click();
 
   await expect(page.getByTestId("outcome-title")).toHaveText("Retained.");
   const detail = page.getByTestId("outcome-detail");
-  await expect(detail).toContainText("stability 4d → 11d");
-  await expect(detail).toContainText("easy ×1.3");
-  await expect(page.getByText("+7d stability")).toBeVisible();
+  await expect(detail).toContainText("recalled unaided, rated easy");
+  await expect(detail).toContainText("next due");
+
+  const grown = await stabilityShift(page);
+  expect(grown.after).toBeGreaterThan(grown.before);
+  await expect(page.getByText(/^\+[\d.]+d stability$/)).toBeVisible();
 });
