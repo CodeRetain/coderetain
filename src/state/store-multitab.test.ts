@@ -12,10 +12,12 @@ import type { MemoryState, ReviewRecord } from "../types";
 
 const T0 = new Date(2026, 5, 1, 12, 0, 0).getTime();
 
+// v3 (FSRS) shape: difficulty on the 1-10 scale, lastReview present.
 const mem = (over: Partial<MemoryState> = {}): MemoryState => ({
   stability: 10,
-  difficulty: 0.3,
+  difficulty: 5,
   dueAt: T0 - DAY / 2,
+  lastReview: T0 - DAY / 2 - 10 * DAY,
   reps: 3,
   lapses: 0,
   vNext: 0,
@@ -36,7 +38,7 @@ function otherTabSaves(over: Partial<Record<string, unknown>> = {}) {
   map.set(
     STORAGE_KEY,
     JSON.stringify({
-      v: 2,
+      v: 3,
       mem: {},
       clockOffset: 0,
       streak: { count: 0, last: null },
@@ -203,7 +205,7 @@ describe("a second tab writing the review log", () => {
     const c = conceptOf(s);
     map.set(
       STORAGE_KEY,
-      JSON.stringify({ v: 2, mem: { [c.id]: mem() }, clockOffset: 0, streak: { count: 0, last: null }, drafts: {} }),
+      JSON.stringify({ v: 3, mem: { [c.id]: mem() }, clockOffset: 0, streak: { count: 0, last: null }, drafts: {} }),
     );
     s.init();
     await reviewOnce(s, c.id);
@@ -222,7 +224,7 @@ describe("a second tab writing the review log", () => {
     const c = conceptOf(s);
     map.set(
       STORAGE_KEY,
-      JSON.stringify({ v: 2, mem: { [c.id]: mem() }, clockOffset: 0, streak: { count: 0, last: null }, drafts: {} }),
+      JSON.stringify({ v: 3, mem: { [c.id]: mem() }, clockOffset: 0, streak: { count: 0, last: null }, drafts: {} }),
     );
     s.init();
     await reviewOnce(s, c.id);
@@ -232,5 +234,193 @@ describe("a second tab writing the review log", () => {
     s.applyExternalWrite(LOG_KEY);
 
     expect(diskLog()).toEqual([]);
+  });
+});
+
+describe("two tabs grading the same item", () => {
+  // The last multi-tab hole, deferred in session 8 as needing "a real leader
+  // election". It doesn't. `reps` and `vNext` advance exactly once per graded
+  // review, so the revision captured when the item opens is an
+  // optimistic-concurrency token: check it at commit and the stale grade
+  // identifies itself.
+  //
+  // The scenario is one act of recall, not two sessions: the same item is open
+  // in two tabs, the learner solves it in one, then switches to the other where
+  // the answer is already in the buffer and presses run.
+
+  const conceptOf = (s: Store) =>
+    s.concepts.find((x) => x.variants[0].kind !== "predict" && x.intro.kind !== "predict")!;
+
+  function seed(id: string) {
+    map.set(
+      STORAGE_KEY,
+      JSON.stringify({
+        v: 3,
+        mem: { [id]: mem() },
+        clockOffset: 0,
+        streak: { count: 0, last: null },
+        drafts: {},
+      }),
+    );
+  }
+
+  /** The other tab finishes its own review of `id`, landing on disk. */
+  function otherTabGrades(id: string, over: Partial<MemoryState> = {}) {
+    otherTabSaves({
+      mem: { [id]: mem({ reps: 4, vNext: 1, stability: 27, dueAt: T0 + 27 * DAY, ...over }) },
+    });
+  }
+
+  it("refuses the second grade instead of logging one recall twice", async () => {
+    const s = makeStore();
+    const c = conceptOf(s);
+    seed(c.id);
+    s.init();
+
+    s.reviewNow(c.id); // this tab holds revision vNext=0
+    await s.runTests();
+    otherTabGrades(c.id); // the other tab commits it first
+    s.rate(true);
+
+    expect(s.state.outcome?.kind).toBe("superseded");
+    expect(diskLog()).toHaveLength(0);
+  });
+
+  it("adopts the grade that landed first rather than discarding it", async () => {
+    const s = makeStore();
+    const c = conceptOf(s);
+    seed(c.id);
+    s.init();
+
+    s.reviewNow(c.id);
+    await s.runTests();
+    otherTabGrades(c.id, { stability: 33 });
+    s.rate(true);
+
+    // Nothing is lost: the other tab's grading was a real grading of a real
+    // attempt. What is refused is the duplicate, not the review.
+    expect(s.state.mem[c.id].stability).toBe(33);
+    expect(s.state.mem[c.id].reps).toBe(4);
+    expect(s.state.sessionDone).toBe(true);
+  });
+
+  it("guards give-up on the same token", async () => {
+    const s = makeStore();
+    const c = conceptOf(s);
+    seed(c.id);
+    s.init();
+
+    s.reviewNow(c.id);
+    otherTabGrades(c.id);
+    s.giveUp();
+
+    expect(s.state.outcome?.kind).toBe("superseded");
+    expect(diskLog()).toHaveLength(0);
+    // no lapse recorded for a review this tab never got to run
+    expect(s.state.mem[c.id].lapses).toBe(0);
+  });
+
+  it("guards the intro pass too", async () => {
+    const s = makeStore();
+    const c = conceptOf(s);
+    s.init();
+    s.openLesson(c.id);
+    s.startChallenge();
+    otherTabSaves({ mem: { [c.id]: mem({ reps: 1, vNext: 0, stability: 2 }) } });
+    await s.runTests();
+
+    expect(s.state.outcome?.kind).toBe("superseded");
+    expect(diskLog()).toHaveLength(0);
+  });
+
+  it("lets a normal single-tab review through untouched", async () => {
+    // The guard must not fire on the ordinary path — a false positive here
+    // silently stops recording reviews, which is worse than the bug it fixes.
+    const s = makeStore();
+    const c = conceptOf(s);
+    seed(c.id);
+    s.init();
+
+    s.reviewNow(c.id);
+    await s.runTests();
+    s.rate(true);
+
+    expect(s.state.outcome?.kind).toBe("reviewPass");
+    expect(diskLog()).toHaveLength(1);
+  });
+
+  it("lets a genuine second review through once the item is reopened", async () => {
+    // Two real reviews are two records. The token is captured per session, so
+    // reopening after the other tab's write takes the current revision.
+    const s = makeStore();
+    const c = conceptOf(s);
+    seed(c.id);
+    s.init();
+
+    otherTabGrades(c.id);
+    s.reviewNow(c.id); // opened *after* the other tab's write
+    await s.runTests();
+    s.rate(true);
+
+    expect(s.state.outcome?.kind).toBe("reviewPass");
+    expect(diskLog()).toHaveLength(1);
+  });
+
+  it("does not fire when another tab reviewed a different concept", async () => {
+    const s = makeStore();
+    const c = conceptOf(s);
+    const other = s.concepts.find((x) => x.id !== c.id)!;
+    seed(c.id);
+    s.init();
+
+    s.reviewNow(c.id);
+    await s.runTests();
+    otherTabSaves({ mem: { [c.id]: mem(), [other.id]: mem({ reps: 9, vNext: 5 }) } });
+    s.rate(true);
+
+    expect(s.state.outcome?.kind).toBe("reviewPass");
+  });
+});
+
+describe("saving merges instead of overwriting", () => {
+  // Session 8 made the snapshot mergeable and reconciled on the storage event
+  // and on foreground. Both are notifications, and a notification can be
+  // missed. Merging at the point of writing turns the repair into a guarantee.
+  const conceptOf = (s: Store) =>
+    s.concepts.find((x) => x.variants[0].kind !== "predict" && x.intro.kind !== "predict")!;
+
+  it("does not flatten another tab's review that arrived without an event", async () => {
+    const s = makeStore();
+    const c = conceptOf(s);
+    s.init();
+
+    // the other tab reviews; this tab never receives the storage event
+    otherTabSaves({ mem: { [c.id]: mem({ reps: 7 }) } });
+    s.setDraft("something.v1", "typing here");
+    s.flushPendingSaves();
+
+    expect(diskMem()[c.id].reps).toBe(7);
+  });
+
+  it("still lets a completed item's draft stay dropped", async () => {
+    // The counterpart risk: mergeSnapshots unions draft keys, and a union
+    // cannot express a deletion. Folding disk back in wholesale would resurrect
+    // the finished answer the session-7 fix drops, which is the exact defect
+    // that made the log untrustworthy in the first place.
+    const s = makeStore();
+    const c = conceptOf(s);
+    s.init();
+    s.reviewNow(c.id);
+    s.setDraft(s.draftKeyOf(c.variants[0]), "the whole answer");
+    s.flushPendingSaves();
+    expect(JSON.parse(map.get(STORAGE_KEY)!).drafts[s.draftKeyOf(c.variants[0])]).toBe(
+      "the whole answer",
+    );
+
+    await s.runTests();
+    s.rate(true);
+    s.flushPendingSaves();
+
+    expect(JSON.parse(map.get(STORAGE_KEY)!).drafts[s.draftKeyOf(c.variants[0])]).toBeUndefined();
   });
 });

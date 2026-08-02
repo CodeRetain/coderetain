@@ -871,3 +871,70 @@ reference rather than against themselves.
   later side, but the log says two reviews for one.
 - **No e2e for the upgrade path.** The migration is covered by unit tests
   driving `load()`; nothing boots a browser against a v2 snapshot.
+
+# Session 10 — the double-grade guard (`fix/multi-tab-double-grade`, 2026-08-02)
+
+The last multi-tab hole, deferred twice. Session 8 parked it as needing "a real
+leader election"; it doesn't.
+
+## What changed
+
+**A revision token, not a lock** (`src/state/store.ts`)
+`reps` and `vNext` advance exactly once per graded review, so together they name
+a revision that can legitimately be graded once. `enterItem` captures that pair;
+`revisionSuperseded` re-checks it at commit. A grade arriving for a revision
+that has already moved is refused.
+
+A lease would have had to be acquired before the learner starts typing and
+released on a tab that may simply be closed, and would have been guarding a
+counter that already existed.
+
+The refusal is not a discard. `declineSupersededGrade` adopts the state that
+won — the other tab's grading was a real grading of a real attempt — ends the
+session, and says "already completed in another tab". What is refused is the
+duplicate log line and the second scheduler advance, not the review.
+
+**Saving merges** (`store.persist`)
+Found by the guard failing on the intro path. Session 8 made the snapshot
+mergeable and reconciled on the `storage` event and on foreground, but every
+save in between still went out wholesale — so this tab's own save could flatten
+the other tab's review moments before the guard tried to read it. Both are
+notifications and a notification can be missed: a frozen tab, a bfcache restore,
+or two writes closer together than the event loop.
+
+`persist` now folds disk in first. That closes the same hole in production and
+is what makes disk trustworthy enough to read as the token.
+
+Drafts are deliberately excluded from that merge. `mergeSnapshots` unions draft
+keys and a union cannot express a deletion, so folding disk back in on every
+save resurrects exactly the drafts the session-7 fix drops on completion — the
+finished answer returns to the buffer and hands itself back on the next
+rotation. That is the defect that made the log untrustworthy in the first place,
+and three existing tests caught the attempt to reintroduce it.
+
+**`fsrsStateOf` degrades instead of throwing**
+A record with difficulty still on the old 0–1 scale reached `nextState` and
+raised. The rejection condition now mirrors exactly what `nextState` throws on,
+so a corrupt, hand-edited or half-migrated record reads as "never reviewed"
+instead of taking down the commit path mid-review. Losing one concept's history
+is bad; losing the session is worse.
+
+## Tests
+
+9 new (574 → 583). Three mutations verified: neutering `revisionSuperseded`
+fails 4, reading the entry token from memory instead of disk fails 1, and
+reverting `persist` to a wholesale write fails 2.
+
+The memory-vs-disk mutation is worth noting because it was a real bug, not a
+hypothetical: the first version captured the token from `this.state` and
+compared it against disk, so any write another tab made *before* this session
+started read as a supersede. A false positive here silently stops recording
+reviews, which is worse than the duplicate it was meant to prevent.
+
+## Deferred (session 10)
+
+- **Still no e2e.** Playwright can drive two contexts against one origin and
+  would exercise the real `storage` event; the store tests are the net.
+- **Another tab's drafts can still be flattened by our save.** Unchanged
+  behaviour, now explicit and commented rather than incidental. Fixing it needs
+  per-key deletion tombstones.

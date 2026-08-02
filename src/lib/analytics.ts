@@ -26,6 +26,10 @@ export const EVENTS = [
   "review_rating",
   "lapse_corrective_completion",
   "overdue_delay",
+  // a second tab reached commit on a revision already graded elsewhere, and was
+  // refused. Concept id only — how often this fires says whether multi-tab
+  // review is a real habit or a corner case
+  "review_superseded",
   "review_session_completed",
   // the top-level error boundary caught a render crash. The name and an
   // occurrence bucket are the whole payload — no message, no stack, nothing
