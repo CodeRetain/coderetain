@@ -1,5 +1,5 @@
 import { readdirSync } from "node:fs";
-import { expect, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { CONCEPTS } from "../src/content/concepts";
 import type { Concept, EditorItem, MemoryState, PredictItem } from "../src/types";
 
@@ -52,7 +52,9 @@ export function predictItemByKey(key: string): PredictItem {
  * post-lapse state a corrective review has to clear.
  */
 export async function seedReviewDue(
-  page: Page,
+  // a context as readily as a page: the multi-tab specs need both tabs to boot
+  // from the same seed, and seeding one page leaves the other booting empty
+  page: Page | BrowserContext,
   conceptId: string,
   opts: { vNext?: number; stability?: number; relearn?: boolean; lapses?: number } = {},
 ): Promise<void> {
@@ -166,6 +168,25 @@ export async function replaceEditorCode(
     .filter(Boolean)
     .sort((a, b) => b.length - a.length)[0];
   await expect(content).toContainText(probe.slice(0, 60));
+}
+
+/**
+ * The `stability Xd → Yd` transition out of a rendered outcome line.
+ *
+ * Specs assert the *direction* of the move rather than the pair of numbers.
+ * Under SM-2 those numbers were arithmetic a spec could reproduce by hand;
+ * under FSRS they fall out of a 21-parameter fit and pinning them turns every
+ * spec into a change-detector that has to be re-blessed whenever the weights
+ * move. What the product actually promises is the direction: a clean pass
+ * grows the interval, a lapse shortens it without resetting it. Exact figures
+ * belong in the unit oracle, where they are checked against a reference
+ * implementation rather than against themselves.
+ */
+export async function stabilityShift(page: Page): Promise<{ before: number; after: number }> {
+  const text = (await page.getByTestId("outcome-detail").textContent()) ?? "";
+  const m = /stability ([\d.]+)d → ([\d.]+)d/.exec(text);
+  if (!m) throw new Error(`no "stability Xd → Yd" in outcome detail: "${text}"`);
+  return { before: Number(m[1]), after: Number(m[2]) };
 }
 
 /** Click Run and wait for the results header to state the expected verdict. */

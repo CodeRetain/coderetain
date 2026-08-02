@@ -81,9 +81,14 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       `updatedAt`, landed with FSRS in session 9. Merges still take a whole
       record, deliberately: under FSRS stability and difficulty are derived
       from each other, so a field-wise merge yields a state neither tab held
-- [ ] e2e specs for both review-integrity regressions (stale-run navigation,
-      completed-draft rotation) — store tests cover them, the browser suite
-      does not
+- [x] e2e specs for both review-integrity regressions (stale-run navigation,
+      completed-draft rotation) and for multi-tab coordination — 5 specs × 3
+      engines, 66 → 81 browser tests. Four of the five fail against the code
+      that preceded the fixes; the reset/shadow one guards a hazard the fix
+      itself introduced and says so in the file. The stale-run spec walks the
+      abandoned run into a second challenge, not home: escaping home already
+      dropped the result before the fix, so a spec that only escapes home
+      passes against the defect
 - [ ] real React/Vue runtime adapters (`dom`, `react`, `vue`) behind the
       RuntimeAdapter protocol — iframe/real-package grading for production-facing
       exercises; keep plain-JS models for demonstrations only
@@ -119,8 +124,10 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       .github/workflows/ci.yml
 - [ ] two rows still clip instead of wrapping at 320px: the header (~70px,
       taking the help button with it) and the challenge top bar (~12–26px).
-      The editor toolbar is fixed. The header needs its fixed 52px height to
-      become a min-height before it can wrap, which is a design call
+      The editor toolbar is fixed. DECIDED: the header's fixed 52px height
+      becomes a min-height that only wraps under 360px, so nothing changes on
+      desktop or on a normal phone and only the narrowest viewports get a
+      two-row header. Not implemented
 - [x] back button from a lesson should return to originating track page;
       per-route meta/OG tags; crash-loop dedupe on client_error — the back
       control is an up-link resolving to the page the lesson was opened from,

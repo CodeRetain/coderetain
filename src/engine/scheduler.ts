@@ -264,13 +264,15 @@ export function assistanceOf(hints: Hint[], tier: number): AssistanceLevel {
 /**
  * Resolve a passed review using the whole session, not just the felt rating.
  *
- * - unassisted first-attempt pass: full growth, easy ×1.3 (unchanged model)
- * - conceptual hint but still first-attempt: reduced flat growth ×1.3 — the
- *   easy rating is recorded elsewhere but cannot stretch the interval
+ * - unassisted first-attempt pass: Good, or Easy if the learner said so
+ * - conceptual hint but still first-attempt: Hard — real but shaky recall, so
+ *   the interval grows a little and the easy rating cannot reach the grade
  * - solution revealed: scheduled as a lapse ("felt easy" after reading the
  *   answer is not recall)
- * - failed attempts first, or hint code seen: relearning confirmed in-session —
- *   stability holds, but it comes back tomorrow to be re-proven
+ * - failed attempts first, or hint code seen: Again. SM-2 held stability here
+ *   and brought the item back tomorrow; FSRS treats it as the lapse it is, so
+ *   stability shortens — softly for a well-established concept, hard for a new
+ *   one — and it still comes back tomorrow to be re-proven
  * - concept in relearn (after "mark lapsed"): completing it without the
  *   solution is the corrective success that puts it back on the schedule;
  *   revealing the solution keeps it in relearn

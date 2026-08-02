@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { test, expect, type Page } from "@playwright/test";
 import type { MemoryState, ReviewRecord, Streak } from "../src/types";
+import { SCHEMA_VERSION } from "../src/state/persistence";
 import {
   LOG_KEY,
   STORAGE_KEY,
@@ -94,8 +95,11 @@ test("progress survives export, reset, and re-import", async ({ page }) => {
   const backup = await readFile(backupPath, "utf8");
   const env = JSON.parse(backup) as Envelope;
 
-  // the file carries the live state, not a summary of it
-  expect(env.schemaVersion).toBe(2);
+  // The file carries the live state, not a summary of it. The version is read
+  // from the source rather than pinned to a literal: what matters is that the
+  // export stamps the schema the app is actually writing, and a bump is a
+  // deliberate migration that persistence's own tests cover.
+  expect(env.schemaVersion).toBe(SCHEMA_VERSION);
   expect(Number.isNaN(Date.parse(env.exportedAt))).toBe(false);
   expect(env.state.mem).toEqual(before!.mem);
   expect(env.state.streak).toEqual(before!.streak);
