@@ -1,5 +1,5 @@
 import { readdirSync } from "node:fs";
-import { expect, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { CONCEPTS } from "../src/content/concepts";
 import type { Concept, EditorItem, MemoryState, PredictItem } from "../src/types";
 
@@ -52,7 +52,9 @@ export function predictItemByKey(key: string): PredictItem {
  * post-lapse state a corrective review has to clear.
  */
 export async function seedReviewDue(
-  page: Page,
+  // a context as readily as a page: the multi-tab specs need both tabs to boot
+  // from the same seed, and seeding one page leaves the other booting empty
+  page: Page | BrowserContext,
   conceptId: string,
   opts: { vNext?: number; stability?: number; relearn?: boolean; lapses?: number } = {},
 ): Promise<void> {
