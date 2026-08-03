@@ -119,6 +119,25 @@ const prerenderedRoutes = (): Plugin => ({
   },
 });
 
+// The framework worker must bundle DEVELOPMENT React: act() is compiled out
+// of production react-test-renderer and throws the moment a run touches it —
+// found in a real browser by e2e/framework-runtimes.spec.ts; node never sees
+// it because vitest already resolves the development build. Which is also the
+// argument for wanting dev here: selftest calibrates every framework item
+// against development semantics, so shipping the worker anything else grades
+// learners on a runtime the calibration never ran. Scoped to the worker
+// pipeline (worker.plugins) and to these three packages; the app itself stays
+// on production React. Costs chunk size on a lazy, immutably-cached file.
+const devReactInFwWorker = (): Plugin => ({
+  name: "dev-react-in-fw-worker",
+  enforce: "pre",
+  transform(code, id) {
+    if (!/node_modules\/(react|react-test-renderer|scheduler)\//.test(id)) return null;
+    if (!code.includes("process.env.NODE_ENV")) return null;
+    return { code: code.replaceAll("process.env.NODE_ENV", '"development"'), map: null };
+  },
+});
+
 // `npm run analyze` only. Writes dist/stats.html so chunk decisions are made
 // against a treemap of what actually landed, not a guess.
 const bundleStats = (): Plugin[] =>
@@ -164,6 +183,7 @@ export default defineConfig({
   // families (public/_headers, vercel.json) — renaming a pattern means
   // editing both.
   worker: {
+    plugins: () => [devReactInFwWorker()],
     rollupOptions: { output: { entryFileNames: "[name]-[hash].js" } },
   },
   // dev-only concern: both are CJS and load inside module workers, so the dep

@@ -205,22 +205,27 @@ export async function storedMemory(page: Page, conceptId: string): Promise<Memor
 }
 
 /**
- * The built TypeScript compiler worker's URL path. Its filename carries a
- * content hash (vite.config.ts), so the specs read it out of the artifact they
- * are running against rather than hard-coding a name that changes every time
- * the compiler chunk does.
+ * A built worker's URL path, by filename prefix. Both bundled workers carry a
+ * content hash (vite.config.ts), so the specs read the name out of the
+ * artifact they are running against rather than hard-coding one that changes
+ * every time the chunk does.
  */
-export function tsWorkerPath(): string {
-  const built = readdirSync(new URL("../dist", import.meta.url)).filter((f) =>
-    /^ts-worker-[^/]+\.js$/.test(f),
-  );
+function builtWorkerPath(prefix: string): string {
+  const pattern = new RegExp(`^${prefix}-[^/]+\\.js$`);
+  const built = readdirSync(new URL("../dist", import.meta.url)).filter((f) => pattern.test(f));
   if (built.length !== 1) {
     throw new Error(
-      `expected exactly one dist/ts-worker-*.js, found ${built.length}: ${built.join(", ")}`,
+      `expected exactly one dist/${prefix}-*.js, found ${built.length}: ${built.join(", ")}`,
     );
   }
   return "/" + built[0];
 }
+
+/** The TypeScript compiler worker. */
+export const tsWorkerPath = () => builtWorkerPath("ts-worker");
+
+/** The React/Vue framework worker. */
+export const fwWorkerPath = () => builtWorkerPath("fw-worker");
 
 /** Home → due banner → the review challenge for the seeded concept. */
 export async function startDueReview(page: Page): Promise<void> {
