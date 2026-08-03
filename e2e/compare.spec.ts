@@ -122,6 +122,10 @@ test("the selection persists across a reload, like any other draft", async ({ pa
   await chosen.check();
   await expect(chosen).toBeChecked();
 
+  // the selection is a draft, and draft saves are debounced — flush the
+  // pending write the way a closing tab does rather than waiting out the timer
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+
   // a mid-attempt reload lands on home with the queue intact; re-enter it
   await page.reload();
   await startDueReview(page);
