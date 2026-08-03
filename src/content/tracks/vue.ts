@@ -7,7 +7,123 @@
 // (Vue's flush: 'sync') and say so wherever timing is visible; concept 18
 // ships the real microtask batching queue plus nextTick.
 import type { Concept } from '../../types';
-import { H, L, P, T } from '../parse';
+import { D, H, L, O, P, T } from '../parse';
+
+// The harness the items above ship inline, factored into the pieces an item
+// actually needs. Same code, same semantics — assembled rather than retyped.
+const V_CORE = `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
+let activeEffect = null;
+const depMap = new WeakMap();
+function track(t, k) {
+  if (!activeEffect) return;
+  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
+  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
+  subs.add(activeEffect);
+}
+function trigger(t, k) {
+  const deps = depMap.get(t), subs = deps && deps.get(k);
+  if (subs) Array.from(subs).forEach((fn) => fn());
+}`;
+
+const V_REF = `function ref(v) {
+  const cell = {
+    get value() { track(cell, 'value'); return v; },
+    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
+  };
+  return cell;
+}`;
+
+const V_SHALLOW = `function shallowRef(v) {
+  const cell = {
+    get value() { track(cell, 'value'); return v; },
+    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
+  };
+  return cell;
+}`;
+
+const V_REACTIVE = `const proxies = new WeakMap();
+function reactive(obj) {
+  if (proxies.has(obj)) return proxies.get(obj);
+  const p = new Proxy(obj, {
+    get(t, k, r) { track(t, k); const v = Reflect.get(t, k, r); return v && typeof v === 'object' ? reactive(v) : v; },
+    set(t, k, v, r) { const old = t[k], ok = Reflect.set(t, k, v, r); if (old !== v) trigger(t, k); return ok; },
+  });
+  proxies.set(obj, p);
+  return p;
+}`;
+
+const V_EFFECT = `function watchEffect(fn) {
+  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
+  run();
+}`;
+
+const V_WATCH = `function watch(source, cb, opts) {
+  const getter = typeof source === 'function' ? source : () => source.value;
+  let oldVal;
+  const job = () => { const newVal = read(); if (newVal !== oldVal) { const prev = oldVal; oldVal = newVal; cb(newVal, prev); } };
+  function read() { const p = activeEffect; activeEffect = job; try { return getter(); } finally { activeEffect = p; } }
+  oldVal = read();
+  if (opts && opts.immediate) cb(oldVal, undefined);
+}`;
+
+const V_BATCHED = `// Mini @vue/reactivity harness (real Vue batching: microtask flush). Do not edit.
+let activeEffect = null;
+const depMap = new WeakMap();
+function track(t, k) {
+  if (!activeEffect) return;
+  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
+  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
+  subs.add(activeEffect);
+}
+let queue = new Set(); let flushing = null;
+function queueJob(job) {
+  queue.add(job);
+  if (!flushing) flushing = Promise.resolve().then(() => { const jobs = Array.from(queue); queue.clear(); flushing = null; jobs.forEach((j) => j()); });
+}
+function nextTick() { return flushing || Promise.resolve(); }
+function trigger(t, k) {
+  const deps = depMap.get(t), subs = deps && deps.get(k);
+  if (subs) Array.from(subs).forEach(queueJob);
+}
+${V_REF}
+${V_EFFECT}`;
+
+const V_END = '// -- end harness --';
+
+// Faithful on both counts, which the two simpler harnesses above are not when
+// combined: computed invalidation is synchronous (a computed is not a job),
+// while effects are batched onto one microtask and nextTick awaits that flush.
+const V_COMPUTED = `function computed(getter) {
+  let dirty = true, cache;
+  const invalidate = () => { if (!dirty) { dirty = true; trigger(c, 'value'); } };
+  const c = {
+    get value() {
+      track(c, 'value');
+      if (dirty) { const prev = activeEffect; activeEffect = invalidate; try { cache = getter(); } finally { activeEffect = prev; } dirty = false; }
+      return cache;
+    },
+  };
+  return c;
+}`;
+
+const V_QUEUE = `let queue = new Set(); let flushing = null;
+function queueJob(job) {
+  queue.add(job);
+  if (!flushing) flushing = Promise.resolve().then(() => { const jobs = Array.from(queue); queue.clear(); flushing = null; jobs.forEach((j) => j()); });
+}
+function nextTick() { return flushing || Promise.resolve(); }
+function watchEffect(fn) {
+  const run = () => { const prev = activeEffect; activeEffect = scheduled; try { fn(); } finally { activeEffect = prev; } };
+  const scheduled = () => queueJob(run); // subscribers get this: it defers
+  run();
+}`;
+
+const H_REF = [V_CORE, V_REF, V_EFFECT, V_END].join('\n');
+const H_MIXED = [V_CORE, V_REF, V_COMPUTED, V_QUEUE, V_END].join('\n');
+const H_REACTIVE = [V_CORE, V_REACTIVE, V_EFFECT, V_END].join('\n');
+const H_WATCH = [V_CORE, V_REF, V_WATCH, V_END].join('\n');
+const H_SHALLOW = [V_CORE, V_SHALLOW, V_EFFECT, V_END].join('\n');
+const H_BATCHED = [V_BATCHED, V_END].join('\n');
 
 export const VUE_CONCEPTS: Concept[] = [
   // ── 13 · ref & .value ─────────────────────────────────────────
@@ -330,53 +446,130 @@ count.value + 1: 11`),
         ],
       },
       {
-        key: 'v-ref.v4', kind: 'predict', kindLabel: 'predict output', title: 'Predict: reassign the wire vs reassign the name', fileLabel: 'read-only',
+        key: 'v-ref.v4', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: moving the value or moving the name', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "Track two different operations on `box`: writing through `.value`, and replacing `box` itself with a new ref. Only one of them is visible to code already holding the old box.",
+          "A ref is a box, modeled here as a plain object with a `value` property, plus a list of watchers that re-read whichever box they were handed.",
+          "The two versions differ on one line: how the update is applied. Read both, then commit to the one claim that holds.",
         ]),
-        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
-let AE = null; const DEPS = new Map(); let IDS = 0;
-const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
-function ref(v) {
-  const id = IDS++;
-  return { get value() { if (AE) dep(id).add(AE); return v; },
-           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
-}
-function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
-// -- end harness --
+        a: {
+          label: 'version A — write through .value',
+          code: `const makeBox = (v) => ({ value: v });
+const watchers = [];
+const watch = (box, fn) => watchers.push(() => fn(box.value));
 
-let box = ref(1);
-const holder = box; // second name, same box
-watchEffect(() => console.log('effect reads:', box.value));
+let box = makeBox(1);
+const holder = box; // a second name for the same box
+watch(holder, (v) => console.log('watcher sees', v));
 
-box.value = 2; // write through the wire: the effect is watching this box
-console.log('after .value write, holder sees', holder.value);
+box.value = 2; // the update
 
-box = ref(9); // reassign the binding: box now names a brand new box
-console.log('after reassigning box, holder still sees', holder.value);
+watchers.forEach((w) => w());
+console.log('holder reads', holder.value);`,
+        },
+        b: {
+          label: 'version B — reassign the binding',
+          code: `const makeBox = (v) => ({ value: v });
+const watchers = [];
+const watch = (box, fn) => watchers.push(() => fn(box.value));
 
-box.value = 20; // this only moves the NEW box; the old one -- and its watcher -- never hears it
-console.log('box now', box.value, '| holder still', holder.value);`,
-        expected: [
-          'effect reads: 1',
-          'effect reads: 2',
-          'after .value write, holder sees 2',
-          'after reassigning box, holder still sees 2',
-          'box now 20 | holder still 2',
+let box = makeBox(1);
+const holder = box; // a second name for the same box
+watch(holder, (v) => console.log('watcher sees', v));
+
+box = makeBox(2); // the update
+
+watchers.forEach((w) => w());
+console.log('holder reads', holder.value);`,
+        },
+        options: [
+          O('b-strands', "A's watcher sees `2` and B's still sees `1`. Writing `.value` changes the box everyone is holding; assigning `box` only repoints that one name, leaving `holder` and the watcher on the original box.", true),
+          O('same', "Both print `2` twice. `box` and `holder` refer to the same ref, so updating either the property or the binding updates what both names see."),
+          O('b-throws', "B throws. `box` is holding a box the watcher captured, so replacing it while a watcher is registered is what Vue's \"cannot reassign a ref\" error is about."),
+          O('a-stale', "A's watcher sees `1` and B's sees `2`. The watcher captured `box.value` when it was registered, so only a brand-new box can deliver a new value to it."),
         ],
+        explain: D([
+          "`watch(holder, ...)` captured the *box* — the object — and reads `.value` off it whenever it runs. In A the update writes into that object, so the watcher and `holder` both observe `2`. In B the update creates a different object and points the local name `box` at it; the original box is untouched, and everything still holding it reads `1` forever.",
+          "This is the failure that has no error message. A `const` ref at least throws when you assign to it — Vue's own \"cannot reassign\" complaint is a linting-level courtesy. Declare it `let`, as here, and reassignment is perfectly legal JavaScript that silently strands every consumer, watcher, and template that took the original box. The view stops updating and nothing anywhere reports a problem.",
+          "The `a-stale` option inverts it by assuming the watcher snapshotted the number. It didn't: `fn(box.value)` runs the read at call time, off a reference it holds. That is the whole design — the box exists so that a number, which cannot be tracked, can be reached through something that can.",
+          "The rule: mutate through `.value`, never through the binding. If you find yourself wanting to replace the box — to swap in a whole new object, say — write that object into `.value` instead, so the identity everyone is holding survives.",
+        ], `count.value = next;   // everyone holding this box sees it
+count = ref(next);    // a new box; the old one keeps its watchers`),
         tests: [],
         hints: [
-          H('Nudge', ["`holder` was assigned before anything else happened. After `box = ref(9)`, does `holder` still point at the box the effect is watching?"]),
-          H('Approach', ["`box.value = 2` writes through the original box — the effect and `holder` both see it. `box = ref(9)` replaces what the name `box` points to; it does not touch the original box, so `holder` and the effect are untouched. The final write lands on the new box, which nothing is watching."]),
-          H('Solution', ["Writing through `.value` stays reactive for everyone holding that box. Reassigning the binding severs `box` from the box the effect and `holder` are still watching — the last write goes nowhere anyone can see."],
-            `effect reads: 1
-effect reads: 2
-after .value write, holder sees 2
-after reassigning box, holder still sees 2
-box now 20 | holder still 2`),
+          H('Nudge', ["`holder` was assigned before the update, and it never changes after that. Ask which object `holder` is pointing at once each version's update line has run."]),
+          H('Approach', ["The watcher closed over the box object it was given and re-reads `.value` each time it runs. A's update writes into that object. B's update leaves that object alone and repoints the name `box` at a new one — so `holder`, the watcher, and `box` no longer agree on which box is which."]),
+          H('Solution', ["The claim that holds is the first: A reaches the watcher, B strands it. Nothing throws in B — that is what makes it the worse bug."]),
         ],
+      },
+      {
+        key: 'v-ref.v5', kind: 'write', kindLabel: 'implement', title: 'Write: useToggle, from spec', fileLabel: 'use-toggle.js',
+        paras: P([
+          "Implement `useToggle(initial)`. It returns `{ state, toggle, on, off }`, where `state` is the ref itself so consumers stay wired to it, `toggle()` flips the boolean, and `on()`/`off()` force it either way.",
+          "Every read and write goes through `.value` on the one ref created at setup. Consumers hold that ref, so anything that replaces it — or works from a copy of its value — leaves them watching a box nothing writes to any more.",
+          "A watcher registered before the first change must observe every change after it. That test is the whole point.",
+        ]),
+        stub: H_REF + `
+
+function useToggle(initial) {
+  const state = ref(initial);
+  let current = state.value; // copied out at setup
+  return {
+    state: state,
+    toggle() { current = !current; },
+    on() { current = true; },
+    off() { current = false; },
+  };
+}`,
+        solution: H_REF + `
+
+function useToggle(initial) {
+  const state = ref(initial);
+  return {
+    state: state,
+    toggle() { state.value = !state.value; },
+    on() { state.value = true; },
+    off() { state.value = false; },
+  };
+}`,
+        tests: [
+          T('state starts at the initial value', "const t = useToggle(false); assertEqual(t.state.value, false, 'false'); assertEqual(useToggle(true).state.value, true, 'true');"),
+          T('toggle flips, and flips back', "const t = useToggle(false); t.toggle(); assertEqual(t.state.value, true, 'once'); t.toggle(); assertEqual(t.state.value, false, 'twice');"),
+          T('on and off force the value', "const t = useToggle(false); t.on(); assertEqual(t.state.value, true, 'on'); t.on(); assertEqual(t.state.value, true, 'on again'); t.off(); assertEqual(t.state.value, false, 'off');"),
+          T('a watcher sees every change', "const t = useToggle(false); const seen = []; watchEffect(() => seen.push(t.state.value)); t.toggle(); t.toggle(); t.on(); assertDeepEqual(seen, [false, true, false, true]);"),
+          T('two toggles are independent', "const a = useToggle(false), b = useToggle(false); a.toggle(); assertEqual(a.state.value, true, 'a'); assertEqual(b.state.value, false, 'b');"),
+          T('the returned ref is the one that moves', "const t = useToggle(false); const held = t.state; t.on(); assertEqual(held.value, true);"),
+        ],
+        hints: [
+          H('Nudge', ["`let current = state.value` copies the boolean out of the box at setup. After that, what does writing `current` change about the box?"]),
+          H('Approach', ["Delete the copy and operate on the ref directly: `state.value = !state.value`, `state.value = true`, `state.value = false`. Each write goes through the setter, which is the only thing that notifies watchers."]),
+          H('Solution', ["Three one-line bodies, all writing through `.value`. There is no second source of truth to keep in sync because there is no second source of truth."],
+            `function useToggle(initial) {
+  const state = ref(initial);
+  return {
+    state: state,
+    toggle() { state.value = !state.value; },
+    on() { state.value = true; },
+    off() { state.value = false; },
+  };
+}`),
+        ],
+        debrief: D([
+          "Routing all three through a single writer is worth considering the moment this grows. `set(next)` becomes the one place a write happens, and `toggle`, `on`, and `off` become thin callers — so validation, logging, or a guard against redundant writes gets added once instead of three times.",
+          "The cost is a layer of indirection over three lines that were already obvious, and an extra key on the returned object that consumers can now reach for. Below about four writers it is ceremony; past that it is the thing you wish you had done. The signal to watch for is the second time you have to change the same rule in more than one body.",
+          "Either way, notice what stays fixed: `state` is handed out as the ref, not as `state.value`. Returning the unwrapped boolean would give consumers a number-shaped photocopy and no way to hear about the next change — which is the same stranding the compare item in this concept walks through, arrived at from the other direction.",
+        ], H_REF + `
+
+function useToggle(initial) {
+  const state = ref(initial);
+  const set = (next) => { state.value = next; }; // one writer
+  return {
+    state: state,
+    set: set,
+    toggle: () => set(!state.value),
+    on: () => set(true),
+    off: () => set(false),
+  };
+}`),
       },
     ],
   },
@@ -761,44 +954,121 @@ const summary = computed(() => user.value + ' on ' + plan.value);`),
         ],
       },
       {
-        key: 'v-destructure.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: a copied number vs a shared object', fileLabel: 'read-only',
+        key: 'v-destructure.v3', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: destructuring, and the escape hatch', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "Neither `hits` nor `meta` is being tracked here — there is no effect in sight. The question is what each name actually holds after the destructure, and whether the later writes reach it.",
+          "Reactivity stripped back to what it actually depends on: reading the property, late, off the object that owns it. Both versions pull `count` out of `state` and then read it after `state.count` has moved.",
+          "Read both, then commit to the one claim that holds.",
         ]),
-        code: `// -- mini reactivity (Vue semantics) -- do not edit --
-let AE = null; const depMap = new WeakMap();
-function track(t, k) { if (!AE) return; let d = depMap.get(t); if (!d) depMap.set(t, (d = new Map())); let s = d.get(k); if (!s) d.set(k, (s = new Set())); s.add(AE); }
-function trigger(t, k) { const d = depMap.get(t), s = d && d.get(k); if (s) Array.from(s).forEach((f) => f()); }
-function reactive(o) {
-  return new Proxy(o, {
-    get(t, k, r) { track(t, k); return Reflect.get(t, k, r); },
-    set(t, k, v, r) { const old = t[k], ok = Reflect.set(t, k, v, r); if (old !== v) trigger(t, k); return ok; },
+        a: {
+          label: 'version A — const { count } = state',
+          code: `const state = { count: 0 };
+
+const { count } = state; // the number, copied out here and now
+
+state.count = 5;
+
+console.log('state:', state.count, '| destructured:', count);`,
+        },
+        b: {
+          label: 'version B — toRefs, a getter per key',
+          code: `const state = { count: 0 };
+
+const toRefs = (o) => {
+  const out = {};
+  Object.keys(o).forEach((k) => {
+    out[k] = { get value() { return o[k]; }, set value(v) { o[k] = v; } };
   });
-}
-// -- end harness --
+  return out;
+};
+const { count } = toRefs(state); // a box that reads o[k] on demand
 
-const state = reactive({ hits: 0, meta: { tag: 'v1' } });
-const { hits, meta } = state; // hits: a number copy; meta: a shared object reference
+state.count = 5;
 
-state.hits = 99;
-state.meta.tag = 'v2'; // mutates the object meta already points to
-
-console.log('proxy hits:', state.hits, '| destructured hits:', hits);
-console.log('proxy meta.tag:', state.meta.tag, '| destructured meta.tag:', meta.tag);`,
-        expected: [
-          'proxy hits: 99 | destructured hits: 0',
-          'proxy meta.tag: v2 | destructured meta.tag: v2',
+console.log('state:', state.count, '| via toRefs:', count.value);`,
+        },
+        options: [
+          O('a-frozen', "A prints `0` for the destructured name and B prints `5`. A copied the number at destructure time; B handed back an object whose getter performs the read when you ask for it.", true),
+          O('same', "Both print `5`. `count` refers to `state`'s property in each version, so a later write to `state.count` is visible through either name."),
+          O('b-frozen', "B prints `0` and A prints `5`. `toRefs` snapshots each key into its own box when it runs, while a plain destructure keeps a live link to the property."),
+          O('a-proxy', "Both print `0`. Neither name is a proxy, so neither can observe a write made after it was created."),
         ],
+        explain: D([
+          "Destructuring is assignment. `const { count } = state` evaluates `state.count` once, right there, and binds the resulting number to a new name. Nothing about that name is connected to `state` afterwards — there is no property to read, because a number is not a property.",
+          "`toRefs` fixes it by giving you back something that still has a property to read. Each key becomes a small object with a `value` getter that performs `o[k]` at the moment you access it, so the read is deferred rather than done up front. That deferral is the entire mechanism: reactivity in Vue is a *tracked property read*, and a value copied into a local has no read left to track.",
+          "The `a-proxy` option is worth sitting with, because in real Vue `state` would be a proxy and it still would not save A. The proxy intercepts reads and writes on the object; once the number is out, it is out. A proxy makes reads trackable — it cannot make a primitive that already left the building come back.",
+          "The rule: keep the property access at the point of use. Read `state.count` where you need it, or convert with `toRefs`/`toRef` if you want standalone names — and remember it is only primitives that get stranded. Destructure a nested object and both names point at the same object, so mutations through either are visible through both, which is why this bug looks inconsistent until you know what it is.",
+        ], `const { count } = state;          // a number, disconnected
+const { count } = toRefs(state);  // a box; count.value reads on demand
+state.count;                      // or just read it where you use it`),
         tests: [],
         hints: [
-          H('Nudge', ["`hits` destructures a number; `meta` destructures an object. What gets copied out in each case — a value, or a reference?"]),
-          H('Approach', ["A primitive destructure copies the number itself, so `hits` is frozen at `0` no matter what `state.hits` becomes later. An object destructure copies the reference — `meta` and `state.meta` point at the exact same object, so mutating one's property shows up through the other."]),
-          H('Solution', ["Nothing here is reactive tracking — there is no effect. It is plain object identity. The number was copied out, so `hits` is stuck at `0`. The object reference was copied too, but the underlying object is mutated rather than replaced, so `meta` and `state.meta` still point at the same object and both see the change."],
-            `proxy hits: 99 | destructured hits: 0
-proxy meta.tag: v2 | destructured meta.tag: v2`),
+          H('Nudge', ["In each version, ask when the read of `state.count` actually happens — before the write, or after it?"]),
+          H('Approach', ["A performs the read during destructuring, so the number it binds is the value from before the write. B binds an object with a getter; no read has happened yet, and the one that matters happens inside `count.value` on the last line."]),
+          H('Solution', ["The claim that holds is that A prints `0` and B prints `5`. Reactivity needs a property read left to perform — a copied primitive has none, proxy or no proxy."]),
         ],
+      },
+      {
+        key: 'v-destructure.v4', kind: 'write', kindLabel: 'implement', title: 'Write: toRefs, from spec', fileLabel: 'to-refs.js',
+        paras: P([
+          "Implement `toRefs(state)`, where `state` is a reactive object. Return a plain object with the same keys, each holding a ref-shaped box: reading `.value` reads the live property, and writing `.value` writes through to the property.",
+          "The boxes must stay wired. Reading `.value` inside a `watchEffect` has to register the same dependency a direct `state.key` read would, so a later write to `state` re-runs that effect.",
+          "The returned container itself is plain — only the values are boxes. Do not copy anything out at conversion time.",
+        ]),
+        stub: H_REACTIVE + `
+
+function toRefs(state) {
+  const out = {};
+  Object.keys(state).forEach((k) => {
+    out[k] = { value: state[k] }; // read now -- which is the bug
+  });
+  return out;
+}`,
+        solution: H_REACTIVE + `
+
+function toRefs(state) {
+  const out = {};
+  Object.keys(state).forEach((k) => {
+    out[k] = {
+      get value() { return state[k]; },
+      set value(v) { state[k] = v; },
+    };
+  });
+  return out;
+}`,
+        tests: [
+          T('every key comes back', "const s = reactive({ a: 1, b: 2 }); assertDeepEqual(Object.keys(toRefs(s)).sort(), ['a', 'b']);"),
+          T('reading a box reads the current value', "const s = reactive({ a: 1 }); const { a } = toRefs(s); assertEqual(a.value, 1, 'before'); s.a = 7; assertEqual(a.value, 7, 'after');"),
+          T('writing a box writes through to the state', "const s = reactive({ a: 1 }); const { a } = toRefs(s); a.value = 9; assertEqual(s.a, 9, 'state'); assertEqual(a.value, 9, 'box');"),
+          T('a watcher on a box re-runs when the state moves', "const s = reactive({ a: 1 }); const { a } = toRefs(s); const seen = []; watchEffect(() => seen.push(a.value)); s.a = 2; s.a = 3; assertDeepEqual(seen, [1, 2, 3]);"),
+          T('a watcher re-runs when the box is written', "const s = reactive({ a: 1 }); const { a } = toRefs(s); const seen = []; watchEffect(() => seen.push(a.value)); a.value = 5; assertDeepEqual(seen, [1, 5]);"),
+          T('keys are independent', "const s = reactive({ a: 1, b: 1 }); const r = toRefs(s); const seen = []; watchEffect(() => seen.push(r.a.value)); s.b = 99; assertDeepEqual(seen, [1], 'unrelated key'); s.a = 2; assertDeepEqual(seen, [1, 2], 'own key');"),
+        ],
+        hints: [
+          H('Nudge', ["`{ value: state[k] }` performs the read while `toRefs` is running. You need an object where the read happens later — when someone asks."]),
+          H('Approach', ["Give each box a getter and a setter over the property: `get value() { return state[k]; }` and `set value(v) { state[k] = v; }`. Because the getter runs inside whatever effect is active at access time, the proxy's `track` sees it and the dependency is registered exactly as a direct read would be."]),
+          H('Solution', ["The accessor pair is the whole implementation. `k` is captured per iteration by the arrow's parameter, so each box is bound to its own key."],
+            `out[k] = {
+  get value() { return state[k]; },
+  set value(v) { state[k] = v; },
+};`),
+        ],
+        debrief: D([
+          "`Object.fromEntries` over the keys says the same thing as an expression rather than a loop with a mutable accumulator, and it makes the per-key independence structural — each entry is built in its own callback invocation, so there is no shared `out` to get wrong.",
+          "The trade-off is small and mostly taste, but there is one real difference: the loop version can be stepped through and logged per key, and the expression version cannot without being taken apart first. On code this short that rarely matters; on a conversion with edge cases per key it does.",
+          "The thing worth internalising from either shape is why the getter is not optional. A ref is not a container that holds a copy — it is a deferred read. Vue's real `toRefs` produces `ObjectRefImpl` objects that do exactly this, holding the source and the key and performing `source[key]` on every access. Once you see refs as deferred reads rather than boxes-with-values, the whole family — `toRef`, `computed`, template unwrap — stops needing separate explanations.",
+        ], H_REACTIVE + `
+
+function toRefs(state) {
+  return Object.fromEntries(
+    Object.keys(state).map((k) => [
+      k,
+      {
+        get value() { return state[k]; },
+        set value(v) { state[k] = v; },
+      },
+    ]),
+  );
+}`),
       },
     ],
   },
@@ -1192,50 +1462,62 @@ triple evaluated 0 time(s)`),
         ],
       },
       {
-        key: 'v-computed.v4', kind: 'predict', kindLabel: 'predict output', title: 'Predict: two writes, one recompute', fileLabel: 'read-only',
+        key: 'v-computed.v4', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: when the derived value is computed', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare.",
-          "Between the two reads, `n` is written to twice. Track when the getter actually runs, not when `n` changes.",
+          "The same derived value — `source` squared — kept up to date two ways. Both count how many times the calculation actually runs, and both are read twice after two writes.",
+          "Read both, then commit to the one claim that holds about the two `runs` sequences.",
         ]),
-        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
-let AE = null; const DEPS = new Map(); let IDS = 0;
-const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
-function ref(v) {
-  const id = IDS++;
-  return { get value() { if (AE) dep(id).add(AE); return v; },
-           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
-}
-function computed(getter) {
-  let dirty = true, cached; const id = IDS++;
-  const invalidate = () => { if (!dirty) { dirty = true; Array.from(dep(id)).forEach((f) => f()); } };
-  return { get value() { if (AE) dep(id).add(AE); if (dirty) { const p = AE; AE = invalidate; try { cached = getter(); } finally { AE = p; } dirty = false; } return cached; } };
-}
-// -- end harness --
+        a: {
+          label: 'version A — lazy and cached (computed)',
+          code: `const source = { v: 2 };
+let runs = 0, dirty = true, cache;
 
-const n = ref(2);
-let runs = 0;
-const square = computed(() => { runs += 1; return n.value * n.value; });
-console.log('read:', square.value, '| runs =', runs);
+const square = { get value() {
+  if (dirty) { runs += 1; cache = source.v * source.v; dirty = false; }
+  return cache;
+} };
+const write = (n) => { source.v = n; dirty = true; };
 
-n.value = 3;
-n.value = 4; // two writes before the next read
+write(3);
+write(4);
 console.log('after two writes, runs =', runs);
+console.log('read:', square.value, '| runs =', runs);
+console.log('read again:', square.value, '| runs =', runs);`,
+        },
+        b: {
+          label: 'version B — eager (recompute on write)',
+          code: `const source = { v: 2 };
+let runs = 0, cache;
 
-console.log('read:', square.value, '| runs =', runs);`,
-        expected: [
-          'read: 4 | runs = 1',
-          'after two writes, runs = 1',
-          'read: 16 | runs = 2',
+const recompute = () => { runs += 1; cache = source.v * source.v; };
+recompute();
+const square = { get value() { return cache; } };
+const write = (n) => { source.v = n; recompute(); };
+
+write(3);
+write(4);
+console.log('after two writes, runs =', runs);
+console.log('read:', square.value, '| runs =', runs);
+console.log('read again:', square.value, '| runs =', runs);`,
+        },
+        options: [
+          O('a-lazy', "A runs the calculation 0 times before the first read and once in total across both reads; B has already run it 3 times before either read and never runs it again.", true),
+          O('same-count', "Both end at the same count. Two writes and two reads happen either way, so the calculation runs the same number of times — only the moment it happens differs."),
+          O('a-per-read', "A runs the calculation once per read, so it reaches 2 after the second read; B runs it once per write. The lazy version pays more when reads outnumber writes."),
+          O('b-lazy', "B is the lazy one: nothing is computed until `square.value` is read, because a getter cannot run before it is accessed. A recomputes on every write because `write` sets `dirty`."),
         ],
+        explain: D([
+          "A is what `computed` does. A write does not recompute anything; it only flips `dirty`. The calculation runs on the first read that finds the flag set, and the second read finds it clear and returns the cache — so `runs` goes `0`, `1`, `1`. The two writes cost nothing, and a value nobody reads is never computed at all.",
+          "B recomputes on every write, plus once at setup, so `runs` is already `3` before the first read and stays there. Same answers, three times the work, all of it done at moments nobody asked for a result.",
+          "The `a-per-read` option is the misreading worth naming, because it is what you would get if `computed` had no cache — and it is what a plain getter function *does* do. The dirty flag is the difference between a computed and a method: a method reruns per call, a computed reruns per invalidation.",
+          "The consequence for how you write Vue: a computed is cheap to read repeatedly and cheap to leave unread, so derive freely. What it is not is a place for side effects — because the moment the getter runs is decided by whoever happens to read it first, and \"nobody read it, so it never happened\" is a bug you cannot see.",
+        ], `const total = computed(() => rows.value.reduce(sum, 0)); // per invalidation
+const total = () => rows.value.reduce(sum, 0);          // per call`),
         tests: [],
         hints: [
-          H('Nudge', ["A write only marks the computed dirty; it does not recompute. What does the second write find — a clean computed, or one already marked dirty?"]),
-          H('Approach', ["The first write flips `dirty` to true. The second write's invalidation checks `dirty` first and finds it already true, so it does nothing further — no second notification, no second run."]),
-          H('Solution', ["The getter runs exactly once per read that finds it dirty, no matter how many writes piled up first. It runs at the first read, and then not again until the read that comes after both writes — and that run uses whatever `n` holds by then, which is `4`."],
-            `read: 4 | runs = 1
-after two writes, runs = 1
-read: 16 | runs = 2`),
+          H('Nudge', ["Track `runs` line by line in each version. The first `console.log` fires before either version has been read even once."]),
+          H('Approach', ["In A, `write` only sets `dirty` — the getter body is the only place `runs` increases, and it guards on the flag. In B, `recompute` is called at setup and again inside every `write`, while the getter does nothing but return the cache. Count the increments before the first read, then after each read."]),
+          H('Solution', ["The claim that holds is the first: A is `0, 1, 1` and B is `3, 3, 3`. The cache is what stops A from recomputing per read; the dirty flag is what stops it from recomputing per write."]),
         ],
       },
     ],
@@ -1589,58 +1871,120 @@ function wireAlarm(sensor, alarm) {
         ],
       },
       {
-        key: 'v-watch.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: three watchers, one write, who fires first', fileLabel: 'read-only',
+        key: 'v-watch.v3', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: the two watcher contracts', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "One simplification: this harness re-runs watchers synchronously on each write (Vue's `flush: 'sync'`). Subscribers fire in the order they subscribed — and a lazy `watch` subscribes at construction, before it ever calls back.",
+          "Two watchers over the same state, modeled without the framework: `notify` stands in for whatever the reactivity system calls when something changes, and it is called at setup and after each write.",
+          "`a` is the value each version cares about; `b` is deliberately unrelated. Read both, then commit to the one claim that holds.",
         ]),
-        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
-let AE = null; const DEPS = new Map(); let IDS = 0;
-const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
-function ref(v) {
-  const id = IDS++;
-  return { get value() { if (AE) dep(id).add(AE); return v; },
-           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
-}
-function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
-function watch(source, cb, opts) {
-  const getter = typeof source === 'function' ? source : () => source.value;
-  let oldVal;
-  const job = () => { const newVal = read(); if (newVal !== oldVal) { const prev = oldVal; oldVal = newVal; cb(newVal, prev); } };
-  function read() { const p = AE; AE = job; try { return getter(); } finally { AE = p; } }
-  oldVal = read();
-  if (opts && opts.immediate) cb(oldVal, undefined);
-}
-// -- end harness --
+        a: {
+          label: 'version A — watch(() => state.a, cb)',
+          code: `const log = [];
+const state = { a: 1, b: 10 };
 
-const q = ref('a');
-watch(() => q.value, (next, prev) => console.log('watch (lazy):', prev, '->', next));
-watchEffect(() => console.log('effect:', q.value));
-watch(() => q.value, (next, prev) => console.log('watch (immediate):', prev === undefined ? 'none' : prev, '->', next), { immediate: true });
+let old = state.a; // the source, read once at setup
+const notify = () => {
+  if (state.a !== old) { log.push('a: ' + old + ' -> ' + state.a); old = state.a; }
+};
 
-console.log('-- setup done --');
-q.value = 'b';`,
-        expected: [
-          'effect: a',
-          'watch (immediate): none -> a',
-          '-- setup done --',
-          'watch (lazy): a -> b',
-          'effect: b',
-          'watch (immediate): a -> b',
+notify();                 // setup
+state.b = 20; notify();
+state.a = 2;  notify();
+
+console.log(log.length ? log.join(' | ') : '(no callbacks)');`,
+        },
+        b: {
+          label: 'version B — watchEffect(fn)',
+          code: `const log = [];
+const state = { a: 1, b: 10 };
+
+const notify = () => {
+  log.push('ran with a=' + state.a + ' b=' + state.b); // the body reads both
+};
+
+notify();                 // setup
+state.b = 20; notify();
+state.a = 2;  notify();
+
+console.log(log.join(' | '));`,
+        },
+        options: [
+          O('a-once-b-thrice', "A logs once — only the `a` change, and nothing at setup — while B logs three times, starting immediately and re-running for the unrelated `b` write as well.", true),
+          O('same-twice', "Both log twice: once at setup and once for the change to `a`. The unrelated write to `b` is filtered out either way, because neither version's callback is interested in it."),
+          O('a-eager', "A logs three times and B logs once. Naming a source explicitly subscribes to every write on the object, while auto-tracking narrows the watcher to exactly what the body read."),
+          O('b-no-setup', "Both skip setup and log once each. A watcher that has never seen a previous value has nothing to compare against, so the first run is always suppressed."),
         ],
+        explain: D([
+          "These are the two contracts, and they differ on both axes at once. `watch` is **lazy and precise**: it reads its source once at setup without calling you, then calls back only when that source's value actually changes — and it hands you the old value along with the new, because it kept the previous read. So A stays silent at setup, ignores the `b` write, and produces exactly one line.",
+          "`watchEffect` is **eager and broad**: it runs the body immediately, and whatever that run happened to read becomes the dependency set. B's body reads both `a` and `b`, so both writes re-run it, and it has no notion of an old value to give you — it just runs again.",
+          "The `a-eager` option has the two swapped, and it is a natural mistake because \"explicit\" sounds like it should mean \"more.\" It means less: naming the source is what narrows the subscription to that one value, while auto-tracking subscribes to everything the body touched, including things you only read in passing.",
+          "Choose by the question you are answering. Reacting to a specific value changing — especially if you need the old one, or the callback is expensive — is `watch`. Keeping something in sync with whatever the code reads, where enumerating the dependencies would be busywork, is `watchEffect`. The trap in the second is that a read added later silently widens the subscription.",
+        ], `watch(() => state.a, (next, prev) => {});  // lazy, precise, old + new
+watchEffect(() => { use(state.a, state.b); }); // eager, tracks both reads`),
         tests: [],
         hints: [
-          H('Nudge', ["Which of the three watchers speaks up at setup, uninvited? And when `q.value` changes, does the order they were declared in decide who fires first — or the order they first subscribed?"]),
-          H('Approach', ["Only `watchEffect` and the immediate `watch` produce output at setup — the plain `watch` stays silent until its source moves. All three subscribed to `q` during their first tracked read at construction, in declaration order, so that is the firing order on the write."]),
-          H('Solution', ["Setup: the effect, then the immediate watcher's forced call — with no previous value. The write wakes subscribers in subscription order: the lazy watch first, then the effect, then the immediate watch."],
-            `effect: a
-watch (immediate): none -> a
--- setup done --
-watch (lazy): a -> b
-effect: b
-watch (immediate): a -> b`),
+          H('Nudge', ["Two separate questions for each version: does anything get logged at setup, and does the write to `b` produce a line?"]),
+          H('Approach', ["A guards on `state.a !== old`, so setup logs nothing and the `b` write logs nothing — only the `a` change gets through. B's body has no guard and reads both fields, so every call logs, including the first one. Count the lines in each."]),
+          H('Solution', ["The claim that holds is the first: A logs once, B logs three times. Naming the source narrows the watcher; auto-tracking widens it to everything the body read."]),
         ],
+      },
+      {
+        key: 'v-watch.v4', kind: 'write', kindLabel: 'implement', title: 'Write: recordChanges, from spec', fileLabel: 'record-changes.js',
+        paras: P([
+          "Implement `recordChanges(source)`, where `source` is a ref or a getter function. Return an array that gains one entry per change, formatted `'<old>-><new>'`.",
+          "`watch` is lazy: nothing is recorded when `recordChanges` is called, only when the source's value actually moves afterwards. A write that sets the same value again is not a change and records nothing.",
+          "The callback receives `(next, prev)` in that order. The entries read old-to-new, so one of those has to go on the left.",
+        ]),
+        stub: H_WATCH + `
+
+function recordChanges(source) {
+  const entries = [];
+  watch(source, (next, prev) => {
+    entries.push(next + '->' + prev);
+  }, { immediate: true });
+  return entries;
+}`,
+        solution: H_WATCH + `
+
+function recordChanges(source) {
+  const entries = [];
+  watch(source, (next, prev) => {
+    entries.push(prev + '->' + next);
+  });
+  return entries;
+}`,
+        tests: [
+          T('nothing is recorded at setup', "const n = ref(1); assertDeepEqual(recordChanges(n), []);"),
+          T('one change, one entry, old first', "const n = ref(1); const log = recordChanges(n); n.value = 2; assertDeepEqual(log, ['1->2']);"),
+          T('entries accumulate in order', "const n = ref(1); const log = recordChanges(n); n.value = 2; n.value = 5; assertDeepEqual(log, ['1->2', '2->5']);"),
+          T('writing the same value records nothing', "const n = ref(1); const log = recordChanges(n); n.value = 1; assertDeepEqual(log, []);"),
+          T('a getter source works too', "const n = ref(1); const log = recordChanges(() => n.value * 10); n.value = 2; assertDeepEqual(log, ['10->20']);"),
+          T('two recorders are independent', "const a = ref(0), b = ref(0); const la = recordChanges(a), lb = recordChanges(b); a.value = 1; assertDeepEqual(la, ['0->1'], 'a'); assertDeepEqual(lb, [], 'b');"),
+        ],
+        hints: [
+          H('Nudge', ["Two things in the stub are wrong and they are unrelated: one is about *when* the callback runs, the other about the order of two values inside it."]),
+          H('Approach', ["Drop `{ immediate: true }` — that option exists to force a call at setup, which is exactly what the spec forbids. Then swap the interpolation: the callback's first parameter is the new value, so `prev` belongs on the left of the arrow."]),
+          H('Solution', ["Lazy by default, and `prev + '->' + next`. The same-value case needs no code: `watch` compares before calling, so an unchanged write never reaches the callback."],
+            `watch(source, (next, prev) => {
+  entries.push(prev + '->' + next);
+});`),
+        ],
+        debrief: D([
+          "Worth noticing what you did not have to write: there is no de-duplication check anywhere, and the same-value test still passes. `watch` compares the new read against the old one and only invokes the callback when they differ — so \"ignore no-op writes\" is a property of the watcher, not something each callback re-implements.",
+          "That is also the boundary of what it gives you. The comparison is `!==`, so it is identity for objects: a watcher on a ref holding an object will not fire when you mutate a field inside it, and *will* fire every time you replace it with a structurally identical one. When the source is an object and you care about its contents, that is what `deep: true` is for — and what it costs is a full traversal on every check.",
+          "The version below returns a small controller instead of the bare array, which is the shape to reach for once anything needs to stop recording or start over. It is the same watcher; the difference is that the caller can no longer be handed a growing array with no way to detach from it — worth having the moment a recorder outlives the thing it was recording.",
+        ], H_WATCH + `
+
+function recordChanges(source) {
+  const entries = [];
+  let recording = true;
+  watch(source, (next, prev) => {
+    if (recording) entries.push(prev + '->' + next);
+  });
+  return Object.assign(entries, {
+    pause() { recording = false; },
+    resume() { recording = true; },
+  });
+}`),
       },
     ],
   },
@@ -1998,6 +2342,71 @@ shallow data is 9 but nobody was told
 shallow replace triggered: true`),
         ],
       },
+      {
+        key: 'v-deep.v4', kind: 'write', kindLabel: 'implement', title: 'Write: a shallow store that still notifies', fileLabel: 'store.js',
+        paras: P([
+          "Implement `makeStore(initial)` over a `shallowRef`. It returns `{ state, read, replace, update }`: `state` is the shallow ref, `read()` hands back the current object, `replace(next)` swaps in a whole new one, and `update(patch)` applies a partial change.",
+          "A `shallowRef` only tracks writes to `.value` — the object inside it is raw, with no proxy on it. So `update` cannot mutate in place and expect anyone to hear about it; it has to produce a new object and assign that.",
+          "`update` must not lose the fields the patch does not mention, and must not mutate the object a previous `read()` handed out.",
+        ]),
+        stub: H_SHALLOW + `
+
+function makeStore(initial) {
+  const state = shallowRef(initial);
+  return {
+    state: state,
+    read() { return state.value; },
+    replace(next) { state.value = next; },
+    update(patch) { Object.assign(state.value, patch); }, // silent: no .value write
+  };
+}`,
+        solution: H_SHALLOW + `
+
+function makeStore(initial) {
+  const state = shallowRef(initial);
+  return {
+    state: state,
+    read() { return state.value; },
+    replace(next) { state.value = next; },
+    update(patch) { state.value = { ...state.value, ...patch }; },
+  };
+}`,
+        tests: [
+          T('read hands back the current object', "const s = makeStore({ a: 1 }); assertDeepEqual(s.read(), { a: 1 });"),
+          T('replace swaps the object and notifies', "const s = makeStore({ a: 1 }); let runs = 0; watchEffect(() => { s.state.value; runs += 1; }); const before = runs; s.replace({ a: 2 }); assertEqual(runs - before, 1, 'runs'); assertDeepEqual(s.read(), { a: 2 }, 'value');"),
+          T('update notifies too', "const s = makeStore({ a: 1 }); let runs = 0; watchEffect(() => { s.state.value; runs += 1; }); const before = runs; s.update({ a: 2 }); assertEqual(runs - before, 1);"),
+          T('update keeps the fields it was not given', "const s = makeStore({ a: 1, b: 'keep' }); s.update({ a: 2 }); assertDeepEqual(s.read(), { a: 2, b: 'keep' });"),
+          T('update does not mutate the object already handed out', "const s = makeStore({ a: 1 }); const held = s.read(); s.update({ a: 2 }); assertDeepEqual(held, { a: 1 }, 'the old object'); assertDeepEqual(s.read(), { a: 2 }, 'the new one');"),
+          T('a raw mutation stays silent, as a shallow ref promises', "const s = makeStore({ a: 1 }); let runs = 0; watchEffect(() => { s.state.value; runs += 1; }); const before = runs; s.read().a = 99; assertEqual(runs - before, 0);"),
+          T('two stores are independent', "const a = makeStore({ n: 0 }), b = makeStore({ n: 0 }); a.update({ n: 1 }); assertDeepEqual(a.read(), { n: 1 }, 'a'); assertDeepEqual(b.read(), { n: 0 }, 'b');"),
+        ],
+        hints: [
+          H('Nudge', ["`Object.assign(state.value, patch)` writes into the object. What did the shallow ref promise to notice — writes into the object, or writes to `.value`?"]),
+          H('Approach', ["Build a new object and assign it: `state.value = { ...state.value, ...patch }`. The spread carries the untouched fields forward, and the assignment is a `.value` write, which is the one thing a `shallowRef` tracks."]),
+          H('Solution', ["One line. Note that it satisfies three tests at once — it notifies, it preserves the other fields, and because it never touches the old object, anything already holding it is unaffected."],
+            `update(patch) { state.value = { ...state.value, ...patch }; },`),
+        ],
+        debrief: D([
+          "The last test is the one to sit with: mutating the object from `read()` changes real data and notifies nobody, and that is a `shallowRef` working correctly. Shallow means the box is tracked and the contents are not — so a store built on one has to treat its value as immutable by convention, because nothing in the system will enforce it.",
+          "That convention is worth the trade when the value is large or comes from outside. A deep `ref` proxies every nested object on first access, which costs traversal on big payloads and — more awkwardly — hands back proxies rather than the objects you put in, so identity checks against the original fail. A `shallowRef` keeps the exact object you were given and charges you one replacement per update instead.",
+          "The version below makes the immutability explicit by accepting a function rather than a patch object. It is the same mechanism with the contract written into the signature: you are handed the current value and asked to return the next one, which leaves no obvious place to reach for in-place mutation. Worth preferring once the updates get more interesting than a field-level merge.",
+        ], H_SHALLOW + `
+
+function makeStore(initial) {
+  const state = shallowRef(initial);
+  const commit = (next) => { state.value = next; };
+  return {
+    state: state,
+    read() { return state.value; },
+    replace: commit,
+    // a patch object still works; so does a function of the current value
+    update(patch) {
+      const next = typeof patch === 'function' ? patch(state.value) : patch;
+      commit({ ...state.value, ...next });
+    },
+  };
+}`),
+      },
     ],
   },
   // ── 18 · flush timing ─────────────────────────────────────────
@@ -2354,11 +2763,401 @@ return app.view();`),
         ],
       },
       {
-        key: 'v-flush.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: sync code, the flush, and a macrotask', fileLabel: 'read-only',
+        key: 'v-flush.v3', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: reading the frame before and after the flush', fileLabel: 'read-only',
+        paras: P([
+          "Vue's batching, modeled: a write queues the render job onto a microtask, and `nextTick` resolves once that queue has drained. Both versions write, then read what is on screen.",
+          "One line differs. Read both, then commit to the one claim that holds.",
+        ]),
+        a: {
+          label: 'version A — read on the next line',
+          code: `let rendered = '';
+const state = { text: 'old' };
+const queue = new Set();
+let flushing = null;
+const job = () => { rendered = '[' + state.text + ']'; };
+const set = (t) => {
+  state.text = t;
+  queue.add(job);
+  if (!flushing) flushing = Promise.resolve().then(() => { Array.from(queue).forEach((j) => j()); queue.clear(); flushing = null; });
+};
+
+job(); // the first render
+set('new');
+
+console.log('read:', rendered);`,
+        },
+        b: {
+          label: 'version B — read after awaiting nextTick',
+          code: `let rendered = '';
+const state = { text: 'old' };
+const queue = new Set();
+let flushing = null;
+const job = () => { rendered = '[' + state.text + ']'; };
+const set = (t) => {
+  state.text = t;
+  queue.add(job);
+  if (!flushing) flushing = Promise.resolve().then(() => { Array.from(queue).forEach((j) => j()); queue.clear(); flushing = null; });
+};
+
+job(); // the first render
+set('new');
+
+await (flushing || Promise.resolve());
+console.log('read:', rendered);`,
+        },
+        options: [
+          O('a-old-b-new', "A prints `[old]` and B prints `[new]`. The write updates the state synchronously but only queues the render, so the frame on screen is still the previous one until the microtask has run.", true),
+          O('same-new', "Both print `[new]`. `set` assigns `state.text` before returning, and the render job reads that same variable, so by the time either `console.log` runs the output has been rebuilt."),
+          O('a-empty', "A prints an empty string. Nothing has rendered at all at that point, because the first `job()` call was superseded by the queued one before it could take effect."),
+          O('b-old', "B prints `[old]` as well. Awaiting a promise yields to the microtask queue, but the render job was queued after that promise, so it has not run by the time the log fires."),
+        ],
+        explain: D([
+          "Writes are synchronous; reactions are not. `set` assigns `state.text` immediately — read `state.text` on the next line and it is `'new'` — but the render job that turns state into output is added to a queue and run on a microtask. So A's read happens after the state changed and before anything re-rendered, and prints the previous frame.",
+          "B awaits that microtask. `flushing` is the promise the queue is draining on, so awaiting it puts the continuation *behind* the flush in the microtask order; by the time the log runs, the job has rebuilt `rendered`. This is exactly what `await nextTick()` is for.",
+          "The `b-old` option is worth pinning down because the reasoning sounds like microtask ordering done properly. It fails on one detail: `flushing` is not a promise created after the job was queued — it *is* the promise the queue drains on, created by the first `set`. Awaiting it is awaiting the flush itself, not a tick that happens to come later. Awaiting a bare `Promise.resolve()` instead would be the coin-flip version of this, and it is why `nextTick` exists as an API rather than as folklore.",
+          "The rule: after writing state, the DOM is one microtask behind. If the next thing you do reads layout, focus, scroll position, or rendered text, `await nextTick()` first — and if it does not, do not, because the appointment costs a tick you did not need.",
+        ], `count.value += 1;
+el.textContent;        // still the old frame
+await nextTick();
+el.textContent;        // now it is caught up`),
+        tests: [],
+        hints: [
+          H('Nudge', ["`rendered` is only ever written inside `job`. Ask how many times `job` has run at the moment each version logs."]),
+          H('Approach', ["`set` writes the state and queues `job` on a microtask; it does not call it. A logs while still in synchronous code, so only the initial `job()` has run. B awaits the promise the queue drains on, which puts the log after the flush — so the queued `job` has run and rebuilt the string."]),
+          H('Solution', ["The claim that holds is the first: A prints `[old]` and B prints `[new]`. The state changed in both; only B waited for the render that reflects it."]),
+        ],
+      },
+      {
+        key: 'v-flush.v4', kind: 'write', kindLabel: 'implement', title: 'Write: applyAll, one flush for many writes', fileLabel: 'apply-all.js',
+        paras: P([
+          "Implement `async function applyAll(app, texts)`: apply every string in `texts` to the app in order, wait for the batched effect to flush, and resolve to what is on screen afterwards.",
+          "`app.set(t)` writes the state, `app.view()` reads the rendered output, `app.renders()` counts how many times the render effect has run, and `app.nextTick()` resolves after the pending flush. The app is a scaffold and stays as is.",
+          "Several writes in a row must cost exactly one render — so apply them all before waiting, not one at a time. An empty list still has to resolve to the current view.",
+        ]),
+        stub: H_BATCHED + `
+
+// App scaffold (do not edit): one batched render effect over one ref.
+function mountBadge() {
+  const label = ref('new');
+  let rendered = '';
+  let renders = 0;
+  watchEffect(() => { renders += 1; rendered = '[' + label.value.toUpperCase() + ']'; });
+  return {
+    set: (t) => { label.value = t; },
+    view: () => rendered,
+    renders: () => renders,
+    nextTick: nextTick,
+  };
+}
+// -- end scaffold --
+
+async function applyAll(app, texts) {
+  // apply every text, wait for the one flush, then hand back the view
+}`,
+        solution: H_BATCHED + `
+
+// App scaffold (do not edit): one batched render effect over one ref.
+function mountBadge() {
+  const label = ref('new');
+  let rendered = '';
+  let renders = 0;
+  watchEffect(() => { renders += 1; rendered = '[' + label.value.toUpperCase() + ']'; });
+  return {
+    set: (t) => { label.value = t; },
+    view: () => rendered,
+    renders: () => renders,
+    nextTick: nextTick,
+  };
+}
+// -- end scaffold --
+
+async function applyAll(app, texts) {
+  texts.forEach((t) => app.set(t));
+  await app.nextTick();
+  return app.view();
+}`,
+        tests: [
+          T('resolves to the view after the last write', "const app = mountBadge(); assertEqual(await applyAll(app, ['done']), '[DONE]');"),
+          T('the last write wins', "const app = mountBadge(); assertEqual(await applyAll(app, ['a', 'b', 'c']), '[C]');"),
+          T('several writes cost one render', "const app = mountBadge(); const before = app.renders(); await applyAll(app, ['a', 'b', 'c']); assertEqual(app.renders() - before, 1);"),
+          T('the view really is up to date, not merely returned', "const app = mountBadge(); await applyAll(app, ['x']); assertEqual(app.view(), '[X]');"),
+          T('an empty list resolves to the current view', "const app = mountBadge(); await app.nextTick(); assertEqual(await applyAll(app, []), '[NEW]');"),
+          T('an empty list costs no render', "const app = mountBadge(); await app.nextTick(); const before = app.renders(); await applyAll(app, []); assertEqual(app.renders() - before, 0);"),
+          T('a second call sees the first one settled', "const app = mountBadge(); await applyAll(app, ['one']); assertEqual(await applyAll(app, ['two']), '[TWO]');"),
+        ],
+        hints: [
+          H('Nudge', ["Writes are synchronous; the effect they schedule is not. If you `await` between the writes you get a flush between them — which the render-count test forbids."]),
+          H('Approach', ["Three lines, in this order: apply every write, `await app.nextTick()` once, then `return app.view()`. Reading the view before the await returns the frame from before the writes."]),
+          H('Solution', ["The single `await` after the loop is what turns three writes into one render. `nextTick` resolves after the pending flush, so the view read below it is the post-write frame."],
+            `async function applyAll(app, texts) {
+  texts.forEach((t) => app.set(t));
+  await app.nextTick();
+  return app.view();
+}`),
+        ],
+        debrief: D([
+          "The empty-list case is the one that quietly proves you understand `nextTick`. With no writes there is no pending flush, so `nextTick()` falls back to an already-resolved promise and the `await` costs one microtask hop and nothing else — no render is scheduled, and the count test confirms it. A `nextTick` that always forced a render would make the batching pointless.",
+          "The version below awaits inside the loop, and it is here as a counter-example: it passes the first two tests and fails the render count, because each `await` lets the queue drain before the next write. That is the shape people reach for when a sequence \"feels\" like it should be sequential, and it turns one frame into N. If you genuinely need a frame between two writes — to measure a layout, say — that is the tool; otherwise it is a per-item render you are paying for by accident.",
+          "The general rule: writes are synchronous, reactions are batched onto one microtask, and `nextTick` is your appointment after it. Batch the writes, await once, read once.",
+        ], H_BATCHED + `
+
+// App scaffold (do not edit): one batched render effect over one ref.
+function mountBadge() {
+  const label = ref('new');
+  let rendered = '';
+  let renders = 0;
+  watchEffect(() => { renders += 1; rendered = '[' + label.value.toUpperCase() + ']'; });
+  return {
+    set: (t) => { label.value = t; },
+    view: () => rendered,
+    renders: () => renders,
+    nextTick: nextTick,
+  };
+}
+// -- end scaffold --
+
+async function applyAll(app, texts) {
+  texts.forEach((t) => app.set(t));
+  await app.nextTick();
+  return app.view();
+}
+
+// The counter-example -- correct output, one render per write:
+//   for (const t of texts) { app.set(t); await app.nextTick(); }
+//   return app.view();`),
+      },
+    ],
+  },
+  // ── 26 · Checkpoint ───────────────────────────────────────────
+  {
+    id: 'vue-checkpoint', num: '26', track: 'vue', title: 'Checkpoint: reactivity end to end',
+    short: 'Mixed retrieval across the track — every item spans more than one place reactivity can break.',
+    checkpoint: true,
+    meta: {
+      prerequisites: ['v-ref', 'v-destructure', 'v-computed', 'v-flush'],
+      objectives: [
+        'Find which link in the reactive chain is broken without being told where to look',
+        'Debug a composable whose bug needs two rules to explain',
+        'Hold tracking, derivation, and flush timing in mind at once',
+      ],
+      difficulty: 'advanced',
+      runtime: 'worker-js',
+      tags: ['checkpoint', 'vue', 'reactivity', 'ref'],
+    },
+    lessonTitle: 'A checkpoint, not a new API',
+    lessonBody: L([
+      { model: "Reactivity is a chain: a tracked read, a tracked write, and a flush. Every bug in this track is one link missing — and nothing tells you which." },
+      "No new API here. Each item crosses at least two of the places the chain can break — a value copied out of its box, a derivation that never re-runs, a read taken before the flush — because in a real composable they break together and none of them announces itself.",
+      "Working through one lesson's variants in a row is blocked practice: the heading has already told you which link to check, which is the step that actually costs something. Mixing them puts that step back. Expect these to feel harder than the items they are built from.",
+      "One warm-up, spanning a copied value and a live read at once. Both names come from the same object, one line apart:",
+      { code: `const state = { count: 0, meta: { tag: 'v1' } };
+const { count, meta } = state;
+
+state.count = 5;
+state.meta.tag = 'v2';
+
+console.log('count copy:', count, '| live:', state.count);
+console.log('meta.tag via copy:', meta.tag, '| live:', state.meta.tag);`,
+        expected: ['count copy: 0 | live: 5', 'meta.tag via copy: v2 | live: v2'] },
+      "The same destructure, two different outcomes: the number was copied and is stranded, while the object reference was copied and still points at the object being mutated. Knowing which of those you have is the difference between a bug and a non-bug.",
+    ]),
+    example: `const box = { value: 1 };
+let dirty = true, cache, runs = 0;
+const doubled = { get value() { if (dirty) { runs += 1; cache = box.value * 2; dirty = false; } return cache; } };
+const write = (n) => { box.value = n; dirty = true; };
+
+console.log('read:', doubled.value, '| runs:', runs);
+write(2); write(3);
+console.log('after two writes, runs:', runs);
+console.log('read:', doubled.value, '| runs:', runs);
+
+const copied = box.value;
+write(9);
+console.log('copy:', copied, '| live:', box.value);`,
+    intro: {
+      key: 'vue-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the composable that goes dead twice', fileLabel: 'use-cart.js',
+      paras: P([
+        "`useCart()` should expose a live `items` ref, a `total` that tracks it, and an `add` that updates both. Two links in the chain are broken, from two different lessons, and each fails its own tests.",
+        "Find both. Keep the returned shape — `{ items, total, add, count }` — and leave the harness alone.",
+      ]),
+      stub: [V_CORE, V_REF, `function computed(getter) {
+  let dirty = true, cache;
+  const invalidate = () => { if (!dirty) { dirty = true; trigger(c, 'value'); } };
+  const c = {
+    get value() {
+      track(c, 'value');
+      if (dirty) { const prev = activeEffect; activeEffect = invalidate; try { cache = getter(); } finally { activeEffect = prev; } dirty = false; }
+      return cache;
+    },
+  };
+  return c;
+}`, V_EFFECT, V_END].join('\n') + `
+
+function useCart() {
+  const items = ref([]);
+  const snapshot = items.value; // taken once at setup
+  const total = computed(() => snapshot.reduce((n, i) => n + i.price, 0));
+  return {
+    items: items,
+    total: total,
+    count: items.value.length, // read once, never again
+    add(item) { items.value = items.value.concat(item); },
+  };
+}`,
+      solution: [V_CORE, V_REF, `function computed(getter) {
+  let dirty = true, cache;
+  const invalidate = () => { if (!dirty) { dirty = true; trigger(c, 'value'); } };
+  const c = {
+    get value() {
+      track(c, 'value');
+      if (dirty) { const prev = activeEffect; activeEffect = invalidate; try { cache = getter(); } finally { activeEffect = prev; } dirty = false; }
+      return cache;
+    },
+  };
+  return c;
+}`, V_EFFECT, V_END].join('\n') + `
+
+function useCart() {
+  const items = ref([]);
+  const total = computed(() => items.value.reduce((n, i) => n + i.price, 0));
+  const count = computed(() => items.value.length);
+  return {
+    items: items,
+    total: total,
+    count: count,
+    add(item) { items.value = items.value.concat(item); },
+  };
+}`,
+      tests: [
+        T('an empty cart totals zero', "const c = useCart(); assertEqual(c.total.value, 0);"),
+        T('adding an item updates the total', "const c = useCart(); c.add({ price: 5 }); assertEqual(c.total.value, 5);"),
+        T('totals accumulate', "const c = useCart(); c.add({ price: 5 }); c.add({ price: 3 }); assertEqual(c.total.value, 8);"),
+        T('count tracks the items too', "const c = useCart(); assertEqual(c.count.value, 0, 'empty'); c.add({ price: 1 }); assertEqual(c.count.value, 1, 'one'); c.add({ price: 1 }); assertEqual(c.count.value, 2, 'two');"),
+        T('a watcher on total re-runs when items change', "const c = useCart(); const seen = []; watchEffect(() => seen.push(c.total.value)); c.add({ price: 2 }); c.add({ price: 4 }); assertDeepEqual(seen, [0, 2, 6]);"),
+        T('two carts are independent', "const a = useCart(), b = useCart(); a.add({ price: 7 }); assertEqual(a.total.value, 7, 'a'); assertEqual(b.total.value, 0, 'b');"),
+      ],
+      hints: [
+        H('Nudge', ["Run the suite and read the two failures apart. One is a number that never moves off zero; the other is a property that is not even a box."]),
+        H('Approach', ["Bug one: `const snapshot = items.value` reads the array out at setup, so the computed's getter closes over that first array and never performs a tracked read of `items` again — it can never be invalidated. Bug two: `count` is a plain number computed once during setup, so it is a value on a returned object, not something anyone can subscribe to."]),
+        H('Solution', ["Read `items.value` inside the getter so the dependency is registered on every recompute, and make `count` a computed so it has a `.value` to track. Neither fix touches the other's tests."],
+          `const total = computed(() => items.value.reduce((n, i) => n + i.price, 0));
+const count = computed(() => items.value.length);`),
+      ],
+      debrief: D([
+        "Both bugs are the same mistake at different depths: a read performed too early. `snapshot` moved the array out of the box before anyone was watching; `count` moved the length out before anyone could subscribe. Reactivity is a deferred read — anything you evaluate during setup and hand over as a value is, by construction, un-trackable.",
+        "That is why the fix for both is the same shape: put the read back inside something that runs later. A `computed` getter runs on demand and re-registers its dependencies every time it recomputes, which is what makes it invalidatable. A plain property does neither.",
+        "The version below swaps `concat` for a spread and derives `count` from `total`'s own source rather than re-reading the ref — worth comparing on one axis only: how many tracked reads each version performs per recompute. Fewer is not automatically better here, and the readable form usually wins, but it is the right thing to be able to see when a computed that should be cheap turns out not to be.",
+      ], [V_CORE, V_REF, `function computed(getter) {
+  let dirty = true, cache;
+  const invalidate = () => { if (!dirty) { dirty = true; trigger(c, 'value'); } };
+  const c = {
+    get value() {
+      track(c, 'value');
+      if (dirty) { const prev = activeEffect; activeEffect = invalidate; try { cache = getter(); } finally { activeEffect = prev; } dirty = false; }
+      return cache;
+    },
+  };
+  return c;
+}`, V_EFFECT, V_END].join('\n') + `
+
+function useCart() {
+  const items = ref([]);
+  const lines = computed(() => items.value);       // one tracked read
+  const total = computed(() => lines.value.reduce((n, i) => n + i.price, 0));
+  const count = computed(() => lines.value.length);
+  return {
+    items: items,
+    total: total,
+    count: count,
+    add(item) { items.value = [...items.value, item]; },
+  };
+}`),
+    },
+    variants: [
+      {
+        key: 'vue-checkpoint.v1', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: useSearch, tracked and batched', fileLabel: 'use-search.js',
+        paras: P([
+          "Implement `useSearch(rows)`, where `rows` is a ref holding an array of strings. It returns `{ query, matches, count, commit }`.",
+          "`query` is a ref starting at `''`. `matches` is a computed of the rows containing the query, and `count` is a computed of how many there are. `commit(text)` sets the query and resolves — after the pending flush — to the new count.",
+          "Several writes before a `commit` must cost one flush, and the computed must not recompute until something reads it.",
+        ]),
+        stub: H_MIXED + `
+
+function useSearch(rows) {
+  const query = ref('');
+  // matches: the rows containing query. count: how many.
+  // commit(text): set the query, wait for the flush, resolve to the new count.
+  return { query: query, matches: null, count: null, commit: null };
+}`,
+        solution: H_MIXED + `
+
+function useSearch(rows) {
+  const query = ref('');
+  const matches = computed(() => rows.value.filter((r) => r.includes(query.value)));
+  const count = computed(() => matches.value.length);
+  return {
+    query: query,
+    matches: matches,
+    count: count,
+    async commit(text) {
+      query.value = text;
+      await nextTick();
+      return count.value;
+    },
+  };
+}`,
+        tests: [
+          T('an empty query matches everything', "const rows = ref(['alpha', 'beta']); const s = useSearch(rows); assertDeepEqual(s.matches.value, ['alpha', 'beta'], 'matches'); assertEqual(s.count.value, 2, 'count');"),
+          T('the computed filters on the query', "const rows = ref(['alpha', 'beta', 'gamma']); const s = useSearch(rows); s.query.value = 'a'; assertDeepEqual(s.matches.value, ['alpha', 'beta', 'gamma']); s.query.value = 'et'; assertDeepEqual(s.matches.value, ['beta']);"),
+          T('commit resolves to the new count', "const rows = ref(['alpha', 'beta', 'gamma']); const s = useSearch(rows); assertEqual(await s.commit('a'), 3, 'a'); assertEqual(await s.commit('et'), 1, 'et');"),
+          T('the computed tracks the rows too', "const rows = ref(['alpha']); const s = useSearch(rows); assertEqual(s.count.value, 1, 'before'); rows.value = ['alpha', 'alto']; assertEqual(s.count.value, 2, 'after');"),
+          T('the getter is lazy: writes alone never recompute', "const rows = ref(['alpha', 'beta']); let runs = 0; const s = useSearch(rows); const probe = computed(() => { runs += 1; return s.matches.value.length; }); probe.value; const before = runs; s.query.value = 'a'; s.query.value = 'b'; s.query.value = 'e'; assertEqual(runs - before, 0, 'recomputes before a read'); probe.value; assertEqual(runs - before, 1, 'one recompute on read');"),
+          T('several writes before a commit still resolve correctly', "const rows = ref(['alpha', 'beta', 'gamma']); const s = useSearch(rows); s.query.value = 'zzz'; assertEqual(await s.commit('a'), 3);"),
+          T('two searches are independent', "const rows = ref(['alpha', 'beta']); const a = useSearch(rows), b = useSearch(rows); await a.commit('et'); assertEqual(a.count.value, 1, 'a'); assertEqual(b.count.value, 2, 'b');"),
+        ],
+        hints: [
+          H('Nudge', ["Three lessons meet here: the reads have to happen inside the getters, `count` can derive from `matches` rather than redoing the filter, and `commit` needs one await in the right place."]),
+          H('Approach', ["`computed(() => rows.value.filter((r) => r.includes(query.value)))` performs both tracked reads inside the getter, so it invalidates when either moves. `count` reads `matches.value` — deriving from a computed is just another tracked read. `commit` writes the query, awaits `nextTick()` once, then returns `count.value`."]),
+          H('Solution', ["Two computeds and a three-line async method. Nothing here needs a watcher: a computed that nobody reads should not run, and `commit` is the read."],
+            `const matches = computed(() => rows.value.filter((r) => r.includes(query.value)));
+const count = computed(() => matches.value.length);
+async commit(text) {
+  query.value = text;
+  await nextTick();
+  return count.value;
+}`),
+        ],
+        debrief: D([
+          "The laziness test is the one that catches a plausible wrong answer. Reaching for `watchEffect` to keep `matches` up to date would pass every other test in this suite and fail that one: an effect is eager, so it recomputes on every write whether or not anyone is looking. Three keystrokes would run the filter three times and throw two of the results away.",
+          "Chaining `count` off `matches` rather than re-filtering is the second thing worth noticing. A computed reading another computed is an ordinary tracked read, so the dependency graph handles it — and it means the filter runs once per invalidation no matter how many derived values hang off it. Re-deriving from `rows` in each one would double the work for no gain.",
+          "The version below is the same shape with the filter extracted, which is the form to reach for once the predicate grows past a line or needs testing on its own. Note that pulling it out of the getter is safe precisely because it takes its inputs as arguments — the moment a helper closes over `query` instead, the tracked read moves outside the getter and the whole chain goes dead in the way this concept's intro walks through.",
+        ], H_MIXED + `
+
+// pure, and takes its inputs as arguments -- no captured reads
+const filterRows = (list, needle) => list.filter((r) => r.includes(needle));
+
+function useSearch(rows) {
+  const query = ref('');
+  const matches = computed(() => filterRows(rows.value, query.value));
+  const count = computed(() => matches.value.length);
+  return {
+    query: query,
+    matches: matches,
+    count: count,
+    async commit(text) {
+      query.value = text;
+      await nextTick();
+      return count.value;
+    },
+  };
+}`),
+      },
+      {
+        key: 'vue-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: a copy, a computed, and a flush', fileLabel: 'read-only',
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "Three kinds of code are in flight: plain synchronous lines, an awaited `nextTick()`, and a `setTimeout(fn, 0)`. Work it in passes: everything synchronous first, then every microtask, and only then the timer.",
+          "Three rules at once: a value copied out of its box, a computed that is lazy and cached, and an effect that only runs on the microtask flush. Work out each independently before combining them.",
         ]),
         code: `// -- mini reactivity (real Vue batching: microtask flush) -- do not edit --
 let AE = null; const DEPS = new Map(); let IDS = 0;
@@ -2377,38 +3176,33 @@ function ref(v) {
 function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
 // -- end harness --
 
-const n = ref(0);
-watchEffect(() => console.log('render:', n.value));
-n.value = 5;
-console.log('sync: still shows the pre-write render');
+const n = ref(1);
+const copied = n.value;
 
-setTimeout(() => console.log('macrotask (setTimeout 0)'), 0);
+let runs = 0;
+watchEffect(() => { runs += 1; console.log('effect sees', n.value); });
 
-(async () => {
-  await nextTick();
-  console.log('microtask (nextTick): flushed, render is caught up');
-})();
+n.value = 2;
+n.value = 3;
+console.log('sync: copied =', copied, '| runs =', runs);
 
-console.log('sync end');`,
+await nextTick();
+console.log('after flush: n =', n.value, '| runs =', runs);`,
         expected: [
-          'render: 0',
-          'sync: still shows the pre-write render',
-          'sync end',
-          'render: 5',
-          'microtask (nextTick): flushed, render is caught up',
-          'macrotask (setTimeout 0)',
+          'effect sees 1',
+          'sync: copied = 1 | runs = 1',
+          'effect sees 3',
+          'after flush: n = 3 | runs = 2',
         ],
         tests: [],
         hints: [
-          H('Nudge', ["Three kinds of code are in flight: the plain synchronous lines, the awaited `nextTick()`, and a `setTimeout(fn, 0)`. Which finishes first — and does the timer ever get ahead of the microtask queue?"]),
-          H('Approach', ["All synchronous lines run first, including the log right before the IIFE suspends at `await` — the effect's re-run is only queued, not run yet. Once the synchronous code is done, microtasks drain: the flush runs the render job, then the awaited `nextTick()` resumes. Only after every microtask is gone does the `setTimeout` callback — a macrotask — get a turn."]),
-          H('Solution', ["Sync first, in program order; then the whole microtask queue drains, flush and all; the macrotask waits for every microtask to finish, even one scheduled for `0` ms."],
-            `render: 0
-sync: still shows the pre-write render
-sync end
-render: 5
-microtask (nextTick): flushed, render is caught up
-macrotask (setTimeout 0)`),
+          H('Nudge', ["Three questions, and they do not interact: what does `copied` hold after the writes, how many times has the effect run before the flush, and what does it see when it finally runs?"]),
+          H('Approach', ["`copied` took the number out of the box at setup — nothing later moves it. The effect runs once eagerly at setup, printing `1`. Both writes only queue the same job into a `Set`, so it is still one job; the synchronous log therefore reports `runs = 1`. After the flush the job runs once and reads whatever `n` holds by then, which is `3`."]),
+          H('Solution', ["The copy is frozen at `1`. Two writes queue one job, so the effect runs exactly twice in total — once at setup, once on the flush — and the flushed run sees only the final value. The intermediate `2` is never rendered by anyone."],
+            `effect sees 1
+sync: copied = 1 | runs = 1
+effect sees 3
+after flush: n = 3 | runs = 2`),
         ],
       },
     ],
