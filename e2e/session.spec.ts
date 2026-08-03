@@ -1,0 +1,185 @@
+import { test, expect, type Page } from "@playwright/test";
+import { CONCEPTS } from "../src/content/concepts";
+import {
+  chainedNext,
+  conceptById,
+  conceptPath,
+  editorItemByKey,
+  replaceEditorCode,
+  runAndExpect,
+  seedProgress,
+  type SeededMemory,
+} from "./helpers";
+
+// Today's session card and the skill map: the two surfaces that tell a
+// returning learner what to do next. Everything they show is derived — the
+// queue is the scheduler's due list, the new concept is the prerequisite
+// graph's — so what these specs are really pinning is that the card's promise
+// and the app's behaviour are the same answer, read twice.
+//
+// planSession's five kinds each get a state here. The unit coverage in
+// src/engine/session.test.ts decides which kind a given memory produces; this
+// decides what the learner then sees and where the button goes.
+
+/** Every concept started, so the prerequisite graph has nothing left to offer. */
+function wholeCurriculum(over: SeededMemory): Record<string, SeededMemory> {
+  return Object.fromEntries(CONCEPTS.map((c) => [c.id, { ...over }]));
+}
+
+// the section's accessible name comes from its heading, which is typeset with
+// a curly apostrophe
+const card = (page: Page) => page.getByRole("region", { name: /Today.s session/ });
+const steps = (page: Page) => card(page).getByRole("listitem");
+const map = (page: Page) => page.getByRole("dialog", { name: "Skill map" });
+
+test.describe("today's session card", () => {
+  test("first run: start here, and the button opens the recommended lesson", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(card(page)).toContainText("Start here");
+    await expect(card(page)).toContainText(
+      "passing the first challenge books its review",
+    );
+    // nothing is scheduled, so the queue is the new concept alone
+    const first = chainedNext([]);
+    await expect(steps(page)).toHaveCount(1);
+    await expect(steps(page).first()).toContainText(first.title);
+
+    await page.getByTestId("start-session").click();
+    await expect(page).toHaveURL(conceptPath(first));
+  });
+
+  test("reviews and a new concept: the queue names both, in the order it walks them", async ({
+    page,
+  }) => {
+    await seedProgress(page, { closures: { dueInDays: -1, vNext: 1 } });
+    await page.goto("/");
+    await expect(card(page)).toContainText("Reviews due · 1");
+    await expect(card(page)).toContainText("due reviews first, then one new concept");
+
+    const next = chainedNext(["closures"]);
+    await expect(steps(page)).toHaveCount(2);
+    await expect(steps(page).nth(0)).toContainText(conceptById("closures").title);
+    await expect(steps(page).nth(0)).toContainText("review");
+    await expect(steps(page).nth(1)).toContainText(next.title);
+    await expect(steps(page).nth(1)).toContainText("new concept");
+  });
+
+  test("reviews only: says why there is no new concept instead of inventing one", async ({
+    page,
+  }) => {
+    const mem = wholeCurriculum({ dueInDays: 30 });
+    mem[CONCEPTS[0].id] = { dueInDays: -1, vNext: 1 };
+    await seedProgress(page, mem);
+    await page.goto("/");
+
+    await expect(card(page)).toContainText("Reviews due · 1");
+    await expect(card(page)).toContainText(
+      "every concept in the curriculum is already started",
+    );
+    await expect(steps(page)).toHaveCount(1);
+    await expect(steps(page).first()).toContainText(CONCEPTS[0].title);
+  });
+
+  test("new only: nothing due, so the session is the one new concept", async ({
+    page,
+  }) => {
+    await seedProgress(page, { closures: { dueInDays: 4 } });
+    await page.goto("/");
+
+    await expect(card(page)).toContainText("Nothing due today");
+    await expect(card(page)).toContainText("nothing to do is the system working");
+    const next = chainedNext(["closures"]);
+    await expect(steps(page)).toHaveCount(1);
+    await expect(steps(page).first()).toContainText(next.title);
+
+    await page.getByTestId("start-session").click();
+    await expect(page).toHaveURL(conceptPath(next));
+  });
+
+  test("caught up: no call to action at all, and the map is offered instead", async ({
+    page,
+  }) => {
+    await seedProgress(page, wholeCurriculum({ dueInDays: 30 }));
+    await page.goto("/");
+
+    await expect(card(page)).toContainText("All caught up");
+    await expect(page.getByTestId("start-session")).toHaveCount(0);
+    await expect(page.getByTestId("start-reviews")).toHaveCount(0);
+    // there is no work, and the map is the only view that can explain why
+    await page.getByTestId("open-map").click();
+    await expect(map(page)).toBeVisible();
+  });
+});
+
+test.describe("the skill map's labels", () => {
+  test("recommended next names one concept, and it is the one the card would open", async ({
+    page,
+  }) => {
+    await seedProgress(page, { closures: { dueInDays: 30 } });
+    await page.goto("/");
+    await page.getByRole("button", { name: /Skill map/ }).click();
+
+    const next = chainedNext(["closures"]);
+    const rec = page.getByTestId("map-recommended");
+    await expect(rec).toContainText("Recommended next");
+    await expect(rec).toContainText(next.title);
+    // exactly one node in the map carries the badge
+    await expect(map(page).getByText("recommended next", { exact: true })).toHaveCount(1);
+
+    await page.getByTestId("map-recommended-learn").click();
+    await expect(page).toHaveURL(conceptPath(next));
+  });
+
+  test("a locked node says what it is waiting on, and stops saying it once that is done", async ({
+    page,
+  }) => {
+    // promises is the first concept in the curriculum with a prerequisite
+    const locked = conceptById("promises");
+    const [blockerId] = locked.meta.prerequisites;
+    const blocker = conceptById(blockerId);
+
+    await page.goto("/");
+    await page.getByRole("button", { name: /Skill map/ }).click();
+    const node = map(page).getByRole("button", { name: new RegExp(locked.title) });
+    await expect(node).toContainText(`locked · finish ${blocker.title} first`);
+    // locked is a label, not a barrier — the node still opens
+    await expect(node).toBeEnabled();
+
+    // the same node, once the prerequisite is finished
+    await page.evaluate(() => localStorage.clear());
+    await seedProgress(page, { [blockerId]: { dueInDays: 30 } });
+    await page.goto("/");
+    await page.getByRole("button", { name: /Skill map/ }).click();
+    const unlocked = map(page).getByRole("button", { name: new RegExp(locked.title) });
+    await expect(unlocked).not.toContainText("locked ·");
+    await expect(unlocked).toContainText(`builds on ${blocker.title}`);
+  });
+});
+
+test("the session runs the way the card described it: the review, then the new concept", async ({
+  page,
+}) => {
+  const item = editorItemByKey("closures.v2");
+  await seedProgress(page, { closures: { dueInDays: -1, vNext: 1 } });
+  await page.goto("/");
+
+  // read the plan off the card, then walk it
+  const promised = await steps(page).nth(1).textContent();
+  const next = chainedNext(["closures"]);
+  expect(promised).toContain(next.title);
+
+  await page.getByTestId("start-reviews").click();
+  await expect(page.getByTestId("challenge-mode")).toHaveText("review");
+  await replaceEditorCode(page, item.solution);
+  await runAndExpect(page, /tests 4\/4 passing/);
+  await page.getByTestId("rate-easy").click();
+
+  // the continue button names the destination, and goes there — no trip back
+  // through home to press Start session a second time
+  await expect(page.getByTestId("outcome-continue")).toHaveText(`Learn ${next.title} ↩`);
+  await page.getByTestId("outcome-continue").click();
+  await expect(page).toHaveURL(conceptPath(next));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(next.lessonTitle);
+});

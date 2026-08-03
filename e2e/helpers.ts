@@ -1,6 +1,8 @@
 import { readdirSync } from "node:fs";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { CONCEPTS } from "../src/content/concepts";
+import { recommendedNext } from "../src/engine/session";
+import { conceptRoute, pathFor } from "../src/router/routes";
 import type { Concept, EditorItem, MemoryState, PredictItem } from "../src/types";
 
 /** The one localStorage key the whole app persists its snapshot under. */
@@ -23,12 +25,39 @@ export function editorItemByKey(key: string): EditorItem {
   for (const c of CONCEPTS) {
     for (const it of [c.intro, ...c.variants]) {
       if (it.key === key) {
-        if (it.kind === "predict") throw new Error(`item '${key}' is a predict, not an editor item`);
+        if (it.kind === "predict")
+          throw new Error(`item '${key}' is a predict, not an editor item`);
         return it;
       }
     }
   }
   throw new Error(`no item '${key}' in the registry`);
+}
+
+/** A concept's canonical URL path, from the router rather than a copy of it. */
+export function conceptPath(c: Concept): string {
+  const route = conceptRoute(c.id);
+  if (!route) throw new Error(`no route for concept '${c.id}'`);
+  return pathFor(route);
+}
+
+/**
+ * The concept a drained review queue continues into, given a seed in which
+ * `completed` are the only concepts with a memory record.
+ *
+ * This calls the app's own selection rule rather than restating it, so a spec
+ * that asserts the chain lands somewhere can't drift from where the app would
+ * actually send the learner when the curriculum or the prerequisite graph
+ * changes. Only `reps` is read to decide completion (engine/prereqs), so a
+ * memory record with nothing else in it is enough here.
+ */
+export function chainedNext(completed: string[]): Concept {
+  const mem = Object.fromEntries(
+    completed.map((id) => [id, { reps: 2 } as MemoryState]),
+  ) as Record<string, MemoryState>;
+  const next = recommendedNext(CONCEPTS, mem);
+  if (!next) throw new Error(`nothing recommended after ${completed.join(", ")}`);
+  return next;
 }
 
 /** Predict item (has code/expected) by its item key. */
@@ -97,6 +126,74 @@ export async function seedReviewDue(
   );
 }
 
+/** One concept's seeded memory, in the terms a spec thinks in. */
+export interface SeededMemory {
+  /** when the next review falls, relative to now; negative is overdue */
+  dueInDays?: number;
+  stability?: number;
+  /** which variant the next review serves (variants[vNext % length]) */
+  vNext?: number;
+  /** reps > 0 is the whole definition of "started" (engine/prereqs) */
+  reps?: number;
+  lapses?: number;
+  relearn?: boolean;
+}
+
+/**
+ * Seed several concepts at once, before the app boots.
+ *
+ * seedReviewDue covers the one case most specs want. This is for the session
+ * card and the skill map, which are about the shape of the whole curriculum:
+ * what is started, what is due, and what is still behind a prerequisite. Same
+ * guard — a reload later in the test keeps whatever the app wrote.
+ */
+export async function seedProgress(
+  page: Page | BrowserContext,
+  mem: Record<string, SeededMemory>,
+): Promise<void> {
+  const records = Object.entries(mem).map(([id, m]) => ({
+    id,
+    dueInDays: m.dueInDays ?? 1,
+    stability: m.stability ?? 4,
+    vNext: m.vNext ?? 0,
+    reps: m.reps ?? 2,
+    lapses: m.lapses ?? 0,
+    relearn: m.relearn ?? false,
+  }));
+  await page.addInitScript(
+    (seed) => {
+      try {
+        if (localStorage.getItem(seed.key)) return;
+        const mem: Record<string, unknown> = {};
+        for (const r of seed.records) {
+          mem[r.id] = {
+            stability: r.stability,
+            difficulty: 0.3,
+            dueAt: Date.now() + r.dueInDays * 86_400_000,
+            reps: r.reps,
+            lapses: r.lapses,
+            vNext: r.vNext,
+            relearn: r.relearn,
+          };
+        }
+        localStorage.setItem(
+          seed.key,
+          JSON.stringify({
+            v: 2,
+            mem,
+            clockOffset: 0,
+            streak: { count: 0, last: null },
+            drafts: {},
+          }),
+        );
+      } catch {
+        /* opaque origin (about:blank) — nothing to seed there */
+      }
+    },
+    { key: STORAGE_KEY, records },
+  );
+}
+
 /** The persisted memory record for one concept, read back out of the browser. */
 export async function storedMemory(page: Page, conceptId: string): Promise<MemoryState> {
   const raw = await page.evaluate((k) => localStorage.getItem(k), STORAGE_KEY);
@@ -118,7 +215,9 @@ export function tsWorkerPath(): string {
     /^ts-worker-[^/]+\.js$/.test(f),
   );
   if (built.length !== 1) {
-    throw new Error(`expected exactly one dist/ts-worker-*.js, found ${built.length}: ${built.join(", ")}`);
+    throw new Error(
+      `expected exactly one dist/ts-worker-*.js, found ${built.length}: ${built.join(", ")}`,
+    );
   }
   return "/" + built[0];
 }
@@ -182,7 +281,9 @@ export async function replaceEditorCode(
  * oracle, where they get checked against a reference implementation instead of
  * against themselves.
  */
-export async function stabilityShift(page: Page): Promise<{ before: number; after: number }> {
+export async function stabilityShift(
+  page: Page,
+): Promise<{ before: number; after: number }> {
   const text = (await page.getByTestId("outcome-detail").textContent()) ?? "";
   const m = /stability ([\d.]+)d → ([\d.]+)d/.exec(text);
   if (!m) throw new Error(`no "stability Xd → Yd" in outcome detail: "${text}"`);
@@ -190,7 +291,11 @@ export async function stabilityShift(page: Page): Promise<{ before: number; afte
 }
 
 /** Click Run and wait for the results header to state the expected verdict. */
-export async function runAndExpect(page: Page, head: RegExp, timeoutMs = 30_000): Promise<void> {
+export async function runAndExpect(
+  page: Page,
+  head: RegExp,
+  timeoutMs = 30_000,
+): Promise<void> {
   await page.getByTestId("run-tests").click();
   await expect(page.getByTestId("results-head")).toHaveText(head, { timeout: timeoutMs });
 }

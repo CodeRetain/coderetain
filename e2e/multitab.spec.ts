@@ -52,7 +52,10 @@ test("a tab open since before another tab's session does not revert it", async (
 
   const after = await idle.evaluate((k) => localStorage.getItem(k), STORAGE_KEY);
   const mem = (JSON.parse(after as string) as { mem: Record<string, unknown> }).mem;
-  expect(mem.closures, "an idle tab's save must not erase another tab's progress").toBeTruthy();
+  expect(
+    mem.closures,
+    "an idle tab's save must not erase another tab's progress",
+  ).toBeTruthy();
 });
 
 test("a tab picks up another tab's completed review without reloading", async ({
@@ -80,7 +83,10 @@ test("a tab picks up another tab's completed review without reloading", async ({
   await expect(watcher.locator("#main").getByText(/Reviews due · 1/)).toBeHidden();
 });
 
-test("a reset in one tab is not undone by the other tab's shadow", async ({ page, context }) => {
+test("a reset in one tab is not undone by the other tab's shadow", async ({
+  page,
+  context,
+}) => {
   await seedReviewDue(context, "closures", { vNext: 1, stability: 4 });
   const item = editorItemByKey("closures.v2");
 
@@ -105,7 +111,9 @@ test("a reset in one tab is not undone by the other tab's shadow", async ({ page
 
   // tab two erases everything the learner asked to be rid of
   await other.getByRole("button", { name: "Progress & privacy" }).click();
-  const reset = other.getByRole("button", { name: /Reset progress|Click again to erase/ });
+  const reset = other.getByRole("button", {
+    name: /Reset progress|Click again to erase/,
+  });
   await reset.click();
   await expect(reset).toHaveText("Click again to erase everything");
   await reset.click();
@@ -125,6 +133,8 @@ test("a reset in one tab is not undone by the other tab's shadow", async ({ page
   expect(survived, "a wipe must not be undone by a tab that still remembers").toBe(0);
 
   const snap = await page.evaluate((k) => localStorage.getItem(k), STORAGE_KEY);
-  const mem = snap ? ((JSON.parse(snap) as { mem?: Record<string, unknown> }).mem ?? {}) : {};
+  const mem = snap
+    ? ((JSON.parse(snap) as { mem?: Record<string, unknown> }).mem ?? {})
+    : {};
   expect(mem.closures, "the wiped schedule must stay wiped").toBeUndefined();
 });

@@ -5,6 +5,8 @@ import { SCHEMA_VERSION } from "../src/state/persistence";
 import {
   LOG_KEY,
   STORAGE_KEY,
+  chainedNext,
+  conceptPath,
   editorItemByKey,
   replaceEditorCode,
   runAndExpect,
@@ -65,8 +67,11 @@ test("progress survives export, reset, and re-import", async ({ page }) => {
   await runAndExpect(page, /tests 4\/4 passing/);
   await page.getByTestId("rate-easy").click();
   await expect(page.getByTestId("outcome-title")).toHaveText("Retained.");
+  // the drained queue continues into the day's new concept; this spec is
+  // about the backup, so it steps back to home rather than following on
   await page.getByTestId("outcome-continue").click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL(conceptPath(chainedNext([CONCEPT])));
+  await page.goto("/");
   await expect(page.getByText("streak 1d")).toBeVisible();
 
   // ---- plus an in-flight draft on a second concept
@@ -89,7 +94,9 @@ test("progress survives export, reset, and re-import", async ({ page }) => {
     page.getByRole("button", { name: "Export backup" }).click(),
   ]);
   await expect(page.getByText("Progress downloaded.")).toBeVisible();
-  expect(download.suggestedFilename()).toMatch(/^coderetain-progress-\d{4}-\d{2}-\d{2}\.json$/);
+  expect(download.suggestedFilename()).toMatch(
+    /^coderetain-progress-\d{4}-\d{2}-\d{2}\.json$/,
+  );
 
   const backupPath = await download.path();
   const backup = await readFile(backupPath, "utf8");
@@ -153,7 +160,9 @@ test("progress survives export, reset, and re-import", async ({ page }) => {
   await expect(page.getByTestId("start-challenge")).toHaveText(/Practice the challenge/);
 });
 
-test("a file that isn't a backup is refused without touching live progress", async ({ page }) => {
+test("a file that isn't a backup is refused without touching live progress", async ({
+  page,
+}) => {
   await seedReviewDue(page, CONCEPT, { vNext: 1, stability: 4 });
   await page.goto("/");
   const before = await readSnapshot(page);

@@ -33,7 +33,13 @@ function makeStore(): Store {
 function seedMem(mem: Record<string, MemoryState>) {
   map.set(
     STORAGE_KEY,
-    JSON.stringify({ v: 2, mem, clockOffset: 0, streak: { count: 0, last: null }, drafts: {} }),
+    JSON.stringify({
+      v: 2,
+      mem,
+      clockOffset: 0,
+      streak: { count: 0, last: null },
+      drafts: {},
+    }),
   );
 }
 
@@ -117,5 +123,91 @@ describe("startSession", () => {
       expect(s.importProgress(JSON.stringify(envelope))).toBe(true);
     }
     expect(s.recommendedNext()).toBeNull();
+  });
+});
+
+// Where a committed review continues to, and what the button calls itself.
+// Both read Store.continueTarget, so pinning the destination pins the label.
+describe("continueAfter", () => {
+  // vNext 1 throughout: every concept's variants[0] is a predict, which the
+  // fake sandbox's one generic passing test would not honestly grade, and
+  // variants[1] is an editor item everywhere
+  const review = (over: Partial<MemoryState> = {}) => seen({ vNext: 1, ...over });
+
+  /** Drive one seeded review to a committed pass. */
+  async function passReview(s: Store, id: string): Promise<void> {
+    s.reviewNow(id);
+    await s.runTests();
+    expect(s.state.passed).toBe(true);
+    s.rate(false);
+    expect(s.state.sessionDone).toBe(true);
+  }
+
+  it("another review is due: the queue keeps going", async () => {
+    const [a, b] = CONCEPTS;
+    seedMem({
+      [a.id]: review({ dueAt: T0 - DAY }),
+      [b.id]: review({ dueAt: T0 - 2 * DAY }),
+    });
+    const s = makeStore();
+    s.init();
+    await passReview(s, a.id);
+
+    expect(s.continueTarget()).toEqual({ kind: "review", due: 1 });
+    s.continueAfter();
+    expect(s.state.view).toBe("challenge");
+    expect(s.state.mode).toBe("review");
+    expect(s.state.conceptId).toBe(b.id);
+  });
+
+  it("queue drained: continues into the new concept the session promised", async () => {
+    const a = CONCEPTS[0];
+    seedMem({ [a.id]: review({ dueAt: T0 - DAY }) });
+    const s = makeStore();
+    s.init();
+    await passReview(s, a.id);
+
+    const next = s.recommendedNext();
+    expect(next).not.toBeNull();
+    expect(s.continueTarget()).toEqual({ kind: "new", concept: next });
+    s.continueAfter();
+    // the lesson, not home: routing back through home to press Start session
+    // again is the step this removes
+    expect(s.state.view).toBe("lesson");
+    expect(s.state.conceptId).toBe(next!.id);
+  });
+
+  it("queue drained and nothing left to learn: ends on home", async () => {
+    const a = CONCEPTS[0];
+    const mem: Record<string, MemoryState> = {};
+    for (const c of CONCEPTS) mem[c.id] = review({ dueAt: T0 + 30 * DAY });
+    mem[a.id] = review({ dueAt: T0 - DAY });
+    seedMem(mem);
+    const s = makeStore();
+    s.init();
+    await passReview(s, a.id);
+
+    expect(s.recommendedNext()).toBeNull();
+    expect(s.continueTarget()).toEqual({ kind: "done" });
+    s.continueAfter();
+    expect(s.state.view).toBe("home");
+  });
+
+  it("a practice run was never a planned session, so it still ends on home", async () => {
+    const a = CONCEPTS[0];
+    seedMem({ [a.id]: review({ dueAt: T0 + 4 * DAY }) });
+    const s = makeStore();
+    s.init();
+    s.openLesson(a.id);
+    s.startChallenge();
+    expect(s.state.mode).toBe("practice");
+    await s.runTests();
+    expect(s.state.sessionDone).toBe(true);
+
+    // a new concept is available and must not be chained into from practice
+    expect(s.recommendedNext()).not.toBeNull();
+    expect(s.continueTarget()).toEqual({ kind: "done" });
+    s.continueAfter();
+    expect(s.state.view).toBe("home");
   });
 });

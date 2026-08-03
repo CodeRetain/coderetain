@@ -1,5 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
-import { editorItemByKey, replaceEditorCode, runAndExpect, tsWorkerPath } from "./helpers";
+import {
+  editorItemByKey,
+  replaceEditorCode,
+  runAndExpect,
+  tsWorkerPath,
+} from "./helpers";
 
 // The sandbox design only exists under the deployed response headers: eval
 // scoped to /sandbox-worker.js, none for the compiler worker, none for the
@@ -66,7 +71,9 @@ async function runTsAndSettle(page: Page, timeoutMs: number): Promise<"graded" |
     if ((await alert.count()) > 0) return;
     throw new Error(`still running: "${h}"`);
   }).toPass({ timeout: timeoutMs });
-  return (await alert.count()) > 0 ? ((await alert.first().textContent()) ?? "fatal") : "graded";
+  return (await alert.count()) > 0
+    ? ((await alert.first().textContent()) ?? "fatal")
+    : "graded";
 }
 
 test("typescript runtime type-checks, then grades the emitted JS", async ({ page }) => {
@@ -80,7 +87,10 @@ test("typescript runtime type-checks, then grades the emitted JS", async ({ page
   await expect(editor).toContainText("formatValue");
 
   // a type error must block execution and surface an editor-style diagnostic
-  await replaceEditorCode(page, `const oops: number = 'not a number';\n\n${intro.solution}`);
+  await replaceEditorCode(
+    page,
+    `const oops: number = 'not a number';\n\n${intro.solution}`,
+  );
   const first = await runTsAndSettle(page, 120_000);
   if (first !== "graded") {
     // headless environments without reliable worker-chunk delivery skip, loudly
@@ -92,7 +102,9 @@ test("typescript runtime type-checks, then grades the emitted JS", async ({ page
   }
   await expect(page.getByTestId("results-head")).toHaveText(/tests 1\/8 passing/);
   await expect(page.getByText(/error TS2322/).first()).toBeVisible();
-  await expect(page.getByText("not run — fix the type errors first").first()).toBeVisible();
+  await expect(
+    page.getByText("not run — fix the type errors first").first(),
+  ).toBeVisible();
 
   // clean solution: 2 type-level checks + 6 runtime tests, all green
   await replaceEditorCode(page, intro.solution);

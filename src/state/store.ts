@@ -53,6 +53,10 @@ import * as persistence from "./persistence";
 export type View = "home" | "track" | "lesson" | "challenge" | "privacy" | "notFound";
 export type Mode = "intro" | "practice" | "review";
 
+/** Where a committed result continues to. See Store.continueTarget. */
+export type ContinueTarget =
+  { kind: "review"; due: number } | { kind: "new"; concept: Concept } | { kind: "done" };
+
 export interface AppState {
   ready: boolean;
   view: View;
@@ -178,7 +182,15 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 // how overdue a review ran, in coarse buckets — negative/early counts as on time
 const delayBucket = (days: number) =>
-  days < 0.5 ? "on_time" : days < 1.5 ? "1d" : days < 3.5 ? "2_3d" : days < 7.5 ? "4_7d" : "8d_plus";
+  days < 0.5
+    ? "on_time"
+    : days < 1.5
+      ? "1d"
+      : days < 3.5
+        ? "2_3d"
+        : days < 7.5
+          ? "4_7d"
+          : "8d_plus";
 
 /** Per-item-session measurements. The scheduler grades the FIRST attempt;
  * everything else here feeds the review log and analytics buckets. */
@@ -443,7 +455,11 @@ export class Store {
   init() {
     if (this.inited) return; // StrictMode double-invokes effects in dev
     this.inited = true;
-    this.state = { ...this.state, demoTools: readDemoFlag(), emailPromptDone: readEmailDone() };
+    this.state = {
+      ...this.state,
+      demoTools: readDemoFlag(),
+      emailPromptDone: readEmailDone(),
+    };
     if (persistence.probe()) {
       const loaded = persistence.load();
       this.state = { ...this.state, storage: "local" };
@@ -509,7 +525,8 @@ export class Store {
     return this.state.mode === "review" ? c.variants[this.state.variantIdx] : c.intro;
   };
   dueList = () => dueList(this.concepts, this.state.mem, this.now());
-  sessionPlan = (): DailySession => planSession(this.concepts, this.state.mem, this.now());
+  sessionPlan = (): DailySession =>
+    planSession(this.concepts, this.state.mem, this.now());
   recommendedNext = (): Concept | null => recommendedNext(this.concepts, this.state.mem);
   unmetPrerequisites = (c: Concept): Concept[] =>
     unmetPrerequisites(this.concepts, c, this.state.mem);
@@ -696,7 +713,12 @@ export class Store {
       prevDueAt: memOf(this.state.mem, id).dueAt,
       revision: { conceptId: id, reps: entryMem.reps, vNext: entryMem.vNext },
     };
-    trackEvent("challenge_start", { concept: id, track: c?.track, mode, kind: item?.kind });
+    trackEvent("challenge_start", {
+      concept: id,
+      track: c?.track,
+      mode,
+      kind: item?.kind,
+    });
     if (mode === "review") trackEvent("review_return", { concept: id, track: c?.track });
     // warm a lazy runtime (the TS compiler chunk) while the brief is read;
     // failures stay quiet here and surface on the first graded run instead
@@ -730,7 +752,11 @@ export class Store {
   };
   reviewNow = (id: string) => {
     const c = this.concepts.find((x) => x.id === id);
-    this.enterItem(id, "review", memOf(this.state.mem, id).vNext % (c ? c.variants.length : 1));
+    this.enterItem(
+      id,
+      "review",
+      memOf(this.state.mem, id).vNext % (c ? c.variants.length : 1),
+    );
   };
   startReviews = () => {
     const q = this.dueList();
@@ -758,8 +784,28 @@ export class Store {
     this.set({ mapOpen: true }, false);
   };
   goHome = () => this.navigateTo(HOME);
+  /**
+   * What the continue button on a committed result will do. Returned rather
+   * than acted on so the button's label is derived from the same answer:
+   * naming a destination the click doesn't go to is the one bug this shape
+   * makes impossible.
+   *
+   * A review session ends where the home card said it would — due reviews,
+   * then the one new concept the prerequisite graph has cleared — instead of
+   * dropping the learner on home to press Start session again. A practice run
+   * or a first pass was never part of a planned session, so those still end.
+   */
+  continueTarget = (): ContinueTarget => {
+    if (this.state.mode !== "review") return { kind: "done" };
+    const due = this.dueList();
+    if (due.length) return { kind: "review", due: due.length };
+    const next = this.recommendedNext();
+    return next ? { kind: "new", concept: next } : { kind: "done" };
+  };
   continueAfter = () => {
-    if (this.state.mode === "review" && this.dueList().length) this.startReviews();
+    const target = this.continueTarget();
+    if (target.kind === "review") this.startReviews();
+    else if (target.kind === "new") this.openLesson(target.concept.id);
     else this.goHome();
   };
 
@@ -774,7 +820,9 @@ export class Store {
   private runtimeFor(id: RuntimeId): Promise<RuntimeAdapter> {
     if (id === "typescript") {
       if (!this.tsRuntime) {
-        this.tsRuntime = this.makeTsRuntime((p, signal) => this.sandbox!.run(p, undefined, signal));
+        this.tsRuntime = this.makeTsRuntime((p, signal) =>
+          this.sandbox!.run(p, undefined, signal),
+        );
         // a failed chunk load must not poison every later attempt
         this.tsRuntime.catch(() => (this.tsRuntime = null));
       }
@@ -844,7 +892,9 @@ export class Store {
       return await adapter.execute(code, spec, signal);
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
-      return { fatal: `the ${c.meta.runtime} runtime failed to load (${why}) — check your connection and re-run` };
+      return {
+        fatal: `the ${c.meta.runtime} runtime failed to load (${why}) — check your connection and re-run`,
+      };
     }
   }
 
@@ -967,7 +1017,11 @@ export class Store {
       // the first graded attempt is the recall measurement the scheduler uses
       ses.firstResult = passed ? "pass" : "fail";
       if (passed && this.state.mode === "review") {
-        trackEvent("first_attempt_success", { concept: c?.id, track: c?.track, kind: it?.kind });
+        trackEvent("first_attempt_success", {
+          concept: c?.id,
+          track: c?.track,
+          kind: it?.kind,
+        });
       }
     }
     if (passed && it) ses.assistAtPass = assistanceOf(it.hints, this.state.hintTier);
@@ -995,7 +1049,10 @@ export class Store {
     } else if (this.state.mode === "practice") {
       // no schedule change, but it is still a finished answer
       this.dropCompletedDraft();
-      this.set({ outcome: practiceOutcome(memOf(this.state.mem, c.id)), sessionDone: true });
+      this.set({
+        outcome: practiceOutcome(memOf(this.state.mem, c.id)),
+        sessionDone: true,
+      });
     } else if (memOf(this.state.mem, c.id).relearn) {
       // corrective completion commits at pass time — relearn items skip the
       // felt rating, since the schedule wouldn't bend to it anyway
@@ -1019,7 +1076,10 @@ export class Store {
   reviewCapped = () =>
     this.session.firstResult !== "pass" || this.session.assistAtPass !== "none";
 
-  private finishReview(c: Concept, opts: { easy: boolean; rating: "easy" | "hard" | null }) {
+  private finishReview(
+    c: Concept,
+    opts: { easy: boolean; rating: "easy" | "hard" | null },
+  ) {
     if (this.revisionSuperseded(c.id)) return this.declineSupersededGrade(c.id);
     const ses = this.session;
     const now = this.now();
@@ -1030,7 +1090,13 @@ export class Store {
       now,
     };
     const { mem, outcome } = resolveReview(memOf(this.state.mem, c.id), sig);
-    this.logReview(c, { result: ses.firstResult ?? "fail", assistance: sig.assistance, rating: opts.rating, mem, now });
+    this.logReview(c, {
+      result: ses.firstResult ?? "fail",
+      assistance: sig.assistance,
+      rating: opts.rating,
+      mem,
+      now,
+    });
     this.emitReviewStats(c, sig, opts.rating, outcome.kind);
     this.commitMem(c.id, mem, outcome);
     if (outcome.gain) this.flashGain(c.id, outcome.gain + " stability");
@@ -1046,7 +1112,13 @@ export class Store {
     const now = this.now();
     const assistance = it ? assistanceOf(it.hints, s.hintTier) : "none";
     const { mem, outcome } = applyLapse(memOf(s.mem, c.id), now);
-    this.logReview(c, { result: this.session.firstResult ?? "fail", assistance, rating: null, mem, now });
+    this.logReview(c, {
+      result: this.session.firstResult ?? "fail",
+      assistance,
+      rating: null,
+      mem,
+      now,
+    });
     this.emitReviewStats(
       c,
       { firstAttemptPass: this.session.firstResult === "pass", assistance },
@@ -1080,8 +1152,10 @@ export class Store {
       assistanceLevel: a.assistance,
       rating: a.rating,
       elapsedMs: Math.max(0, Date.now() - ses.startedAt),
-      scheduledIntervalDays: a.mem.dueAt === null ? 0 : round2((a.mem.dueAt - a.now) / DAY),
-      actualDelayDays: ses.prevDueAt === null ? null : round2((a.now - ses.prevDueAt) / DAY),
+      scheduledIntervalDays:
+        a.mem.dueAt === null ? 0 : round2((a.mem.dueAt - a.now) / DAY),
+      actualDelayDays:
+        ses.prevDueAt === null ? null : round2((a.now - ses.prevDueAt) / DAY),
     };
     if (this.state.storage === "local") {
       if (!persistence.appendReview(rec)) this.saveFailed();
@@ -1098,11 +1172,17 @@ export class Store {
   ) {
     const ses = this.session;
     const base = { concept: c.id, track: c.track };
-    trackEvent("attempt_count", { ...base, bucket: ses.attempts >= 4 ? "4+" : String(ses.attempts) });
+    trackEvent("attempt_count", {
+      ...base,
+      bucket: ses.attempts >= 4 ? "4+" : String(ses.attempts),
+    });
     trackEvent("assistance_level", { ...base, level: sig.assistance });
     if (rating) trackEvent("review_rating", { ...base, rating });
     if (ses.prevDueAt !== null) {
-      trackEvent("overdue_delay", { ...base, bucket: delayBucket((this.now() - ses.prevDueAt) / DAY) });
+      trackEvent("overdue_delay", {
+        ...base,
+        bucket: delayBucket((this.now() - ses.prevDueAt) / DAY),
+      });
     }
     const outcome = classifyReview(sig, kind);
     if (outcome === "corrective_success") trackEvent("lapse_corrective_completion", base);
@@ -1164,7 +1244,8 @@ export class Store {
    * second review through" case caught it.
    */
   private liveMem(id: string): MemoryState | undefined {
-    const onDisk = this.state.storage === "local" ? persistence.load()?.mem[id] : undefined;
+    const onDisk =
+      this.state.storage === "local" ? persistence.load()?.mem[id] : undefined;
     return onDisk ?? this.state.mem[id];
   }
 
@@ -1226,7 +1307,8 @@ export class Store {
   };
 
   // ---- demo clock + wipe ----
-  advance = (days: number) => this.set({ clockOffset: this.state.clockOffset + days * DAY });
+  advance = (days: number) =>
+    this.set({ clockOffset: this.state.clockOffset + days * DAY });
   resetClock = () => this.set({ clockOffset: 0 });
   wipe = () => {
     if (!this.state.wipeArmed) {
@@ -1356,7 +1438,10 @@ export class Store {
   // ---- panel toggles ----
   openPrivacy = () => this.navigateTo(PRIVACY);
   toggleSettings = () =>
-    this.set({ settingsOpen: !this.state.settingsOpen, importError: null, importNotice: null }, false);
+    this.set(
+      { settingsOpen: !this.state.settingsOpen, importError: null, importNotice: null },
+      false,
+    );
   closeSettings = () => this.set({ settingsOpen: false, resetArmed: false }, false);
   toggleMap = () => this.set({ mapOpen: !this.state.mapOpen }, false);
   closeMap = () => this.set({ mapOpen: false }, false);

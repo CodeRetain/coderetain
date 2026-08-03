@@ -22,7 +22,9 @@ import {
 const CONCEPT = "closures";
 const ITEM = "closures.v1";
 
-test("a predict item presents source and a prediction box, never an editor", async ({ page }) => {
+test("a predict item presents source and a prediction box, never an editor", async ({
+  page,
+}) => {
   const item = predictItemByKey(ITEM);
   await seedReviewDue(page, CONCEPT, { vNext: 0, stability: 4 });
   await startDueReview(page);
@@ -40,7 +42,10 @@ test("a predict item presents source and a prediction box, never an editor", asy
 
   // checking with nothing typed grades every line against silence rather than
   // waving it through: one failing row per line the program actually printed
-  await checkPredictionAndExpect(page, new RegExp(`0/${item.expected.length} lines match`));
+  await checkPredictionAndExpect(
+    page,
+    new RegExp(`0/${item.expected.length} lines match`),
+  );
   await expect(page.getByText("(you typed nothing)")).toHaveCount(item.expected.length);
   await expect(page.getByTestId("rate-bar")).toHaveCount(0);
 });
@@ -56,7 +61,10 @@ test("a wrong predicted line is diffed, and the corrected pass is scheduled as r
 
   // one line off: the other four still match, so the grade is per line
   await fillPrediction(page, wrong);
-  await checkPredictionAndExpect(page, new RegExp(`${item.expected.length - 1}/${item.expected.length} lines match`));
+  await checkPredictionAndExpect(
+    page,
+    new RegExp(`${item.expected.length - 1}/${item.expected.length} lines match`),
+  );
 
   // the diff names both sides the way a predict needs it: what ran vs what you
   // said — the labels appear once, because exactly one line is wrong
@@ -68,9 +76,14 @@ test("a wrong predicted line is diffed, and the corrected pass is scheduled as r
 
   // correcting it passes, but the first attempt already failed
   await fillPrediction(page, item.expected);
-  await checkPredictionAndExpect(page, new RegExp(`output matches · ${item.expected.length}/${item.expected.length} lines`));
+  await checkPredictionAndExpect(
+    page,
+    new RegExp(`output matches · ${item.expected.length}/${item.expected.length} lines`),
+  );
 
-  await expect(page.getByTestId("rate-note")).toHaveText(/assisted recall — the rating is recorded/);
+  await expect(page.getByTestId("rate-note")).toHaveText(
+    /assisted recall — the rating is recorded/,
+  );
   await expect(page.getByTestId("rate-easy")).not.toContainText("longer");
   await page.getByTestId("rate-easy").click();
 
@@ -78,7 +91,9 @@ test("a wrong predicted line is diffed, and the corrected pass is scheduled as r
   // the pass is a lapse. Shortened, due tomorrow, no grown interval.
   await expect(page.getByTestId("outcome-title")).toHaveText("Relearned.");
   const detail = page.getByTestId("outcome-detail");
-  await expect(detail).toContainText("passed after failed attempts — scheduled as a lapse");
+  await expect(detail).toContainText(
+    "passed after failed attempts — scheduled as a lapse",
+  );
   await expect(detail).toContainText("confirm it tomorrow");
   await expect(detail).not.toContainText("next due");
 
@@ -100,7 +115,10 @@ test("an unassisted predict pass earns the full interval, and whitespace is forg
     i === 0 ? [`   ${line.replace(/ /g, "   ")}  `] : ["", line],
   );
   await fillPrediction(page, sloppy);
-  await checkPredictionAndExpect(page, new RegExp(`output matches · ${item.expected.length}/${item.expected.length} lines`));
+  await checkPredictionAndExpect(
+    page,
+    new RegExp(`output matches · ${item.expected.length}/${item.expected.length} lines`),
+  );
 
   await expect(page.getByTestId("rate-note")).toHaveText(
     "easy stretches the next interval further than a plain pass",

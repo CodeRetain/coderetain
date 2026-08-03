@@ -98,9 +98,14 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
 - [x] recommended daily session (due reviews first, then one new concept) +
       prerequisite-graph "recommended next" (meta.prerequisites now exists,
       no UI surfaces yet)
-- [ ] e2e coverage for the session card's four states and the map's locked /
+- [x] e2e coverage for the session card's four states and the map's locked /
       recommended labels; chain the last review straight into the new concept
-      instead of routing back through home
+      instead of routing back through home — the card has five states, not
+      four (planSession's five kinds), and all five are covered along with the
+      map's recommended block and its locked labels. `continueAfter` now reads
+      a `continueTarget()` the button's own label is derived from, so the two
+      can't disagree; five existing specs pinned the old ending and were
+      rewritten. See docs/REVIEW-FIXES-LOG.md session 11
 - [x] FSRS migration on top of the append-only review log; log pruning;
       multi-tab coordination; per-variant difficulty calibration — FSRS-6
       hand-rolled in src/engine/fsrs.ts and fuzzed against ts-fsrs (a

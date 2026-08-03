@@ -1,6 +1,8 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import {
+  chainedNext,
   conceptById,
+  conceptPath,
   editorItemByKey,
   replaceEditorCode,
   runAndExpect,
@@ -202,9 +204,10 @@ test.describe("a phone that never sees a wider viewport", () => {
     await expectFits(page.getByTestId("outcome-detail"), "outcome-detail");
     await expectFits(page.getByTestId("outcome-continue"), "outcome-continue");
 
-    // ---- and back out to a drained queue
+    // ---- and on into the new concept the drained queue chains to, whose
+    // label is the longest string this button ever carries
+    await expectFits(page.getByTestId("outcome-continue"), "outcome-continue");
     await page.getByTestId("outcome-continue").click();
-    await expect(page).toHaveURL("/");
-    await expect(page.getByText(/nothing due · next review/)).toBeVisible();
+    await expect(page).toHaveURL(conceptPath(chainedNext(["closures"])));
   });
 });

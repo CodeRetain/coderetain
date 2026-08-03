@@ -72,14 +72,18 @@ test("a run does not land on the item that replaced it", async ({ page }) => {
   ).toBeHidden();
 
   const snap = await page.evaluate((k) => localStorage.getItem(k), STORAGE_KEY);
-  const mem = snap ? ((JSON.parse(snap) as { mem?: Record<string, unknown> }).mem ?? {}) : {};
+  const mem = snap
+    ? ((JSON.parse(snap) as { mem?: Record<string, unknown> }).mem ?? {})
+    : {};
   expect(
     mem[CONCEPT],
     "the challenge that was abandoned must not have scheduled itself either",
   ).toBeUndefined();
 });
 
-test("a finished item does not hand the learner their own answer back", async ({ page }) => {
+test("a finished item does not hand the learner their own answer back", async ({
+  page,
+}) => {
   const item = editorItemByKey(ITEM);
   const marker = "// e2e answered marker 8871";
 
@@ -95,7 +99,9 @@ test("a finished item does not hand the learner their own answer back", async ({
   // itself and not only on the symptom below
   const drafts = await page.evaluate((k) => {
     const raw = localStorage.getItem(k);
-    return raw ? ((JSON.parse(raw) as { drafts?: Record<string, string> }).drafts ?? {}) : {};
+    return raw
+      ? ((JSON.parse(raw) as { drafts?: Record<string, string> }).drafts ?? {})
+      : {};
   }, STORAGE_KEY);
   expect(
     Object.values(drafts).some((d) => d.includes(marker)),
@@ -111,6 +117,8 @@ test("a finished item does not hand the learner their own answer back", async ({
   await expect(page.getByTestId("challenge-mode")).toHaveText("practice");
 
   const editor = page.locator(".cm-content");
-  await expect(editor).toContainText(item.stub.split("\n").filter(Boolean)[0].trim().slice(0, 40));
+  await expect(editor).toContainText(
+    item.stub.split("\n").filter(Boolean)[0].trim().slice(0, 40),
+  );
   await expect(editor).not.toContainText(marker);
 });

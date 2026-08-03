@@ -309,6 +309,16 @@
   overflow-wrap: anywhere;
 }
 
+/* `button { white-space: nowrap }` is a global, and a button whose label
+   carries a concept title sets its own width from that text — past the
+   viewport edge on a phone. Opting back into wrapping also gives the label a
+   min-content width small enough for flex to shrink it. */
+.btnWrapLabel {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
 /* map: the locked / recommended annotation under a node, wrapping freely */
 .nodeNote {
   font-family: var(--mono);

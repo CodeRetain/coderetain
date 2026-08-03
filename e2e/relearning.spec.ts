@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import {
+  chainedNext,
   checkPredictionAndExpect,
+  conceptPath,
   editorItemByKey,
   fillPrediction,
   predictItemByKey,
@@ -34,7 +36,9 @@ const SEED_DIFFICULTY = 1 + 0.3 * 9;
 
 const giveUpButton = (page: Page) => page.getByRole("button", { name: GIVE_UP });
 
-test("give up is offered only after a failed attempt, and writes a lapse", async ({ page }) => {
+test("give up is offered only after a failed attempt, and writes a lapse", async ({
+  page,
+}) => {
   await seedReviewDue(page, CONCEPT, { vNext: 1, stability: 4 });
   await startDueReview(page);
 
@@ -75,11 +79,12 @@ test("give up is offered only after a failed attempt, and writes a lapse", async
   expect(mem.dueAt).not.toBeNull();
   expect(Math.abs((mem.dueAt as number) - (Date.now() + DAY))).toBeLessThan(5 * 60_000);
 
-  // the queue is drained, so the concept is gone until tomorrow
-  await expect(page.getByTestId("outcome-continue")).toHaveText(/Done/);
+  // the queue is drained, so the concept is gone until tomorrow and the
+  // session continues into its new concept — a lapse still spent the review
+  const next = chainedNext([CONCEPT]);
+  await expect(page.getByTestId("outcome-continue")).toHaveText(`Learn ${next.title} ↩`);
   await page.getByTestId("outcome-continue").click();
-  await expect(page).toHaveURL("/");
-  await expect(page.getByText(/nothing due · next review/)).toBeVisible();
+  await expect(page).toHaveURL(conceptPath(next));
 });
 
 test("a corrective completion the day after a lapse puts the concept back on schedule", async ({
@@ -97,11 +102,20 @@ test("a corrective completion the day after a lapse puts the concept back on sch
 
   // fail the predict, then take the escape hatch
   await fillPrediction(page, ["nowhere near it"]);
-  await checkPredictionAndExpect(page, new RegExp(`0/${predict.expected.length} lines match`));
+  await checkPredictionAndExpect(
+    page,
+    new RegExp(`0/${predict.expected.length} lines match`),
+  );
   await giveUpButton(page).click();
   await expect(page.getByTestId("outcome-title")).toHaveText("Lapsed.");
   const lapsed = await storedMemory(page, CONCEPT);
+  // a drained queue now continues into the day's new concept rather than
+  // home, and ?demo=1 rides along like any other in-app navigation. This spec
+  // is about what tomorrow does to the lapse, so it goes back to home — where
+  // the clock controls live — instead of following the chain onward.
   await page.getByTestId("outcome-continue").click();
+  await expect(page).toHaveURL(`${conceptPath(chainedNext([CONCEPT]))}?demo=1`);
+  await page.goto("/?demo=1");
   await expect(page.getByText(/nothing due · next review/)).toBeVisible();
 
   // tomorrow: the lapse comes back due, and the variant has rotated
@@ -139,7 +153,12 @@ test("reading the solution during relearning does not clear the relearning flag"
   page,
 }) => {
   const item = editorItemByKey("closures.v2");
-  await seedReviewDue(page, CONCEPT, { vNext: 1, stability: 1.6, relearn: true, lapses: 1 });
+  await seedReviewDue(page, CONCEPT, {
+    vNext: 1,
+    stability: 1.6,
+    relearn: true,
+    lapses: 1,
+  });
   await startDueReview(page);
 
   // walk the ladder to the answer, then pass with it in front of you

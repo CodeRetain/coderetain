@@ -1,6 +1,8 @@
 import { test, expect } from "@playwright/test";
 import {
+  chainedNext,
   conceptById,
+  conceptPath,
   editorItemByKey,
   replaceEditorCode,
   runAndExpect,
@@ -28,7 +30,9 @@ const CONCEPT = "closures";
 // seeded vNext 1 → variants[1] = closures.v2, an editor (debug) item
 const ITEM = "closures.v2";
 
-test("fail, hint, fix, pass: capped rating, relearn scheduling surfaced", async ({ page }) => {
+test("fail, hint, fix, pass: capped rating, relearn scheduling surfaced", async ({
+  page,
+}) => {
   const lesson = conceptById(CONCEPT);
   const item = editorItemByKey(ITEM);
   await seedReviewDue(page, CONCEPT, { vNext: 1, stability: 4 });
@@ -73,7 +77,9 @@ test("fail, hint, fix, pass: capped rating, relearn scheduling surfaced", async 
   // rating bar shows up and is capped, so no promise of a longer interval
   const rateBar = page.getByTestId("rate-bar");
   await expect(rateBar).toBeVisible();
-  await expect(page.getByTestId("rate-note")).toHaveText(/assisted recall — the rating is recorded/);
+  await expect(page.getByTestId("rate-note")).toHaveText(
+    /assisted recall — the rating is recorded/,
+  );
   await expect(page.getByTestId("rate-easy")).not.toContainText("longer");
   await page.getByTestId("rate-hard").click();
 
@@ -83,7 +89,9 @@ test("fail, hint, fix, pass: capped rating, relearn scheduling surfaced", async 
   // memory today".
   await expect(page.getByTestId("outcome-title")).toHaveText("Relearned.");
   const detail = page.getByTestId("outcome-detail");
-  await expect(detail).toContainText("passed after failed attempts — scheduled as a lapse");
+  await expect(detail).toContainText(
+    "passed after failed attempts — scheduled as a lapse",
+  );
   await expect(detail).toContainText("confirm it tomorrow");
   await expect(detail).not.toContainText("next due");
 
@@ -92,14 +100,19 @@ test("fail, hint, fix, pass: capped rating, relearn scheduling surfaced", async 
   expect(lapse.after).toBeLessThan(lapse.before);
   expect(lapse.after).toBeGreaterThan(0);
 
-  // queue is drained → Done → home
-  await expect(page.getByTestId("outcome-continue")).toHaveText(/Done/);
+  // queue is drained, so the session ends where the home card said it would:
+  // on the one new concept the prerequisite graph has cleared, not back on
+  // home with a Start session button to press again
+  const next = chainedNext([CONCEPT]);
+  await expect(page.getByTestId("outcome-continue")).toHaveText(`Learn ${next.title} ↩`);
   await page.getByTestId("outcome-continue").click();
-  await expect(page).toHaveURL("/");
-  await expect(page.getByText(/nothing due · next review/)).toBeVisible();
+  await expect(page).toHaveURL(conceptPath(next));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(next.lessonTitle);
 });
 
-test("solution-revealed pass is scheduled as a lapse, never the long interval", async ({ page }) => {
+test("solution-revealed pass is scheduled as a lapse, never the long interval", async ({
+  page,
+}) => {
   const item = editorItemByKey(ITEM);
   await seedReviewDue(page, CONCEPT, { vNext: 1, stability: 4 });
   await startDueReview(page);

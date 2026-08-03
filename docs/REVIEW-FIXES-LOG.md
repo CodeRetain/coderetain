@@ -18,7 +18,7 @@ the bare easy/hard rating as the scheduling input:
 - conceptual hint, first-attempt pass — flat ×1.3 growth, rating capped
 - hint code seen, or failed attempts first — stability holds, due tomorrow
 - solution revealed — scheduled as a lapse (stability ×0.4, lapses+1, due
-  tomorrow), *whatever the rating says*
+  tomorrow), _whatever the rating says_
 - hints revealed after the passing run (curiosity) don't count against you
 
 "Mark lapsed" now sets a `relearn` flag on the memory record. A relearn
@@ -147,7 +147,7 @@ alias canonicalisation, one pushState per nav, and popstate replay.
   mid-item refresh returns to the entry point. Drafts survive (persistence),
   the item session (attempts, hint tier, elapsed) intentionally doesn't.
 - **Client-side 404s answer HTTP 200** — inherent to the `/* /index.html
-  200` fallback; fixing it needs an edge function, not worth it yet.
+200` fallback; fixing it needs an edge function, not worth it yet.
 - **Per-route meta** — titles only; no per-route description/OG tags.
 - **Raw rescue dump isn't importable** — when the snapshot no longer parses,
   the crash screen downloads the raw localStorage strings; Import backup
@@ -201,6 +201,7 @@ no @types/node needed). Real numbers: JS 6/26, React 6/26, Vue 6/26, TS 5/22 —
 
 **Lesson accuracy, 2026** (`tracks/react.ts`, `tracks/vue.ts`; prose only,
 no exercise restructuring)
+
 - r-stale: "two honest exits" is now three — `useEffectEvent` (stable since
   React 19.2) for reading current committed values from effect-fired
   callbacks without resubscribing; framed as the seam it exists for, not a
@@ -363,7 +364,7 @@ adapter protocol/refusal conformance).
   browsers without module-worker support lose typescript items only
   (worker-js grading is unaffected).
 - **`diagnostic` checks describe solutions, not stubs** — no shipped item
-  *requires* an error to be present in a correct submission yet; the
+  _requires_ an error to be present in a correct submission yet; the
   present/absent/wrong-code semantics are exercised by tests and wait for an
   item type that wants them (e.g. "make this line stop compiling").
 - **Workspace artifacts, as ever** — more timestamped vite configs and the
@@ -394,7 +395,7 @@ replication can't drift without the suite failing.
 
 **Specs** (all passing):
 
-- *core-loop* (3) — seeded due review (localStorage snapshot v2), deep link
+- _core-loop_ (3) — seeded due review (localStorage snapshot v2), deep link
   `/javascript/closures` renders the lesson, home queue starts the review,
   a real keystroke edit in CodeMirror, run → graded failure (no eval fatal),
   conceptual hint revealed, the registry solution pasted (imported from
@@ -405,14 +406,14 @@ replication can't drift without the suite failing.
   long-interval outcome. A third is the control giving those NOT-assertions
   teeth: unassisted pass → "Retained.", `stability 4d → 11d`, `easy ×1.3`,
   `+7d stability`.
-- *routing* (3) — deep link + reload restores the lesson (title included);
+- _routing_ (3) — deep link + reload restores the lesson (title included);
   `/js/closures` canonicalises to `/javascript/closures` in place; unknown
   paths render the 404 view with the failing path shown and a working link
   home.
-- *drafts* (1) — replace the buffer, dispatch `pagehide` inside the ~1s
+- _drafts_ (1) — replace the buffer, dispatch `pagehide` inside the ~1s
   debounce window, reload, re-enter the challenge: the draft serves instead
   of the stub.
-- *sandbox-csp* (3) — the header pin above; worker-js grading under the
+- _sandbox-csp_ (3) — the header pin above; worker-js grading under the
   deployed CSP (the closures stub deterministically passes 2/5 — each test
   re-runs the module — then the solution 5/5 and "Learned." / "first review
   tomorrow"); the typescript runtime end to end: a planted `TS2322` surfaces
@@ -420,7 +421,7 @@ replication can't drift without the suite failing.
   the clean solution grades 8/8 (2 type-level checks + 6 tests). The TS spec
   carries a 240s budget for the lazy ~4 MB compiler worker and skips with an
   annotation if the chunk can't come up headless, rather than lying.
-- *mobile* (1) — the review runs at desktop width, then the viewport
+- _mobile_ (1) — the review runs at desktop width, then the viewport
   squeezes to 320×700 with the bars mounted (the same relayout a rotating
   phone performs): rate bar has no hidden overflow (`scrollWidth`), both
   buttons and the note sit fully inside the viewport, the note actually
@@ -516,7 +517,7 @@ deliverable:
 - `t-exhaust.v4` (`ship-label.ts`) — the stub's `assertNever(value: any)`
   compiles and hides a forgotten variant; changing the parameter to `never`
   produces TS2345 naming `'returned'`. Check: `{ kind: 'diagnostic', code:
-  2345 }`.
+2345 }`.
 - `t-unknown.v5` (`read-port.ts`) — `const data: any = JSON.parse(json)`
   compiles; `unknown` makes the unguarded read TS18046. Check:
   `{ kind: 'diagnostic', code: 18046 }`.
@@ -778,7 +779,7 @@ because per-call agreement can hold while drift accumulates. `fsrs-bundle.test.t
 asserts it stays out of anything that ships.
 
 It caught a bug on its first run. `nextDifficulty` reverts toward D₀(Easy),
-which must be the *unclamped* value — about −4.77 under the FSRS-6 defaults.
+which must be the _unclamped_ value — about −4.77 under the FSRS-6 defaults.
 Clamping it into 1–10 first is the obvious reading and shifts every difficulty
 update by a constant 0.0058. No hand-written test case would have found it.
 
@@ -795,7 +796,7 @@ across the whole signal space rather than left to branch order.
 the old value only ever encoded lapse count, so ordering is what survives, and
 FSRS reverts difficulty toward the mean within a few reviews anyway. `stability`
 carries over untouched; both models count days. `lastReview` is new and is
-reconstructed *exactly* rather than estimated: v2 always set `dueAt` to review
+reconstructed _exactly_ rather than estimated: v2 always set `dueAt` to review
 time plus stability days, so subtracting inverts the rule that wrote it. A
 never-reviewed concept migrates to the zero sentinel rather than v2's default
 1-day memory, which would have invented a schedule.
@@ -822,7 +823,7 @@ its history to one reviewed daily. Survivors keep their original order.
 
 **Per-variant calibration** (`state/calibration.ts`, new)
 Clean-rate, gave-up rate and median elapsed time per variant, grouped by variant
-*and* item version because a rewrite is a different measurement instrument.
+_and_ item version because a rewrite is a different measurement instrument.
 `miscalibratedVariants` flags items nobody passes and items everybody passes.
 This does not feed the scheduler — it feeds authoring.
 
@@ -838,13 +839,13 @@ months overdue.
 
 109 new (465 → 574). Verified by mutation, five reverts:
 
-| mutation | caught by |
-|---|---|
-| mean reversion targets the clamped D₀(Easy) | 4 oracle cases |
-| `appendReview` stops stamping provenance | 4 persistence-v3 cases |
-| `isReviewRecord` accepts any provenance value | 1 |
-| `laterMem` ignores `updatedAt` | 1 |
-| `pruneLog` drops the per-concept floor | 1 |
+| mutation                                      | caught by              |
+| --------------------------------------------- | ---------------------- |
+| mean reversion targets the clamped D₀(Easy)   | 4 oracle cases         |
+| `appendReview` stops stamping provenance      | 4 persistence-v3 cases |
+| `isReviewRecord` accepts any provenance value | 1                      |
+| `laterMem` ignores `updatedAt`                | 1                      |
+| `pruneLog` drops the per-concept floor        | 1                      |
 
 The provenance mutation initially caught **nothing** — every calibration test
 built its records by hand, so the one place the stamp is applied had no coverage
@@ -917,10 +918,10 @@ next bump can't slip through.
 
 Two mutations, chromium only.
 
-| mutation | caught by |
-|---|---|
-| `gradeOf` returns Good for a failed first attempt | 2 specs |
-| the FSRS `Again` branch holds stability instead of shortening it | 6 specs |
+| mutation                                                         | caught by |
+| ---------------------------------------------------------------- | --------- |
+| `gradeOf` returns Good for a failed first attempt                | 2 specs   |
+| the FSRS `Again` branch holds stability instead of shortening it | 6 specs   |
 
 **81/81 across chromium, firefox and webkit.** One nice accident. The three
 specs `main` added in session 8's follow-up seed a `v: 2` snapshot with an old
@@ -1008,7 +1009,7 @@ in the middle of is worse.
 
 That middle one was a real bug I wrote, not a hypothetical. My first version
 read the token off `this.state` and compared it against disk, which meant any
-write another tab had made *before* this session started looked like a
+write another tab had made _before_ this session started looked like a
 supersede. A false positive there quietly stops recording reviews, which is
 worse than the duplicate I was trying to prevent.
 
@@ -1067,3 +1068,89 @@ fails. Leave the trailing slash on `SRC` and the bundle test fails with
   means per-key deletion tombstones.
 - **No `engines` in `package.json`.** CI says Node 22 and nothing else says
   anything. Worth pinning on its own rather than working around it per test.
+
+# Session 11 — the end of a session (`feat/session-chain`, 2026-08-02)
+
+The home card has said the same thing since it landed: due reviews first, then
+one new concept, and that's the whole session. The app only did the first half.
+Clearing the queue dropped you back on home, where the card was still there
+telling you about a new concept and still wanting to be pressed.
+
+## What changed
+
+**The continue button knows where it's going** (`src/state/store.ts`)
+
+`continueAfter` used to be two lines: another review if one is due, home
+otherwise. It now asks `continueTarget()`, which returns one of `review`, `new`,
+or `done`, and the label in `ResultsDock` reads the same call. That shape is
+the point. The old label was computed separately from the action, so a button
+that said "Done" and a click that went somewhere else were two independent
+decisions that happened to agree. Now they can't disagree.
+
+A review session that drains its queue continues into the concept the
+prerequisite graph has cleared — the same one `planSession` put on the card.
+Practice runs and first passes still end on home. They were never a planned
+session, and routing a practice attempt into unrelated new material would be
+the app deciding something the learner didn't ask for.
+
+Lapses chain too. The review was still spent, and the outcome bar has already
+said what the lapse cost. Ending the session there would make failing a review
+quietly worth less than passing one.
+
+**The label wraps** (`ui.btnWrapLabel`)
+
+`button { white-space: nowrap }` is a global, and this label now carries a
+concept title. At 320px "Learn map / forEach / reduce returns" sets the
+button's width from the text and pushes its own end off the viewport. Same
+class of bug as the two bars in the commit before this one.
+
+## What the change cost the existing specs
+
+Five browser specs pinned the old ending — four asserted `Done` and a return to
+`/`, and the corrective-relearning one reached the clock controls by way of
+home. All five were right about the old behaviour and had to be rewritten
+rather than patched around.
+
+They now go through `chainedNext()` in `e2e/helpers.ts`, which calls the app's
+own `recommendedNext` instead of hard-coding `arrays`. A spec that names the
+destination by hand is a spec that quietly stops meaning anything the next time
+the curriculum or the prerequisite graph moves.
+
+## New coverage (`e2e/session.spec.ts`)
+
+Eight specs across the three engines, for the two surfaces that tell a
+returning learner what to do next and had no browser coverage at all:
+
+- all five of `planSession`'s kinds — first-run, reviews-and-new, reviews-only,
+  new-only, caught-up — asserted through what the card actually renders, plus
+  where its button goes
+- the map's recommended-next block and its badge, checked to be one concept and
+  the same one the card would open
+- a locked node's `locked · finish X first`, and that the label goes away once
+  X is done. Also that the node is still enabled: locked is a label here, not a
+  barrier, and a spec that didn't say so would let someone "fix" that
+- the whole session end to end: read the plan off the card, walk it, and land
+  where step 2 said you would
+
+`seedProgress` is new in the helpers. `seedReviewDue` seeds one concept, which
+is all most specs need; these are about the shape of the whole curriculum.
+
+## Tests
+
+4 new store tests, 586 up to 590. 8 new browser specs, 84 up to 108 across
+three engines.
+
+Mutations: put `continueAfter` back to its old body and the chain test fails.
+Change the map's locked wording and the locked spec fails. Weaken the
+reviews-only copy to drop its reason and that spec fails. The five rewritten
+specs were failing against this branch before they were rewritten, which is the
+same evidence from the other direction.
+
+## Deferred (session 11)
+
+- **The card says "lesson ≈ 2 min" and nothing measures it.** It's an estimate
+  someone typed. Harmless, but it's the only number on that card that isn't
+  derived from anything.
+- **Nothing chains past the new concept.** Finishing the lesson's first pass
+  ends the session, which is right, but the session card doesn't know it just
+  happened and won't say "that's today done" until the next load.
