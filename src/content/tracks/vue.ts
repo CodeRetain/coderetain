@@ -39,6 +39,10 @@ n;       // → 0   (the copy never hears about updates)` },
       { pitfall: "Replacing the box is the silent version", paras: [
         "`count = ref(0)` or `count += 1` reassigns the *local binding* — consumers holding the original ref keep reading the original ref. With `const` you at least get a TypeError; with `let` you get silence and a dead view — the worse of the two. Mutate through `.value`, never the binding.",
       ] },
+      { deepdive: "Why a box at all", paras: [
+        "Proxies can only wrap objects — a bare number offers nothing to intercept. The box is Vue's answer: `ref` is a one-property object whose `value` getter records the reading effect in a subscriber set and whose setter notifies that set. Track on get, trigger on set — the entire reactivity contract, implemented on a single property.",
+        "Template auto-unwrap is sugar over the same box: the render function the compiler emits reads `.value` for you, and that read is itself a tracked get — exactly why the component re-renders when the ref moves. The box never disappears; script just makes you hold it yourself.",
+      ] },
       "For every ref access, decide: read-late (pass the ref around, `.value` at use time — reads track updates) or read-now (copy `.value` out — deliberately frozen).",
     ]),
     example: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
@@ -410,6 +414,10 @@ console.log('gets after mutation    ->', gets);`,
         "A `computed` over destructured primitives evaluates once, registers zero dependencies, and is frozen forever — verified against real Vue: `computed(() => count * 10)` after destructuring serves its first value for good. No warning; it just never updates again.",
       ] },
       "`toRefs(state)` is the escape hatch: it mints one ref per key whose `.value` reads and writes go through the proxy. Those refs you can destructure, return from composables, and pass around freely — they stay wired both directions. The alternative is just as good: keep the proxy and read `state.count` inside the computed or effect, where the get is live.",
+      { deepdive: "What `toRefs` actually mints", paras: [
+        "A ref from `toRefs(state)` holds no value of its own. It is a forwarding object: its `value` getter performs `state.count` — a live proxy get, at read time — and its setter performs the matching proxy set. The wire holds because the get moved from destructure time to use time; that one-line relocation is the entire fix.",
+        "The cost is honesty about what you hold: a forwarding ref is only as alive as its source. `toRefs` over a plain object forwards to dead storage — reads and writes work, nothing ever notifies, and Vue warns in dev (verified against vue 3.5.40). It relocates the get; it cannot invent tracking that was never there.",
+      ] },
       "One carve-out, and it is the compiler's doing, not the proxy's: since Vue 3.5, props destructured from `defineProps` stay reactive inside the same `<script setup>` block. `const { count } = defineProps(...)` looks like the dead pattern above, but the compiler rewrites every later use of `count` into `props.count` — the get moves to use time, so the wire holds. The scope is exactly that: destructured props, used in that block. Step outside it and the exception ends. Pass such a binding into a `watch` source or a plain function and you are handing over a value again — wrap it in a getter, `() => count`. And destructuring your own `reactive()` state still cuts the wire exactly as above.",
       "Decision rule: a reactive property may only cross a boundary as a proxy or as a ref — never as a primitive. If you want destructuring syntax, destructure `toRefs(state)`, not `state`; destructured `defineProps` is the one compiler-kept exception, and only inside its own `<script setup>`.",
     ]),
@@ -825,6 +833,10 @@ sq.value; // → 25, and runs is 2 -- the recompute happened here` },
       "This is why a computed you never read costs nothing, and why an expensive getter behind three reads runs once, not three times. A method call, by contrast, recomputes on every call, every render.",
       { pitfall: "The invisible dependency", paras: [
         "The cache only invalidates on *tracked* reads. A getter that reads a plain module variable — `let discount = 0.1` — captures whatever it holds at evaluation time and never hears about reassignment. The computed is not broken; the dependency is invisible. Every input to a getter must be reactive: a `ref`, a `reactive` property, or another computed.",
+      ] },
+      { deepdive: "The cache also absorbs no-op changes", paras: [
+        "Since Vue 3.4 a computed compares its recomputed result to the cached one, and when they match its own subscribers are not notified — a dependency can churn while everything downstream stays quiet. Flip `n` from 5 to -5 and `n * n` stands at 25: the getter re-runs, the value holds, and effects reading the computed never fire (verified against vue 3.5.40).",
+        "That makes a computed a filter as well as a cache — derive `count > 0` and a stream of writes collapses into the two transitions downstream code cares about. It also hardens the purity rule: the getter now runs on a schedule your code must not care about, so a side effect in there fires on no schedule you chose.",
       ] },
       "Decision rule: derived value → `computed`, always — never a method, never an effect writing a ref. And audit the getter's reads: anything plain in there is a staleness bug waiting for its first repro.",
     ]),
@@ -1257,6 +1269,10 @@ watch(() => draft.value, (next, prev) => save(next));
       { pitfall: "A source must be re-readable", paras: [
         "`watch(count.value, cb)` passes today's number — a number cannot be re-read, so the watcher never fires again (verified: zero calls after any number of writes). Vue warns about this one in dev; the bug ships when the warning is ignored. A source is a ref, or a getter `watch` can call again later — never an unwrapped value.",
       ] },
+      { deepdive: "When the callback actually runs", paras: [
+        "Watcher callbacks are queue jobs, and the `flush` option picks their slot. The default `'pre'` runs the callback in the batched flush *before* the component re-renders — state is current, the DOM is not. `'post'` waits until the render commits, for callbacks that measure or touch the updated DOM. `'sync'` abandons the queue entirely and fires on every single write — no batching, so three mutations in one handler mean three callback runs.",
+        "The default explains a classic surprise: a `'pre'` callback that reads the DOM sees the previous frame, like any code that runs before the flush. Reach for `'post'` — or `watchPostEffect` — when the callback's subject is the rendered output rather than the data.",
+      ] },
       "Decision rule: known source, or need old/new, or must skip the initial run → `watch(() => src.value, cb)`. Genuinely reactive side effect over whatever it reads → `watchEffect`.",
     ]),
     example: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
@@ -1647,6 +1663,9 @@ watch (immediate): a -> b`),
     lessonBody: L([
       { model: "Deep reactivity tracks every nested property; `shallowRef` tracks only the reference in `.value`. Shallow state has one visible move: replace the whole value." },
       "`reactive(obj)` proxies deeply: reading `state.user.name` inside an effect tracks the nested property itself, and mutating it — however deep — notifies. `ref(obj)` does the same by wrapping its object value in `reactive`. Deep is the default, and it is why ordinary mutation code mostly just works.",
+      { pitfall: "Keeping the raw original is keeping a back door", paras: [
+        "`reactive(obj)` returns a proxy — it does not convert `obj`. Hold on to the original and every write through it skips the traps: `raw.views++` updates the same storage the proxy serves, so the next tracked read shows the new number, but no effect was notified at write time (verified against vue 3.5.40: the watcher never fires). State and screen quietly disagree until an unrelated update forces a refresh, which makes the bug look like anything but its cause. Let the proxy be the only door: pass `reactive`'s return value on, and drop the raw reference.",
+      ] },
       "How can tracking reach arbitrarily deep? The proxy's `get` trap wraps what it hands out. Here are both policies stripped to that trap — the deep one re-wraps any object on its way out, the shallow one returns it raw. One read of `.user.name` through each; predict every line each trap logs, then reveal:",
       { code: `function tracked(label, obj, deep) {
   return new Proxy(obj, {
@@ -2014,6 +2033,10 @@ console.log('three writes queued, still sync');`,
         "`nextTick()` returns a promise that settles after the pending flush. `await nextTick()` is the fence: mutate, await, then read the updated output. Any code that mutates state and then inspects the result of rendering needs that fence — most famously tests, which is where this bug is usually met.",
       ] },
       "Decision rule: state reads are always current — read freely. Render-derived reads after a mutation need `await nextTick()` first. And never count renders per write: the contract is per flush.",
+      { deepdive: "Inside the real queue", paras: [
+        "Vue's actual scheduler is this model plus ordering guarantees. Jobs carry ids and flush parent-before-child, so a parent's re-render can prune a child about to unmount instead of rendering it against dead props. Pre-flush watcher jobs run first, then component renders, then the post-flush queue for DOM readers — and `nextTick` hands back the promise for the current round, which is why awaiting it parks you cleanly after the whole sequence.",
+        "The dedup in the model is real too: a component's render job sits in the queue once however many of its dependencies wrote, and a job queued during the flush joins the same round — the queue drains exhaustively, like the microtask drain it rides on.",
+      ] },
     ]),
     example: `// -- mini reactivity (real Vue batching: microtask flush) -- do not edit --
 let AE = null; const DEPS = new Map(); let IDS = 0;
