@@ -134,6 +134,64 @@ function makeRegistry() {
 // Types into the rendered input the way a user would. Do not edit.
 const type = (r, value) => r.act(() => r.find('input').props.onChange({ target: { value } }));`;
 
+// The other way a dep slot changes: a parent hands down new props. Each
+// mounter below renders its item's component with the props it starts on and
+// returns `send(patch)`, which re-renders with those props patched — which is
+// all a parent-driven update is. Props rather than state because this concept
+// is about the comparison, not about who triggered the render, and a prop
+// patch says which slot moved in one line.
+const SYNC_API = `// Sync spy and a mounter. Do not edit.
+function makeApi() {
+  const calls = [];
+  return { sync: (id, plan) => calls.push(id + ':' + plan), calls };
+}
+
+const mountProfile = (api) => {
+  let props = { api, id: 'u1', plan: 'free', theme: 'light' };
+  const r = render(Profile, props);
+  return {
+    send(patch) {
+      props = { ...props, ...patch };
+      return r.update(Profile, props);
+    },
+  };
+};`;
+
+const SAVE_API = `// Save spy and a mounter. Do not edit.
+function makeApi() {
+  const saved = [];
+  let audits = 0;
+  return {
+    save: (digest, volume) => saved.push(digest + ':' + volume),
+    audit: () => { audits += 1; },
+    saved,
+    audits: () => audits,
+  };
+}
+
+const mountSettings = (api) => {
+  let props = { api, digest: 'off', volume: 2, open: false };
+  const r = render(Settings, props);
+  return {
+    send(patch) {
+      props = { ...props, ...patch };
+      return r.update(Settings, props);
+    },
+  };
+};`;
+
+const WATCH_MOUNT = `// Mounter. Do not edit.
+const mountWatcher = (log) => {
+  let props = { log, id: 'a', n: 0 };
+  const r = render(Watcher, props);
+  return {
+    send(patch) {
+      props = { ...props, ...patch };
+      return r.update(Watcher, props);
+    },
+  };
+};`;
+
 export const REACT_CONCEPTS: Concept[] = [
   // ── 07 · Stale closures in effects ────────────────────────────
   {
@@ -500,7 +558,7 @@ setCount(count + 1);    // computed here, from whatever this closure captured`),
         'Choose deps that fire exactly when the data changes',
       ],
       difficulty: 'intermediate',
-      runtime: 'worker-js',
+      runtime: 'react',
       tags: ['react', 'useEffect', 'dependencies'],
     },
     lessonTitle: 'Deps are compared with Object.is',
@@ -535,63 +593,43 @@ function depsChanged(prev, next) {
 console.log('[id, plan] after an unrelated render:', depsChanged([1, 'pro'], [1, 'pro']));
 console.log('[{ id }] after an unrelated render:', depsChanged([{ id: 1 }], [{ id: 1 }]));`,
     intro: {
-      key: 'r-deps.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the over-eager sync', fileLabel: 'profile-sync.js',
+      key: 'r-deps.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the over-eager sync', fileLabel: 'profile-sync.jsx',
+      version: 2,
       paras: P([
-        "`Profile` should push `id` and `plan` to the server when they change. It also syncs on every theme toggle: the dep is `user`, an object built fresh each render, and `Object.is` never matches two fresh objects — the effect fires every render.",
-        "Fix the deps so the effect re-runs exactly when the synced fields change. Depend on the primitives the effect reads, not the wrapper around them. The tests also fail a sync on bare rerenders, so deleting the array entirely is not a fix.",
+        "`Profile` should push `id` and `plan` to the server when they change. It also syncs on every theme change: the dep is `user`, an object built fresh each render, and `Object.is` never matches two fresh objects — the effect fires every render.",
+        "Fix the deps so the effect re-runs exactly when the synced fields change. Depend on the primitives the effect reads, not the wrapper around them. The tests also fail a sync on a re-render that changed nothing, so deleting the array entirely is not a fix.",
+        "This runs on real React. `mountProfile(api)` renders it and hands back `send`, so `await send({ plan: 'pro' })` re-renders it with that one prop patched — a parent-driven update, which is the ordinary way a dep slot moves.",
       ]),
-      stub: MINI_SE + `
+      stub: SYNC_API + `
 
-// Sync spy: records every sync call. Do not edit.
-function makeApi() {
-  const calls = [];
-  return { sync: (id, plan) => calls.push(id + ':' + plan), calls: calls };
-}
-
-function makeProfile(api) {
-  return function Profile() {
-    const [id, setId] = useState('u1');
-    const [plan, setPlan] = useState('free');
-    const [theme, setTheme] = useState('light');
-    const user = { id: id, plan: plan }; // rebuilt on every render
-    useEffect(() => {
-      api.sync(user.id, user.plan);
-    }, [user]); // Object.is(fresh, fresh) is false -- fires every render
-    return { theme: theme, setId: setId, setPlan: setPlan, setTheme: setTheme };
-  };
+function Profile({ api, id, plan, theme }) {
+  const user = { id, plan }; // rebuilt on every render
+  React.useEffect(() => {
+    api.sync(user.id, user.plan);
+  }, [user]); // Object.is(fresh, fresh) is false -- fires every render
+  return <p data-theme={theme}>{user.id} / {user.plan}</p>;
 }`,
-      solution: MINI_SE + `
+      solution: SYNC_API + `
 
-// Sync spy: records every sync call. Do not edit.
-function makeApi() {
-  const calls = [];
-  return { sync: (id, plan) => calls.push(id + ':' + plan), calls: calls };
-}
-
-function makeProfile(api) {
-  return function Profile() {
-    const [id, setId] = useState('u1');
-    const [plan, setPlan] = useState('free');
-    const [theme, setTheme] = useState('light');
-    const user = { id: id, plan: plan }; // rebuilt on every render
-    useEffect(() => {
-      api.sync(user.id, user.plan);
-    }, [user.id, user.plan]); // primitives: unchanged values match
-    return { theme: theme, setId: setId, setPlan: setPlan, setTheme: setTheme };
-  };
+function Profile({ api, id, plan, theme }) {
+  const user = { id, plan }; // rebuilt on every render
+  React.useEffect(() => {
+    api.sync(user.id, user.plan);
+  }, [user.id, user.plan]); // primitives: unchanged values match
+  return <p data-theme={theme}>{user.id} / {user.plan}</p>;
 }`,
       tests: [
-        T('syncs once on mount', "const api = makeApi(); render(makeProfile(api)); assertDeepEqual(api.calls, ['u1:free']);"),
-        T('theme toggles do not re-sync', "const api = makeApi(); const r = render(makeProfile(api)); r.act(() => r.output().setTheme('dark')); r.act(() => r.output().setTheme('light')); assertEqual(api.calls.length, 1, 'sync calls');"),
-        T('changing the plan syncs the new pair', "const api = makeApi(); const r = render(makeProfile(api)); r.act(() => r.output().setPlan('pro')); assertDeepEqual(api.calls, ['u1:free', 'u1:pro']);"),
-        T('changing the id syncs the new pair', "const api = makeApi(); const r = render(makeProfile(api)); r.act(() => r.output().setId('u2')); assertDeepEqual(api.calls, ['u1:free', 'u2:free']);"),
-        T('a bare rerender does not sync', "const api = makeApi(); const r = render(makeProfile(api)); r.rerender(); r.rerender(); assertEqual(api.calls.length, 1, 'sync calls');"),
+        T('syncs once on mount', "const api = makeApi(); mountProfile(api); assertDeepEqual(api.calls, ['u1:free']);"),
+        T('theme changes do not re-sync', "const api = makeApi(); const p = mountProfile(api); await p.send({ theme: 'dark' }); await p.send({ theme: 'light' }); assertEqual(api.calls.length, 1, 'sync calls');"),
+        T('changing the plan syncs the new pair', "const api = makeApi(); const p = mountProfile(api); await p.send({ plan: 'pro' }); assertDeepEqual(api.calls, ['u1:free', 'u1:pro']);"),
+        T('changing the id syncs the new pair', "const api = makeApi(); const p = mountProfile(api); await p.send({ id: 'u2' }); assertDeepEqual(api.calls, ['u1:free', 'u2:free']);"),
+        T('a re-render that changed nothing does not sync', "const api = makeApi(); const p = mountProfile(api); await p.send({}); await p.send({}); assertEqual(api.calls.length, 1, 'sync calls');"),
       ],
       hints: [
         H('Nudge', ["Two consecutive renders both compute `user = { id: 'u1', plan: 'free' }`. What does `Object.is(prev, next)` return, and why?"]),
         H('Approach', ["Deps are compared one slot at a time with `Object.is`. A rebuilt object loses every time; the strings inside it match whenever they are unchanged. List what the effect reads: `user.id` and `user.plan`."]),
         H('Solution', ["Two primitive slots: the comparison now fails only when a synced field really changed. `[]` would silence the re-syncs the tests demand; no array at all fires per render — both are caught."],
-          `useEffect(() => {
+          `React.useEffect(() => {
   api.sync(user.id, user.plan);
 }, [user.id, user.plan]); // primitives: unchanged values match`),
       ],
@@ -602,25 +640,27 @@ function makeProfile(api) {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
-          "Two `Object.is` probes run first. Then `Panel` mounts and two state changes re-render it; each effect re-runs only if a dep slot fails `Object.is` against the previous render.",
+          "This is real React. Two `Object.is` probes run first, then `Panel` mounts and two state changes re-render it; each effect re-runs only if a dep slot fails `Object.is` against the previous render. `r.text()` is what the component rendered.",
         ]),
-        code: MINI_SE + `
-
-console.log('strings:', Object.is('dark', 'dark'));
+        version: 2,
+        code: `console.log('strings:', Object.is('dark', 'dark'));
 console.log('objects:', Object.is({ pad: 4 }, { pad: 4 }));
 
+let bump;
+
 function Panel() {
-  const [n, setN] = useState(0);
+  const [n, setN] = React.useState(0);
+  bump = setN;
   const style = { pad: 4 };
-  useEffect(() => { console.log('style effect, n =', n); }, [style]);
-  useEffect(() => { console.log('theme effect'); }, ['dark']);
-  return { n: n, setN: setN };
+  React.useEffect(() => { console.log('style effect, n =', n); }, [style]);
+  React.useEffect(() => { console.log('theme effect'); }, ['dark']);
+  return <p>final n = {n}</p>;
 }
 
-const r = render(Panel);
-r.act(() => r.output().setN(1));
-r.act(() => r.output().setN(2));
-console.log('final n =', r.output().n);`,
+const r = render(<Panel />);
+await r.act(() => bump(1));
+await r.act(() => bump(2));
+console.log(r.text());`,
         expected: ['strings: true', 'objects: false', 'style effect, n = 0', 'theme effect', 'style effect, n = 1', 'style effect, n = 2', 'final n = 2'],
         tests: [],
         hints: [
@@ -637,80 +677,49 @@ final n = 2`),
         ],
       },
       {
-        key: 'r-deps.v2', kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: two deps arrays', fileLabel: 'settings.js',
+        key: 'r-deps.v2', kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: two deps arrays', fileLabel: 'settings.jsx',
+        version: 2,
         paras: P([
-          "`Settings` saves `digest` and `volume` when either changes, and writes one audit line on mount. Both deps arguments are blanked to `null` — no array at all — so both effects re-fire on every render, and the open/close toggle spams the API.",
+          "`Settings` saves `digest` and `volume` when either changes, and writes one audit line on mount. Both deps arguments are blanked to `null` — no array at all — so both effects re-fire on every render, and opening the panel spams the API.",
           "Fill blank (1) with deps meaning exactly when the saved fields change and blank (2) with deps meaning once, on mount. Touch nothing else.",
         ]),
-        stub: MINI_SE + `
+        stub: SAVE_API + `
 
-// Save spy. Do not edit.
-function makeApi() {
-  const saved = []; let audits = 0;
-  return {
-    save: (digest, volume) => saved.push(digest + ':' + volume),
-    audit: () => { audits += 1; },
-    saved: saved,
-    audits: () => audits,
-  };
-}
-
-function makeSettings(api) {
-  return function Settings() {
-    const [digest, setDigest] = useState('off');
-    const [volume, setVolume] = useState(2);
-    const [open, setOpen] = useState(false);
-    useEffect(() => {
-      api.save(digest, volume);
-    }, null /* (1) re-save exactly when digest or volume change */);
-    useEffect(() => {
-      api.audit();
-    }, null /* (2) once, on mount */);
-    return { open: open, setDigest: setDigest, setVolume: setVolume, setOpen: setOpen };
-  };
+function Settings({ api, digest, volume, open }) {
+  React.useEffect(() => {
+    api.save(digest, volume);
+  }, null /* (1) re-save exactly when digest or volume change */);
+  React.useEffect(() => {
+    api.audit();
+  }, null /* (2) once, on mount */);
+  return <p>{open ? digest + ' at ' + volume : 'closed'}</p>;
 }`,
-        solution: MINI_SE + `
+        solution: SAVE_API + `
 
-// Save spy. Do not edit.
-function makeApi() {
-  const saved = []; let audits = 0;
-  return {
-    save: (digest, volume) => saved.push(digest + ':' + volume),
-    audit: () => { audits += 1; },
-    saved: saved,
-    audits: () => audits,
-  };
-}
-
-function makeSettings(api) {
-  return function Settings() {
-    const [digest, setDigest] = useState('off');
-    const [volume, setVolume] = useState(2);
-    const [open, setOpen] = useState(false);
-    useEffect(() => {
-      api.save(digest, volume);
-    }, [digest, volume]);
-    useEffect(() => {
-      api.audit();
-    }, []);
-    return { open: open, setDigest: setDigest, setVolume: setVolume, setOpen: setOpen };
-  };
+function Settings({ api, digest, volume, open }) {
+  React.useEffect(() => {
+    api.save(digest, volume);
+  }, [digest, volume]);
+  React.useEffect(() => {
+    api.audit();
+  }, []);
+  return <p>{open ? digest + ' at ' + volume : 'closed'}</p>;
 }`,
         tests: [
-          T('saves and audits once on mount', "const api = makeApi(); render(makeSettings(api)); assertDeepEqual(api.saved, ['off:2']); assertEqual(api.audits(), 1, 'audit calls');"),
-          T('toggling the panel does not save again', "const api = makeApi(); const r = render(makeSettings(api)); r.act(() => r.output().setOpen(true)); r.act(() => r.output().setOpen(false)); assertEqual(api.saved.length, 1, 'save calls');"),
-          T('changing digest saves the new pair', "const api = makeApi(); const r = render(makeSettings(api)); r.act(() => r.output().setDigest('daily')); assertDeepEqual(api.saved, ['off:2', 'daily:2']);"),
-          T('changing volume saves the new pair', "const api = makeApi(); const r = render(makeSettings(api)); r.act(() => r.output().setVolume(5)); assertDeepEqual(api.saved, ['off:2', 'off:5']);"),
-          T('the audit never repeats', "const api = makeApi(); const r = render(makeSettings(api)); r.act(() => r.output().setDigest('daily')); r.act(() => r.output().setOpen(true)); assertEqual(api.audits(), 1, 'audit calls');"),
+          T('saves and audits once on mount', "const api = makeApi(); mountSettings(api); assertDeepEqual(api.saved, ['off:2']); assertEqual(api.audits(), 1, 'audit calls');"),
+          T('toggling the panel does not save again', "const api = makeApi(); const s = mountSettings(api); await s.send({ open: true }); await s.send({ open: false }); assertEqual(api.saved.length, 1, 'save calls');"),
+          T('changing digest saves the new pair', "const api = makeApi(); const s = mountSettings(api); await s.send({ digest: 'daily' }); assertDeepEqual(api.saved, ['off:2', 'daily:2']);"),
+          T('changing volume saves the new pair', "const api = makeApi(); const s = mountSettings(api); await s.send({ volume: 5 }); assertDeepEqual(api.saved, ['off:2', 'off:5']);"),
+          T('the audit never repeats', "const api = makeApi(); const s = mountSettings(api); await s.send({ digest: 'daily' }); await s.send({ open: true }); assertEqual(api.audits(), 1, 'audit calls');"),
         ],
         hints: [
           H('Nudge', ["Read each effect body: what does it read? A deps array answers exactly that question. `null` here means no array at all — every render."]),
           H('Approach', ["(1) reads `digest` and `volume`, so list both — either alone goes stale when the other changes. (2) reads nothing that changes: the empty array pins it to mount."]),
           H('Solution', ["Deps mirror reads: `[digest, volume]` for the save, `[]` for the one-shot audit."],
-            `useEffect(() => {
+            `React.useEffect(() => {
   api.save(digest, volume);
 }, [digest, volume]);
-useEffect(() => {
+React.useEffect(() => {
   api.audit();
 }, []);`),
         ],
@@ -726,7 +735,7 @@ useEffect(() => {
           code: `const same = (a, b) => a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
 let prev = null, runs = 0;
 
-for (let render = 0; render < 3; render++) {
+for (let pass = 0; pass < 3; pass++) {
   const config = { id: 1 }; // fresh literal, identical contents
   const deps = [config];
   if (!prev || !same(deps, prev)) runs += 1;
@@ -740,8 +749,8 @@ console.log('effect runs:', runs);`,
 const stash = { id: 0 };
 let prev = null, runs = 0;
 
-for (let render = 0; render < 3; render++) {
-  stash.id = render; // same object, genuinely different contents
+for (let pass = 0; pass < 3; pass++) {
+  stash.id = pass; // same object, genuinely different contents
   const deps = [stash];
   if (!prev || !same(deps, prev)) runs += 1;
   prev = deps;
@@ -769,51 +778,44 @@ useEffect(() => { load(config); }, [config]);      // a literal: new every rende
         ],
       },
       {
-        key: 'r-deps.v4', kind: 'write', kindLabel: 'implement', title: 'Write: a watcher that fetches only when it should', fileLabel: 'watcher.js',
+        key: 'r-deps.v4', kind: 'write', kindLabel: 'implement', title: 'Write: a watcher that fetches only when it should', fileLabel: 'watcher.jsx',
+        version: 2,
         paras: P([
-          "Implement the component returned by `makeWatcher(log)`. It holds two pieces of state — `id` starting at `'a'` and an unrelated `n` starting at 0 — and returns `{ id, n, setId, setN }`.",
-          "An effect must push `'fetch ' + id` onto `log` when the component mounts and every time `id` changes. Bumping `n` must not refetch, and setting `id` to the value it already holds must not refetch either.",
+          "Implement `Watcher`. Its parent hands it a `log`, an `id` starting at `'a'`, and an unrelated `n` starting at 0, and re-renders it with those props patched whenever any of them moves.",
+          "An effect must push `'fetch ' + id` onto `log` when the component mounts and every time `id` changes. A new `n` must not refetch, and a re-render handing over the `id` it already had must not refetch either.",
           "`query` is rebuilt in the render body on purpose. It is there to be the wrong answer.",
         ]),
-        stub: MINI_SE + `
+        stub: WATCH_MOUNT + `
 
-function makeWatcher(log) {
-  return function Watcher() {
-    const [id, setId] = useState('a');
-    const [n, setN] = useState(0);
-    const query = { id: id }; // fresh object every render
-    useEffect(() => {
-      log.push('fetch ' + query.id);
-    }, [query]);
-    return { id: id, n: n, setId: setId, setN: setN };
-  };
+function Watcher({ log, id, n }) {
+  const query = { id }; // fresh object every render
+  React.useEffect(() => {
+    log.push('fetch ' + query.id);
+  }, [query]);
+  return <p>watching {query.id}, n = {n}</p>;
 }`,
-        solution: MINI_SE + `
+        solution: WATCH_MOUNT + `
 
-function makeWatcher(log) {
-  return function Watcher() {
-    const [id, setId] = useState('a');
-    const [n, setN] = useState(0);
-    const query = { id: id };
-    useEffect(() => {
-      log.push('fetch ' + query.id);
-    }, [id]);
-    return { id: id, n: n, setId: setId, setN: setN };
-  };
+function Watcher({ log, id, n }) {
+  const query = { id };
+  React.useEffect(() => {
+    log.push('fetch ' + query.id);
+  }, [id]);
+  return <p>watching {query.id}, n = {n}</p>;
 }`,
         tests: [
-          T('mount fetches once', "const log = []; render(makeWatcher(log)); assertDeepEqual(log, ['fetch a']);"),
-          T('changing the id refetches', "const log = []; const r = render(makeWatcher(log)); r.act(() => r.output().setId('b')); assertDeepEqual(log, ['fetch a', 'fetch b']);"),
-          T('bumping unrelated state does not refetch', "const log = []; const r = render(makeWatcher(log)); r.act(() => r.output().setN(1)); r.act(() => r.output().setN(2)); assertDeepEqual(log, ['fetch a']);"),
-          T('setting the same id does not refetch', "const log = []; const r = render(makeWatcher(log)); r.act(() => r.output().setId('a')); assertDeepEqual(log, ['fetch a']);"),
-          T('a plain re-render does not refetch', "const log = []; const r = render(makeWatcher(log)); r.rerender(); r.rerender(); assertDeepEqual(log, ['fetch a']);"),
-          T('several id changes each fetch once', "const log = []; const r = render(makeWatcher(log)); r.act(() => r.output().setId('b')); r.act(() => r.output().setN(1)); r.act(() => r.output().setId('c')); assertDeepEqual(log, ['fetch a', 'fetch b', 'fetch c']);"),
+          T('mount fetches once', "const log = []; mountWatcher(log); assertDeepEqual(log, ['fetch a']);"),
+          T('changing the id refetches', "const log = []; const w = mountWatcher(log); await w.send({ id: 'b' }); assertDeepEqual(log, ['fetch a', 'fetch b']);"),
+          T('a new n does not refetch', "const log = []; const w = mountWatcher(log); await w.send({ n: 1 }); await w.send({ n: 2 }); assertDeepEqual(log, ['fetch a']);"),
+          T('the same id again does not refetch', "const log = []; const w = mountWatcher(log); await w.send({ id: 'a' }); assertDeepEqual(log, ['fetch a']);"),
+          T('a re-render that changed nothing does not refetch', "const log = []; const w = mountWatcher(log); await w.send({}); await w.send({}); assertDeepEqual(log, ['fetch a']);"),
+          T('several id changes each fetch once', "const log = []; const w = mountWatcher(log); await w.send({ id: 'b' }); await w.send({ n: 1 }); await w.send({ id: 'c' }); assertDeepEqual(log, ['fetch a', 'fetch b', 'fetch c']);"),
         ],
         hints: [
           H('Nudge', ["The effect body can read whatever it likes. The deps array is a separate decision — it is the re-run policy, not a list of everything the body touches."]),
-          H('Approach', ["`query` is allocated fresh every render, so `[query]` fails `Object.is` every time and the effect fires on every render. Depend on the primitive that actually decides the fetch: `[id]`. A string compares by value, so an unchanged id is a match and a bump to `n` is invisible."]),
+          H('Approach', ["`query` is allocated fresh every render, so `[query]` fails `Object.is` every time and the effect fires on every render. Depend on the primitive that actually decides the fetch: `[id]`. A string compares by value, so an unchanged id is a match and a new `n` is invisible."]),
           H('Solution', ["One slot changes. Leave `query` alone in the body if you like it there — what it must not be is the dependency."],
-            `useEffect(() => {
+            `React.useEffect(() => {
   log.push('fetch ' + query.id);
 }, [id]);`),
         ],
@@ -821,18 +823,14 @@ function makeWatcher(log) {
           "If `query` has to stay an object — because something downstream wants the whole thing — the fix is to give it a stable identity instead of removing it from the deps. `useMemo(() => ({ id }), [id])` rebuilds the object only when `id` changes, so `[query]` becomes a correct dependency rather than a broken one, and the effect fires exactly when it should.",
           "Choose between them on what the object is for. If nothing but the effect reads `query`, depending on `[id]` is simpler and has one less moving part — the memo is ceremony around a value you didn't need to preserve. If `query` is passed to a memoized child or into another hook's deps, its identity is already load-bearing and the memo is what you wanted anyway.",
           "What both versions reject is the shortcut of leaving `[query]` alone and adding a guard inside the effect body to bail out when the id hasn't changed. That trades a re-run you can see in the deps array for a comparison buried in the body, and it still runs every render — it just does nothing loudly instead of quietly.",
-        ], MINI_SME + `
+        ], WATCH_MOUNT + `
 
-function makeWatcher(log) {
-  return function Watcher() {
-    const [id, setId] = useState('a');
-    const [n, setN] = useState(0);
-    const query = useMemo(() => ({ id: id }), [id]); // identity earned
-    useEffect(() => {
-      log.push('fetch ' + query.id);
-    }, [query]);
-    return { id: id, n: n, setId: setId, setN: setN };
-  };
+function Watcher({ log, id, n }) {
+  const query = React.useMemo(() => ({ id }), [id]); // identity earned
+  React.useEffect(() => {
+    log.push('fetch ' + query.id);
+  }, [query]);
+  return <p>watching {query.id}, n = {n}</p>;
 }`),
       },
     ],
