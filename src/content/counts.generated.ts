@@ -5,47 +5,75 @@
 
 export const CONTENT_COUNTS = {
   "contentVersion": 2,
-  "concepts": 23,
+  "concepts": 27,
   "tracks": 4,
-  "items": 102,
-  "variants": 79,
-  "predicts": 53,
+  "items": 131,
+  "variants": 104,
+  "predicts": 39,
   "variantsPerConcept": {
-    "min": 3,
-    "max": 5
+    "min": 2,
+    "max": 6
   },
   "perTrack": [
     {
       "id": "js",
       "label": "JavaScript",
-      "concepts": 6,
-      "items": 26,
-      "variants": 20,
-      "predicts": 13
+      "concepts": 7,
+      "items": 33,
+      "variants": 26,
+      "predicts": 10,
+      "mix": {
+        "predict": 9,
+        "fix": 8,
+        "implement": 8,
+        "compare": 5,
+        "cumulative": 3
+      }
     },
     {
       "id": "react",
       "label": "React",
-      "concepts": 6,
-      "items": 26,
-      "variants": 20,
-      "predicts": 14
+      "concepts": 7,
+      "items": 33,
+      "variants": 26,
+      "predicts": 10,
+      "mix": {
+        "predict": 9,
+        "fix": 8,
+        "implement": 8,
+        "compare": 5,
+        "cumulative": 3
+      }
     },
     {
       "id": "vue",
       "label": "Vue",
-      "concepts": 6,
-      "items": 26,
-      "variants": 20,
-      "predicts": 14
+      "concepts": 7,
+      "items": 34,
+      "variants": 27,
+      "predicts": 10,
+      "mix": {
+        "predict": 9,
+        "fix": 10,
+        "implement": 7,
+        "compare": 5,
+        "cumulative": 3
+      }
     },
     {
       "id": "ts",
       "label": "TypeScript",
-      "concepts": 5,
-      "items": 24,
-      "variants": 19,
-      "predicts": 12
+      "concepts": 6,
+      "items": 31,
+      "variants": 25,
+      "predicts": 9,
+      "mix": {
+        "predict": 8,
+        "fix": 8,
+        "implement": 7,
+        "compare": 5,
+        "cumulative": 3
+      }
     }
   ]
 } as const;

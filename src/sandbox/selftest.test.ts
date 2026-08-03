@@ -65,6 +65,28 @@ describe("content selfTest", () => {
           const got = (r.logs || []).map(norm).filter(Boolean);
           expect(got).toEqual(itm.expected.map(norm));
         });
+      } else if (itm.kind === "compare") {
+        // A compare item's claims must be real: both sides execute, and error
+        // presence matches the side's `throws` declaration (on the typescript
+        // runtime "errors" includes failing to compile). The answer key is
+        // structural: exactly one correct option among at least three, unique
+        // ids, and an explanation that actually says something.
+        it(`${itm.key}: sides behave as declared, answer key well-formed`, async () => {
+          for (const side of [itm.a, itm.b]) {
+            // no fileName for the same reason predicts pass none: a side is a
+            // read-only pane, not the learner's file
+            const r = await runtime.execute(side.code, { mode: "exec", ts: itm.ts });
+            const errored = !!r.error || !!r.timeout;
+            expect(
+              errored,
+              `${itm.key} "${side.label}": ${side.throws ? "declared throws but ran clean" : `expected clean, got ${r.error ?? "timeout"}`}`,
+            ).toBe(!!side.throws);
+          }
+          expect(itm.options.length, "at least three options").toBeGreaterThanOrEqual(3);
+          expect(new Set(itm.options.map((o) => o.id)).size).toBe(itm.options.length);
+          expect(itm.options.filter((o) => o.correct).length, "exactly one correct option").toBe(1);
+          expect(itm.explain.paras.length).toBeGreaterThan(0);
+        });
       } else {
         it(`${itm.key}: solution passes, stub fails`, async () => {
           const grade = (code: string) =>
@@ -76,6 +98,18 @@ describe("content selfTest", () => {
 
           const stub = await grade(itm.stub);
           expect(stub.results!.filter((t) => !t.pass).length).toBeGreaterThan(0);
+
+          // A debrief's code claims to be an expert solution — hold it to the
+          // same standard as the authored one: the full suite, green.
+          if (itm.debrief?.code) {
+            const expert = await grade(itm.debrief.code);
+            const bad = (expert.results || []).filter((t) => !t.pass);
+            expect(
+              bad,
+              `debrief code must pass: ${bad.map((t) => t.name).join(", ")}`,
+            ).toEqual([]);
+            expect(expert.results && expert.results.length).toBeTruthy();
+          }
         });
       }
     }

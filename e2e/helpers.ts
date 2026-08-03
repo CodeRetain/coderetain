@@ -3,7 +3,8 @@ import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { CONCEPTS } from "../src/content/concepts";
 import { recommendedNext } from "../src/engine/session";
 import { conceptRoute, pathFor } from "../src/router/routes";
-import type { Concept, EditorItem, MemoryState, PredictItem } from "../src/types";
+import { isEditorItem } from "../src/types";
+import type { CompareItem, Concept, EditorItem, MemoryState, PredictItem } from "../src/types";
 
 /** The one localStorage key the whole app persists its snapshot under. */
 export const STORAGE_KEY = "coderetain-v1";
@@ -25,13 +26,35 @@ export function editorItemByKey(key: string): EditorItem {
   for (const c of CONCEPTS) {
     for (const it of [c.intro, ...c.variants]) {
       if (it.key === key) {
-        if (it.kind === "predict")
-          throw new Error(`item '${key}' is a predict, not an editor item`);
+        if (!isEditorItem(it))
+          throw new Error(`item '${key}' is a ${it.kind}, not an editor item`);
         return it;
       }
     }
   }
   throw new Error(`no item '${key}' in the registry`);
+}
+
+/** Compare item (has two sides and an answer key) by its item key. */
+export function compareItemByKey(key: string): CompareItem {
+  for (const c of CONCEPTS) {
+    for (const it of [c.intro, ...c.variants]) {
+      if (it.key === key) {
+        if (it.kind !== "compare") throw new Error(`item '${key}' is not a compare`);
+        return it;
+      }
+    }
+  }
+  throw new Error(`no item '${key}' in the registry`);
+}
+
+/** The index a review must serve to reach `key` among its concept's variants. */
+export function variantIndexOf(key: string): { conceptId: string; index: number } {
+  for (const c of CONCEPTS) {
+    const index = c.variants.findIndex((v) => v.key === key);
+    if (index >= 0) return { conceptId: c.id, index };
+  }
+  throw new Error(`no variant '${key}' in the registry`);
 }
 
 /** A concept's canonical URL path, from the router rather than a copy of it. */

@@ -1,4 +1,4 @@
-import type { Concept, TrackId } from "../src/types";
+import type { Concept, Item, TrackId } from "../src/types";
 import type { TrackMeta } from "../src/content/concepts";
 
 // Pure derivation of every count the copy states, from the content registry.
@@ -6,6 +6,35 @@ import type { TrackMeta } from "../src/content/concepts";
 // and docs/counts.generated.md; src/content/counts.generated.test.ts recomputes
 // them and fails when either artifact is stale. Nothing else in the repo is
 // allowed to hand-write an item count.
+
+/** The pedagogical taxonomy the item mix is balanced over. Mechanical kinds
+ * fold into five buckets: fix and debug are both bug-hunting, write and cloze
+ * are both producing code, and every item of a checkpoint concept counts as
+ * cumulative whatever its mechanics — the point of a checkpoint item is which
+ * concepts it spans, not which pane it opens. */
+export type MixBucket = "predict" | "fix" | "implement" | "compare" | "cumulative";
+
+export const MIX_BUCKETS: MixBucket[] = ["predict", "fix", "implement", "compare", "cumulative"];
+
+/** The curriculum's target distribution. Enforced per track, with tolerance
+ * bands, by src/content/meta.test.ts. */
+export const TARGET_MIX: Record<MixBucket, number> = {
+  predict: 0.25,
+  fix: 0.25,
+  implement: 0.25,
+  compare: 0.15,
+  cumulative: 0.1,
+};
+
+export const mixBucket = (c: Concept, it: Item): MixBucket => {
+  if (c.checkpoint) return "cumulative";
+  if (it.kind === "predict") return "predict";
+  if (it.kind === "compare") return "compare";
+  if (it.kind === "fix" || it.kind === "debug") return "fix";
+  return "implement";
+};
+
+export type MixCounts = Record<MixBucket, number>;
 
 export interface TrackCounts {
   id: TrackId;
@@ -17,6 +46,8 @@ export interface TrackCounts {
   variants: number;
   /** predict-the-output items, intros included */
   predicts: number;
+  /** the item mix over MIX_BUCKETS, intros included */
+  mix: MixCounts;
 }
 
 export interface ContentCounts {
@@ -38,14 +69,17 @@ export function computeCounts(
 ): ContentCounts {
   const perTrack: TrackCounts[] = tracks.map((t) => {
     const list = concepts.filter((c) => c.track === t.id);
-    const items = list.flatMap((c) => [c.intro, ...c.variants]);
+    const items = list.flatMap((c) => [c.intro, ...c.variants].map((it) => ({ c, it })));
+    const mix: MixCounts = { predict: 0, fix: 0, implement: 0, compare: 0, cumulative: 0 };
+    for (const { c, it } of items) mix[mixBucket(c, it)] += 1;
     return {
       id: t.id,
       label: t.label,
       concepts: list.length,
       items: items.length,
       variants: items.length - list.length,
-      predicts: items.filter((i) => i.kind === "predict").length,
+      predicts: items.filter(({ it }) => it.kind === "predict").length,
+      mix,
     };
   });
   const sum = (f: (t: TrackCounts) => number) => perTrack.reduce((n, t) => n + f(t), 0);
@@ -83,6 +117,9 @@ export function renderCountsTs(c: ContentCounts): string {
 export function renderCountsMd(c: ContentCounts): string {
   const row = (t: TrackCounts) =>
     `| ${t.label} | ${t.concepts} | ${t.items} | ${t.variants} | ${t.predicts} |`;
+  const pct = (n: number, of: number) => `${((100 * n) / of).toFixed(1)}%`;
+  const mixRow = (t: TrackCounts) =>
+    `| ${t.label} | ${MIX_BUCKETS.map((b) => `${t.mix[b]} (${pct(t.mix[b], t.items)})`).join(" | ")} |`;
   return [
     `<!-- ${HEADER} ${REGEN} -->`,
     "",
@@ -92,6 +129,15 @@ export function renderCountsMd(c: ContentCounts): string {
     `| **Total** | **${c.concepts}** | **${c.items}** | **${c.variants}** | **${c.predicts}** |`,
     "",
     `Each concept is a lesson, one intro challenge, and ${c.variantsPerConcept.min}–${c.variantsPerConcept.max} review variants. Content version ${c.contentVersion}.`,
+    "",
+    "## Item mix",
+    "",
+    `Target ${MIX_BUCKETS.map((b) => `${Math.round(TARGET_MIX[b] * 100)}% ${b}`).join(" / ")},`,
+    "held per track inside the tolerance bands src/content/meta.test.ts enforces.",
+    "",
+    `| Track | ${MIX_BUCKETS.join(" | ")} |`,
+    `| --- | ${MIX_BUCKETS.map(() => "---:").join(" | ")} |`,
+    ...c.perTrack.map(mixRow),
     "",
   ].join("\n");
 }

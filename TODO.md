@@ -89,6 +89,7 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       abandoned run into a second challenge, not home: escaping home already
       dropped the result before the fix, so a spec that only escapes home
       passes against the defect
+<<<<<<< HEAD
 - [x] real `react` and `vue` runtime adapters behind the RuntimeAdapter
       protocol — the published packages (real reconciler, real hooks, real
       `@vue/reactivity` and scheduler, real `@vue/compiler-dom` templates) in a
@@ -113,6 +114,12 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
 - [ ] `dom` runtime — a harness page with a real DOM, for the vanilla DOM,
       CSS and a11y exercises a worker genuinely cannot host
 - [ ] item-mix rebalance toward 25% predict / 25% fix / 25% implement /
+=======
+- [ ] real React/Vue runtime adapters (`dom`, `react`, `vue`) behind the
+      RuntimeAdapter protocol — iframe/real-package grading for production-facing
+      exercises; keep plain-JS models for demonstrations only
+- [x] item-mix rebalance toward 25% predict / 25% fix / 25% implement /
+>>>>>>> main
       15% compare-explain / 10% cumulative; add cumulative mixed-concept
       checkpoints; post-pass "compare with an expert solution" debrief
 - [x] recommended daily session (due reviews first, then one new concept) +

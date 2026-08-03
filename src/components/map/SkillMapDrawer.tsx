@@ -76,7 +76,7 @@ export function SkillMapDrawer() {
               : "";
           return (
             <div key={c.id}>
-              <button className="hmapnode" onClick={() => store.openLesson(c.id)} title={c.title + (started ? ` — stability ${f1(m.stability)}d, next ${fdate(m.dueAt ?? 0)}` : " — not started")} style={st("position:relative;display:flex;align-items:flex-start;gap:14px;width:100%;text-align:left;background:transparent;border:1px solid transparent;border-radius:10px;padding:10px")}>
+              <button data-testid={`map-node-${c.id}`} className="hmapnode" onClick={() => store.openLesson(c.id)} title={c.title + (started ? ` — stability ${f1(m.stability)}d, next ${fdate(m.dueAt ?? 0)}` : " — not started")} style={st("position:relative;display:flex;align-items:flex-start;gap:14px;width:100%;text-align:left;background:transparent;border:1px solid transparent;border-radius:10px;padding:10px")}>
                 <StabilityRing color={STATUS_COLOR[status]} p={p} />
                 <span style={st("display:flex;flex-direction:column;gap:3px;min-width:0")}>
                   <span style={st("display:flex;align-items:center;gap:8px;flex-wrap:wrap")}>

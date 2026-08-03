@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { CONCEPTS, CONTENT_VERSION, draftKeyAt, itemVersion } from "./concepts";
+import { CONCEPTS, CONTENT_VERSION, TRACKS, draftKeyAt, itemVersion } from "./concepts";
+import { MIX_BUCKETS, TARGET_MIX, mixBucket, type MixBucket } from "../../scripts/counts-lib";
 import { RUNTIME_BUDGET_MS } from "../sandbox/runtime";
 
 // The metadata layer is content too: prerequisites must resolve, stay inside
@@ -62,4 +63,43 @@ describe("concept metadata", () => {
     };
     for (const c of CONCEPTS) visit(c.id, []);
   });
+});
+
+// The item mix is curriculum, not accident: every track holds the target
+// distribution inside explicit tolerance bands, so an authoring session that
+// piles onto one bucket fails here instead of quietly skewing what practice
+// feels like. Widen a band only as a named decision, never to make a diff fit.
+describe("item mix", () => {
+  const TOLERANCE: Record<MixBucket, number> = {
+    predict: 0.05,
+    fix: 0.05,
+    implement: 0.05,
+    compare: 0.03,
+    cumulative: 0.03,
+  };
+
+  for (const t of TRACKS) {
+    it(`${t.id}: every bucket inside its band`, () => {
+      const list = CONCEPTS.filter((c) => c.track === t.id);
+      const pairs = list.flatMap((c) => [c.intro, ...c.variants].map((it) => ({ c, it })));
+      const mix: Record<MixBucket, number> = { predict: 0, fix: 0, implement: 0, compare: 0, cumulative: 0 };
+      for (const { c, it } of pairs) mix[mixBucket(c, it)] += 1;
+      for (const b of MIX_BUCKETS) {
+        const share = mix[b] / pairs.length;
+        const lo = TARGET_MIX[b] - TOLERANCE[b];
+        const hi = TARGET_MIX[b] + TOLERANCE[b];
+        expect(
+          share,
+          `${t.id} ${b}: ${mix[b]}/${pairs.length} = ${(share * 100).toFixed(1)}% outside ${lo * 100}–${hi * 100}%`,
+        ).toBeGreaterThanOrEqual(lo);
+        expect(share, `${t.id} ${b} over target band`).toBeLessThanOrEqual(hi);
+      }
+    });
+
+    it(`${t.id}: exactly one checkpoint, gated by at least two prerequisites`, () => {
+      const cps = CONCEPTS.filter((c) => c.track === t.id && c.checkpoint);
+      expect(cps.length).toBe(1);
+      expect(cps[0].meta.prerequisites.length).toBeGreaterThanOrEqual(2);
+    });
+  }
 });

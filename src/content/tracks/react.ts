@@ -12,7 +12,7 @@
 // semantics. Migrating them is a per-concept content pass — see TODO.md —
 // and the model is retired with the last of them, not before.
 import type { Concept } from '../../types';
-import { H, L, P, T } from '../parse';
+import { D, H, L, O, P, T } from '../parse';
 
 // One mini-React harness, reused and trimmed per item (each stub embeds only
 // the hooks its scenario touches). Faithful to React for everything the items
@@ -374,46 +374,117 @@ frozen count = 0`),
         ],
       },
       {
-        key: 'r-stale.v4', kind: 'predict', kindLabel: 'predict output', title: 'Predict: replace vs transform, frozen either way', fileLabel: 'read-only',
+        key: 'r-stale.v4', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: what a frozen callback can still get right', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
-          "Both `tickA` and `tickB` are created once, by a `[]` effect, and never replaced — both are stale closures. One of them still gets the right answer.",
+          "React stripped out, so the mechanic is the only thing left. In both versions `tick` is created once — a mount callback that closes over `count` as it stood at that moment — and the queue is folded once at the end, exactly as a render does it.",
+          "The single difference is what `tick` puts in the queue. Read both, then commit to the one claim that holds.",
         ]),
-        version: 2,
-        code: `let tickA, tickB;
+        a: {
+          label: 'version A — setCount(count + 1), modeled',
+          code: `let count = 0;
+const queue = [];
+const setCount = (u) => queue.push(u);
 
-function DualCounter() {
-  const [a, setA] = React.useState(0);
-  const [b, setB] = React.useState(0);
-  React.useEffect(() => {
-    tickA = () => setA(a + 1); // stale closure: a is 0 in here, forever
-  }, []);
-  React.useEffect(() => {
-    tickB = () => setB((x) => x + 1); // updater: reads the live value at apply time
-  }, []);
-  return <p>a = {a}, b = {b}</p>;
-}
+// created once, closing over count as it is now: 0
+const tick = () => setCount(count + 1);
+tick(); tick(); tick();
 
-const r = render(<DualCounter />);
-console.log(r.text());
-await r.act(() => tickA());
-await r.act(() => tickA());
-await r.act(() => tickA());
-console.log(r.text());
-await r.act(() => tickB());
-await r.act(() => tickB());
-await r.act(() => tickB());
-console.log(r.text());`,
-        expected: ['a = 0, b = 0', 'a = 1, b = 0', 'a = 1, b = 3'],
+queue.forEach((u) => { count = typeof u === 'function' ? u(count) : u; });
+console.log('count =', count);`,
+        },
+        b: {
+          label: 'version B — setCount((c) => c + 1), modeled',
+          code: `let count = 0;
+const queue = [];
+const setCount = (u) => queue.push(u);
+
+// created once, in the same stale closure -- but it reads nothing from it
+const tick = () => setCount((c) => c + 1);
+tick(); tick(); tick();
+
+queue.forEach((u) => { count = typeof u === 'function' ? u(count) : u; });
+console.log('count =', count);`,
+        },
+        options: [
+          O('b-composes', "A prints `count = 1` and B prints `count = 3`. Both callbacks are equally stale; only B never reads the frozen value, so its three updates compose instead of overwriting each other.", true),
+          O('same', "Both print `count = 3`. The three calls queue three separate updates either way, and folding a queue of three increments gets to 3 however each one was written."),
+          O('a-fresh', "A prints `count = 3` and B prints `count = 1`. Reading `count` at call time picks up each previous update, while the arrow captures `c` once when it is created."),
+          O('b-fixes-staleness', "B prints `count = 3` because passing a function makes the closure fresh — `tick` now sees the current `count`, which is what fixes the bug."),
+        ],
+        explain: D([
+          "A's `tick` computes `count + 1` **when it is called**, and the `count` it can see is the one its closure captured: `0`, forever. So all three calls push the number `1`. Folding a queue of `[1, 1, 1]` by replacement lands on `1` — three updates, one of them wins, and the other two were the same value anyway.",
+          "B's `tick` pushes a *function*. It never reads the captured `count` at all, so the staleness has nothing to bite on. The fold applies each function to the running result — `0 → 1 → 2 → 3` — and every update contributes.",
+          "The last option is the one worth arguing with, because it reaches the right answer through a false mechanism. The updater does **not** un-stale the closure: `tick` in version B is exactly as frozen as in version A, captured at the same moment, and if you added `console.log(count)` inside it you would still print `0`. What changed is that the next value is now computed by the fold, from the value the fold is holding, rather than by the callback from a value it captured.",
+          "The rule: when the next state depends on the previous state, hand over a function. It is not a style preference and it is not about closures being fresh — it is about moving the read to the only place that knows the current answer.",
+        ], `setCount((c) => c + 1); // the fold supplies c -- staleness has nothing to bite
+setCount(count + 1);    // computed here, from whatever this closure captured`),
         tests: [],
         hints: [
-          H('Nudge', ["`tickA` and `tickB` are both mount closures — same staleness. One of them reads `a` (or `b`) out of that closure to compute the next value; the other does not. Which?"]),
-          H('Approach', ["Every `tickA()` call reads the same frozen `a = 0` and queues `0 + 1`: three replacements, all the same value, so `a` reaches 1 and sticks. Every `tickB()` call queues an updater; React applies it to whatever `b` currently is, so three calls really add three."]),
-          H('Solution', ["The closure is stale either way — only the updater sidesteps reading from it."],
-            `direct value updater, a = 1
-functional updater, b = 3`),
+          H('Nudge', ["Write out what each of the three `tick()` calls actually pushes into `queue`, in both versions. In one of them the three entries are identical."]),
+          H('Approach', ["In A, `count` inside `tick` is the captured `0` on every call, so the queue is `[1, 1, 1]` and the fold replaces three times. In B the queue holds three functions, and the fold applies each one to its running result. Now ask whether the closure itself is any less stale in B."]),
+          H('Solution', ["The claim that holds is the first: A ends at 1, B ends at 3, and both closures are equally stale. B wins by never reading the captured value, not by having a fresher one."]),
         ],
+      },
+      {
+        key: 'r-stale.v5', kind: 'write', kindLabel: 'implement', title: 'Write: a mount callback that keeps working', fileLabel: 'ticker.jsx',
+        version: 2,
+        paras: P([
+          "Implement the component returned by `makeTicker(slot)`. It renders `count: N` starting at 0, and a mount-only effect — deps `[]`, so it runs once and its callback is never replaced — must publish a `tick` function onto `slot`.",
+          "`slot.tick()` has to increment the count every time it is called, no matter how many renders have gone by since the effect ran, and several calls inside one event all have to land.",
+          "This runs on real React. The effect genuinely runs once; you cannot fix this by re-subscribing. The callback it creates has to be right the first time.",
+        ]),
+        stub: `function makeTicker(slot) {
+  return function Ticker() {
+    const [count, setCount] = React.useState(0);
+    React.useEffect(() => {
+      // publish a tick that still works on the hundredth call
+      slot.tick = () => setCount(count + 1);
+    }, []);
+    return <p>count: {count}</p>;
+  };
+}`,
+        solution: `function makeTicker(slot) {
+  return function Ticker() {
+    const [count, setCount] = React.useState(0);
+    React.useEffect(() => {
+      slot.tick = () => setCount((c) => c + 1);
+    }, []);
+    return <p>count: {count}</p>;
+  };
+}`,
+        tests: [
+          T('the effect publishes a tick', "const s = {}; render(makeTicker(s)); assertEqual(typeof s.tick, 'function');"),
+          T('one tick increments', "const s = {}; const r = render(makeTicker(s)); await r.act(() => s.tick()); assertEqual(r.text(), 'count: 1');"),
+          T('ticks keep landing across separate events', "const s = {}; const r = render(makeTicker(s)); await r.act(() => s.tick()); await r.act(() => s.tick()); await r.act(() => s.tick()); assertEqual(r.text(), 'count: 3');"),
+          T('several ticks in one event all land', "const s = {}; const r = render(makeTicker(s)); await r.act(() => { s.tick(); s.tick(); s.tick(); }); assertEqual(r.text(), 'count: 3');"),
+          T('two tickers keep separate counts', "const a = {}, b = {}; const ra = render(makeTicker(a)); const rb = render(makeTicker(b)); await ra.act(() => { a.tick(); a.tick(); }); await rb.act(() => b.tick()); assertEqual(ra.text(), 'count: 2', 'a'); assertEqual(rb.text(), 'count: 1', 'b');"),
+        ],
+        hints: [
+          H('Nudge', ["The effect body runs once, at mount, where `count` is `0`. Anything the published callback reads out of that scope is `0` for the rest of the component's life."]),
+          H('Approach', ["Stop reading `count` in the callback. `setCount((c) => c + 1)` hands the increment to React, which applies it to the value it is currently holding — so the callback needs nothing from its own frozen scope."]),
+          H('Solution', ["One expression changes. The effect still runs exactly once and the closure is still stale; the updater just makes that irrelevant."],
+            `React.useEffect(() => {
+  slot.tick = () => setCount((c) => c + 1);
+}, []);`),
+        ],
+        debrief: D([
+          "The other fix that actually holds keeps a ref pointing at the newest count and lets the published callback read *that* instead of its captured local. A ref is one mutable box that survives every render, so the mount closure captures the box — which never goes stale — rather than the number inside it. This is the shape `useEffectEvent` formalizes.",
+          "It is worth being able to write, and worth reaching for second. The updater says what it means in one expression and keeps the whole increment inside React's fold. The ref version splits the state across two places that have to be kept in sync by hand — note the bare `latest.current = count` in the render body, which is the line that does the syncing and the line a later edit will delete.",
+          "The approach that looks obvious and does **not** pass this suite is worth naming too: changing the deps to `[count]` so the effect republishes a callback closing over the newest value. It fixes ticks across separate events and still fails the same-event tests, because within one event no render has happened yet and every republished callback is still reading the value from before. Three `tick()` calls in one handler queue `[1, 1, 1]` and land on 1. Widening a dependency array cannot make a callback compose with itself.",
+        ], `function makeTicker(slot) {
+  return function Ticker() {
+    const [count, setCount] = React.useState(0);
+    const latest = React.useRef(0);
+    latest.current = count; // keep the box level with the state
+    React.useEffect(() => {
+      slot.tick = () => {
+        latest.current += 1;
+        setCount(latest.current);
+      };
+    }, []);
+    return <p>count: {count}</p>;
+  };
+}`),
       },
     ],
   },
@@ -645,42 +716,124 @@ useEffect(() => {
         ],
       },
       {
-        key: 'r-deps.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: contents never matter, only identity', fileLabel: 'read-only',
+        key: 'r-deps.v3', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: which dep slot ever matches', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "`config` is a fresh object literal, rebuilt inside the component on every render — but its contents never change. `stash` is the mirror image: it is declared once, outside the component, and between renders this script writes into its field in place. That means the dep slot holds the same object every time, even after the contents change. `Object.is` only ever compares the dep slot itself, never what is stored inside it.",
+          "The deps comparison, modeled directly: three renders, one dep slot, and React's actual rule — `Object.is` on each slot against the previous render's. `runs` counts how often the effect would fire.",
+          "The two versions are opposites. A rebuilds an object whose contents never change; B keeps one object and changes its contents every render. Read both, then commit to the one claim that holds.",
         ]),
-        code: MINI_SE + `
+        a: {
+          label: 'version A — deps [config], rebuilt each render',
+          code: `const same = (a, b) => a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
+let prev = null, runs = 0;
 
-const stash = { id: 1 };
-
-function Widget() {
-  const [n, setN] = useState(0);
-  const config = { id: 1 }; // fresh object, same contents, every render
-  useEffect(() => { console.log('fresh literal effect, n =', n); }, [config]);
-  useEffect(() => { console.log('mutated-in-place effect, n =', n); }, [stash]);
-  return { n: n, setN: setN };
+for (let render = 0; render < 3; render++) {
+  const config = { id: 1 }; // fresh literal, identical contents
+  const deps = [config];
+  if (!prev || !same(deps, prev)) runs += 1;
+  prev = deps;
 }
+console.log('effect runs:', runs);`,
+        },
+        b: {
+          label: 'version B — deps [stash], mutated in place',
+          code: `const same = (a, b) => a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
+const stash = { id: 0 };
+let prev = null, runs = 0;
 
-const r = render(Widget);
-stash.id = 2;
-r.act(() => r.output().setN(1));
-stash.id = 3;
-r.act(() => r.output().setN(2));
-console.log('final stash id =', stash.id);`,
-        expected: ['fresh literal effect, n = 0', 'mutated-in-place effect, n = 0', 'fresh literal effect, n = 1', 'fresh literal effect, n = 2', 'final stash id = 3'],
+for (let render = 0; render < 3; render++) {
+  stash.id = render; // same object, genuinely different contents
+  const deps = [stash];
+  if (!prev || !same(deps, prev)) runs += 1;
+  prev = deps;
+}
+console.log('effect runs:', runs);`,
+        },
+        options: [
+          O('a3-b1', "A runs 3 times and B runs once. The comparison is identity per slot, so A's fresh literal never matches despite unchanged contents, and B's single object always matches despite two real content changes.", true),
+          O('a1-b3', "A runs once and B runs 3 times. `{ id: 1 }` is the same value each render so the slot matches, while overwriting `stash.id` is exactly the change a dependency array exists to notice."),
+          O('both3', "Both run 3 times. A fails on identity and B fails on contents, so neither slot can ever match the previous render's."),
+          O('both1', "Both run once. `Object.is` compares dep slots structurally, so an object with the same shape matches in A, and in B the slot is literally the same reference."),
+        ],
+        explain: D([
+          "A dependency array is compared slot by slot with `Object.is`, and `Object.is` on two objects asks one question: are these the same object? Not the same shape, not the same contents — the same one.",
+          "So A re-runs every render. `{ id: 1 }` allocates a new object each time through, and a new object is never `Object.is` to the old one, no matter how identical it looks. That is the everyday version of this bug: an effect that fires constantly because one of its deps is an object literal, an array literal, or an inline arrow built in the render body.",
+          "And B runs exactly once. `stash` is one object for the whole loop; writing `stash.id` changes what is inside it and leaves its identity untouched, so the slot matches on renders 1 and 2 and the effect never fires again. That is the mirror bug, and the nastier one — the data really did change, and React had no way to know, because you never gave it anything that changed.",
+          "The rule this yields: put values in the deps array that change when you want the effect to change. Primitives compare by value and are usually the right thing to depend on (`[stash.id]`, not `[stash]`); objects you build in the render body need `useMemo` to earn a stable identity, or they should not be deps at all.",
+        ], `useEffect(() => { load(stash.id); }, [stash.id]); // a primitive that moves
+useEffect(() => { load(config); }, [config]);      // a literal: new every render`),
         tests: [],
         hints: [
-          H('Nudge', ["`config` is a new object every render, even though `{ id: 1 }` never stops equaling `{ id: 1 }` in the everyday sense. `stash` is the exact same object every render, even after its field is overwritten. Which one can `Object.is(prev, next)` ever call a match?"]),
-          H('Approach', ["Mount runs both effects, hook order. Every later render rebuilds `config` from scratch, so `[config]` fails `Object.is` and re-fires — its contents were never the point. `stash` is one object the whole script through; mutating `stash.id` changes what is inside it but not which object it is, so `[stash]` keeps matching and never re-fires again."]),
-          H('Solution', ["The fresh literal re-fires on every render despite unchanged contents; the stable reference stays silent despite two real content changes — deps compare identity, never contents."],
-            `fresh literal effect, n = 0
-mutated-in-place effect, n = 0
-fresh literal effect, n = 1
-fresh literal effect, n = 2
-final stash id = 3`),
+          H('Nudge', ["Ignore the contents entirely and ask only one question per render: is this dep slot holding the same object the previous render held?"]),
+          H('Approach', ["In A, `const config = { id: 1 }` allocates a new object every pass, so `Object.is(config, prevConfig)` is `false` on every comparison. In B there is one `stash` for the whole loop, so `Object.is(stash, stash)` is `true` every time — the `stash.id` writes are invisible to the comparison. Count the increments."]),
+          H('Solution', ["The claim that holds is that A runs 3 times and B runs once. Identity is the whole comparison: unchanged contents don't buy a match, and changed contents don't cost one."]),
         ],
+      },
+      {
+        key: 'r-deps.v4', kind: 'write', kindLabel: 'implement', title: 'Write: a watcher that fetches only when it should', fileLabel: 'watcher.js',
+        paras: P([
+          "Implement the component returned by `makeWatcher(log)`. It holds two pieces of state — `id` starting at `'a'` and an unrelated `n` starting at 0 — and returns `{ id, n, setId, setN }`.",
+          "An effect must push `'fetch ' + id` onto `log` when the component mounts and every time `id` changes. Bumping `n` must not refetch, and setting `id` to the value it already holds must not refetch either.",
+          "`query` is rebuilt in the render body on purpose. It is there to be the wrong answer.",
+        ]),
+        stub: MINI_SE + `
+
+function makeWatcher(log) {
+  return function Watcher() {
+    const [id, setId] = useState('a');
+    const [n, setN] = useState(0);
+    const query = { id: id }; // fresh object every render
+    useEffect(() => {
+      log.push('fetch ' + query.id);
+    }, [query]);
+    return { id: id, n: n, setId: setId, setN: setN };
+  };
+}`,
+        solution: MINI_SE + `
+
+function makeWatcher(log) {
+  return function Watcher() {
+    const [id, setId] = useState('a');
+    const [n, setN] = useState(0);
+    const query = { id: id };
+    useEffect(() => {
+      log.push('fetch ' + query.id);
+    }, [id]);
+    return { id: id, n: n, setId: setId, setN: setN };
+  };
+}`,
+        tests: [
+          T('mount fetches once', "const log = []; render(makeWatcher(log)); assertDeepEqual(log, ['fetch a']);"),
+          T('changing the id refetches', "const log = []; const r = render(makeWatcher(log)); r.act(() => r.output().setId('b')); assertDeepEqual(log, ['fetch a', 'fetch b']);"),
+          T('bumping unrelated state does not refetch', "const log = []; const r = render(makeWatcher(log)); r.act(() => r.output().setN(1)); r.act(() => r.output().setN(2)); assertDeepEqual(log, ['fetch a']);"),
+          T('setting the same id does not refetch', "const log = []; const r = render(makeWatcher(log)); r.act(() => r.output().setId('a')); assertDeepEqual(log, ['fetch a']);"),
+          T('a plain re-render does not refetch', "const log = []; const r = render(makeWatcher(log)); r.rerender(); r.rerender(); assertDeepEqual(log, ['fetch a']);"),
+          T('several id changes each fetch once', "const log = []; const r = render(makeWatcher(log)); r.act(() => r.output().setId('b')); r.act(() => r.output().setN(1)); r.act(() => r.output().setId('c')); assertDeepEqual(log, ['fetch a', 'fetch b', 'fetch c']);"),
+        ],
+        hints: [
+          H('Nudge', ["The effect body can read whatever it likes. The deps array is a separate decision — it is the re-run policy, not a list of everything the body touches."]),
+          H('Approach', ["`query` is allocated fresh every render, so `[query]` fails `Object.is` every time and the effect fires on every render. Depend on the primitive that actually decides the fetch: `[id]`. A string compares by value, so an unchanged id is a match and a bump to `n` is invisible."]),
+          H('Solution', ["One slot changes. Leave `query` alone in the body if you like it there — what it must not be is the dependency."],
+            `useEffect(() => {
+  log.push('fetch ' + query.id);
+}, [id]);`),
+        ],
+        debrief: D([
+          "If `query` has to stay an object — because something downstream wants the whole thing — the fix is to give it a stable identity instead of removing it from the deps. `useMemo(() => ({ id }), [id])` rebuilds the object only when `id` changes, so `[query]` becomes a correct dependency rather than a broken one, and the effect fires exactly when it should.",
+          "Choose between them on what the object is for. If nothing but the effect reads `query`, depending on `[id]` is simpler and has one less moving part — the memo is ceremony around a value you didn't need to preserve. If `query` is passed to a memoized child or into another hook's deps, its identity is already load-bearing and the memo is what you wanted anyway.",
+          "What both versions reject is the shortcut of leaving `[query]` alone and adding a guard inside the effect body to bail out when the id hasn't changed. That trades a re-run you can see in the deps array for a comparison buried in the body, and it still runs every render — it just does nothing loudly instead of quietly.",
+        ], MINI_SME + `
+
+function makeWatcher(log) {
+  return function Watcher() {
+    const [id, setId] = useState('a');
+    const [n, setN] = useState(0);
+    const query = useMemo(() => ({ id: id }), [id]); // identity earned
+    useEffect(() => {
+      log.push('fetch ' + query.id);
+    }, [query]);
+    return { id: id, n: n, setId: setId, setN: setN };
+  };
+}`),
       },
     ],
   },
@@ -931,40 +1084,60 @@ after one event, a = 1 b = 3`),
         ],
       },
       {
-        key: 'r-batch.v4', kind: 'predict', kindLabel: 'predict output', title: 'Predict: a handler render vs a queued timeout', fileLabel: 'read-only',
+        key: 'r-batch.v4', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: one flush or three', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
-          "This mini React only re-renders inside `act`'s callback or on an explicit `rerender()` call — nothing else pumps it. Track which `setN` call sits inside one of those, and which is just sitting in the queue, waiting.",
-          "Real React 18 does not share that limitation: automatic batching flushes the timeout's queued update on its own, no explicit `rerender()` needed. Waiting on `rerender()` here is a harness artifact — this mini React has no scheduler of its own to do that flush for you.",
+          "Batching on its own, with React stripped out. The same three `setCount(count + 1)` calls, written the same way, computed from the same live `count` — the only difference is where the fold happens.",
+          "Read both, then commit to the one claim that holds. Note that neither version uses an updater; that variable is deliberately held still.",
         ]),
-        code: MINI_S + `
+        a: {
+          label: 'version A — one event, one flush',
+          code: `let count = 0;
+const queue = [];
+const setCount = (u) => queue.push(u);
+const flush = () => {
+  queue.forEach((u) => { count = typeof u === 'function' ? u(count) : u; });
+  queue.length = 0;
+};
 
-const stats = { renders: 0 };
-function Timer() {
-  stats.renders += 1;
-  const [n, setN] = useState(0);
-  return { n: n, setN: setN };
-}
+// one handler: three calls, then the render
+setCount(count + 1); setCount(count + 1); setCount(count + 1);
+flush();
+console.log('count =', count);`,
+        },
+        b: {
+          label: 'version B — three events, three flushes',
+          code: `let count = 0;
+const queue = [];
+const setCount = (u) => queue.push(u);
+const flush = () => {
+  queue.forEach((u) => { count = typeof u === 'function' ? u(count) : u; });
+  queue.length = 0;
+};
 
-const r = render(Timer);
-r.act(() => { r.output().setN(r.output().n + 1); }); // inside the handler: act flushes it
-console.log('renders after the handler event:', stats.renders);
-
-setTimeout(() => { r.output().setN(r.output().n + 1); }, 2); // queued from outside any handler
-await new Promise((res) => setTimeout(res, 15));
-console.log('renders right after the timeout fires:', stats.renders);
-r.rerender();
-console.log('renders after the next rerender:', stats.renders);`,
-        expected: ['renders after the handler event: 2', 'renders right after the timeout fires: 2', 'renders after the next rerender: 3'],
+// three separate events, each rendering before the next
+setCount(count + 1); flush();
+setCount(count + 1); flush();
+setCount(count + 1); flush();
+console.log('count =', count);`,
+        },
+        options: [
+          O('a1-b3', "A prints `count = 1` and B prints `count = 3`. In A all three calls read the same `count` before any flush, so they queue the same value three times; in B each flush updates `count` before the next call reads it.", true),
+          O('same3', "Both print `count = 3`. Three calls to `setCount` queue three separate updates in both versions, and folding three increments reaches 3 either way."),
+          O('same1', "Both print `count = 1`. `count + 1` is computed from the same starting value in both, and a fold by replacement keeps only the last update regardless of how many flushes there were."),
+          O('a-loses', "A prints `count = 1` because two of its three updates are discarded when the queue is folded, and B prints `count = 3` because each update gets its own queue rather than sharing one."),
+        ],
+        explain: D([
+          "This is what batching *is*: several updates queued from one event, folded into one render. It is not a bug and it is not lossy — the three entries in A's queue are all present, they are all the number `1`, and replacing three times with `1` lands on `1`.",
+          "They are all `1` because `count + 1` is evaluated at the moment `setCount` is called, and in A no flush has happened yet, so all three calls read `count` as `0`. B interleaves a flush between the calls, so the second call reads `1` and the third reads `2`. The expression is identical; what differs is the value it sees.",
+          "The `a-loses` option gets A's number right and the reason wrong, which is the misreading worth killing. Nothing is discarded — try changing A's three calls to `setCount(count + 1)`, `setCount(count + 5)`, `setCount(count + 9)` and the fold lands on `9`, the last one, not on some merged total. \"Last write wins\" is different from \"updates were dropped,\" and only the first explains what you will see.",
+          "The practical consequence: you can never read your own update back within the same event, because the value you are reading is this render's snapshot and the render hasn't happened. If the next state depends on the previous one, queue a function and let the fold supply it.",
+        ], `setCount(count + 1); // computed now, from this render's snapshot
+setCount((c) => c + 1); // computed during the fold, from the running value`),
         tests: [],
         hints: [
-          H('Nudge', ["`act` flushes as soon as its callback returns. The `setTimeout` callback runs on its own, much later, with nobody's `act` wrapped around it — so what flushes that update?"]),
-          H('Approach', ["Mount is render 1. `act`'s callback queues one update and `act` flushes it before returning: render 2. The timeout callback queues another update, but nothing calls `act` or `rerender` for it — the count holds at 2 until the explicit `r.rerender()` finally flushes it: render 3."]),
-          H('Solution', ["A handler-scoped update renders itself; a queued update from anywhere else waits for someone to ask for a render — in this harness. Real React 18 would flush that timeout's update on its own via automatic batching; needing `rerender()` here only reflects the mini-React's missing scheduler."],
-            `renders after the handler event: 2
-renders right after the timeout fires: 2
-renders after the next rerender: 3`),
+          H('Nudge', ["Write down the three values that get pushed into `queue` in each version. In one of them all three are the same number."]),
+          H('Approach', ["`count + 1` is evaluated when `setCount` is called, not when the queue is folded. A calls all three before flushing, so all three read `count = 0` and push `1`. B flushes between calls, so `count` has already moved by the time the next expression is evaluated."]),
+          H('Solution', ["The claim that holds is the first: A lands on 1 and B on 3, because A's three calls all read the same pre-flush value. Nothing was discarded — the three queued updates were simply the same number."]),
         ],
       },
     ],
@@ -1184,6 +1357,85 @@ after two pokes: ref = 2 state = 0
 render: ref = 2 state = 1
 after one bump: ref = 2 state = 1`),
         ],
+      },
+      {
+        key: 'r-ref.v4', kind: 'write', kindLabel: 'implement', title: 'Write: two tallies, one loud and one silent', fileLabel: 'tallies.js',
+        paras: P([
+          "Implement the component returned by `makeTallies(stats)`. It returns `{ shown, silent, bump, note }`. `bump()` increases the `shown` tally and must cause a render; `note()` increases the `silent` tally and must cause **no** render at all.",
+          "`shown` is the current shown tally. `silent` is the silent tally as of the render that produced this output — because nothing re-rendered to publish a newer one, that is the only honest thing it could be.",
+          "Keep the `stats.renders` bump at the top of the body; the tests meter renders and will catch a silent tally that isn't silent.",
+        ]),
+        stub: MINI_SR + `
+
+function makeTallies(stats) {
+  return function Tallies() {
+    stats.renders += 1;
+    const [shown, setShown] = useState(0);
+    const [silent, setSilent] = useState(0); // wrong box: writing this renders
+    return {
+      shown: shown,
+      silent: silent,
+      bump: () => setShown((n) => n + 1),
+      note: () => setSilent((n) => n + 1),
+    };
+  };
+}`,
+        solution: MINI_SR + `
+
+function makeTallies(stats) {
+  return function Tallies() {
+    stats.renders += 1;
+    const [shown, setShown] = useState(0);
+    const silent = useRef(0); // survives renders, never causes one
+    return {
+      shown: shown,
+      silent: silent.current,
+      bump: () => setShown((n) => n + 1),
+      note: () => { silent.current += 1; },
+    };
+  };
+}`,
+        tests: [
+          T('both tallies start at zero', "const s = { renders: 0 }; const r = render(makeTallies(s)); assertEqual(r.output().shown, 0, 'shown'); assertEqual(r.output().silent, 0, 'silent');"),
+          T('bump raises the shown tally', "const s = { renders: 0 }; const r = render(makeTallies(s)); r.act(() => r.output().bump()); assertEqual(r.output().shown, 1);"),
+          T('bump costs exactly one render', "const s = { renders: 0 }; const r = render(makeTallies(s)); const before = s.renders; r.act(() => r.output().bump()); assertEqual(s.renders - before, 1);"),
+          T('note costs no render at all', "const s = { renders: 0 }; const r = render(makeTallies(s)); const before = s.renders; r.act(() => { r.output().note(); r.output().note(); }); assertEqual(s.renders - before, 0);"),
+          T('the silent tally is published by the next render', "const s = { renders: 0 }; const r = render(makeTallies(s)); r.act(() => { r.output().note(); r.output().note(); r.output().note(); }); r.act(() => r.output().bump()); assertEqual(r.output().silent, 3, 'silent'); assertEqual(r.output().shown, 1, 'shown');"),
+          T('the two tallies do not interfere', "const s = { renders: 0 }; const r = render(makeTallies(s)); r.act(() => r.output().note()); r.act(() => r.output().bump()); r.act(() => r.output().bump()); assertEqual(r.output().shown, 2, 'shown'); assertEqual(r.output().silent, 1, 'silent');"),
+          T('two components keep separate boxes', "const a = { renders: 0 }, b = { renders: 0 }; const ra = render(makeTallies(a)); const rb = render(makeTallies(b)); ra.act(() => { ra.output().note(); ra.output().bump(); }); rb.act(() => rb.output().bump()); assertEqual(ra.output().silent, 1, 'a silent'); assertEqual(rb.output().silent, 0, 'b silent');"),
+        ],
+        hints: [
+          H('Nudge', ["Two questions sort the boxes: does it survive the next render, and does writing it cause one? Write down the answers you need for each tally, then pick."]),
+          H('Approach', ["`shown` needs survive-yes / render-yes — that is `useState`. `silent` needs survive-yes / render-no, which only `useRef` gives you. A plain local would be silent but would reset every render, so it fails the accumulation test."]),
+          H('Solution', ["`useRef(0)` for the silent tally, mutated directly in `note`. Publish `silent.current` — a number — rather than the ref object, so the output stays a snapshot of that render."],
+            `const silent = useRef(0);
+return {
+  shown: shown,
+  silent: silent.current,
+  bump: () => setShown((n) => n + 1),
+  note: () => { silent.current += 1; },
+};`),
+        ],
+        debrief: D([
+          "The same silence can be bought with `useState` — by never calling the setter. A lazy initializer creates one mutable box on mount and hands back the *same object* on every render; mutating a field on it changes nothing React is watching, so no render is scheduled. It passes this suite exactly like the ref version.",
+          "This is worth writing once and then never again, because it shows what a ref actually is: a state slot with the setter amputated. That is also the argument against it. `useRef` announces \"this value is deliberately outside the render cycle\" in its name; `const [silent] = useState(() => ({ n: 0 }))` announces the opposite and relies on every future reader noticing the missing setter. Same behaviour, worse signal.",
+          "Whichever box you pick, publish the value and not the container — `silent.current`, `silent.n` — so the output stays a snapshot of that render. Handing out the live object lets a child read a number React never scheduled a render for, and nothing in the dependency system will ever tell you the screen has drifted from it.",
+        ], MINI_SR + `
+
+function makeTallies(stats) {
+  return function Tallies() {
+    stats.renders += 1;
+    const [shown, setShown] = useState(0);
+    // one mutable box, created on mount; the setter is deliberately unused
+    const [silent] = useState(() => ({ n: 0 }));
+    return {
+      shown: shown,
+      silent: silent.n,
+      bump: () => setShown((n) => n + 1),
+      note: () => { silent.n += 1; },
+    };
+  };
+}`),
       },
     ],
   },
@@ -1433,44 +1685,152 @@ function makeBeacon(bus) {
         ],
       },
       {
-        key: 'r-cleanup.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: both cleanups before either setup', fileLabel: 'read-only',
+        key: 'r-cleanup.v3', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: two orders for tearing down and setting up', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
-          "Two effects, same deps, same render. When `id` changes both are due — all due cleanups run first, then all due setups, each pass in hook order.",
+          "Two effects are due on the same render, so each one has a cleanup to run and a setup to run. The only question is the order — modeled here with the framework stripped out.",
+          "One of these is what React actually does. Read both, then commit to the one claim that holds, including why the difference is worth caring about.",
         ]),
-        code: MINI_SE + `
+        a: {
+          label: 'version A — all cleanups, then all setups',
+          code: `const log = [];
+const effects = [
+  { name: 'A', cleanup: () => log.push('cleanup A'), setup: () => log.push('setup A') },
+  { name: 'B', cleanup: () => log.push('cleanup B'), setup: () => log.push('setup B') },
+];
 
-function Session() {
-  const [id, setId] = useState(1);
-  useEffect(() => {
-    console.log('setup A', id);
-    return () => console.log('cleanup A', id);
-  }, [id]);
-  useEffect(() => {
-    console.log('setup B', id);
-    return () => console.log('cleanup B', id);
-  }, [id]);
-  return { next: setId };
-}
+effects.forEach((e) => e.cleanup());
+effects.forEach((e) => e.setup());
 
-const r = render(Session);
-console.log('-- change id --');
-r.act(() => r.output().next(2));`,
-        expected: ['setup A 1', 'setup B 1', '-- change id --', 'cleanup A 1', 'cleanup B 1', 'setup A 2', 'setup B 2'],
+console.log(log.join(' | '));`,
+        },
+        b: {
+          label: 'version B — each effect torn down and set up in turn',
+          code: `const log = [];
+const effects = [
+  { name: 'A', cleanup: () => log.push('cleanup A'), setup: () => log.push('setup A') },
+  { name: 'B', cleanup: () => log.push('cleanup B'), setup: () => log.push('setup B') },
+];
+
+effects.forEach((e) => { e.cleanup(); e.setup(); });
+
+console.log(log.join(' | '));`,
+        },
+        options: [
+          O('a-is-react', "A is React's order: every due cleanup runs before any setup does, so an effect's setup can assume the whole previous render's effects have already released what they held.", true),
+          O('b-is-react', "B is React's order: each effect is a self-contained unit, so React finishes with one before touching the next, keeping every resource's teardown next to its own setup."),
+          O('same-log', "Both produce the same log. `forEach` visits the effects in hook order either way, and both cleanups and both setups run exactly once, so the four lines come out in the same sequence."),
+          O('order-irrelevant', "The difference is real but never observable. Cleanups and setups touch independent resources by construction, so no program can tell the two orders apart."),
+        ],
+        explain: D([
+          "A prints `cleanup A | cleanup B | setup A | setup B`; B prints `cleanup A | setup A | cleanup B | setup B`. React does A: it collects every effect whose deps changed, runs all of their cleanups in hook order, and only then runs all of their setups in hook order.",
+          "The reason is the guarantee it buys. Under A, any setup can assume the entire previous render has let go of everything it held. Under B, `setup A` runs while `cleanup B` is still pending — so if both effects touch the same resource, A's new subscription is created while B's old one is still live, and for that instant the resource has two owners. Same code, same effects, and a duplicate-subscription bug that only exists in one of the two orders.",
+          "The `order-irrelevant` option is the comfortable one and it is wrong for exactly the reason the ordering exists: effects that share a resource are common, not pathological. Two effects on the same socket, the same event target, the same third-party widget — that is the normal case in an app large enough to have this problem.",
+          "The consequence for you as an author: never rely on one effect's setup having already run when another's cleanup runs. Within one render pass, the phases are separated, not the effects — cleanup is a phase and setup is a phase, and hook order only sorts within each.",
+        ], `// React, on a render where both effects are due:
+//   cleanup A -> cleanup B   (every teardown, hook order)
+//   setup A   -> setup B     (then every setup, hook order)`),
         tests: [],
         hints: [
-          H('Nudge', ["Both effects share `[id]`, so an `id` change makes both due at once. Does `cleanup B` wait for `setup A`, or does every cleanup go first?"]),
-          H('Approach', ["Mount runs both setups in hook order. On the change, React gathers every due effect, runs all their cleanups first — A's, then B's, both closing over the render they came from — and only then runs the new setups, A then B."]),
-          H('Solution', ["Cleanup never interleaves with setup across effects: both `cleanup` lines land before either `setup` line for the new render."],
-            `setup A 1
-setup B 1
--- change id --
-cleanup A 1
-cleanup B 1
-setup A 2
-setup B 2`),
+          H('Nudge', ["Write out the four lines each version produces. Then ask what is true at the moment `setup A` runs in each one."]),
+          H('Approach', ["A separates the work into two phases — every cleanup, then every setup. B keeps each effect's pair together. Now imagine both effects subscribe to the same socket, and ask which order can leave two live subscriptions at once."]),
+          H('Solution', ["The claim that holds is that A is React's order. The guarantee is that a setup never runs while another due effect's cleanup is still outstanding, which is what stops two effects sharing a resource from overlapping."]),
         ],
+      },
+      {
+        key: 'r-cleanup.v4', kind: 'write', kindLabel: 'implement', title: 'Write: a subscription that never doubles up', fileLabel: 'feed.js',
+        paras: P([
+          "Implement the component returned by `makeFeed(bus)`. It holds a `topic` starting at `'a'` and returns `{ topic, setTopic }`.",
+          "An effect must keep the bus subscribed to exactly the current topic: subscribe on mount, and whenever `topic` changes, release the old subscription before taking the new one. Unmounting must leave nothing subscribed.",
+          "`bus.live` is the list of open subscriptions and `bus.log` records every call in order — the tests read both. The bus is a harness and stays as is.",
+        ]),
+        stub: MINI_SEU + `
+
+// Subscription bus (do not edit): live lists open subscriptions.
+function createBus() {
+  const live = [], log = [];
+  return {
+    live: live, log: log,
+    subscribe(t) { live.push(t); log.push('sub ' + t); },
+    unsubscribe(t) { const i = live.indexOf(t); if (i >= 0) live.splice(i, 1); log.push('unsub ' + t); },
+  };
+}
+
+function makeFeed(bus) {
+  return function Feed() {
+    const [topic, setTopic] = useState('a');
+    useEffect(() => {
+      bus.subscribe(topic);
+      // nothing releases this one
+    }, [topic]);
+    return { topic: topic, setTopic: setTopic };
+  };
+}`,
+        solution: MINI_SEU + `
+
+// Subscription bus (do not edit): live lists open subscriptions.
+function createBus() {
+  const live = [], log = [];
+  return {
+    live: live, log: log,
+    subscribe(t) { live.push(t); log.push('sub ' + t); },
+    unsubscribe(t) { const i = live.indexOf(t); if (i >= 0) live.splice(i, 1); log.push('unsub ' + t); },
+  };
+}
+
+function makeFeed(bus) {
+  return function Feed() {
+    const [topic, setTopic] = useState('a');
+    useEffect(() => {
+      bus.subscribe(topic);
+      return () => bus.unsubscribe(topic);
+    }, [topic]);
+    return { topic: topic, setTopic: setTopic };
+  };
+}`,
+        tests: [
+          T('mount opens one subscription', "const bus = createBus(); render(makeFeed(bus)); assertDeepEqual(bus.live, ['a']);"),
+          T('changing topic leaves exactly one open', "const bus = createBus(); const r = render(makeFeed(bus)); r.act(() => r.output().setTopic('b')); assertDeepEqual(bus.live, ['b']);"),
+          T('the old topic is released before the new one is taken', "const bus = createBus(); const r = render(makeFeed(bus)); r.act(() => r.output().setTopic('b')); assertDeepEqual(bus.log, ['sub a', 'unsub a', 'sub b']);"),
+          T('the release names the topic it acquired', "const bus = createBus(); const r = render(makeFeed(bus)); r.act(() => r.output().setTopic('b')); r.act(() => r.output().setTopic('c')); assertDeepEqual(bus.log, ['sub a', 'unsub a', 'sub b', 'unsub b', 'sub c'], 'log'); assertDeepEqual(bus.live, ['c'], 'live');"),
+          T('a re-render with no topic change does not resubscribe', "const bus = createBus(); const r = render(makeFeed(bus)); r.rerender(); r.rerender(); assertDeepEqual(bus.log, ['sub a']);"),
+          T('unmount leaves nothing subscribed', "const bus = createBus(); const r = render(makeFeed(bus)); r.act(() => r.output().setTopic('b')); r.unmount(); assertDeepEqual(bus.live, [], 'live'); assertDeepEqual(bus.log, ['sub a', 'unsub a', 'sub b', 'unsub b'], 'log');"),
+        ],
+        hints: [
+          H('Nudge', ["The effect acquires something. React has exactly one channel for giving it back, and it is the effect's return value."]),
+          H('Approach', ["Return a function from the effect body: `return () => bus.unsubscribe(topic)`. React runs it before this effect's next run and again at unmount, so both the change case and the teardown case are covered by the same line."]),
+          H('Solution', ["One returned arrow. Note that it closes over `topic` from the render that subscribed — which is exactly right, because that is the subscription it is releasing."],
+            `useEffect(() => {
+  bus.subscribe(topic);
+  return () => bus.unsubscribe(topic);
+}, [topic]);`),
+        ],
+        debrief: D([
+          "The cleanup could read the topic out of a ref instead of closing over it, and that is almost always a mistake — but it is worth seeing why, because the instinct behind it (\"the closure might be stale\") is the one this whole track spends its time correcting. Here staleness is the feature. The cleanup's job is to release the subscription *this run acquired*, so it must see the value that run saw, not the newest one. A ref would hand it the new topic and it would unsubscribe from something it never opened.",
+          "The version below makes the pairing explicit instead: capture what was acquired in a local, and release exactly that. It is the same behaviour with the dependence written down, and it is the shape to reach for when the setup computes something the teardown needs — a subscription handle, a timer id, an abort controller.",
+          "The rule underneath: cleanup is scoped to its own effect run, not to the component. Anything the teardown needs should come from the setup that ran beside it, whether by closure or by a local the setup wrote. Reaching outside that pair for a \"current\" value is how you end up releasing the wrong resource.",
+        ], MINI_SEU + `
+
+// Subscription bus (do not edit): live lists open subscriptions.
+function createBus() {
+  const live = [], log = [];
+  return {
+    live: live, log: log,
+    subscribe(t) { live.push(t); log.push('sub ' + t); },
+    unsubscribe(t) { const i = live.indexOf(t); if (i >= 0) live.splice(i, 1); log.push('unsub ' + t); },
+  };
+}
+
+function makeFeed(bus) {
+  return function Feed() {
+    const [topic, setTopic] = useState('a');
+    useEffect(() => {
+      const acquired = topic; // what this run took
+      bus.subscribe(acquired);
+      return () => bus.unsubscribe(acquired); // exactly that, given back
+    }, [topic]);
+    return { topic: topic, setTopic: setTopic };
+  };
+}`),
       },
     ],
   },
@@ -1687,38 +2047,350 @@ useEffect(() => {
         ],
       },
       {
-        key: 'r-memo.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: identity across two kinds of render', fileLabel: 'read-only',
+        key: 'r-memo.v3', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: a memo that holds and a memo that never does', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "No logging inside the memo this time — the script compares the memoized object itself, by reference, across two different kinds of render.",
+          "`useMemo` modeled with the real rule — one cache, one deps comparison by `Object.is` per slot. Both versions call it twice with a callback that computes the same thing, and ask whether the two results are the same object.",
+          "The bodies are equivalent. The deps are not. Read both, then commit to the one claim that holds.",
         ]),
-        code: MINI_SM + `
+        a: {
+          label: 'version A — deps [ids], a value that lives outside',
+          code: `const same = (a, b) => !!a && a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
+let cache = null, cacheDeps = null;
+const useMemo = (fn, deps) => {
+  if (!cache || !same(deps, cacheDeps)) { cache = { v: fn() }; cacheDeps = deps; }
+  return cache.v;
+};
 
-function Calc() {
-  const [n, setN] = useState(2);
-  const [noise, setNoise] = useState(0);
-  const heavy = useMemo(() => ({ squared: n * n }), [n]);
-  return { heavy: heavy, setN: setN, setNoise: setNoise };
-}
+const ids = [1, 2];
+const first = useMemo(() => ids.map((n) => n * 2), [ids]);
+const second = useMemo(() => ids.map((n) => n * 2), [ids]);
+console.log('same reference:', Object.is(first, second));`,
+        },
+        b: {
+          label: 'version B — deps [[1, 2]], a literal at the call site',
+          code: `const same = (a, b) => !!a && a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
+let cache = null, cacheDeps = null;
+const useMemo = (fn, deps) => {
+  if (!cache || !same(deps, cacheDeps)) { cache = { v: fn() }; cacheDeps = deps; }
+  return cache.v;
+};
 
-const r = render(Calc);
-const first = r.output().heavy;
-r.act(() => r.output().setNoise(1));
-console.log('stable after an unrelated render:', Object.is(r.output().heavy, first));
-const second = r.output().heavy;
-r.act(() => r.output().setN(3));
-console.log('stable after a dep change:', Object.is(r.output().heavy, second));
-console.log('recomputed value:', r.output().heavy.squared);`,
-        expected: ['stable after an unrelated render: true', 'stable after a dep change: false', 'recomputed value: 9'],
+const first = useMemo(() => [1, 2].map((n) => n * 2), [[1, 2]]);
+const second = useMemo(() => [1, 2].map((n) => n * 2), [[1, 2]]);
+console.log('same reference:', Object.is(first, second));`,
+        },
+        options: [
+          O('a-true-b-false', "A prints `true` and B prints `false`. A's dep is one array the whole way through, so the second call hits the cache; B builds a fresh dep array literal at each call site, so the comparison fails and the memo recomputes.", true),
+          O('both-true', "Both print `true`. The callbacks compute the same value from the same numbers, so the cache recognises the result and hands back the reference it already had."),
+          O('both-false', "Both print `false`. `useMemo` returns a new object whenever its callback runs, and the callback is written out separately at each call site in both versions."),
+          O('a-false-b-true', "A prints `false` and B prints `true`. Depending on a mutable array is exactly what invalidates a memo, while two identical literals are the same value and therefore match."),
+        ],
+        explain: D([
+          "`useMemo` caches on the deps, never on the result. It runs the callback, keeps the value, and on the next call asks one question: is each dep slot `Object.is` to the one from last time? Nothing ever inspects what the callback produced or whether it would produce the same thing again.",
+          "So A hits the cache. `ids` is one array declared once, and `Object.is(ids, ids)` is `true`, so the second call returns the stored reference without running the callback at all. B misses. `[[1, 2]]` allocates a fresh outer array *and* a fresh inner one at each call site, so the slot comparison fails and the memo recomputes — producing a second, different result array.",
+          "B is the failure mode that matters, because it is invisible at the call site. The code looks memoized, the deps array is right there, and the memo does exactly nothing except add the cost of a comparison to every render. This is what people mean when they say a memo \"isn't working\": it is working perfectly, on deps that can never match.",
+          "The rule: a memo is only as stable as its least stable dep. Depend on primitives where you can, and on values whose identity you control where you can't — never on an object or array literal written into the deps array itself.",
+        ], `useMemo(() => rows.filter(f), [rows, f]); // stable if rows and f are
+useMemo(() => rows.filter(f), [[...rows]]); // never matches, never caches`),
         tests: [],
         hints: [
-          H('Nudge', ["`[n]` is the only dep. `setNoise` never touches `n`. What does `Object.is` say about two renders where the memo's own dep never moved?"]),
-          H('Approach', ["The noise render leaves `n` at 2, so `[n]` matches and the cache hands back the exact object from before — `Object.is` true. `setN(3)` changes the dep, so the memo recomputes a fresh object — `Object.is` false, and the new value reflects `3 * 3`."]),
-          H('Solution', ["Same reference through renders the memo doesn't care about; a fresh reference the moment its own dependency actually changes."],
-            `stable after an unrelated render: true
-stable after a dep change: false
-recomputed value: 9`),
+          H('Nudge', ["Trace the second `useMemo` call in each version and ask only this: does `same(deps, cacheDeps)` return true? Ignore what the callbacks compute."]),
+          H('Approach', ["In A the dep slot holds `ids` both times, and `Object.is(ids, ids)` is `true`, so the cached value comes straight back. In B each call builds `[[1, 2]]` fresh, so the inner arrays are different objects and `Object.is` fails — the callback runs again and returns a new array."]),
+          H('Solution', ["The claim that holds is that A prints `true` and B prints `false`. The cache compares deps by identity and never looks at the value it is caching."]),
+        ],
+      },
+    ],
+  },
+  // ── 25 · Checkpoint ───────────────────────────────────────────
+  {
+    id: 'react-checkpoint', num: '25', track: 'react', title: 'Checkpoint: hooks under one roof',
+    short: 'Mixed retrieval across the track — every item spans more than one hook rule.',
+    checkpoint: true,
+    meta: {
+      prerequisites: ['r-stale', 'r-deps', 'r-batch', 'r-cleanup'],
+      objectives: [
+        'Name which hook rule is in play without being told which lesson you are in',
+        'Debug a component whose bug needs two rules to explain',
+        'Hold capture, identity, queueing, and teardown in mind at once',
+      ],
+      difficulty: 'advanced',
+      runtime: 'worker-js',
+      tags: ['checkpoint', 'react', 'useEffect', 'useState'],
+    },
+    lessonTitle: 'A checkpoint, not a new hook',
+    lessonBody: L([
+      { model: "Four rules you already know, arriving without labels. Deciding which one is biting is the skill this measures." },
+      "Nothing new here. Every item crosses at least two of the rules this track has already covered — what a render captures, what a dep slot compares, when a queue folds, when a cleanup runs — because in real components those rules never arrive one at a time.",
+      "Practising a lesson's variants back to back is blocked practice: it feels fluent, and the fluency belongs to the page rather than to you, because the hardest step — working out which rule applies — was already taken by the heading. Mixed practice puts that step back. Expect these to be harder than the items they are built from.",
+      "One warm-up, spanning capture and queueing at once. Both handlers are written in the same render and both run in the same event:",
+      { code: `let count = 0;
+const queue = [];
+const setCount = (u) => queue.push(u);
+
+const addValue = () => setCount(count + 1);
+const addUpdater = () => setCount((c) => c + 1);
+
+addValue(); addValue();
+addUpdater(); addUpdater();
+
+queue.forEach((u) => { count = typeof u === 'function' ? u(count) : u; });
+console.log('count =', count);`,
+        expected: ['count = 3'] },
+      "Four calls, one fold, and the answer is `3` rather than `4`: the two value updates both queued `1` and replaced each other, then the two updaters each added one on top. Two rules, and neither one alone predicts the number.",
+    ]),
+    example: `const bus = { live: [], sub(t) { this.live.push(t); }, unsub(t) { this.live.splice(this.live.indexOf(t), 1); } };
+
+const renders = [{ topic: 'a' }, { topic: 'b' }];
+let previousCleanup = null;
+renders.forEach((r) => {
+  if (previousCleanup) previousCleanup();
+  bus.sub(r.topic);
+  previousCleanup = () => bus.unsub(r.topic);
+  console.log('after render', r.topic, '-> live:', bus.live.join(','));
+});
+previousCleanup();
+console.log('after unmount -> live:', bus.live.length);`,
+    intro: {
+      key: 'react-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the poller that leaks and freezes', fileLabel: 'poller.js',
+      paras: P([
+        "`makePoller(bus)` should keep exactly one subscription open on the current `topic`, and count every delivery it receives. Two things are wrong, from two different lessons, and each fails its own tests.",
+        "Find both. Keep the returned shape — `{ topic, hits, setTopic }` — and leave the bus alone: it is a harness, and `deliver` invokes each live handler once.",
+      ]),
+      stub: MINI_SEU + `
+
+// Delivery bus (do not edit): deliver() calls every live handler once.
+function createBus() {
+  const live = [];
+  return {
+    live: live,
+    subscribe(topic, fn) { live.push({ topic: topic, fn: fn }); },
+    unsubscribe(fn) { const i = live.findIndex((s) => s.fn === fn); if (i >= 0) live.splice(i, 1); },
+    deliver() { live.slice().forEach((s) => s.fn()); },
+  };
+}
+
+function makePoller(bus) {
+  return function Poller() {
+    const [topic, setTopic] = useState('a');
+    const [hits, setHits] = useState(0);
+    useEffect(() => {
+      const handler = () => setHits(hits + 1);
+      bus.subscribe(topic, handler);
+    }, [topic]);
+    return { topic: topic, hits: hits, setTopic: setTopic };
+  };
+}`,
+      solution: MINI_SEU + `
+
+// Delivery bus (do not edit): deliver() calls every live handler once.
+function createBus() {
+  const live = [];
+  return {
+    live: live,
+    subscribe(topic, fn) { live.push({ topic: topic, fn: fn }); },
+    unsubscribe(fn) { const i = live.findIndex((s) => s.fn === fn); if (i >= 0) live.splice(i, 1); },
+    deliver() { live.slice().forEach((s) => s.fn()); },
+  };
+}
+
+function makePoller(bus) {
+  return function Poller() {
+    const [topic, setTopic] = useState('a');
+    const [hits, setHits] = useState(0);
+    useEffect(() => {
+      const handler = () => setHits((n) => n + 1);
+      bus.subscribe(topic, handler);
+      return () => bus.unsubscribe(handler);
+    }, [topic]);
+    return { topic: topic, hits: hits, setTopic: setTopic };
+  };
+}`,
+      tests: [
+        T('mount opens exactly one subscription', "const bus = createBus(); const r = render(makePoller(bus)); assertEqual(bus.live.length, 1, 'live'); assertEqual(bus.live[0].topic, 'a', 'topic');"),
+        T('one delivery is one hit', "const bus = createBus(); const r = render(makePoller(bus)); r.act(() => bus.deliver()); assertEqual(r.output().hits, 1);"),
+        T('changing topic leaves one subscription, on the new topic', "const bus = createBus(); const r = render(makePoller(bus)); r.act(() => r.output().setTopic('b')); assertEqual(bus.live.length, 1, 'live'); assertEqual(bus.live[0].topic, 'b', 'topic');"),
+        T('hits keep counting across separate deliveries', "const bus = createBus(); const r = render(makePoller(bus)); r.act(() => bus.deliver()); r.act(() => bus.deliver()); r.act(() => bus.deliver()); assertEqual(r.output().hits, 3);"),
+        T('two deliveries in one event both count', "const bus = createBus(); const r = render(makePoller(bus)); r.act(() => { bus.deliver(); bus.deliver(); }); assertEqual(r.output().hits, 2);"),
+        T('unmount closes the subscription', "const bus = createBus(); const r = render(makePoller(bus)); r.unmount(); assertEqual(bus.live.length, 0);"),
+      ],
+      hints: [
+        H('Nudge', ["Run the suite and read the two failures separately. One is about how many things are in `bus.live`; the other is about a number that stops climbing."]),
+        H('Approach', ["Bug one: the effect acquires a subscription and never returns a release, so a topic change stacks a second one and unmount leaves the first alive. Bug two: `setHits(hits + 1)` reads `hits` out of the render that created the handler — that handler is reused for every delivery until the topic changes, so it keeps queueing the same number."]),
+        H('Solution', ["Return the cleanup that unsubscribes the exact handler this run registered, and queue a transform instead of a value. Neither fix touches the other's tests."],
+          `useEffect(() => {
+  const handler = () => setHits((n) => n + 1);
+  bus.subscribe(topic, handler);
+  return () => bus.unsubscribe(handler);
+}, [topic]);`),
+      ],
+      debrief: D([
+        "Worth noticing what the two bugs have in common: both are about a callback outliving the render that made it. The handler is registered once per topic and then invoked an unbounded number of times, so anything it captured — the `hits` number, the identity it must be unregistered by — has to be chosen with that lifetime in mind. The updater fixes the value question; the returned cleanup fixes the identity question.",
+        "The version below shows the cleanup pairing written out rather than relying on the closure, which is the habit to build when the setup produces a handle the teardown needs. It is the same fix; it just refuses to make you check that `handler` in the cleanup is the same `handler` that was subscribed.",
+        "One thing neither version does is depend on `hits`. It is tempting — the effect body mentions it in the buggy code — but adding it to the deps would resubscribe the bus on every single delivery, turning a counter into a subscription churn. When a dependency array and an updater can both silence the same lint warning, the updater is nearly always the one that costs nothing.",
+      ], MINI_SEU + `
+
+// Delivery bus (do not edit): deliver() calls every live handler once.
+function createBus() {
+  const live = [];
+  return {
+    live: live,
+    subscribe(topic, fn) { live.push({ topic: topic, fn: fn }); },
+    unsubscribe(fn) { const i = live.findIndex((s) => s.fn === fn); if (i >= 0) live.splice(i, 1); },
+    deliver() { live.slice().forEach((s) => s.fn()); },
+  };
+}
+
+function makePoller(bus) {
+  return function Poller() {
+    const [topic, setTopic] = useState('a');
+    const [hits, setHits] = useState(0);
+    useEffect(() => {
+      const registered = () => setHits((n) => n + 1); // what this run created
+      bus.subscribe(topic, registered);
+      return () => bus.unsubscribe(registered);      // exactly that, removed
+    }, [topic]);
+    return { topic: topic, hits: hits, setTopic: setTopic };
+  };
+}`),
+    },
+    variants: [
+      {
+        key: 'react-checkpoint.v1', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: a search box that refetches only when it should', fileLabel: 'search.js',
+        paras: P([
+          "Implement the component returned by `makeSearch(api)`. It holds a `query` starting at `''` and a `page` starting at 1, and returns `{ query, page, results, setQuery, nextPage }`.",
+          "An effect must call `api.fetch(query, page)` on mount and whenever either value changes — and never otherwise. `results` is the count of completed fetches, which several `nextPage()` calls in one event must all contribute to.",
+          "`api.calls` records every fetch as `'<query>/<page>'`. Depending on an object you build in the render body will fire the effect every render, and the tests check for it.",
+        ]),
+        stub: MINI_SE + `
+
+// Search API (do not edit): fetch() records the call synchronously.
+function createApi() {
+  const calls = [];
+  return { calls: calls, fetch(q, p) { calls.push(q + '/' + p); } };
+}
+
+function makeSearch(api) {
+  return function Search() {
+    const [query, setQuery] = useState('');
+    const [page, setPage] = useState(1);
+    const [results, setResults] = useState(0);
+    // fetch on mount and whenever query or page changes -- never otherwise.
+    // nextPage() must compose when called several times in one event.
+    return { query: query, page: page, results: results, setQuery: setQuery, nextPage: () => {} };
+  };
+}`,
+        solution: MINI_SE + `
+
+// Search API (do not edit): fetch() records the call synchronously.
+function createApi() {
+  const calls = [];
+  return { calls: calls, fetch(q, p) { calls.push(q + '/' + p); } };
+}
+
+function makeSearch(api) {
+  return function Search() {
+    const [query, setQuery] = useState('');
+    const [page, setPage] = useState(1);
+    const [results, setResults] = useState(0);
+    useEffect(() => {
+      api.fetch(query, page);
+      setResults((n) => n + 1);
+    }, [query, page]);
+    return {
+      query: query,
+      page: page,
+      results: results,
+      setQuery: setQuery,
+      nextPage: () => setPage((p) => p + 1),
+    };
+  };
+}`,
+        tests: [
+          T('mount fetches once', "const api = createApi(); const r = render(makeSearch(api)); assertDeepEqual(api.calls, ['/1']);"),
+          T('a new query refetches', "const api = createApi(); const r = render(makeSearch(api)); r.act(() => r.output().setQuery('cat')); assertDeepEqual(api.calls, ['/1', 'cat/1']);"),
+          T('a new page refetches', "const api = createApi(); const r = render(makeSearch(api)); r.act(() => r.output().nextPage()); assertDeepEqual(api.calls, ['/1', '/2']);"),
+          T('setting the same query does not refetch', "const api = createApi(); const r = render(makeSearch(api)); r.act(() => r.output().setQuery('')); assertDeepEqual(api.calls, ['/1']);"),
+          T('two nextPage calls in one event advance two pages, one fetch', "const api = createApi(); const r = render(makeSearch(api)); r.act(() => { const o = r.output(); o.nextPage(); o.nextPage(); }); assertEqual(r.output().page, 3, 'page'); assertDeepEqual(api.calls, ['/1', '/3'], 'calls');"),
+          T('results counts completed fetches', "const api = createApi(); const r = render(makeSearch(api)); r.act(() => r.output().setQuery('dog')); r.act(() => r.output().nextPage()); assertEqual(r.output().results, 3);"),
+          T('two searches keep separate state', "const a = createApi(), b = createApi(); const ra = render(makeSearch(a)); const rb = render(makeSearch(b)); ra.act(() => ra.output().setQuery('x')); assertDeepEqual(a.calls, ['/1', 'x/1'], 'a'); assertDeepEqual(b.calls, ['/1'], 'b');"),
+        ],
+        hints: [
+          H('Nudge', ["Three lessons meet here: what goes in the deps array, how `nextPage` must queue its update, and how the effect can raise a count without depending on it."]),
+          H('Approach', ["Depend on the two primitives — `[query, page]` — not on an object you assemble in the body. `nextPage` has to queue a transform, `setPage((p) => p + 1)`, so two calls in one event reach page 3. And `setResults((n) => n + 1)` inside the effect avoids putting `results` in the deps, which would make the effect retrigger itself forever."]),
+          H('Solution', ["The effect is three lines and its deps are two strings. Every state write in this component is an updater, and none of them reads the value it is updating."],
+            `useEffect(() => {
+  api.fetch(query, page);
+  setResults((n) => n + 1);
+}, [query, page]);`),
+        ],
+        debrief: D([
+          "The detail that carries the most weight here is the one that isn't written down: `results` never appears in the deps array. The effect writes it, so a reader who has internalised \"list everything the body touches\" will want to add it — and that is an infinite loop, because the effect's own write would retrigger the effect. `setResults((n) => n + 1)` is what makes the omission correct rather than an oversight: the effect never *reads* `results`, so it does not depend on it.",
+          "That is the general shape. A dependency array lists what the effect reads, not what it touches. An updater is the tool that converts a read into a non-read, which is why it shows up wherever an effect needs to advance a counter it isn't otherwise interested in.",
+          "The version below folds the page and the fetch counter into one state object. It passes, and it is what you would reach for if the two values had to move together atomically — but note what it costs: every update now has to spread the previous object, and forgetting one field silently drops it. Two independent numbers are usually two `useState` calls, and the composition problem the updater solves is per-slot anyway.",
+        ], MINI_SE + `
+
+// Search API (do not edit): fetch() records the call synchronously.
+function createApi() {
+  const calls = [];
+  return { calls: calls, fetch(q, p) { calls.push(q + '/' + p); } };
+}
+
+function makeSearch(api) {
+  return function Search() {
+    const [query, setQuery] = useState('');
+    const [state, setState] = useState({ page: 1, results: 0 });
+    useEffect(() => {
+      api.fetch(query, state.page);
+      setState((s) => ({ ...s, results: s.results + 1 }));
+    }, [query, state.page]); // a primitive read out of the object
+    return {
+      query: query,
+      page: state.page,
+      results: state.results,
+      setQuery: setQuery,
+      nextPage: () => setState((s) => ({ ...s, page: s.page + 1 })),
+    };
+  };
+}`),
+      },
+      {
+        key: 'react-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: a queue, a capture, and a teardown', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
+          "Three rules at once. One handler queues two updates of different kinds; one effect depends on the result and logs both its setup and its cleanup, each closing over its own render.",
+        ]),
+        code: MINI_SEU + `
+
+function Panel() {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    console.log('setup n =', n);
+    return () => console.log('cleanup n =', n);
+  }, [n]);
+  return {
+    n: n,
+    bump: () => { setN(n + 1); setN((x) => x + 1); },
+  };
+}
+
+const r = render(Panel);
+console.log('-- bump --');
+r.act(() => r.output().bump());
+console.log('-- unmount --');
+r.unmount();`,
+        expected: ['setup n = 0', '-- bump --', 'cleanup n = 0', 'setup n = 2', '-- unmount --', 'cleanup n = 2'],
+        tests: [],
+        hints: [
+          H('Nudge', ["Fold the queue before you think about the effect. `bump` queues a value and then an updater — work out the single number the render lands on, then ask what the effect does about it."]),
+          H('Approach', ["`setN(n + 1)` queues the number `1`, computed from this render's `n = 0`. `setN((x) => x + 1)` then queues a transform, which the fold applies to that `1`, giving `2`. One render at `n = 2`, so `[n]` changed: the previous run's cleanup goes first — closing over `n = 0` — then the new setup logs `2`. At unmount, the live cleanup is the one from that render."]),
+          H('Solution', ["The queue folds to 2, not 1 and not 3. Cleanup always runs before the new setup and reports the render it came from, which is why the numbers are 0 then 2."],
+            `setup n = 0
+-- bump --
+cleanup n = 0
+setup n = 2
+-- unmount --
+cleanup n = 2`),
         ],
       },
     ],

@@ -35,10 +35,10 @@ export interface TrackMeta {
 }
 
 export const TRACKS: TrackMeta[] = [
-  { id: 'js', label: 'JavaScript', blurb: 'Six mechanics treated in depth: closures, arrays, promises, this, coercion, hoisting.' },
-  { id: 'react', label: 'React', blurb: 'Starter set: hooks, renders, and the closure problem in a new outfit.' },
-  { id: 'vue', label: 'Vue', blurb: 'Starter set: refs, reactivity, and where it silently disconnects.' },
-  { id: 'ts', label: 'TypeScript', blurb: 'Starter set: what the types actually do at runtime.' },
+  { id: 'js', label: 'JavaScript', blurb: 'Six mechanics treated in depth — closures, arrays, promises, this, coercion, hoisting — then a checkpoint that mixes them.' },
+  { id: 'react', label: 'React', blurb: 'Starter set: hooks, renders, and the closure problem in a new outfit, plus a checkpoint across all of it.' },
+  { id: 'vue', label: 'Vue', blurb: 'Starter set: refs, reactivity, and where it silently disconnects — with a checkpoint on the whole chain.' },
+  { id: 'ts', label: 'TypeScript', blurb: 'Starter set: what the types actually do at runtime, and a checkpoint where real data arrives.' },
 ];
 
 export const CONCEPTS: Concept[] = [
