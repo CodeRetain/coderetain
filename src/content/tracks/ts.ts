@@ -588,6 +588,9 @@ function label(s: 'paid' | 'due' | 'refunded') {
   }
 }` },
       "That error is the payoff, and it arrives at change time: add `'refunded'` to the union and every switch that funnels its default into `assertNever` becomes a compile error listing exactly where code is missing. Without it, the new variant silently falls out the bottom of every switch in the codebase.",
+      { pitfall: "A fallback default defeats the whole device", paras: [
+        "`default: return 'Unknown'` type-checks forever. Add `'refunded'` to the union and the fallback switch compiles clean (verified: zero diagnostics) while the `assertNever` switch errors — the catch-all absorbed the new variant, so the one error that was supposed to list every out-of-date switch never fires, and `'refunded'` ships rendering as `'Unknown'`. Sometimes tolerance is the point — a client that must survive tomorrow's API — but that is a per-switch trade, and once made, the checker can no longer say what the switch is missing.",
+      ] },
       "In plain JS the compile error is gone, but the runtime half survives: a `default` that throws. Run both halves of the bargain:",
       { run: `function silent(status) { switch (status) { case 'paid': return 1; } }
 console.log('silent switch ->', silent('refunded'));

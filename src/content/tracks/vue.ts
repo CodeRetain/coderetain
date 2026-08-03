@@ -1647,6 +1647,22 @@ watch (immediate): a -> b`),
     lessonBody: L([
       { model: "Deep reactivity tracks every nested property; `shallowRef` tracks only the reference in `.value`. Shallow state has one visible move: replace the whole value." },
       "`reactive(obj)` proxies deeply: reading `state.user.name` inside an effect tracks the nested property itself, and mutating it — however deep — notifies. `ref(obj)` does the same by wrapping its object value in `reactive`. Deep is the default, and it is why ordinary mutation code mostly just works.",
+      "How can tracking reach arbitrarily deep? The proxy's `get` trap wraps what it hands out. Here are both policies stripped to that trap — the deep one re-wraps any object on its way out, the shallow one returns it raw. One read of `.user.name` through each; predict every line each trap logs, then reveal:",
+      { code: `function tracked(label, obj, deep) {
+  return new Proxy(obj, {
+    get(target, key) {
+      console.log(label + ' saw a read of .' + String(key));
+      const v = target[key];
+      return deep && v && typeof v === 'object' ? tracked(label, v, true) : v;
+    },
+  });
+}
+const deepState = tracked('deep', { user: { name: 'Ada' } }, true);
+const shallowState = tracked('shallow', { user: { name: 'Ada' } }, false);
+deepState.user.name;
+shallowState.user.name;`,
+        expected: ['deep saw a read of .user', 'deep saw a read of .name', 'shallow saw a read of .user'] },
+      "Reading `.user` through the deep proxy returns *another proxy*, so the `.name` hop is observed too — every step of every path stays in view, and that is the entire trick behind deep reactivity. The shallow proxy handed back the raw inner object, so the second hop happened behind its back. An unseen read means an unseeable write: whatever the tracker never watched, it can never notify about.",
       "`shallowRef(obj)` opts out: only `.value` — the reference itself — is tracked. Verified against real Vue, an effect watching this shallow ref:",
       { code: `const stats = shallowRef({ views: 0 });
 watchEffect(() => render(stats.value.views));
@@ -1655,6 +1671,9 @@ stats.value.views = 1;   // data changed -- effect still saw 0. No notification,
                          // no error, no warning: legal, just invisible.
 stats.value = { views: 2 }; // replaced the reference -- effect saw 2` },
       "The effect that rendered `views: 0` keeps standing in front of data that now says 1. The contract with shallow state is *replace, don't mutate*: build a new object and assign it to `.value` — the identity change is the one thing a shallow ref can see. This is the same discipline React state demands everywhere. Vue's deep reactivity is a convenience it normally hands you for free; `shallowRef` is where you give that convenience back in exchange for performance on large or externally-managed objects.",
+      { deepdive: "The escape hatch: triggerRef", paras: [
+        "When replacement is genuinely impractical — a hundred-thousand-row list, an object a third-party library mutates — Vue sells one manual override: mutate freely, then call `triggerRef(stats)`, and every effect depending on `.value` re-runs against the current data (verified against real Vue: the effect that missed `views = 1` reports it the moment `triggerRef` fires). It is a foghorn, not tracking — nothing knows *what* changed, only that something did, so every dependent recomputes. Reach for it at integration seams; inside your own code, replacement stays the honest move.",
+      ] },
       "Decision rule: default to `ref`/`reactive` and mutate freely. Reach for `shallowRef` only when the object is big or foreign — and from that moment, every write is a whole-value replacement.",
     ]),
     example: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
