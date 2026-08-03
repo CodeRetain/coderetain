@@ -38,7 +38,7 @@ without catching a real bug. Not worth it for a ported prototype.
 ## Interactive lesson blocks stay honest per track
 
 The sandbox is bare JS, so `reveal` and `run` blocks appear only where the
-snippet truly executes there *and* is the real mechanism — closure capture,
+snippet truly executes there _and_ is the real mechanism — closure capture,
 `Object.is`, microtask timing, `typeof` quirks, runtime validators, proxy
 gets. Framework-API behavior (hooks, Vue reactivity, checker verdicts) ships
 as annotated `code` blocks instead, with every annotation verified at author
@@ -82,7 +82,7 @@ implementation against, function by function, across the whole state space
 (`src/engine/fsrs-oracle.test.ts`). `src/engine/fsrs-bundle.test.ts` asserts it
 never reaches an import that ships.
 
-This paid for itself on the first run. Mean reversion targets the *unclamped*
+This paid for itself on the first run. Mean reversion targets the _unclamped_
 D₀(Easy), which with the FSRS-6 defaults is about −4.77; clamping it to 1 first
 looks obviously right and shifts every difficulty update by w₇ × 5.77. That is
 a ~0.006-per-review drift, invisible in any hand-picked test case and wrong
@@ -101,7 +101,7 @@ first review now lands on day two. Same argument, better constant.
 ## Grades are derived, never asked
 
 FSRS expects Again/Hard/Good/Easy — in Anki, four buttons about how it felt. We
-don't have those buttons and shouldn't: how recall felt *after* you have seen
+don't have those buttons and shouldn't: how recall felt _after_ you have seen
 the answer is not evidence about recall. `src/engine/grade.ts` derives the grade
 from what the session did. Three distinct sessions collapse to Again (solution
 revealed, failed first attempt, hint code seen) because all three mean "could
@@ -132,3 +132,42 @@ Under FSRS stability and difficulty are derived from each other, so a per-field
 merge produces a state neither tab ever held. `updatedAt` (v3) answers "which
 happened last"; the v2 reps ladder stays as the fallback for records written
 before the stamp.
+
+## Head tags are generated, not hand-written
+
+The head lived in two places that had to agree by hand: `src/lib/head.ts`
+applied it at runtime, and `index.html` carried a static copy for crawlers.
+They stopped agreeing. The `description` was current and the `og:` and
+`twitter:` copies of the same sentence were two graded items behind it, which
+nobody noticed because the test only asked whether the right string appeared
+_somewhere_ in the file.
+
+`scripts/head-lib.ts` renders the block from `metaFor`, the same function the
+runtime path calls, and `index.html` carries the result between sentinels.
+`src/router/routes.test.ts` compares the committed block against a fresh render
+byte for byte, so drift fails the gate instead of shipping. `index.html` is in
+`.prettierignore` for this reason — prettier rewraps long attribute values and
+the comparison is exact.
+
+## Prerendering is per route, and stops at the head
+
+`scripts/prerender.ts` runs as `postbuild` and writes one directory index per
+shareable route — 29 of them: home, privacy, four tracks, 23 concepts. Each is
+the built SPA with its own head swapped in.
+
+Nothing is server-rendered. The body stays the empty shell React mounts into,
+because everything the app would render is derived from a memory state that
+lives in the reader's own localStorage. A prerendered body would be a picture
+of nobody's progress, and would flash before being replaced by the real one.
+
+The host's SPA fallback (`public/_redirects`, `vercel.json`) is untouched.
+Both hosts check the filesystem before applying the rewrite, so these files win
+for the paths they cover and everything else still lands on the app.
+
+`vite preview` was the one thing that didn't behave like the hosts: it resolves
+a directory index only when the URL has a trailing slash, and otherwise serves
+the SPA fallback. So the browser suite would have passed against a build that
+still unfurled every URL as the home page. The `prerenderedRoutes` middleware in
+`vite.config.ts` closes that gap, for the same reason `previewDeployHeaders`
+exists next to it: the artifact the suite runs against has to behave like the
+deployed one where the feature under test lives.

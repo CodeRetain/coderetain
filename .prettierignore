@@ -1,2 +1,6 @@
 public/legacy.html
 dist
+
+# The head between the sentinels is generated (scripts/head-lib.ts) and
+# compared byte for byte by a test; prettier would rewrap the meta tags.
+index.html

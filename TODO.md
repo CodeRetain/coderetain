@@ -143,10 +143,16 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       every route carries its own title/description/OG, and repeated crashes
       collapse to 3 sends per fingerprint per minute with the rest preserved
       as a count bucket
-- [ ] link previews still show the home card for every URL: the meta is applied
+- [x] link previews still show the home card for every URL: the meta is applied
       client-side and Slack/Discord/iMessage don't run JS. A build-time
-      prerender of the 29 static routes would fix it — sketch in the
-      fix/routing-polish session notes, not implemented pending a call
+      prerender of the 29 static routes would fix it — done, as a postbuild
+      step writing one directory index per route from the same metaFor the
+      client uses. index.html's head is now generated between sentinels and
+      compared byte for byte by a test, which is what caught the og:/twitter:
+      copies sitting two graded items behind the description above them.
+      `vite preview` needed a middleware to resolve extensionless paths the
+      way both hosts do, or the suite would have passed on a build that still
+      unfurled everything as home. See docs/REVIEW-FIXES-LOG.md session 12
 - [ ] DOM runtime + CSS/HTML/a11y tracks (post-launch per frozen scope; use a
       standards-tested a11y library + axe, never a homemade accessible-name
       algorithm)

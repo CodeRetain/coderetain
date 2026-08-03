@@ -1,9 +1,15 @@
 import { readFileSync } from "node:fs";
+import {
+  SITE_ORIGIN,
+  extractHead,
+  injectHead,
+  renderHead,
+  staticRoutes,
+} from "../../scripts/head-lib";
 import { describe, it, expect } from "vitest";
 import { CONCEPTS, TRACKS } from "../content/concepts";
 import {
   HOME,
-  HOME_DESCRIPTION,
   PRIVACY,
   backLabel,
   backRouteFor,
@@ -53,8 +59,16 @@ describe("slug resolution", () => {
   });
 
   it("conceptRoute finds the concept's own track", () => {
-    expect(conceptRoute("closures")).toEqual({ kind: "concept", trackId: "js", conceptId: "closures" });
-    expect(conceptRoute("r-stale")).toEqual({ kind: "concept", trackId: "react", conceptId: "r-stale" });
+    expect(conceptRoute("closures")).toEqual({
+      kind: "concept",
+      trackId: "js",
+      conceptId: "closures",
+    });
+    expect(conceptRoute("r-stale")).toEqual({
+      kind: "concept",
+      trackId: "react",
+      conceptId: "r-stale",
+    });
     expect(conceptRoute("no-such-concept")).toBeNull();
   });
 });
@@ -86,7 +100,9 @@ describe("parsePath", () => {
   it("tolerates case, trailing and doubled slashes, and percent-encoding", () => {
     expect(parsePath("/JavaScript/Closures")).toEqual(parsePath("/javascript/closures"));
     expect(parsePath("/javascript/")).toEqual({ kind: "track", trackId: "js" });
-    expect(parsePath("//javascript//closures/")).toEqual(parsePath("/javascript/closures"));
+    expect(parsePath("//javascript//closures/")).toEqual(
+      parsePath("/javascript/closures"),
+    );
     expect(parsePath("/java%73cript")).toEqual({ kind: "track", trackId: "js" });
   });
 
@@ -101,7 +117,10 @@ describe("parsePath", () => {
 
   it("unknown paths are notFound and keep the original path", () => {
     expect(parsePath("/nope")).toEqual({ kind: "notFound", path: "/nope" });
-    expect(parsePath("/javascript/nope")).toEqual({ kind: "notFound", path: "/javascript/nope" });
+    expect(parsePath("/javascript/nope")).toEqual({
+      kind: "notFound",
+      path: "/javascript/nope",
+    });
     expect(parsePath("/javascript/closures/extra")).toEqual({
       kind: "notFound",
       path: "/javascript/closures/extra",
@@ -173,7 +192,10 @@ describe("backRouteFor", () => {
 
   it("falls back to the concept's own track when there is no origin", () => {
     expect(backRouteFor(closures, null)).toEqual(jsTrack);
-    expect(backRouteFor(conceptRoute("r-stale")!, null)).toEqual({ kind: "track", trackId: "react" });
+    expect(backRouteFor(conceptRoute("r-stale")!, null)).toEqual({
+      kind: "track",
+      trackId: "react",
+    });
   });
 
   it("discards an origin from a different track", () => {
@@ -253,16 +275,63 @@ describe("per-route metadata", () => {
     expect(c.shareTitle).toBe(c.title);
   });
 
-  // index.html is what a crawler that doesn't run JavaScript reads on every
-  // path. It can't import anything, so this is the guard against it drifting
-  // away from the home route the app renders.
-  it("index.html ships the same home description the app applies", () => {
+  // index.html is what a crawler that doesn't run JavaScript reads, and until
+  // the prerender step it was what one read on EVERY path. The block between
+  // the sentinels is generated from this same metaFor, so the committed file
+  // is compared against a fresh render rather than spot-checked: the og: and
+  // twitter: copies had already drifted two graded items behind the
+  // description above them, and a spot check is what let them.
+  it("index.html's head block is exactly what the generator renders", () => {
     const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
-    const contents = [...html.matchAll(/content="([^"]+)"/g)].map((m) => m[1]);
-    expect(contents).toContain(HOME_DESCRIPTION);
-    expect(contents).toContain(metaFor(HOME, "").shareTitle);
-    for (const tag of ["og:title", "og:description", "og:url", "og:type", "twitter:card"]) {
-      expect(html).toContain(`"${tag}"`);
+    expect(extractHead(html)).toBe(renderHead(HOME));
+  });
+
+  it("every shareable route is prerendered, and no other route is", () => {
+    const paths = staticRoutes().map(pathFor);
+    expect(paths).toContain("/");
+    expect(paths).toContain("/privacy");
+    expect(paths).toContain("/javascript");
+    expect(paths).toContain("/javascript/closures");
+    expect(new Set(paths).size).toBe(paths.length);
+    // home, privacy, one per track, one per concept — nothing else has a URL
+    expect(paths).toHaveLength(2 + TRACKS.length + CONCEPTS.length);
+    // and every one of them parses back to the route it was rendered for
+    for (const route of staticRoutes()) {
+      expect(parsePath(pathFor(route))).toEqual(route);
     }
+  });
+
+  it("each prerendered head carries its own route, not home's", () => {
+    const home = renderHead(HOME);
+    const concept = renderHead(conceptRoute("closures")!);
+    expect(concept).not.toBe(home);
+    expect(concept).toContain("<title>Closures &amp; stale values · CodeRetain</title>");
+    expect(concept).toContain('content="article"');
+    expect(concept).toContain(`href="${SITE_ORIGIN}/javascript/closures"`);
+    expect(concept).not.toContain("stop relearning");
+    // home stays a website, and stays at the origin root
+    expect(home).toContain('content="website"');
+    expect(home).toContain(`href="${SITE_ORIGIN}/"`);
+  });
+
+  it("a title with markup characters in it is escaped, not emitted raw", () => {
+    // `this` & call-sites, == vs === & coercion: ampersands are ordinary in
+    // this curriculum, and an unescaped one is an invalid attribute value
+    const block = renderHead(conceptRoute("this")!);
+    expect(block).toContain("&amp;");
+    expect(block).not.toMatch(/content="[^"]*&(?!amp;|lt;|gt;|quot;)/);
+    for (const route of staticRoutes()) {
+      expect(renderHead(route)).not.toMatch(/content="[^"]*&(?!amp;|lt;|gt;|quot;)/);
+    }
+  });
+
+  it("injectHead replaces the block and leaves the rest of the document alone", () => {
+    const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+    const swapped = injectHead(html, renderHead(PRIVACY));
+    expect(extractHead(swapped)).toBe(renderHead(PRIVACY));
+    expect(swapped).toContain('<div id="root"></div>');
+    expect(swapped).toContain('<meta charset="utf-8" />');
+    // idempotent: rendering home back in restores the file byte for byte
+    expect(injectHead(swapped, renderHead(HOME))).toBe(html);
   });
 });

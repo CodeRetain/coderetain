@@ -8,6 +8,7 @@
     "generate:counts": "vite-node scripts/generate-counts.ts",
     "prebuild": "npm run generate:counts",
     "build": "tsc -b && vite build",
+    "postbuild": "vite-node scripts/prerender.ts",
     "analyze": "ANALYZE=1 npm run build",
     "preview": "vite preview",
     "test": "vitest run",

@@ -1154,3 +1154,76 @@ same evidence from the other direction.
 - **Nothing chains past the new concept.** Finishing the lesson's first pass
   ends the session, which is right, but the session card doesn't know it just
   happened and won't say "that's today done" until the next load.
+
+# Session 12 — prerendered heads (`feat/prerender-routes`, 2026-08-02)
+
+Paste a CodeRetain lesson link into Slack and you get the home card. Every
+link, every time. `src/lib/head.ts` has always set the right tags, but it sets
+them from JavaScript, and an unfurler fetches the HTML and stops reading.
+
+## What changed
+
+**One renderer, two outputs** (`scripts/head-lib.ts`)
+
+`metaFor` already knew every route's title, description, canonical and og
+values. It just had no way to reach a file. `renderHead` turns a route into the
+HTML block, and `scripts/prerender.ts` runs as `postbuild` and writes one
+directory index per shareable route — 29: home, privacy, four tracks, 23
+concepts.
+
+Head only. The body stays the empty shell. Everything this app renders comes
+out of a memory state in the reader's own localStorage, so a prerendered body
+would be a picture of nobody's progress and would flash before the real one
+replaced it.
+
+**index.html is generated now too**
+
+It was a hand-maintained copy of the home route's tags, and it had drifted: the
+`description` said 102 graded items and the `og:description` and
+`twitter:description` — the same sentence — said 100. The test that was
+supposed to prevent exactly this asked whether `HOME_DESCRIPTION` appeared
+_somewhere_ in the file. It did. In one of the three places.
+
+The block now sits between sentinels and is compared against a fresh render
+byte for byte. `index.html` went into `.prettierignore`, because prettier
+rewraps long attribute values and the comparison is exact.
+
+**`vite preview` had to learn what the hosts do**
+
+Cloudflare Pages and Vercel both resolve `/javascript/closures` to
+`javascript/closures/index.html`. `vite preview` only does that when the URL
+carries a trailing slash; without one it hands the path to the SPA fallback —
+which is the exact file the prerender exists to stop serving.
+
+I found this because the first run of the new specs failed. That was luck. Had
+they been written a shade less strictly they would have passed against a build
+that still unfurled every URL as the home page, and the feature would have been
+called done. `prerenderedRoutes` in `vite.config.ts` closes the gap, for the
+same reason `previewDeployHeaders` sits next to it.
+
+## Tests
+
+Five new unit tests in `src/router/routes.test.ts` replacing the one spot check
+that let the drift through, so 590 up to 594. 6 new browser specs in
+`e2e/prerender.spec.ts`, 108 up to 126 across three engines.
+
+The prerender specs use `request`, not `page`, deliberately. A browser would
+boot the app and fix the head up, hiding the failure they cover.
+
+Mutations: turn the `postbuild` step off and 3 browser specs fail. Put the
+100-vs-102 drift back into `index.html` and 2 unit tests fail. One spec also
+pins that a non-route still reaches the SPA fallback, and another that a
+prerendered path carries the same CSP as the root — a new file at a new path
+must not slip out from under the header rules.
+
+## Deferred (session 12)
+
+- **No share image.** `twitter:card` is `summary` because there is nothing to
+  point `summary_large_image` at. That is a design job, not a build one.
+- **The prerendered body is the SPA shell.** Fine for unfurlers, which read the
+  head. A search crawler that doesn't execute JavaScript still sees an empty
+  page, and the lessons are the only thing here worth indexing.
+- **`SITE_ORIGIN` is a build-time constant** (`https://coderetain.dev`,
+  overridable by env). A preview deployment therefore emits canonical URLs
+  pointing at production, which is the right answer for canonical and the wrong
+  one for `og:url` on a preview.

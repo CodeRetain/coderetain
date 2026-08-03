@@ -167,8 +167,8 @@ const TRACK_LIST = TRACKS.map((t) => t.label)
   .join(", ")
   .replace(/, ([^,]+)$/, ", and $1");
 
-/** The home page's description, and the one static index.html ships with —
- * `src/router/routes.test.ts` asserts the two still match. */
+/** The home page's description, and — by way of scripts/head-lib.ts, which
+ * renders this same metaFor into HTML — the one index.html ships with. */
 export const HOME_DESCRIPTION =
   "Retention practice for frontend developers who have learned the concepts before: " +
   "two-minute refreshers, real challenges graded by tests in your browser, and review " +

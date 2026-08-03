@@ -1,11 +1,13 @@
 import { metaFor, titleFor, type Route } from "../router/routes";
 
-// Per-route document head. CodeRetain is client-rendered, so these tags only
-// exist after its JavaScript has run: browsers and JS-executing crawlers see
-// the route's own values, while a link unfurler that fetches the HTML and
-// stops (Slack, Discord, iMessage, most social cards) sees the static tags in
-// index.html for every path, because the host rewrites every path to that one
-// file. Prerendering is the only fix for that and is not done here.
+// Per-route document head, applied to a live document once the app has
+// booted. That covers browsers and JS-executing crawlers.
+//
+// A link unfurler (Slack, Discord, iMessage, most social cards) fetches the
+// HTML and stops, so none of this runs for it. Those are served a file that
+// already carries the route's tags: scripts/prerender.ts writes one per
+// shareable route at build time, from the same metaFor this reads. The two
+// renderers agree because neither of them owns the values.
 
 const SITE_NAME = "CodeRetain";
 

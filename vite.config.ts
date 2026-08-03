@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { visualizer } from "rollup-plugin-visualizer";
@@ -55,7 +57,11 @@ function parseHeaderRules(text: string): HeaderRule[] {
       rule.lines.push({ detach: line.slice(1).trim().toLowerCase() });
     } else {
       const i = line.indexOf(":");
-      if (i > 0) rule.lines.push({ name: line.slice(0, i).trim(), value: line.slice(i + 1).trim() });
+      if (i > 0)
+        rule.lines.push({
+          name: line.slice(0, i).trim(),
+          value: line.slice(i + 1).trim(),
+        });
     }
   }
   return rules;
@@ -67,7 +73,9 @@ const matchesPattern = (pattern: string, path: string): boolean =>
 const previewDeployHeaders = (): Plugin => ({
   name: "preview-deploy-headers",
   configurePreviewServer(server) {
-    const rules = parseHeaderRules(readFileSync(new URL("./public/_headers", import.meta.url), "utf8"));
+    const rules = parseHeaderRules(
+      readFileSync(new URL("./public/_headers", import.meta.url), "utf8"),
+    );
     server.middlewares.use((req, res, next) => {
       const path = (req.url ?? "/").split(/[?#]/)[0];
       const headers = new Map<string, { name: string; value: string }>();
@@ -84,15 +92,54 @@ const previewDeployHeaders = (): Plugin => ({
   },
 });
 
+// The prerendered routes (scripts/prerender.ts) are directory indexes:
+// dist/javascript/closures/index.html. Cloudflare Pages and Vercel both
+// resolve an extensionless URL to one; `vite preview` only does so when the
+// request carries a trailing slash, and otherwise hands the path to the SPA
+// fallback — which is exactly the file the prerender exists to stop serving.
+//
+// Same argument as previewDeployHeaders above: without this, the artifact the
+// Playwright suite runs against behaves unlike the deployed one in precisely
+// the way the feature is about, and the specs would pass on a build that
+// unfurls every URL as the home page.
+const prerenderedRoutes = (): Plugin => ({
+  name: "prerendered-routes",
+  configurePreviewServer(server) {
+    const dist = fileURLToPath(new URL("./dist", import.meta.url));
+    server.middlewares.use((req, _res, next) => {
+      const url = req.url ?? "/";
+      const [path, rest] = [url.split(/[?#]/)[0], url.slice(url.split(/[?#]/)[0].length)];
+      const last = path.slice(path.lastIndexOf("/") + 1);
+      if (path !== "/" && !path.endsWith("/") && !last.includes(".")) {
+        const index = join(dist, path, "index.html");
+        if (existsSync(index)) req.url = `${path}/index.html${rest}`;
+      }
+      next();
+    });
+  },
+});
+
 // `npm run analyze` only. Writes dist/stats.html so chunk decisions are made
 // against a treemap of what actually landed, not a guess.
 const bundleStats = (): Plugin[] =>
   process.env.ANALYZE
-    ? [visualizer({ filename: "dist/stats.html", gzipSize: true, brotliSize: true }) as Plugin]
+    ? [
+        visualizer({
+          filename: "dist/stats.html",
+          gzipSize: true,
+          brotliSize: true,
+        }) as Plugin,
+      ]
     : [];
 
 export default defineConfig({
-  plugins: [react(), sandboxWorkerFile(), previewDeployHeaders(), ...bundleStats()],
+  plugins: [
+    react(),
+    sandboxWorkerFile(),
+    previewDeployHeaders(),
+    prerenderedRoutes(),
+    ...bundleStats(),
+  ],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
@@ -102,7 +149,8 @@ export default defineConfig({
     // the package's own dist/module.js.
     rollupOptions: {
       output: {
-        manualChunks: (id) => (id.includes("node_modules/posthog-js") ? "posthog" : undefined),
+        manualChunks: (id) =>
+          id.includes("node_modules/posthog-js") ? "posthog" : undefined,
       },
     },
   },
