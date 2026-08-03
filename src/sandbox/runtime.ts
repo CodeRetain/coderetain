@@ -4,11 +4,43 @@ import type { CodeDiagnostic, NamedTest, RuntimeId, TestResult, TsSpec } from ".
 // through this interface; which adapter an item gets is named by its concept's
 // meta.runtime. 'worker-js' is the original sandbox (runner.ts) behind a thin
 // wrapper; 'typescript' type-checks in a compiler worker and executes the
-// emitted JS back through the same sandbox (sandbox/ts/). The planned 'dom',
-// 'react', and 'vue' adapters are sketched in docs/SANDBOX.md.
+// emitted JS back through the same sandbox (sandbox/ts/); 'react' and 'vue'
+// execute against the real framework in a disposable framework worker
+// (sandbox/fw/). The planned 'dom' adapter is sketched in docs/SANDBOX.md.
 //
 // Lesson snippets (run/reveal blocks, the concept example) are outside the
 // protocol on purpose: they are authored JS and always execute in worker-js.
+
+/**
+ * How long one run gets before the runtime is terminated under it, per
+ * runtime. Two seconds is the JS sandbox's own budget and the number the
+ * whole design is documented against; the framework runtimes get four
+ * because their worker boots React or Vue before the first line of learner
+ * code runs. What the budget is for does not change: a render loop is as easy
+ * to write as a while loop, and terminate() is still the only thing that
+ * stops either.
+ */
+export const RUNTIME_BUDGET_MS: Record<RuntimeId, number> = {
+  "worker-js": 2000,
+  typescript: 2000,
+  react: 4000,
+  vue: 4000,
+};
+
+/**
+ * Where a concept's lesson snippets execute — run and reveal blocks, and the
+ * concept example.
+ *
+ * A snippet is an authored illustration, not a submission, so it wants the
+ * runtime's *environment* and not its *grading*. The framework runtimes are
+ * an environment: React or Vue in scope is the whole difference, and a React
+ * lesson demonstrating a stale closure should be demonstrating React's. The
+ * typescript runtime is a gate instead — it executes the same JS the sandbox
+ * would, having first refused to run anything that fails to type-check, and
+ * TypeScript lesson snippets are deliberately loose JS that never claimed to.
+ * So they stay where they have always run.
+ */
+export const snippetRuntime = (id: RuntimeId): RuntimeId => (id === "typescript" ? "worker-js" : id);
 
 /** The wire shape the worker-js sandbox accepts (see runner.ts / worker-src). */
 export type ExecPayload = { mode: "exec"; code: string };

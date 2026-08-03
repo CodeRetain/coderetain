@@ -7,11 +7,15 @@
 // match the whole /ts-worker-* family). The global shadowing below is the
 // same defense-in-depth the sandbox worker uses; the compiler needs no I/O
 // because its lib files ship inside this chunk (libs.ts).
-import { gradeTs } from "./grade";
+import { gradeTs, transpileTsx } from "./grade";
 import type { TsSpec } from "../../types";
 
 export interface TsWorkerRequest {
   seq: number;
+  /** 'compile' type-checks and emits for the typescript runtime; 'transpile'
+   * strips JSX and TS syntax for the react runtime, with no type-checking and
+   * no lib files touched. Absent means compile. */
+  kind?: "compile" | "transpile";
   code: string;
   spec?: TsSpec;
   fileName?: string;
@@ -38,7 +42,9 @@ const ctx = self as unknown as {
 };
 
 ctx.onmessage = (e) => {
-  const { seq, code, spec, fileName } = e.data;
-  // gradeTs never throws — compiler crashes come back as `fatal`
-  ctx.postMessage({ seq, ...gradeTs(code, spec, fileName) });
+  const { seq, kind, code, spec, fileName } = e.data;
+  // neither entry point throws — compiler crashes come back as `fatal`
+  ctx.postMessage(
+    kind === "transpile" ? { seq, ...transpileTsx(code, fileName) } : { seq, ...gradeTs(code, spec, fileName) },
+  );
 };

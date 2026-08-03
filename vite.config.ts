@@ -154,20 +154,22 @@ export default defineConfig({
       },
     },
   },
-  // The TypeScript compiler worker (src/sandbox/ts/ts-worker.ts) is the one
-  // Vite-bundled worker. It stays at the root rather than under /assets/ so
-  // the per-path CSP rules can address it exactly like /sandbox-worker.js, but
-  // it carries a content hash: at ~4.2 MB it is by far the largest thing the
-  // app ever fetches, and a hashed name is what lets it be cached forever.
-  // The host rules match the whole `/ts-worker-*` family (public/_headers,
-  // vercel.json) — renaming this pattern means editing both.
+  // The two Vite-bundled workers — the TypeScript compiler
+  // (src/sandbox/ts/ts-worker.ts) and the React/Vue framework runtime
+  // (src/sandbox/fw/fw-worker.ts). Both stay at the root rather than under
+  // /assets/ so the per-path CSP rules can address them exactly like
+  // /sandbox-worker.js, and both carry a content hash so they can be cached
+  // forever: the compiler is ~4.2 MB, by far the largest thing the app
+  // fetches. The host rules match the `/ts-worker-*` and `/fw-worker-*`
+  // families (public/_headers, vercel.json) — renaming a pattern means
+  // editing both.
   worker: {
     rollupOptions: { output: { entryFileNames: "[name]-[hash].js" } },
   },
-  // dev-only concern: typescript is CJS and loads inside a module worker, so
-  // the dep optimizer must have an ESM build ready before the worker asks
+  // dev-only concern: both are CJS and load inside module workers, so the dep
+  // optimizer must have ESM builds ready before those workers ask
   optimizeDeps: {
-    include: ["typescript"],
+    include: ["typescript", "react-test-renderer"],
   },
   test: {
     globals: true,

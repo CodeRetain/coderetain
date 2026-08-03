@@ -41,12 +41,15 @@ import { unmetPrerequisites } from "../engine/prereqs";
 import { planSession, recommendedNext, type DailySession } from "../engine/session";
 import { Sandbox } from "../sandbox/runner";
 import {
+  RUNTIME_BUDGET_MS,
   WorkerJsAdapter,
+  snippetRuntime,
   type Payload,
   type RunResult,
   type RunSpec,
   type RuntimeAdapter,
 } from "../sandbox/runtime";
+import type { FrameworkId } from "../sandbox/fw/protocol";
 import { track as trackEvent } from "../lib/analytics";
 import * as persistence from "./persistence";
 
@@ -259,6 +262,14 @@ const loadTsRuntime = async (runJs: TsJsRunner): Promise<RuntimeAdapter> => {
   return m.makeBrowserTsRuntime(runJs);
 };
 
+/** Default 'react'/'vue' runtime factory. Same lazy-chunk argument as the
+ * compiler: React and Vue ride in the framework worker, which is fetched the
+ * first time a framework item is graded (or prefetched on entry). */
+const loadFrameworkRuntime = async (id: FrameworkId): Promise<RuntimeAdapter> => {
+  const m = await import("../sandbox/fw/adapter");
+  return m.makeBrowserFrameworkRuntime(id);
+};
+
 export class Store {
   state = initial();
   concepts: Concept[] = CONCEPTS;
@@ -288,13 +299,16 @@ export class Store {
    * origin, and pretending otherwise is how a back control lies. */
   private origin: Route | null = null;
   /** grading adapters, keyed by lifecycle: worker-js wraps the sandbox; the
-   * typescript one is a promise because its chunk loads on demand */
+   * typescript and framework ones are promises because their chunks load on
+   * demand */
   private workerRuntime: RuntimeAdapter | null = null;
   private tsRuntime: Promise<RuntimeAdapter> | null = null;
+  private fwRuntimes = new Map<FrameworkId, Promise<RuntimeAdapter>>();
 
   constructor(
     private makeSandbox: () => SandboxLike = () => new Sandbox(),
     private makeTsRuntime: (runJs: TsJsRunner) => Promise<RuntimeAdapter> = loadTsRuntime,
+    private makeFrameworkRuntime: (id: FrameworkId) => Promise<RuntimeAdapter> = loadFrameworkRuntime,
   ) {}
 
   subscribe = (cb: () => void) => {
@@ -816,8 +830,19 @@ export class Store {
 
   // ---- grading ----
   /** The adapter a concept's meta.runtime names. worker-js wraps the
-   * (injectable) sandbox; typescript loads its chunk on first use. */
+   * (injectable) sandbox; typescript and the framework runtimes load their
+   * chunks on first use. */
   private runtimeFor(id: RuntimeId): Promise<RuntimeAdapter> {
+    if (id === "react" || id === "vue") {
+      let fw = this.fwRuntimes.get(id);
+      if (!fw) {
+        fw = this.makeFrameworkRuntime(id);
+        // a failed chunk load must not poison every later attempt
+        fw.catch(() => this.fwRuntimes.delete(id));
+        this.fwRuntimes.set(id, fw);
+      }
+      return fw;
+    }
     if (id === "typescript") {
       if (!this.tsRuntime) {
         this.tsRuntime = this.makeTsRuntime((p, signal) =>
@@ -1287,12 +1312,25 @@ export class Store {
   }
 
   /** Run arbitrary lesson-snippet code; rows for a console box. Component
-   * holds the state — lessons can have several runnable blocks. */
+   * holds the state — lessons can have several runnable blocks.
+   *
+   * Snippets execute on the concept's own runtime, not always on worker-js: a
+   * React lesson demonstrating a stale closure should be demonstrating it in
+   * React, and a Vue one should be showing Vue's real scheduler. The lesson
+   * and the challenge below it agree about what the framework does because
+   * they are the same framework. `snippetRuntime` is what decides. */
   runSnippet = async (code: string): Promise<{ text: string; color: string }[]> => {
     if (!this.sandbox) return [{ text: "sandbox unavailable", color: "#f85149" }];
-    const r = await this.sandbox.run({ mode: "exec", code });
+    const runtime = snippetRuntime(this.concept()?.meta.runtime ?? "worker-js");
+    let r: RunResult;
+    try {
+      r = await (await this.runtimeFor(runtime)).execute(code, { mode: "exec" });
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      return [{ text: `the ${runtime} runtime failed to load (${why})`, color: "#f85149" }];
+    }
     if (r.fatal) return [{ text: r.fatal, color: "#f85149" }];
-    if (r.timeout) return [{ text: "terminated at 2s", color: "#f85149" }];
+    if (r.timeout) return [{ text: `terminated at ${RUNTIME_BUDGET_MS[runtime] / 1000}s`, color: "#f85149" }];
     const rows = (r.logs || []).map((t) => ({ text: t, color: "#9fb0c0" }));
     if (r.ok === false && r.error) rows.push({ text: r.error, color: "#f85149" });
     return rows;

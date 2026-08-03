@@ -21,6 +21,16 @@ export interface TsCompileReply {
   emitted: string | null;
 }
 
+/** What a transpile-only request answers with. No type-checking happens, so
+ * `diagnostics` carries syntax errors alone — the framework runtimes want the
+ * emitted JS, not a verdict on the types. */
+export interface TsTranspileReply {
+  fatal?: string;
+  /** Emitted JS; null when the source could not be parsed at all. */
+  code: string | null;
+  diagnostics: CodeDiagnostic[];
+}
+
 const TARGETS: Record<NonNullable<TsSpec["target"]>, ts.ScriptTarget> = {
   es5: ts.ScriptTarget.ES5,
   es2015: ts.ScriptTarget.ES2015,
@@ -50,6 +60,47 @@ export function gradeTs(code: string, spec: TsSpec | undefined, fileName = "main
       checks: [],
       typesOk: false,
       emitted: null,
+    };
+  }
+}
+
+/**
+ * JSX and TypeScript syntax out, plain JS in — no program, no lib files, no
+ * type-checking. This is what the 'react' runtime composes in front of
+ * execution so lessons can be written in the JSX learners actually ship,
+ * and it reuses the compiler chunk the 'typescript' runtime already loads
+ * rather than adding a second transform to the bundle.
+ *
+ * The classic JSX factory is deliberate: `React.createElement` needs `React`
+ * in scope, which is exactly what the framework harness injects, so lesson
+ * code carries no import statement the sandbox would have to resolve.
+ */
+export function transpileTsx(source: string, fileName = "main.jsx"): TsTranspileReply {
+  // The extension decides whether the parser will even look at JSX, and item
+  // labels are authored for the learner ('presence.js'), not for the
+  // compiler. Parse as .tsx always; cite the label the learner sees.
+  const main = "/" + fileName.replace(/\.[^./]*$/, "") + ".tsx";
+  try {
+    const out = ts.transpileModule(source, {
+      fileName: main,
+      reportDiagnostics: true,
+      compilerOptions: {
+        target: ts.ScriptTarget.ES2020,
+        module: ts.ModuleKind.ESNext,
+        jsx: ts.JsxEmit.React,
+        jsxFactory: "React.createElement",
+        jsxFragmentFactory: "React.Fragment",
+      },
+    });
+    const diagnostics = (out.diagnostics ?? [])
+      .filter((d) => d.category === ts.DiagnosticCategory.Error)
+      .map((d) => formatDiag(d, main, fileName));
+    return { code: diagnostics.length ? null : out.outputText, diagnostics };
+  } catch (e) {
+    return {
+      fatal: "TypeScript transpile error: " + (e instanceof Error ? e.message : String(e)),
+      code: null,
+      diagnostics: [],
     };
   }
 }
@@ -108,12 +159,15 @@ function compile(code: string, spec: TsSpec, fileName: string): TsCompileReply {
   return { diagnostics, checks, typesOk: diagnostics.length === 0, emitted };
 }
 
-function formatDiag(d: ts.Diagnostic, main: string): CodeDiagnostic {
+/** `display` is what the learner's file is called on screen, which is not
+ * always what the compiler was handed — a transpile parses `.tsx` whatever
+ * the item labels its file. */
+function formatDiag(d: ts.Diagnostic, main: string, display = main.slice(1)): CodeDiagnostic {
   const message = ts.flattenDiagnosticMessageText(d.messageText, "\n  ");
   const length = d.length ?? 0;
   if (d.file && typeof d.start === "number") {
     const pos = d.file.getLineAndCharacterOfPosition(d.start);
-    const name = d.file.fileName === main ? main.slice(1) : d.file.fileName.replace(/^\//, "");
+    const name = d.file.fileName === main ? display : d.file.fileName.replace(/^\//, "");
     return {
       code: d.code,
       message,

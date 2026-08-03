@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { CONCEPTS, CONTENT_VERSION, draftKeyAt, itemVersion } from "./concepts";
+import { RUNTIME_BUDGET_MS } from "../sandbox/runtime";
 
 // The metadata layer is content too: prerequisites must resolve, stay inside
 // their own track (cross-track prereqs are deliberately not a thing yet), and
@@ -38,7 +39,9 @@ describe("concept metadata", () => {
     it(`${c.id}: complete, and prerequisites resolve in-track`, () => {
       expect(c.meta.objectives.length).toBeGreaterThan(0);
       expect(c.meta.tags.length).toBeGreaterThan(0);
-      expect(["worker-js", "typescript"]).toContain(c.meta.runtime);
+      // exhaustive by construction: RUNTIME_BUDGET_MS is keyed by RuntimeId,
+      // so a new runtime lands here without anyone remembering to add it
+      expect(Object.keys(RUNTIME_BUDGET_MS)).toContain(c.meta.runtime);
       for (const p of c.meta.prerequisites) {
         expect(p, "a concept cannot require itself").not.toBe(c.id);
         const target = byId.get(p);

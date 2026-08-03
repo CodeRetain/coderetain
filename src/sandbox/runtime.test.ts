@@ -2,13 +2,17 @@ import { describe, it, expect, vi } from "vitest";
 import { WORKER_SRC } from "./worker-src";
 import { WorkerJsAdapter, type Payload, type RunResult, type RuntimeAdapter } from "./runtime";
 import { NOT_RUN_TYPE_ERRORS, TypeScriptAdapter } from "./ts/adapter";
-import { gradeTs } from "./ts/grade";
+import { gradeTs, transpileTsx } from "./ts/grade";
+import { FrameworkAdapter } from "./fw/adapter";
+import { runFramework } from "./fw/run";
 
-// Protocol conformance for both runtime adapters. worker-js must be a pure
+// Protocol conformance for every runtime adapter. worker-js must be a pure
 // pass-through over the sandbox (its grading behavior is pinned elsewhere by
 // selftest + hardening); typescript must gate execution behind the type-check
-// and merge type-level rows with runtime rows. The compiler runs in-process
-// here — ts-worker.ts is a thin postMessage shell around the same gradeTs.
+// and merge type-level rows with runtime rows; react and vue must execute
+// against the real frameworks, which fw/adapter.test.ts covers in depth. Every
+// runtime runs in-process here — the workers are thin postMessage shells
+// around exactly these functions.
 
 function runWorker(payload: Payload): Promise<RunResult> {
   return new Promise((resolve) => {
@@ -28,24 +32,43 @@ const tsAdapter = (runJs: (p: Payload) => Promise<RunResult> = runWorker) =>
     runJs,
   });
 
+const allAdapters = (): RuntimeAdapter[] => [
+  new WorkerJsAdapter({ run: runWorker }),
+  tsAdapter(),
+  new FrameworkAdapter("react", {
+    transpile: (code, fileName) => Promise.resolve(transpileTsx(code, fileName)),
+    run: runFramework,
+  }),
+  new FrameworkAdapter("vue", { run: runFramework }),
+];
+
 describe("adapter protocol conformance", () => {
-  it("both adapters expose id, prepare, execute, dispose", async () => {
-    const adapters: RuntimeAdapter[] = [new WorkerJsAdapter({ run: runWorker }), tsAdapter()];
-    expect(adapters.map((a) => a.id)).toEqual(["worker-js", "typescript"]);
+  it("every adapter exposes id, prepare, execute, dispose", async () => {
+    const adapters = allAdapters();
+    expect(adapters.map((a) => a.id)).toEqual(["worker-js", "typescript", "react", "vue"]);
     for (const a of adapters) {
       await expect(a.prepare()).resolves.toBeUndefined();
       a.dispose();
     }
   });
 
-  it("both adapters resolve exec mode with logs from real execution", async () => {
-    const js = await new WorkerJsAdapter({ run: runWorker }).execute("console.log('a', 1 + 1)", { mode: "exec" });
-    expect(js.ok).toBe(true);
-    expect(js.logs).toEqual(["a 2"]);
+  it("every adapter resolves exec mode with logs from real execution", async () => {
+    for (const a of allAdapters()) {
+      const r = await a.execute("console.log('a', 1 + 1)", { mode: "exec" });
+      expect(r.ok, `${a.id} should have run clean`).toBe(true);
+      expect(r.logs, `${a.id} should capture logs the same way`).toEqual(["a 2"]);
+    }
+  });
 
-    const tsr = await tsAdapter().execute("const tag: string = 'v';\nconsole.log(tag, 1 + 1);", { mode: "exec" });
-    expect(tsr.ok).toBe(true);
-    expect(tsr.logs).toEqual(["v 2"]);
+  it("every adapter grades a failing check the same way", async () => {
+    for (const a of allAdapters()) {
+      const r = await a.execute("function one() {\n  return 2;\n}", {
+        mode: "tests",
+        tests: [{ name: "one", code: "assertEqual(one(), 1);" }],
+      });
+      const row = r.results!.at(-1)!;
+      expect([a.id, row.name, row.pass, row.actual, row.expected]).toEqual([a.id, "one", false, "2", "1"]);
+    }
   });
 });
 

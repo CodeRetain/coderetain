@@ -1,8 +1,16 @@
 // React starter track. Same calibration rules as tracks/js.ts: every stub
 // fails its suite, every solution passes, every predict matches real output.
-// The sandbox has no React and no DOM, so items that need hook semantics
-// embed the mini-React harness below (a "do not edit" block, like fakeFetch
-// in the js track) and drive plain function components through it.
+//
+// Concepts on the 'react' runtime execute against the real React package —
+// real reconciler, real hooks, real effect ordering — in the framework worker,
+// with JSX transpiled on the way in. They are written the way React is
+// written: components return JSX, `render` mounts, `act` flushes.
+//
+// The concepts still on 'worker-js' predate that runtime and embed the
+// mini-React harness below (a "do not edit" block, like fakeFetch in the js
+// track), driving plain function components through a model of the hook
+// semantics. Migrating them is a per-concept content pass — see TODO.md —
+// and the model is retired with the last of them, not before.
 import type { Concept } from '../../types';
 import { H, L, P, T } from '../parse';
 
@@ -98,6 +106,34 @@ const MINI_SERU = mini({ fx: true, ref: true, un: true });
 const MINI_SM = mini({ memo: true });
 const MINI_SME = mini({ fx: true, memo: true });
 
+// Test doubles the 'react'-runtime items ship inside the learner's file, as
+// "do not edit" blocks. They exist so the item can assert on something the
+// component talks to — a subscription's live count, the last callback a
+// registry was handed — without the assertion having to reach into React.
+const TICKER = `// Ticker: a subscribe/tick test double. Do not edit.
+function makeTicker() {
+  let subs = [], total = 0;
+  return {
+    subscribe(fn) { subs.push(fn); total += 1; return () => { subs = subs.filter((f) => f !== fn); }; },
+    tick() { subs.slice().forEach((f) => f()); },
+    active: () => subs.length,
+    subscribes: () => total,
+  };
+}`;
+
+const REGISTRY = `// Registry: whoever registered last answers who(). Do not edit.
+function makeRegistry() {
+  let entries = [];
+  return {
+    register(fn) { entries.push(fn); return () => { entries = entries.filter((f) => f !== fn); }; },
+    who: () => (entries.length ? entries[entries.length - 1]() : 'nobody'),
+    active: () => entries.length,
+  };
+}
+
+// Types into the rendered input the way a user would. Do not edit.
+const type = (r, value) => r.act(() => r.find('input').props.onChange({ target: { value } }));`;
+
 export const REACT_CONCEPTS: Concept[] = [
   // ── 07 · Stale closures in effects ────────────────────────────
   {
@@ -111,7 +147,7 @@ export const REACT_CONCEPTS: Concept[] = [
         'Choose between updater, deps re-subscription, and useEffectEvent for callbacks that outlive their render',
       ],
       difficulty: 'intermediate',
-      runtime: 'worker-js',
+      runtime: 'react',
       tags: ['react', 'useEffect', 'closures'],
     },
     lessonTitle: 'Effects capture the render that made them',
@@ -160,71 +196,51 @@ onTick(); // same closure: still sees the mount count
 const updater = (c) => c + 1;
 console.log('an updater reads at apply time:', updater(count));`,
     intro: {
-      key: 'r-stale.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the frozen ticker', fileLabel: 'ticker.js',
+      key: 'r-stale.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the frozen ticker', fileLabel: 'ticker.jsx',
+      version: 2,
       paras: P([
         "`Counter` subscribes once and bumps `count` on every tick. It reaches `count: 1` and freezes: the subscription callback was created by the mount render, so it reads that render's `count` — `0` — forever, and keeps setting `1`.",
         "Fix it with the functional updater so the callback stops reading its stale snapshot. Keep the single mount-only subscription: the tests count `subscribe` calls, so re-subscribing on every change also fails.",
+        "This runs on real React. `render(Component)` mounts it, `await r.act(fn)` flushes whatever `fn` triggers, and `r.text()` is what the component rendered.",
       ]),
-      stub: MINI_SEU + `
-
-// Ticker: a subscribe/tick test double. Do not edit.
-function makeTicker() {
-  let subs = [], total = 0;
-  return {
-    subscribe(fn) { subs.push(fn); total += 1; return () => { subs = subs.filter((f) => f !== fn); }; },
-    tick() { subs.slice().forEach((f) => f()); },
-    active: () => subs.length,
-    subscribes: () => total,
-  };
-}
+      stub: TICKER + `
 
 function makeCounter(ticker) {
   return function Counter() {
-    const [count, setCount] = useState(0);
-    useEffect(() => {
+    const [count, setCount] = React.useState(0);
+    React.useEffect(() => {
       return ticker.subscribe(() => {
         setCount(count + 1); // the mount closure: count is 0 in here, forever
       });
     }, []);
-    return 'count: ' + count;
+    return <p>count: {count}</p>;
   };
 }`,
-      solution: MINI_SEU + `
-
-// Ticker: a subscribe/tick test double. Do not edit.
-function makeTicker() {
-  let subs = [], total = 0;
-  return {
-    subscribe(fn) { subs.push(fn); total += 1; return () => { subs = subs.filter((f) => f !== fn); }; },
-    tick() { subs.slice().forEach((f) => f()); },
-    active: () => subs.length,
-    subscribes: () => total,
-  };
-}
+      solution: TICKER + `
 
 function makeCounter(ticker) {
   return function Counter() {
-    const [count, setCount] = useState(0);
-    useEffect(() => {
+    const [count, setCount] = React.useState(0);
+    React.useEffect(() => {
       return ticker.subscribe(() => {
         setCount((c) => c + 1); // updater: React supplies the current value
       });
     }, []);
-    return 'count: ' + count;
+    return <p>count: {count}</p>;
   };
 }`,
       tests: [
-        T('first tick advances the count', "const t = makeTicker(); const r = render(makeCounter(t)); r.act(() => t.tick()); assertEqual(r.output(), 'count: 1');"),
-        T('three ticks reach 3, not 1', "const t = makeTicker(); const r = render(makeCounter(t)); r.act(() => t.tick()); r.act(() => t.tick()); r.act(() => t.tick()); assertEqual(r.output(), 'count: 3');"),
-        T('a burst of two ticks lands both', "const t = makeTicker(); const r = render(makeCounter(t)); r.act(() => { t.tick(); t.tick(); }); assertEqual(r.output(), 'count: 2');"),
-        T('subscribes exactly once', "const t = makeTicker(); const r = render(makeCounter(t)); r.act(() => t.tick()); r.act(() => t.tick()); assertEqual(t.subscribes(), 1, 'subscribe calls');"),
-        T('unmount unsubscribes', "const t = makeTicker(); const r = render(makeCounter(t)); r.unmount(); assertEqual(t.active(), 0, 'active subscriptions');"),
+        T('first tick advances the count', "const t = makeTicker(); const r = render(makeCounter(t)); await r.act(() => t.tick()); assertEqual(r.text(), 'count: 1');"),
+        T('three ticks reach 3, not 1', "const t = makeTicker(); const r = render(makeCounter(t)); await r.act(() => t.tick()); await r.act(() => t.tick()); await r.act(() => t.tick()); assertEqual(r.text(), 'count: 3');"),
+        T('a burst of two ticks lands both', "const t = makeTicker(); const r = render(makeCounter(t)); await r.act(() => { t.tick(); t.tick(); }); assertEqual(r.text(), 'count: 2');"),
+        T('subscribes exactly once', "const t = makeTicker(); const r = render(makeCounter(t)); await r.act(() => t.tick()); await r.act(() => t.tick()); assertEqual(t.subscribes(), 1, 'subscribe calls');"),
+        T('unmount unsubscribes', "const t = makeTicker(); const r = render(makeCounter(t)); await r.unmount(); assertEqual(t.active(), 0, 'active subscriptions');"),
       ],
       hints: [
         H('Nudge', ["Which render created the function the ticker calls? Log `count` inside it, right before the `setCount`."]),
         H('Approach', ["The `[]` effect runs once, so its callback keeps the mount `count` forever. You cannot read fresh state from an old closure — but `setCount(fn)` does not read: React calls `fn` with whatever the value is at apply time."]),
         H('Solution', ["The updater sidesteps the closure entirely, so the subscription can stay mount-only — exactly what `[]` is for. The alternative fix, deps `[count]`, re-subscribes on every change and fails the subscribe-count test."],
-          `useEffect(() => {
+          `React.useEffect(() => {
   return ticker.subscribe(() => {
     setCount((c) => c + 1); // updater: React supplies the current value
   });
@@ -237,31 +253,30 @@ function makeCounter(ticker) {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
-          "The block above `Badge` is a faithful mini-React: effects run after the render that scheduled them, `[]` means the effect never re-runs, and `act` flushes the state updates a tick queues.",
+          "This is real React. Effects run after the render that scheduled them, `[]` means the effect never re-runs, and `await r.act(fn)` flushes the state updates `fn` queues; `r.text()` is what the component rendered.",
         ]),
-        code: MINI_SE + `
-
-const listeners = [];
+        version: 2,
+        code: `const listeners = [];
 const emit = () => listeners.slice().forEach((f) => f());
 
 function Badge() {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
+  const [count, setCount] = React.useState(0);
+  React.useEffect(() => {
     console.log('subscribed with count =', count);
     listeners.push(() => {
       console.log('tick sees count =', count);
       setCount(count + 1);
     });
   }, []);
-  return 'render: ' + count;
+  return <span>render: {count}</span>;
 }
 
-const r = render(Badge);
-console.log(r.output());
-r.act(emit);
-console.log(r.output());
-r.act(emit);
-console.log(r.output());`,
+const r = render(<Badge />);
+console.log(r.text());
+await r.act(emit);
+console.log(r.text());
+await r.act(emit);
+console.log(r.text());`,
         expected: ['subscribed with count = 0', 'render: 0', 'tick sees count = 0', 'render: 1', 'tick sees count = 0', 'render: 1'],
         tests: [],
         hints: [
@@ -277,65 +292,46 @@ render: 1`),
         ],
       },
       {
-        key: 'r-stale.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the presence reporter', fileLabel: 'presence.js',
+        key: 'r-stale.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the presence reporter', fileLabel: 'presence.jsx',
+        version: 2,
         paras: P([
-          "`Presence` registers a `who()` callback so the registry can ask who is online. The first test passes; after `setUser('ada')` the registry still answers `guest` — the registration is the mount closure, and nothing ever replaces it.",
+          "`Presence` registers a `who()` callback so the registry can ask who is online. The first test passes; after the name changes the registry still answers `guest` — the registration is the mount closure, and nothing ever replaces it.",
           "The updater trick cannot save you here: this callback reads state, it does not write it. One token decides which renders re-register. Find it. `makeRegistry` stays as is.",
         ]),
-        stub: MINI_SEU + `
-
-// Registry: whoever registered last answers who(). Do not edit.
-function makeRegistry() {
-  let entries = [];
-  return {
-    register(fn) { entries.push(fn); return () => { entries = entries.filter((f) => f !== fn); }; },
-    who: () => (entries.length ? entries[entries.length - 1]() : 'nobody'),
-    active: () => entries.length,
-  };
-}
+        stub: REGISTRY + `
 
 function makePresence(registry) {
   return function Presence() {
-    const [user, setUser] = useState('guest');
-    useEffect(() => {
+    const [user, setUser] = React.useState('guest');
+    React.useEffect(() => {
       return registry.register(() => user);
     }, []);
-    return { user: user, setUser: setUser };
+    return <input value={user} onChange={(e) => setUser(e.target.value)} />;
   };
 }`,
-        solution: MINI_SEU + `
-
-// Registry: whoever registered last answers who(). Do not edit.
-function makeRegistry() {
-  let entries = [];
-  return {
-    register(fn) { entries.push(fn); return () => { entries = entries.filter((f) => f !== fn); }; },
-    who: () => (entries.length ? entries[entries.length - 1]() : 'nobody'),
-    active: () => entries.length,
-  };
-}
+        solution: REGISTRY + `
 
 function makePresence(registry) {
   return function Presence() {
-    const [user, setUser] = useState('guest');
-    useEffect(() => {
+    const [user, setUser] = React.useState('guest');
+    React.useEffect(() => {
       return registry.register(() => user);
     }, [user]);
-    return { user: user, setUser: setUser };
+    return <input value={user} onChange={(e) => setUser(e.target.value)} />;
   };
 }`,
         tests: [
           T('answers the initial user', "const g = makeRegistry(); render(makePresence(g)); assertEqual(g.who(), 'guest');"),
-          T('answers the current user after a change', "const g = makeRegistry(); const r = render(makePresence(g)); r.act(() => r.output().setUser('ada')); assertEqual(g.who(), 'ada');"),
-          T('tracks a second change', "const g = makeRegistry(); const r = render(makePresence(g)); r.act(() => r.output().setUser('ada')); r.act(() => r.output().setUser('grace')); assertEqual(g.who(), 'grace');"),
-          T('never more than one live registration', "const g = makeRegistry(); const r = render(makePresence(g)); r.act(() => r.output().setUser('ada')); r.act(() => r.output().setUser('grace')); assertEqual(g.active(), 1, 'live registrations');"),
-          T('unmount deregisters', "const g = makeRegistry(); const r = render(makePresence(g)); r.act(() => r.output().setUser('ada')); r.unmount(); assertEqual(g.who(), 'nobody');"),
+          T('answers the current user after a change', "const g = makeRegistry(); const r = render(makePresence(g)); await type(r, 'ada'); assertEqual(g.who(), 'ada');"),
+          T('tracks a second change', "const g = makeRegistry(); const r = render(makePresence(g)); await type(r, 'ada'); await type(r, 'grace'); assertEqual(g.who(), 'grace');"),
+          T('never more than one live registration', "const g = makeRegistry(); const r = render(makePresence(g)); await type(r, 'ada'); await type(r, 'grace'); assertEqual(g.active(), 1, 'live registrations');"),
+          T('unmount deregisters', "const g = makeRegistry(); const r = render(makePresence(g)); await type(r, 'ada'); await r.unmount(); assertEqual(g.who(), 'nobody');"),
         ],
         hints: [
           H('Nudge', ["`who()` calls a function created during some render. Which render, and what was `user` then?"]),
           H('Approach', ["`[]` pins the registration to the mount closure. The callback reads `user`, so no updater can help — the effect must re-run when `user` changes: cleanup deregisters the old closure, the re-run registers a fresh one. The cleanup is already written."]),
           H('Solution', ["`[user]` re-runs the effect per change. Registrations never stack because each re-run is a cleanup-then-register pair — that ordering is concept 11's whole story."],
-            `useEffect(() => {
+            `React.useEffect(() => {
   return registry.register(() => user);
 }, [user]); // re-register when user changes`),
         ],
@@ -347,23 +343,24 @@ function makePresence(registry) {
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
           "The `[]` effect below runs exactly once, right after the mount render, and stashes a closure in `captured` for later. Nothing ever runs that effect body again — watch what its stashed closure still says after the state moves on.",
         ]),
-        code: MINI_SE + `
-
-const captured = [];
+        version: 2,
+        code: `const captured = [];
+let bump;
 
 function Watcher() {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
+  const [count, setCount] = React.useState(0);
+  bump = setCount;
+  React.useEffect(() => {
     console.log('mount effect, count =', count);
     captured.push(() => console.log('frozen count =', count));
   }, []);
-  return { count: count, setCount: setCount };
+  return <p>live count = {count}</p>;
 }
 
-const r = render(Watcher);
-r.act(() => r.output().setCount(1));
-r.act(() => r.output().setCount(2));
-console.log('live count =', r.output().count);
+const r = render(<Watcher />);
+await r.act(() => bump(1));
+await r.act(() => bump(2));
+console.log(r.text());
 captured[0]();`,
         expected: ['mount effect, count = 0', 'live count = 2', 'frozen count = 0'],
         tests: [],
@@ -383,32 +380,32 @@ frozen count = 0`),
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
           "Both `tickA` and `tickB` are created once, by a `[]` effect, and never replaced — both are stale closures. One of them still gets the right answer.",
         ]),
-        code: MINI_SE + `
-
-let tickA, tickB;
+        version: 2,
+        code: `let tickA, tickB;
 
 function DualCounter() {
-  const [a, setA] = useState(0);
-  const [b, setB] = useState(0);
-  useEffect(() => {
+  const [a, setA] = React.useState(0);
+  const [b, setB] = React.useState(0);
+  React.useEffect(() => {
     tickA = () => setA(a + 1); // stale closure: a is 0 in here, forever
   }, []);
-  useEffect(() => {
+  React.useEffect(() => {
     tickB = () => setB((x) => x + 1); // updater: reads the live value at apply time
   }, []);
-  return { a: a, b: b };
+  return <p>a = {a}, b = {b}</p>;
 }
 
-const r = render(DualCounter);
-r.act(() => tickA());
-r.act(() => tickA());
-r.act(() => tickA());
-console.log('direct value updater, a =', r.output().a);
-r.act(() => tickB());
-r.act(() => tickB());
-r.act(() => tickB());
-console.log('functional updater, b =', r.output().b);`,
-        expected: ['direct value updater, a = 1', 'functional updater, b = 3'],
+const r = render(<DualCounter />);
+console.log(r.text());
+await r.act(() => tickA());
+await r.act(() => tickA());
+await r.act(() => tickA());
+console.log(r.text());
+await r.act(() => tickB());
+await r.act(() => tickB());
+await r.act(() => tickB());
+console.log(r.text());`,
+        expected: ['a = 0, b = 0', 'a = 1, b = 0', 'a = 1, b = 3'],
         tests: [],
         hints: [
           H('Nudge', ["`tickA` and `tickB` are both mount closures — same staleness. One of them reads `a` (or `b`) out of that closure to compute the next value; the other does not. Which?"]),

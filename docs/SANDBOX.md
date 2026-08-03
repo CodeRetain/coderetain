@@ -17,6 +17,8 @@ talks to a worker directly; a concept's `meta.runtime` names its adapter.
 | --- | --- | --- |
 | `worker-js` | The learner's JS, tests appended | `/sandbox-worker.js` — everything below applies verbatim |
 | `typescript` | The real TypeScript compiler type-checks the submission first (strict by default; target/lib per item); only when it is clean does the **emitted** JS execute through the ordinary worker-js sandbox | compiler in `/ts-worker-<hash>.js`, execution in `/sandbox-worker.js` |
+| `react` | The learner's JSX, transpiled by that same compiler, then mounted and driven through the **real React package** — real reconciler, real hooks, real effect ordering | transpile in `/ts-worker-<hash>.js`, execution in `/fw-worker-<hash>.js` |
+| `vue` | The learner's code against **real Vue** — real `@vue/reactivity`, the real scheduler, and `template:` compiled by the real `@vue/compiler-dom` | `/fw-worker-<hash>.js` |
 
 The typescript runtime grades type-level outcomes — expected diagnostic codes
 (or none), inferred types of named declarations via the checker's
@@ -47,19 +49,48 @@ from the sandbox worker in two audited ways:
   has no DOM to type) and declares `console` exactly as the harness injects
   it.
 
-Planned adapters, most likely in this order: `dom` (a harness page with a real
-DOM for vanilla DOM exercises), `react` (mount + interact through that
-harness), `vue` (same, Vue). Each arrives as a new `RuntimeId` value and one
-adapter; the protocol, the store, and this table's discipline don't change.
+The framework runtimes exist so React and Vue lessons stop being graded
+against a model of the framework. What runs is the published package: hooks,
+batching, cleanup ordering, Vue's microtask flush and `nextTick` are the
+frameworks' own behavior, and an item that asserts on them is asserting on the
+real thing. What is *not* there is a document. React is reconciled through
+`react-test-renderer`'s host config and Vue through `createRenderer` — both
+frameworks' own documented seams for targeting something other than the DOM —
+so assertions read rendered text, props and handlers rather than querying
+nodes: `find('button').props.onClick()` is how a lesson fires an event.
+
+That worker is disposable, unlike the compiler's. Learner code executes in it,
+a render loop is as easy to write as a `while` loop, and `terminate()` is
+still the only thing that stops either — so the framework runtimes keep the
+fresh-worker-per-run discipline. Their budget is 4s rather than 2s because the
+worker boots a framework before the first line of learner code runs
+(`RUNTIME_BUDGET_MS` in `src/sandbox/runtime.ts` is the one place that says so).
+
+Lesson snippets — run and reveal blocks, and the concept example — execute on
+the concept's own runtime for the framework runtimes, so a React lesson
+demonstrates React. They stay on `worker-js` for `typescript`, whose
+contribution is a gate rather than an environment and whose snippets are
+deliberately loose JS (`snippetRuntime`, same file).
+
+Still planned: `dom`, a harness page with a real DOM for vanilla DOM, CSS and
+a11y exercises — the one thing a worker genuinely cannot provide. It arrives
+as another `RuntimeId` value and one adapter; the protocol, the store, and
+this table's discipline don't change.
+
+Migration is per concept, not per track: `r-stale` and `v-ref` are on the real
+runtimes, the other ten React and Vue concepts still ship the mini-React and
+mini-reactivity models they were authored against. Both models are retired
+with the last concept that uses one, not before.
 
 ## Enforced
 
 | Claim | How | Verified by |
 | --- | --- | --- |
-| An infinite loop can't hang the page | Host sets a 2s timer and calls `worker.terminate()`; the UI reports "execution terminated at 2s" | `src/sandbox/runner.ts` `run()`; manual: submit `while(true){}` |
-| No state leaks between submissions | A fresh `new Worker(url)` per run, terminated on every exit path | `src/sandbox/runner.ts` — `finish()` always terminates |
-| Challenge code can't reach the network | `self.fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `indexedDB`, `caches` are set to `undefined` before user code runs, **and** the worker's own deploy CSP is `default-src 'none'` — no `connect-src` at all inside the sandbox scope | `src/sandbox/hardening.test.ts`; `public/_headers` |
+| An infinite loop can't hang the page | Host sets a timer at the runtime's budget and calls `worker.terminate()`; the UI reports "execution terminated at 2s" (4s on the framework runtimes) | `src/sandbox/runner.ts` `run()` and `runInFreshWorker` in `src/sandbox/fw/adapter.ts`; manual: submit `while(true){}`, or a `setCount` with no dep array |
+| No state leaks between submissions | A fresh `new Worker(url)` per run, terminated on every exit path — in the framework worker too, where the framework itself is re-booted with it | `src/sandbox/runner.ts` and `src/sandbox/fw/adapter.ts` — `finish()` always terminates |
+| Challenge code can't reach the network | `self.fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `indexedDB`, `caches` are set to `undefined` before user code runs, **and** the worker's own deploy CSP is `default-src 'none'` — no `connect-src` at all inside the sandbox scope. All three workers do this | `src/sandbox/hardening.test.ts`; `public/_headers` |
 | A logging loop can't freeze the UI | `mkConsole` caps output at 500 lines and 2000 chars per line, then says it truncated | `src/sandbox/hardening.test.ts` |
+| The framework harness grades identically to the JS one | The framework worker's harness is a TypeScript port of `WORKER_SRC`, not a reuse — the same submissions go through both and every log line, assertion row and error string must match | `src/sandbox/fw/harness.test.ts` |
 | Content stays calibrated | Every one of the 102 graded items is executed on each test run: stub must fail, solution must pass, predict output must match (the count itself is generated — see `docs/counts.generated.md`) | `src/sandbox/selftest.test.ts` |
 
 ## The two layers, and why both
@@ -115,3 +146,13 @@ somebody *else* wrote, this design gets replaced, not patched.
    `cache-control`; and submitting `const n: number = 'no';` to show
    `error TS2322` with a line/column in the dock *and* a red squiggle under
    `n` in the editor — not an `EvalError`, and not a passing run.
+7. With Network open, start the React "Stale closures in effects" challenge.
+   Expect `/fw-worker-<hash>.js` (plus the compiler chunk, for the JSX) to be
+   fetched only now, served with
+   `content-security-policy: default-src 'none'; script-src 'unsafe-eval'`;
+   the stub to fail on the tick counts rather than on an `EvalError`; and
+   deleting a closing tag to show a syntax error with a line/column and an
+   editor squiggle, with every check reported "not run".
+8. In that same challenge, submit an effect with no dep array that calls
+   `setCount(count + 1)`. Expect "execution terminated at 4s" within ~4s and a
+   still-responsive page — the render-loop version of check 3.

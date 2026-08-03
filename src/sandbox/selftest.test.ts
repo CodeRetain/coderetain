@@ -2,9 +2,13 @@ import { describe, it, expect } from "vitest";
 import { WORKER_SRC } from "./worker-src";
 import { CONCEPTS } from "../content/concepts";
 import { norm } from "../content/parse";
-import type { Payload, RunResult } from "./runtime";
+import type { Payload, RunResult, RuntimeAdapter } from "./runtime";
+import { WorkerJsAdapter, snippetRuntime } from "./runtime";
 import { TypeScriptAdapter } from "./ts/adapter";
-import { gradeTs } from "./ts/grade";
+import { gradeTs, transpileTsx } from "./ts/grade";
+import { FrameworkAdapter } from "./fw/adapter";
+import { runFramework } from "./fw/run";
+import type { RuntimeId } from "../types";
 
 // Regression net for the whole content set: run the ACTUAL worker source in a
 // node-mocked `self`, and assert every stub fails its suite, every solution
@@ -13,10 +17,12 @@ import { gradeTs } from "./ts/grade";
 // refactor. (Timeout/kill behavior is host-side; it's covered by the e2e run,
 // not here — an infinite loop would just hang node.)
 //
-// Items whose concept runs on the 'typescript' runtime are graded through the
-// same TypeScriptAdapter production uses — the real compiler in-process, the
-// worker source as the executor — so the calibration covers type-level checks
-// (diagnostics, inferred types) and the emitted-JS execution both.
+// Every item is graded through the same adapter production uses, in-process:
+// the real compiler for 'typescript' (so the calibration covers type-level
+// checks and the emitted-JS execution both) and the real React and Vue for
+// 'react' and 'vue' (so a predict's expected output is what the framework
+// actually prints, not what a model of it would). Only the Worker boundary is
+// absent, and no grading decision lives there.
 
 function runWorker(payload: Payload): Promise<RunResult> {
   return new Promise((resolve) => {
@@ -30,30 +36,39 @@ function runWorker(payload: Payload): Promise<RunResult> {
   });
 }
 
-const tsRuntime = new TypeScriptAdapter({
-  compile: (code, spec, fileName) => Promise.resolve(gradeTs(code, spec, fileName)),
-  runJs: runWorker,
-});
+const RUNTIMES: Record<RuntimeId, RuntimeAdapter> = {
+  "worker-js": new WorkerJsAdapter({ run: runWorker }),
+  typescript: new TypeScriptAdapter({
+    compile: (code, spec, fileName) => Promise.resolve(gradeTs(code, spec, fileName)),
+    runJs: runWorker,
+  }),
+  react: new FrameworkAdapter("react", {
+    transpile: (code, fileName) => Promise.resolve(transpileTsx(code, fileName)),
+    run: runFramework,
+  }),
+  vue: new FrameworkAdapter("vue", { run: runFramework }),
+};
+
+/** Runtimes that transform the source before running it — where an `error` on
+ * a predict means the item never compiled, which is always a content bug. */
+const compiles = (id: RuntimeId) => id === "typescript" || id === "react";
 
 describe("content selfTest", () => {
   for (const c of CONCEPTS) {
-    const onTs = c.meta.runtime === "typescript";
+    const runtime = RUNTIMES[c.meta.runtime];
     for (const itm of [c.intro, ...c.variants]) {
       if (itm.kind === "predict") {
         it(`${itm.key}: predicted output matches`, async () => {
-          const r = onTs
-            ? await tsRuntime.execute(itm.code, { mode: "exec", ts: itm.ts })
-            : await runWorker({ mode: "exec", code: itm.code });
-          if (onTs) expect(r.error, "predict code must type-check").toBeUndefined();
+          // no fileName: a predict's label ('read-only') names a pane, not a file
+          const r = await runtime.execute(itm.code, { mode: "exec", ts: itm.ts });
+          if (compiles(c.meta.runtime)) expect(r.error, "predict code must compile").toBeUndefined();
           const got = (r.logs || []).map(norm).filter(Boolean);
           expect(got).toEqual(itm.expected.map(norm));
         });
       } else {
         it(`${itm.key}: solution passes, stub fails`, async () => {
           const grade = (code: string) =>
-            onTs
-              ? tsRuntime.execute(code, { mode: "tests", tests: itm.tests, fileName: itm.fileLabel, ts: itm.ts })
-              : runWorker({ mode: "tests", code, tests: itm.tests });
+            runtime.execute(code, { mode: "tests", tests: itm.tests, fileName: itm.fileLabel, ts: itm.ts });
           const sol = await grade(itm.solution);
           expect(sol.results && sol.results.length).toBeTruthy();
           const failing = sol.results!.filter((t) => !t.pass);
@@ -68,23 +83,20 @@ describe("content selfTest", () => {
 });
 
 // Lesson bodies make executable claims too: a reveal block's declared output
-// must match real worker execution, and a run block must execute cleanly.
-// Same honesty contract as predicts, applied to the reading layer.
-interface ExecCheck {
-  ok?: boolean;
-  error?: string;
-  logs?: string[];
-}
-
+// must match real execution, and a run block must execute cleanly. Same
+// honesty contract as predicts, applied to the reading layer — and on the same
+// runtime the store runs lesson snippets on, so a React lesson's
+// demonstration is React's answer.
 const hasExecutable = CONCEPTS.some((c) => c.lessonBody.some((b) => b.kind === "reveal" || b.kind === "run"));
 
 describe.runIf(hasExecutable)("lesson-body calibration", () => {
   for (const c of CONCEPTS) {
+    const runtime = RUNTIMES[snippetRuntime(c.meta.runtime)];
     const reveals = c.lessonBody.filter((b) => b.kind === "reveal");
     const runs = c.lessonBody.filter((b) => b.kind === "run");
     reveals.forEach((b, i) => {
       it(`${c.track}/${c.id} reveal #${i + 1}: declared output matches`, async () => {
-        const r = (await runWorker({ mode: "exec", code: b.code })) as ExecCheck;
+        const r = await runtime.execute(b.code, { mode: "exec" });
         expect(r.error).toBeUndefined();
         const got = (r.logs || []).map(norm).filter(Boolean);
         expect(got).toEqual(b.expected.map(norm));
@@ -92,10 +104,20 @@ describe.runIf(hasExecutable)("lesson-body calibration", () => {
     });
     runs.forEach((b, i) => {
       it(`${c.track}/${c.id} run #${i + 1}: executes cleanly and logs something`, async () => {
-        const r = (await runWorker({ mode: "exec", code: b.code })) as ExecCheck;
+        const r = await runtime.execute(b.code, { mode: "exec" });
         expect(r.error).toBeUndefined();
         expect((r.logs || []).length).toBeGreaterThan(0);
       });
+    });
+  }
+});
+
+// The concept example is a run block by another name — same contract.
+describe("concept example calibration", () => {
+  for (const c of CONCEPTS) {
+    it(`${c.track}/${c.id} example: executes cleanly`, async () => {
+      const r = await RUNTIMES[snippetRuntime(c.meta.runtime)].execute(c.example, { mode: "exec" });
+      expect(r.error).toBeUndefined();
     });
   }
 });

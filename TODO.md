@@ -89,9 +89,29 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       abandoned run into a second challenge, not home: escaping home already
       dropped the result before the fix, so a spec that only escapes home
       passes against the defect
-- [ ] real React/Vue runtime adapters (`dom`, `react`, `vue`) behind the
-      RuntimeAdapter protocol — iframe/real-package grading for production-facing
-      exercises; keep plain-JS models for demonstrations only
+- [x] real `react` and `vue` runtime adapters behind the RuntimeAdapter
+      protocol — the published packages (real reconciler, real hooks, real
+      `@vue/reactivity` and scheduler, real `@vue/compiler-dom` templates) in a
+      disposable framework worker, with JSX transpiled by the compiler chunk
+      the typescript runtime already ships. A worker rather than an iframe:
+      it keeps terminate-on-render-loop, which an iframe cannot in browsers
+      that don't isolate it, at the cost of a DOM — see docs/SANDBOX.md.
+      Lesson snippets execute on the concept's runtime now too, so a React
+      lesson demonstrates React. `r-stale` and `v-ref` are migrated as the
+      pilot; both mini-harnesses stay until the last concept using one moves
+- [ ] migrate the remaining ten React/Vue concepts onto the real runtimes,
+      one concept per `content/` branch: drop the embedded mini-harness,
+      rewrite components in JSX (React) or `template:`/Composition API (Vue),
+      re-calibrate every predict's expected output and every stub/solution
+      against real execution, and bump each item's `version` so saved drafts
+      stop auto-loading. Retire `mini()` in tracks/react.ts and the
+      mini-reactivity blocks in tracks/vue.ts with the last one. Watch for
+      the two places the model and the framework genuinely differ: Vue's
+      default flush is the microtask, not the write (say `{ flush: 'sync' }`
+      or `await nextTick()`), and a real component returns markup, not the
+      object the model let tests reach into
+- [ ] `dom` runtime — a harness page with a real DOM, for the vanilla DOM,
+      CSS and a11y exercises a worker genuinely cannot host
 - [ ] item-mix rebalance toward 25% predict / 25% fix / 25% implement /
       15% compare-explain / 10% cumulative; add cumulative mixed-concept
       checkpoints; post-pass "compare with an expert solution" debrief

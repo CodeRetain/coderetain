@@ -1,11 +1,18 @@
 // Vue starter track. Same calibration rules as tracks/js.ts: every stub
 // fails its suite, every solution passes, every predict matches real output.
-// The worker has no Vue, no DOM, no imports — reactivity challenges ship a
-// compact "do not edit" harness (mini @vue/reactivity: ref/reactive via
-// Proxy with deep tracking, lazy cached computed, auto-tracking watchEffect,
-// watch, toRefs, shallowRef). Concepts 13-17 flush effects synchronously
-// (Vue's flush: 'sync') and say so wherever timing is visible; concept 18
-// ships the real microtask batching queue plus nextTick.
+//
+// Concepts on the 'vue' runtime execute against the real Vue — real
+// @vue/reactivity, the real scheduler, the real template compiler — in the
+// framework worker. Where an item wants an effect to re-run on the write
+// itself it says so with Vue's own `{ flush: 'sync' }` rather than with a
+// harness that only knows how to be synchronous; default batching is concept
+// 18's story, and now it is one option away rather than one rewrite away.
+//
+// The concepts still on 'worker-js' predate that runtime and ship a compact
+// "do not edit" model of @vue/reactivity (ref/reactive via Proxy with deep
+// tracking, lazy cached computed, auto-tracking watchEffect, watch, toRefs,
+// shallowRef) that flushes synchronously and says so wherever timing is
+// visible. Migrating them is a per-concept content pass — see TODO.md.
 import type { Concept } from '../../types';
 import { H, L, P, T } from '../parse';
 
@@ -22,7 +29,7 @@ export const VUE_CONCEPTS: Concept[] = [
         'Explain why reassigning the binding strands every consumer',
       ],
       difficulty: 'foundational',
-      runtime: 'worker-js',
+      runtime: 'vue',
       tags: ['vue', 'ref', 'reactivity'],
     },
     lessonTitle: 'A ref is a box; .value is the wire',
@@ -45,19 +52,10 @@ n;       // → 0   (the copy never hears about updates)` },
       ] },
       "For every ref access, decide: read-late (pass the ref around, `.value` at use time — reads track updates) or read-now (copy `.value` out — deliberately frozen).",
     ]),
-    example: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
-let AE = null; const DEPS = new Map(); let IDS = 0;
-const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
-function ref(v) {
-  const id = IDS++;
-  return { get value() { if (AE) dep(id).add(AE); return v; },
-           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
-}
-function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
-// -- end harness --
-
-const count = ref(1);
-watchEffect(() => console.log('effect reads:', count.value));
+    example: `const count = ref(1);
+// flush: 'sync' re-runs on the write itself; default Vue batches to the
+// microtask -- that story is concept 18.
+watchEffect(() => console.log('effect reads:', count.value), { flush: 'sync' });
 count.value = 2; // tracked write -> effect re-runs
 
 const snap = count.value; // copies the number out of the box
@@ -69,37 +67,12 @@ alias.value = 4;
 console.log('one box, two names:', count.value);`,
     intro: {
       key: 'v-ref.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the counter composable', fileLabel: 'use-counter.js',
+      version: 2,
       paras: P([
         "`useCounter(start)` has two `.value` slips. First, `report()` serves a string built once at setup: `count.value` was copied out and frozen there, which is the stale-snapshot bug from the closures lesson in Vue clothes. Second, `reset()` assigns a whole new ref to a `const` binding — a TypeError at runtime, and even with `let` it would strand every consumer still holding the old box.",
         "Fix both. All reads and writes go through `.value` on the one ref created at setup; the returned shape stays `{ count, inc, reset, report }`.",
       ]),
-      stub: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}
-// -- end harness --
-
-function useCounter(start) {
+      stub: `function useCounter(start) {
   const count = ref(start);
   const summary = 'count is ' + count.value;
   function inc() { count.value += 1; }
@@ -107,33 +80,7 @@ function useCounter(start) {
   function report() { return summary; }
   return { count, inc, reset, report };
 }`,
-      solution: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}
-// -- end harness --
-
-function useCounter(start) {
+      solution: `function useCounter(start) {
   const count = ref(start);
   function inc() { count.value += 1; }
   function reset() { count.value = start; }
@@ -145,7 +92,7 @@ function useCounter(start) {
         T('report() reflects the current count', "const c = useCounter(3); c.inc(); assertEqual(c.report(), 'count is 4');"),
         T('report() works right after creation', "assertEqual(useCounter(7).report(), 'count is 7');"),
         T('reset() returns the count to start', "const c = useCounter(2); c.inc(); c.inc(); c.reset(); assertEqual(c.count.value, 2, 'after reset');"),
-        T('subscribers stay wired through inc and reset', "const c = useCounter(1); const seen = []; watchEffect(() => seen.push(c.count.value)); c.inc(); c.reset(); assertEqual(seen.join('|'), '1|2|1');"),
+        T('subscribers stay wired through inc and reset', "const c = useCounter(1); const seen = []; watchEffect(() => seen.push(c.count.value), { flush: 'sync' }); c.inc(); c.reset(); assertEqual(seen.join('|'), '1|2|1');"),
       ],
       hints: [
         H('Nudge', ["When is the `summary` string built — once, or per call? And what exactly does `count = ref(start)` reassign: the box's contents, or the name `count`?"]),
@@ -166,27 +113,17 @@ function useCounter(start) {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "One simplification: this harness re-runs effects synchronously on each write (Vue's `flush: 'sync'`). Default Vue batches them to the microtask — that story is concept 18.",
+          "This is real Vue. The effect is declared `flush: 'sync'`, so it re-runs on the write itself; default Vue batches effects to the microtask — that story is concept 18.",
         ]),
-        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
-let AE = null; const DEPS = new Map(); let IDS = 0;
-const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
-function ref(v) {
-  const id = IDS++;
-  return { get value() { if (AE) dep(id).add(AE); return v; },
-           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
-}
-function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
-// -- end harness --
-
-const count = ref(1);
+        version: 2,
+        code: `const count = ref(1);
 const snap = count.value;
 count.value = 5;
 console.log('ref:', count.value, '| snapshot:', snap);
 
 function label(v) { return 'value ' + v; }
 const frozen = label(count.value);
-watchEffect(() => console.log('effect:', label(count.value)));
+watchEffect(() => console.log('effect:', label(count.value)), { flush: 'sync' });
 count.value = 9;
 console.log('frozen:', frozen);`,
         expected: ['ref: 5 | snapshot: 1', 'effect: value 5', 'effect: value 9', 'frozen: value 5'],
@@ -203,33 +140,12 @@ frozen: value 5`),
       },
       {
         key: 'v-ref.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the frozen status line', fileLabel: 'status-line.js',
+        version: 2,
         paras: P([
           "`statusLine(session)` should always report who is signed in. The first test passes; the rest fail — the line keeps naming whoever was signed in when it was wired up.",
           "One line snapshots where it should stay live. Find it. `createSession` is fine; keep the returned function shape.",
         ]),
-        stub: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-// -- end harness --
-
-function createSession() {
+        stub: `function createSession() {
   const user = ref('guest');
   return { user, login: (name) => { user.value = name; } };
 }
@@ -238,29 +154,7 @@ function statusLine(session) {
   const who = session.user.value;
   return () => 'signed in as ' + who;
 }`,
-        solution: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-// -- end harness --
-
-function createSession() {
+        solution: `function createSession() {
   const user = ref('guest');
   return { user, login: (name) => { user.value = name; } };
 }
@@ -288,22 +182,13 @@ function statusLine(session) {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "A ref and the number inside it print very differently — and dropping the ref straight into arithmetic does not throw, it just does the wrong thing quietly.",
+          "A ref is an object, not a number — and dropping one straight into arithmetic does not throw, it just does the wrong thing quietly.",
         ]),
-        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
-let AE = null; const DEPS = new Map(); let IDS = 0;
-const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
-function ref(v) {
-  const id = IDS++;
-  return { get value() { if (AE) dep(id).add(AE); return v; },
-           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
-}
-// -- end harness --
-
-const count = ref(10);
+        version: 2,
+        code: `const count = ref(10);
 console.log('typeof count:', typeof count);
-console.log('logged bare:', count);
-console.log('logged .value:', count.value);
+console.log('isRef(count):', isRef(count));
+console.log('count.value:', count.value);
 
 const doubled = count + 1; // forgot .value: arithmetic on the box itself
 console.log('count + 1 (no .value):', doubled);
@@ -312,19 +197,19 @@ const total = count.value + 1; // correct: arithmetic on the number
 console.log('count.value + 1:', total);`,
         expected: [
           'typeof count: object',
-          'logged bare: { value: 10 }',
-          'logged .value: 10',
+          'isRef(count): true',
+          'count.value: 10',
           'count + 1 (no .value): [object Object]1',
           'count.value + 1: 11',
         ],
         tests: [],
         hints: [
-          H('Nudge', ["`count` is the box; `count.value` is the number inside it. What does each one actually look like to `console.log` — and to `+`?"]),
-          H('Approach', ["Logging `count` shows the box itself: an object with one property. `count + 1` never unwraps that box — JS coerces the object to a string for `+`, so it concatenates instead of adding. Only `count.value + 1` reaches the number."]),
-          H('Solution', ["The bare ref prints as its own shape, `{ value: 10 }`; `.value` alone prints the number. Arithmetic on the box coerces it to `'[object Object]'` and concatenates; arithmetic on `.value` adds. Forgetting `.value` here doesn't crash — it silently becomes string math."],
+          H('Nudge', ["`count` is the box; `count.value` is the number inside it. What is the box, to `typeof` — and to `+`?"]),
+          H('Approach', ["A ref is an object with one tracked property, which is what `isRef` reports and what `typeof` sees. `count + 1` never unwraps it — JS coerces the object to a string for `+`, so it concatenates instead of adding. Only `count.value + 1` reaches the number."]),
+          H('Solution', ["The box is an object all the way: `typeof` says so and `isRef` confirms it. Arithmetic on it coerces to `'[object Object]'` and concatenates; arithmetic on `.value` adds. Forgetting `.value` here doesn't crash — it silently becomes string math."],
             `typeof count: object
-logged bare: { value: 10 }
-logged .value: 10
+isRef(count): true
+count.value: 10
 count + 1 (no .value): [object Object]1
 count.value + 1: 11`),
         ],
@@ -335,21 +220,12 @@ count.value + 1: 11`),
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Track two different operations on `box`: writing through `.value`, and replacing `box` itself with a new ref. Only one of them is visible to code already holding the old box.",
+          "The effect is declared `flush: 'sync'`, so it re-runs on the write itself rather than on the next microtask.",
         ]),
-        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
-let AE = null; const DEPS = new Map(); let IDS = 0;
-const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
-function ref(v) {
-  const id = IDS++;
-  return { get value() { if (AE) dep(id).add(AE); return v; },
-           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
-}
-function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
-// -- end harness --
-
-let box = ref(1);
+        version: 2,
+        code: `let box = ref(1);
 const holder = box; // second name, same box
-watchEffect(() => console.log('effect reads:', box.value));
+watchEffect(() => console.log('effect reads:', box.value), { flush: 'sync' });
 
 box.value = 2; // write through the wire: the effect is watching this box
 console.log('after .value write, holder sees', holder.value);

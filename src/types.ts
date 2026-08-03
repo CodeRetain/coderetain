@@ -80,10 +80,12 @@ export type Difficulty = "foundational" | "intermediate" | "advanced";
 /** Where a concept's items execute and get graded. 'worker-js' runs the code
  * as plain JavaScript in the sandbox worker; 'typescript' type-checks it with
  * the real TypeScript compiler first (in its own worker) and only then runs
- * the emitted JS through the same sandbox. Planned adapters — 'dom', 'react',
- * 'vue' — are sketched in docs/SANDBOX.md and arrive as new values here, not
- * as schema changes. */
-export type RuntimeId = "worker-js" | "typescript";
+ * the emitted JS through the same sandbox; 'react' and 'vue' run it against
+ * the real framework — React's own reconciler, Vue's own reactivity and
+ * scheduler — in the framework worker, with JSX transpiled by the same
+ * compiler on the way in. The planned 'dom' adapter is sketched in
+ * docs/SANDBOX.md and arrives as another value here, not as a schema change. */
+export type RuntimeId = "worker-js" | "typescript" | "react" | "vue";
 
 /**
  * One compiler diagnostic, positioned in the learner's own file. Produced by
