@@ -92,7 +92,7 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
 - [ ] real React/Vue runtime adapters (`dom`, `react`, `vue`) behind the
       RuntimeAdapter protocol — iframe/real-package grading for production-facing
       exercises; keep plain-JS models for demonstrations only
-- [ ] item-mix rebalance toward 25% predict / 25% fix / 25% implement /
+- [x] item-mix rebalance toward 25% predict / 25% fix / 25% implement /
       15% compare-explain / 10% cumulative; add cumulative mixed-concept
       checkpoints; post-pass "compare with an expert solution" debrief
 - [x] recommended daily session (due reviews first, then one new concept) +

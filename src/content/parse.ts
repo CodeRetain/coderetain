@@ -1,4 +1,4 @@
-import type { Hint, LessonBlock, NamedTest, Paragraph } from "../types";
+import type { CompareOption, Debrief, Hint, LessonBlock, NamedTest, Paragraph } from "../types";
 
 // Output normalization for predict grading: trim, collapse runs.
 export const norm = (s: string): string => s.trim().replace(/\s+/g, " ");
@@ -50,3 +50,19 @@ export const H = (label: string, paras: string[], code?: string): Hint => ({
 });
 
 export const T = (name: string, code: string): NamedTest => ({ name, code });
+
+/** Debrief / expert-explanation builder: prose paragraphs plus the expert's
+ * code, when there is one. Debrief code on an editor item is calibrated by the
+ * selftest — it must pass the item's own suite. */
+export const D = (paras: string[], code?: string): Debrief => ({
+  paras: P(paras),
+  code: code || null,
+});
+
+/** Compare-item option: a claim about the two versions. Exactly one option per
+ * item carries `correct` — enforced by the selftest. */
+export const O = (id: string, text: string, correct?: boolean): CompareOption => ({
+  id,
+  text: P([text])[0],
+  ...(correct ? { correct: true } : {}),
+});

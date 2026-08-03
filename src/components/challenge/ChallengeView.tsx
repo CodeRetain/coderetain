@@ -1,10 +1,13 @@
 import { store, useStore } from "../../state/store";
 import { st, MONO } from "../../lib/style";
 import ui from "../../styles/ui.module.css";
+import { isEditorItem } from "../../types";
 import { RichText } from "../lesson/RichText";
 import { HintLadder } from "./HintLadder";
 import { Editor } from "./Editor";
 import { PredictPane } from "./PredictPane";
+import { ComparePane } from "./ComparePane";
+import { DebriefPanel } from "./DebriefPanel";
 import { ResultsDock } from "./ResultsDock";
 
 const MODE_LABEL = {
@@ -81,6 +84,9 @@ export function ChallengeView() {
             codeStyle={`font-family:${MONO};font-size:11.5px;background:#161c24;border:1px solid #232a34;border-radius:4px;padding:1px 5px;color:#8fd8cf;white-space:nowrap`}
           />
           <HintLadder hints={it.hints} />
+          {isEditorItem(it) && it.debrief && s.passed && (
+            <DebriefPanel title="compare with an expert solution" d={it.debrief} />
+          )}
           {staleDraft !== null && (
             <details
               style={st(
@@ -156,6 +162,8 @@ export function ChallengeView() {
             )}
             {it.kind === "predict" ? (
               <PredictPane item={it} />
+            ) : it.kind === "compare" ? (
+              <ComparePane item={it} />
             ) : (
               <Editor item={it} typescript={c.meta.runtime === "typescript"} />
             )}

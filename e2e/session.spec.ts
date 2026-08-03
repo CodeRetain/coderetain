@@ -142,7 +142,9 @@ test.describe("the skill map's labels", () => {
 
     await page.goto("/");
     await page.getByRole("button", { name: /Skill map/ }).click();
-    const node = map(page).getByRole("button", { name: new RegExp(locked.title) });
+    // by concept id, not by title: a checkpoint node's "builds on" line names
+    // the concepts it mixes, so several nodes now carry any given title
+    const node = map(page).getByTestId(`map-node-${locked.id}`);
     await expect(node).toContainText(`locked · finish ${blocker.title} first`);
     // locked is a label, not a barrier — the node still opens
     await expect(node).toBeEnabled();
@@ -152,7 +154,7 @@ test.describe("the skill map's labels", () => {
     await seedProgress(page, { [blockerId]: { dueInDays: 30 } });
     await page.goto("/");
     await page.getByRole("button", { name: /Skill map/ }).click();
-    const unlocked = map(page).getByRole("button", { name: new RegExp(locked.title) });
+    const unlocked = map(page).getByTestId(`map-node-${locked.id}`);
     await expect(unlocked).not.toContainText("locked ·");
     await expect(unlocked).toContainText(`builds on ${blocker.title}`);
   });

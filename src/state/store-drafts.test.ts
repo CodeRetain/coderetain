@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Store } from "./store";
 import { STORAGE_KEY, LOG_KEY } from "./persistence";
 import { DAY } from "../engine/scheduler";
-import type { Concept, MemoryState, ReviewRecord } from "../types";
+import { isEditorItem, type Concept, type MemoryState, type ReviewRecord } from "../types";
 
 // The draft-invalidation rule, end to end: when an item's version bumps, a
 // draft written against the old revision must never load into the rewritten
@@ -79,7 +79,7 @@ describe("draft invalidation on item version bumps", () => {
     s.init();
 
     // the old draft must NOT auto-fill the rewritten challenge
-    expect(s.draftFor(c.intro)).toBe(c.intro.kind === "predict" ? "" : c.intro.stub);
+    expect(s.draftFor(c.intro)).toBe(isEditorItem(c.intro) ? c.intro.stub : "");
     // but it is offered as recoverable text, not silently dropped
     expect(s.staleDraftFor(c.intro)).toBe("my old work");
   });
@@ -129,7 +129,7 @@ describe("draft invalidation on item version bumps", () => {
 
     s.setDraft(s.draftKeyOf(c.intro), "fresh attempt");
     s.resetCode();
-    expect(s.draftFor(c.intro)).toBe(c.intro.kind === "predict" ? "" : c.intro.stub);
+    expect(s.draftFor(c.intro)).toBe(isEditorItem(c.intro) ? c.intro.stub : "");
     const stored = JSON.parse(map.get(STORAGE_KEY)!).drafts;
     expect(stored[c.intro.key]).toBe("my old work"); // untouched
     expect(stored[`${c.intro.key}@v2`]).toBeUndefined();

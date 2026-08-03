@@ -7,7 +7,7 @@
 // the runtime consequence of each TS concept is the thing being shown. Same
 // calibration rules as tracks/js.ts.
 import type { Concept } from '../../types';
-import { H, L, P, T } from '../parse';
+import { D, H, L, O, P, T } from '../parse';
 
 export const TS_CONCEPTS: Concept[] = [
   // ── 19 · Narrowing ────────────────────────────────────────────
@@ -243,6 +243,54 @@ function
 has id: 7
 plain value
 plain value`),
+        ],
+      },
+      {
+        key: 't-narrow.v4', kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: guard order, with the checker watching', fileLabel: 'read-only',
+        paras: P([
+          "Two orderings of the same three guards over the same union. Both are TypeScript, compiled by the real checker in strict mode before anything runs.",
+          "Read both, then commit to the one claim that holds. Remember what `typeof` answers for `null`.",
+        ]),
+        a: {
+          label: 'version A — typeof object first',
+          code: `function size(x: string | number[] | null): number {
+  if (typeof x === 'object') return x.length;
+  if (typeof x === 'string') return x.length;
+  return 0;
+}
+
+console.log(size('abc'), size([1, 2]), size(null));`,
+          throws: true,
+        },
+        b: {
+          label: 'version B — null ruled out first',
+          code: `function size(x: string | number[] | null): number {
+  if (x === null) return 0;
+  if (typeof x === 'object') return x.length;
+  return x.length;
+}
+
+console.log(size('abc'), size([1, 2]), size(null));`,
+        },
+        options: [
+          O('a-refused', "A is refused by the compiler: `typeof x === 'object'` narrows to `number[] | null`, because `typeof null` is `'object'`, and reading `.length` off something possibly null is an error under strict null checks.", true),
+          O('a-runtime', "A compiles and then throws at runtime on the `size(null)` call. The checker has no way to know what `typeof` returns for `null`, so the mistake survives to execution."),
+          O('same', "Both compile and print `3 2 0`. The `typeof x === 'object'` branch narrows `x` to `number[]`, since `null` was already excluded by the union's own nullability rules under `strict`."),
+          O('b-refused', "B is the one refused: after two guards the checker cannot prove the final `x` is a string, so the bare `x.length` on the last line has no narrowed type to read from."),
+        ],
+        explain: D([
+          "`typeof null` is `'object'` — a bug from 1995 that the language keeps for compatibility — and TypeScript models it faithfully. So in A the first branch narrows `x` to `number[] | null`, not `number[]`, and `x.length` is a property read on something that might be null. Under `strict`, that is a compile error, and the item never gets to run.",
+          "That refusal is the whole point of the concept. The narrowing rules are not a convenience layer painted over `typeof`; they encode what `typeof` actually does, quirks included. A checker that pretended `typeof x === 'object'` excluded `null` would be easier to satisfy and would hand you this bug in production.",
+          "The `a-runtime` option is the one to be careful about, because it is what happens in the codebases this lesson is written for. Turn `strictNullChecks` off, or write `x!.length`, or take the value in as `any`, and the compile error goes away while the `TypeError` waits for the first null. Same code, same bug, and the only difference is which side of the build it surfaces on.",
+          "The rule: rule out `null` before any `typeof x === 'object'` check, and use `Array.isArray` before any generic object check, because arrays answer `'object'` too. Guard order is not style — it decides which branch a value takes.",
+        ], `if (x === null) return 0;          // null first: it impersonates an object
+if (Array.isArray(x)) return x.length; // arrays before generic objects
+if (typeof x === 'object') { /* ... */ }`),
+        tests: [],
+        hints: [
+          H('Nudge', ["What does `typeof null` evaluate to? Now re-read A's first branch and ask what the checker thinks `x` could still be inside it."]),
+          H('Approach', ["`typeof x === 'object'` is true for arrays and for `null`, so it narrows `string | number[] | null` down to `number[] | null` — not to `number[]`. Reading `.length` off that under strict null checks is a diagnostic, not a runtime surprise. B's first guard removes `null` from the union before any of that can happen."]),
+          H('Solution', ["The claim that holds is that A is refused at compile time. It is the checker modelling `typeof null === 'object'` correctly, which is exactly why the guard order matters."]),
         ],
       },
     ],
@@ -519,50 +567,144 @@ coerced into a string: total: undefined`),
         ],
       },
       {
-        key: 't-union.v4', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: sniffing amount instead of switching on kind', fileLabel: 'read-only',
+        key: 't-union.v4', version: 3, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: the discriminant, or a guess at it', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "Both variants below carry an `amount` field, so the checker lets either function read it without narrowing — a shared member needs no guard. Only one of them can actually tell a charge from a refund.",
+          "Two classifiers over the same union. Both variants carry `amount`, so the checker lets either function read it without narrowing — a member every variant has needs no guard.",
+          "Both versions compile. Read them, then commit to the one claim that holds about what they print.",
         ]),
-        code: `type PaymentEvent =
+        a: {
+          label: 'version A — read the discriminant',
+          code: `type PaymentEvent =
   | { kind: 'charge'; amount: number }
   | { kind: 'refund'; amount: number };
 
-function sniffKind(event: PaymentEvent) {
-  return event.amount ? 'charge' : 'refund'; // wrong: truthiness stands in for kind
-}
-function trueKind(event: PaymentEvent) {
-  return event.kind; // right: the discriminant, not the payload
-}
+const classify = (e: PaymentEvent) => e.kind;
 
-const paidCharge: PaymentEvent = { kind: 'charge', amount: 40 };
 const freeCharge: PaymentEvent = { kind: 'charge', amount: 0 };
 const bigRefund: PaymentEvent = { kind: 'refund', amount: 25 };
 
-console.log('sniff, paid charge:', sniffKind(paidCharge));
-console.log('sniff, free charge (amount 0):', sniffKind(freeCharge));
-console.log('sniff, refund with an amount:', sniffKind(bigRefund));
-console.log('true kind, free charge:', trueKind(freeCharge));
-console.log('true kind, refund:', trueKind(bigRefund));`,
-        expected: [
-          'sniff, paid charge: charge',
-          'sniff, free charge (amount 0): refund',
-          'sniff, refund with an amount: charge',
-          'true kind, free charge: charge',
-          'true kind, refund: refund',
+console.log(classify(freeCharge), classify(bigRefund));`,
+        },
+        b: {
+          label: 'version B — infer it from the payload',
+          code: `type PaymentEvent =
+  | { kind: 'charge'; amount: number }
+  | { kind: 'refund'; amount: number };
+
+const classify = (e: PaymentEvent) => (e.amount ? 'charge' : 'refund');
+
+const freeCharge: PaymentEvent = { kind: 'charge', amount: 0 };
+const bigRefund: PaymentEvent = { kind: 'refund', amount: 25 };
+
+console.log(classify(freeCharge), classify(bigRefund));`,
+        },
+        options: [
+          O('b-wrong-both', "A prints `charge refund` and B prints `refund charge` — B is wrong on both, because a zero charge is falsy and a nonzero refund is truthy, and neither fact has anything to do with which variant it is.", true),
+          O('b-wrong-once', "A prints `charge refund` and B prints `refund refund`. B misreads the zero-amount charge, but a refund is correctly identified because its `amount` is a positive number."),
+          O('b-refused', "B does not compile. `e.amount` is only reachable after narrowing on `kind`, so reading it before the discriminant has been checked is exactly the error discriminated unions exist to produce."),
+          O('same', "Both print `charge refund`. A nonzero `amount` on a refund is stored as a negative number by convention, so truthiness happens to agree with the discriminant here."),
         ],
+        explain: D([
+          "B's mistake is the interesting one because the compiler cannot help with it. `amount` is present on every variant, so reading it is legal without any narrowing — that is what a *shared* member means. The checker's job is to stop you reading `refundReason` off a charge; it has no opinion about whether the number you read tells you which variant you are holding.",
+          "And it doesn't. `freeCharge` is a real charge with `amount: 0`, which is falsy, so B calls it a refund. `bigRefund` is a real refund with `amount: 25`, which is truthy, so B calls it a charge. Wrong on both, and it would look right on any test data where charges happen to be nonzero and refunds happen to be zero.",
+          "The `b-refused` option describes what people expect a discriminated union to enforce, and it is worth being precise about the gap. The union gives you two things: exhaustiveness when you switch on the discriminant, and protection when you read a member that only some variants have. It gives you nothing at all when you read a member they all have and draw a conclusion from its value.",
+          "The rule: the discriminant is the only field that identifies the variant. Switch on it first, then read whatever the narrowed branch makes available — and treat any classification derived from payload values as the guess it is.",
+        ], `switch (e.kind) { case 'charge': /* narrowed */ }  // identity
+if (e.amount) { /* nothing has been established */ }  // a value`),
         tests: [],
         hints: [
-          H('Nudge', ["Both `paidCharge` and `bigRefund` have a truthy `amount`. If `sniffKind` only checks whether `amount` is truthy, what can it possibly tell them apart by?"]),
-          H('Approach', ["`sniffKind` never reads `kind` — it calls anything with a truthy `amount` a `'charge'` and everything else a `'refund'`. Since both variants carry `amount`, that check tracks the payload's truthiness, not the variant: a real refund with a nonzero `amount` gets called `'charge'`, and a legitimate `amount: 0` charge gets called `'refund'`. `trueKind` reads the discriminant directly and is right every time."]),
-          H('Solution', ["Presence — even truthiness — of a shared field says nothing about which variant you are holding when every variant carries it. `0` is a real charge amount but a falsy one, so the sniff misroutes it; a nonzero refund amount looks 'truthy' enough to pass for a charge. Only `kind` decides, and the type system will not catch the difference because both reads are legal."],
-            `sniff, paid charge: charge
-sniff, free charge (amount 0): refund
-sniff, refund with an amount: charge
-true kind, free charge: charge
-true kind, refund: refund`),
+          H('Nudge', ["Work out `amount` for each of the two constants, then ask what B's ternary returns for each — ignoring, for the moment, what the variant actually is."]),
+          H('Approach', ["`freeCharge.amount` is `0`, which is falsy, so B's ternary returns `'refund'` for a charge. `bigRefund.amount` is `25`, which is truthy, so it returns `'charge'` for a refund. A reads `kind` and is right both times. Then check whether anything here could fail to compile: both functions only touch `kind` and `amount`, and every variant has both."]),
+          H('Solution', ["The claim that holds is that B is wrong on both inputs. Nothing is refused by the compiler, because reading a member every variant carries needs no narrowing at all."]),
         ],
+      },
+      {
+        key: 't-union.v5', kind: 'write', kindLabel: 'implement', title: 'Write: a formatter over a discriminated union', fileLabel: 'format-event.ts',
+        paras: P([
+          "Implement `formatEvent(event: AppEvent): string` for the union already declared in the file. Switch on `kind` and read only the fields the narrowed branch makes available.",
+          "The three formats: `click` gives `'click at 3,4'`, `key` gives `'key Escape'`, and `scroll` gives `'scroll to 120'`. The `default` branch is already written and must stay — it is what turns a future fourth variant into a compile error rather than a silent `undefined`.",
+          "Read the discriminant before any payload field. Every variant carries a `at` timestamp, so reading that one needs no narrowing — and tells you nothing about which variant you have.",
+        ]),
+        stub: `type AppEvent =
+  | { kind: 'click'; at: number; x: number; y: number }
+  | { kind: 'key'; at: number; key: string }
+  | { kind: 'scroll'; at: number; top: number };
+
+const assertNever = (x: never): never => {
+  throw new Error('unhandled variant: ' + JSON.stringify(x));
+};
+
+function formatEvent(event: AppEvent): string {
+  switch (event.kind) {
+    // one case per variant, reading only that variant's fields
+    default:
+      return assertNever(event);
+  }
+}`,
+        solution: `type AppEvent =
+  | { kind: 'click'; at: number; x: number; y: number }
+  | { kind: 'key'; at: number; key: string }
+  | { kind: 'scroll'; at: number; top: number };
+
+const assertNever = (x: never): never => {
+  throw new Error('unhandled variant: ' + JSON.stringify(x));
+};
+
+function formatEvent(event: AppEvent): string {
+  switch (event.kind) {
+    case 'click':
+      return 'click at ' + event.x + ',' + event.y;
+    case 'key':
+      return 'key ' + event.key;
+    case 'scroll':
+      return 'scroll to ' + event.top;
+    default:
+      return assertNever(event);
+  }
+}`,
+        tests: [
+          T('formats a click', "assertEqual(formatEvent({ kind: 'click', at: 0, x: 3, y: 4 }), 'click at 3,4');"),
+          T('formats a key', "assertEqual(formatEvent({ kind: 'key', at: 0, key: 'Escape' }), 'key Escape');"),
+          T('formats a scroll', "assertEqual(formatEvent({ kind: 'scroll', at: 0, top: 120 }), 'scroll to 120');"),
+          T('zero coordinates are still coordinates', "assertEqual(formatEvent({ kind: 'click', at: 0, x: 0, y: 0 }), 'click at 0,0');"),
+          T('an empty key string is still a key event', "assertEqual(formatEvent({ kind: 'key', at: 0, key: '' }), 'key ');"),
+          T('a scroll to the top formats as 0', "assertEqual(formatEvent({ kind: 'scroll', at: 0, top: 0 }), 'scroll to 0');"),
+        ],
+        hints: [
+          H('Nudge', ["Three `case` labels, one per `kind`. Inside each one the checker already knows which variant you are holding — try reading `event.x` inside the `'key'` branch and see what it says."]),
+          H('Approach', ["`case 'click': return 'click at ' + event.x + ',' + event.y;` and the same shape for the other two. The narrowing is automatic once you switch on the discriminant; you do not need casts, and you should not need optional chaining."]),
+          H('Solution', ["Three cases and the existing default. The zero-value tests are there to rule out any implementation that checks truthiness of the payload instead of switching on `kind`."],
+            `case 'click':
+  return 'click at ' + event.x + ',' + event.y;
+case 'key':
+  return 'key ' + event.key;
+case 'scroll':
+  return 'scroll to ' + event.top;`),
+        ],
+        debrief: D([
+          "A record of handlers keyed by the discriminant is the other idiomatic shape, and it earns its keep when the branches grow past a line each or need to be registered from more than one place. `Record<AppEvent['kind'], ...>` makes the exhaustiveness a property of the object literal: leave a key out and the object no longer satisfies the annotation, so the error lands on the table rather than on a `default` branch nobody reads.",
+          "What it costs is the narrowing. Inside the table each handler has to declare the variant it takes, and the lookup itself needs a cast — `handlers[event.kind]` cannot be proven to line up with `event` by the checker, because it does not track that the key it just read came from the value it is about to pass. The switch gets that alignment for free. Below about four variants the switch is simply better; past that, weigh a cast in one place against a growing block.",
+          "Note what both versions refuse to do: read `at` and infer anything from it. It is on every variant, so the checker permits it and it identifies nothing — the trap this concept's compare item walks through, arrived at from the writing side.",
+        ], `type AppEvent =
+  | { kind: 'click'; at: number; x: number; y: number }
+  | { kind: 'key'; at: number; key: string }
+  | { kind: 'scroll'; at: number; top: number };
+
+const assertNever = (x: never): never => {
+  throw new Error('unhandled variant: ' + JSON.stringify(x));
+};
+
+// one entry per kind -- omit one and the annotation stops being satisfied
+const handlers: { [K in AppEvent['kind']]: (e: Extract<AppEvent, { kind: K }>) => string } = {
+  click: (e) => 'click at ' + e.x + ',' + e.y,
+  key: (e) => 'key ' + e.key,
+  scroll: (e) => 'scroll to ' + e.top,
+};
+
+function formatEvent(event: AppEvent): string {
+  const handle = handlers[event.kind] as (e: AppEvent) => string;
+  return handle ? handle(event) : assertNever(event as never);
+}`),
       },
     ],
   },
@@ -792,61 +934,68 @@ default: return assertNever(state);`),
         ],
       },
       {
-        key: 't-exhaust.v3', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: a closed set, two ways to handle the gap', fileLabel: 'read-only',
+        key: 't-exhaust.v3', version: 3, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: the variant nobody added a case for', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "`Number.isNaN` only returns `true` for the actual value `NaN` — not for anything that later *becomes* `NaN` once you do math with it.",
-          "As in the previous predict, `asLight` is the cast that lets an unlisted value in; everything downstream is compiled TypeScript that believes the annotation.",
+          "The same exhaustive switch, twice. Between the two versions the union gained a fourth member and the switch did not change.",
+          "Both are compiled by the real checker before anything runs. Read them, then commit to the one claim that holds.",
         ]),
-        code: `type Light = 'red' | 'yellow' | 'green';
-const asLight = (s: string) => s as Light;
+        a: {
+          label: 'version A — three colours, three cases',
+          code: `type Light = 'red' | 'yellow' | 'green';
 
-function waitTimeLoose(light: Light) {
+const assertNever = (x: never): never => {
+  throw new Error('unhandled: ' + x);
+};
+
+function wait(light: Light): number {
   switch (light) {
     case 'red': return 30;
     case 'yellow': return 3;
     case 'green': return 0;
+    default: return assertNever(light);
   }
 }
-function waitTimeStrict(light: Light) {
+
+console.log(wait('red'), wait('green'));`,
+        },
+        b: {
+          label: 'version B — a fourth colour, the switch untouched',
+          code: `type Light = 'red' | 'yellow' | 'green' | 'flashing';
+
+const assertNever = (x: never): never => {
+  throw new Error('unhandled: ' + x);
+};
+
+function wait(light: Light): number {
   switch (light) {
     case 'red': return 30;
     case 'yellow': return 3;
     case 'green': return 0;
-    default: throw new Error('unhandled light: ' + light);
+    default: return assertNever(light);
   }
 }
-const lights = ['red', 'green', 'flashing'];
-for (const l of lights) {
-  console.log(l + ':', waitTimeLoose(asLight(l)));
-}
-console.log('sum includes the leak:', waitTimeLoose('red') + waitTimeLoose(asLight('flashing')));
-console.log('NaN check:', Number.isNaN(waitTimeLoose(asLight('flashing'))));
-try {
-  waitTimeStrict(asLight('flashing'));
-} catch (e) {
-  console.log('strict caught:', (e as Error).message);
-}`,
-        expected: [
-          'red: 30',
-          'green: 0',
-          'flashing: undefined',
-          'sum includes the leak: NaN',
-          'NaN check: false',
-          'strict caught: unhandled light: flashing',
+
+console.log(wait('red'), wait('green'));`,
+          throws: true,
+        },
+        options: [
+          O('b-refused', "B is refused by the compiler. After three cases the `default` still has `'flashing'` left over, so `light` is that type rather than `never`, and passing it to `assertNever` is an error at the call the author never wrote.", true),
+          O('b-runtime', "B compiles and throws at runtime, but only when something actually passes `'flashing'`. Neither of the two calls here does, so both versions print `30 0` and the gap goes unreported."),
+          O('same', "Both compile and print `30 0`. `assertNever` is an ordinary function taking `never`, and `never` accepts any argument because it is the bottom type — that is what makes the helper usable as a default at all."),
+          O('b-needs-case', "B is refused, but for the switch rather than the default: a `switch` over a union type must have a `case` for every member before the compiler will accept it, with or without an `assertNever`."),
         ],
+        explain: D([
+          "`never` is the type with no values, and nothing is assignable to it. That is the entire trick. Inside the `default` branch the checker has subtracted every case you handled from the union — in A that leaves nothing, so `light` is `never` and the call type-checks; in B it leaves `'flashing'`, and a `string` literal is not assignable to `never`, so the call is an error.",
+          "The error appears on the `assertNever(light)` line, which is the line you wrote once and will never touch again. Adding a member to the union is what broke it, and the diagnostic points at the place that proves the union is no longer fully handled. That is the mechanism converting a silent gap into a build failure.",
+          "Two of the wrong options are worth separating. `b-runtime` describes a switch with no `assertNever` at all: that one really does compile, really does fall through, and really does return `undefined` from a function annotated `: number` — which TypeScript permits, because a switch without a default has an implicit `undefined` completion the return type quietly absorbs unless you have `noImplicitReturns` on. And `b-needs-case` credits the compiler with a rule it does not have: an unhandled union member in a switch is not an error by itself. You have to construct one, and `assertNever` is the construction.",
+          "The rule: park an `assertNever` in the default of every switch over a closed union. It costs one line and converts \"someone will notice eventually\" into \"the build stops.\"",
+        ], `default: return assertNever(light); // never left over -> compiles
+                                    // something left over -> error here`),
         tests: [],
         hints: [
-          H('Nudge', ["`waitTimeLoose(asLight('flashing'))` itself — before any arithmetic touches it — what value is that, exactly? Is that value `NaN`?"]),
-          H('Approach', ["The loop shows the loose switch falling out the bottom for `'flashing'`: `undefined`, no throw. Adding it to a number gives `NaN` — but the bare value returned is `undefined`, not `NaN`, so `Number.isNaN` on it answers `false`. `waitTimeStrict` throws before its own statement finishes, so only the `catch` line for it prints."]),
-          H('Solution', ["`undefined` and `NaN` are two different failures, not one: the switch leaks `undefined`, and only the arithmetic downstream turns it into `NaN`. `Number.isNaN` cannot catch the leak at its source — only the throwing default can, and it is the only line here that survives a value the types never admitted existed."],
-            `red: 30
-green: 0
-flashing: undefined
-sum includes the leak: NaN
-NaN check: false
-strict caught: unhandled light: flashing`),
+          H('Nudge', ["Work out what the checker thinks `light` is inside the `default` branch, separately for each version. What has been subtracted from the union by the time control reaches it?"]),
+          H('Approach', ["Three cases remove `'red'`, `'yellow'` and `'green'`. In A the union is exhausted, so `light` is `never` in the default and `assertNever(light)` is fine. In B `'flashing'` is still in the union, so `light` is `'flashing'` there — and `'flashing'` is not assignable to `never`. Then ask whether that is a compile-time or a runtime consequence."]),
+          H('Solution', ["The claim that holds is that B is refused by the compiler, on the `assertNever(light)` line. Nothing here throws at runtime, and no rule requires a case per member — the helper is what manufactures the error."]),
         ],
       },
       {
@@ -1100,48 +1249,98 @@ function renderAll(items: unknown[]): string[] {
         ],
       },
       {
-        key: 't-structural.v3', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: excess members, and a method from the prototype', fileLabel: 'read-only',
+        key: 't-structural.v3', version: 3, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: the same object, named and unnamed', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "Compiled TypeScript. `speakIfCan` takes `unknown` and casts to the members it wants to ask about — the runtime mirror of a structural check, which is all it can be, since a class method is not where a fresh object literal keeps one.",
+          "One function that wants an object with an `id`, called twice with the very same members. The only difference is whether the object is written inline at the call or assigned to a variable first.",
+          "Both are compiled by the real checker. Read them, then commit to the one claim that holds.",
         ]),
-        code: `function idOf(record: { id: number }) { return record.id; }
-const row = { id: 42, name: 'Ada', extra: 'ignored', nested: { a: 1 } };
-console.log('excess props ok:', idOf(row));
-console.log('excess still there:', row.extra);
-
-class Animal {
-  constructor(private sound: string) {}
-  speak() { return 'says ' + this.sound; }
+        a: {
+          label: 'version A — passed as a variable',
+          code: `function idOf(record: { id: number }) {
+  return record.id;
 }
-const dog = new Animal('woof');
 
-function speakIfCan(thing: unknown) {
-  const maybe = thing as { speak?: () => string };
-  return typeof maybe.speak === 'function' ? maybe.speak() : 'silent';
+const row = { id: 42, name: 'Ada', extra: 'ignored' };
+
+console.log('id:', idOf(row));`,
+        },
+        b: {
+          label: 'version B — written inline at the call',
+          code: `function idOf(record: { id: number }) {
+  return record.id;
 }
-console.log('prototype method via duck typing:', speakIfCan(dog));
-console.log('object literal, no speak:', speakIfCan({ sound: 'meow' }));
-console.log('own speak, no prototype needed:', speakIfCan({ speak: function () { return 'says hi'; } }));`,
-        expected: [
-          'excess props ok: 42',
-          'excess still there: ignored',
-          'prototype method via duck typing: says woof',
-          'object literal, no speak: silent',
-          'own speak, no prototype needed: says hi',
+
+console.log('id:', idOf({ id: 42, name: 'Ada', extra: 'ignored' }));`,
+          throws: true,
+        },
+        options: [
+          O('b-excess', "B is refused: an object literal written directly at the call is *fresh*, and excess property checking rejects members the target type does not declare. A passes because assigning to `row` first drops that freshness.", true),
+          O('same-ok', "Both compile and print `id: 42`. Structural typing accepts any object with at least the required members, and where the object was written makes no difference to what it structurally is."),
+          O('both-refused', "Both are refused. `{ id: number }` describes an object with exactly one member, so any extra property is a mismatch however the value reaches the parameter."),
+          O('a-refused', "A is the refused one. A `const` gets its literal type widened at the point of declaration, so `row` is inferred with all three members and no longer matches the narrower parameter type."),
         ],
+        explain: D([
+          "Structural typing asks one question: does this value have at least the members the target requires? Both objects do, and A sails through — the extra `name` and `extra` are simply along for the ride, present at runtime and irrelevant to the check.",
+          "Excess property checking is a separate rule layered on top, and it applies only to *fresh* object literals: one written directly where the type is expected. The reasoning is that a literal at the call site has no other purpose, so a member the target does not declare is almost certainly a typo or a misremembered field name — there is nothing else it could be for. Assign it to a variable first and the freshness is gone, because now the object plausibly has other consumers.",
+          "That is why this pair looks inconsistent until you know the rule, and it is worth naming what it is *not*: it is not structural typing being strict. Structural typing is the permissive part, and it accepted the object in A. The refusal in B comes from a heuristic bolted on to catch typos, which is also why the standard escape hatch — assigning to a variable — feels like it should not work and does.",
+          "The practical read: if you meant the extra members, hoist to a variable or widen the parameter type. If you did not mean them, the checker just caught a typo at the only moment it could have.",
+        ], `idOf({ id: 42, naem: 'Ada' });  // fresh literal -> excess check fires
+const row = { id: 42, naem: 'Ada' };
+idOf(row);                       // not fresh -> typo sails through`),
         tests: [],
         hints: [
-          H('Nudge', ["`idOf` reads exactly one member. Does it care that `row` also has `name`, `extra`, and `nested`? Where does `dog.speak` actually live?"]),
-          H('Approach', ["`idOf` only ever touches `.id`; the rest of `row`'s members are along for the ride, untouched and unbothered — passing it as a variable is what keeps the freshness rule out of the way. `speakIfCan` asks `typeof maybe.speak === 'function'` — a property read that walks the prototype chain, so `dog.speak` is found on `Animal.prototype` exactly as if it were own. `{ sound: 'meow' }` has no `speak` anywhere in its chain, so it falls to `'silent'`."]),
-          H('Solution', ["Excess members never disqualify a structural match, and inherited members count as fully as own ones — `typeof maybe.speak` cannot tell the difference, and neither can anything else at runtime. Class methods on the prototype are the everyday case."],
-            `excess props ok: 42
-excess still there: ignored
-prototype method via duck typing: says woof
-object literal, no speak: silent
-own speak, no prototype needed: says hi`),
+          H('Nudge', ["The two objects have identical members. Whatever explains the difference cannot be about their structure — so what else differs between the two calls?"]),
+          H('Approach', ["In A the object is assigned to `row` before being passed; in B it is written at the call. TypeScript treats an object literal in the position where a type is expected as *fresh* and applies an extra check to it — one that plain structural compatibility does not include. Ask which of the two calls hands over a fresh literal."]),
+          H('Solution', ["The claim that holds is that B is refused and A is not. Excess property checking fires on fresh literals only, and assigning to a variable is the documented way it stops applying."]),
         ],
+      },
+      {
+        key: 't-structural.v4', kind: 'write', kindLabel: 'implement', title: 'Write: pick, from spec', fileLabel: 'pick.ts',
+        paras: P([
+          "Implement `pick(obj, keys)`: return a new object carrying only the listed keys, with the same values. The input is never mutated.",
+          "A key the object does not have is skipped rather than copied as `undefined` — the result should not gain a member the source never had. An empty key list gives an empty object.",
+          "This is the structural rule made concrete: the result is a smaller object that still satisfies anything the original did, as long as what that thing wanted is among the keys you kept.",
+        ]),
+        stub: `function pick(obj: Record<string, unknown>, keys: string[]): Record<string, unknown> {
+  // a new object with only the listed keys, values unchanged
+}`,
+        solution: `function pick(obj: Record<string, unknown>, keys: string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (key in obj) out[key] = obj[key];
+  }
+  return out;
+}`,
+        tests: [
+          T('keeps the listed keys', "assertDeepEqual(pick({ a: 1, b: 2, c: 3 }, ['a', 'c']), { a: 1, c: 3 });"),
+          T('drops everything else', "assertDeepEqual(Object.keys(pick({ a: 1, b: 2 }, ['a'])), ['a']);"),
+          T('a missing key is skipped, not set to undefined', "const out = pick({ a: 1 }, ['a', 'zz']); assertDeepEqual(Object.keys(out), ['a'], 'keys'); assertEqual('zz' in out, false, 'zz present?');"),
+          T('an empty key list gives an empty object', "assertDeepEqual(pick({ a: 1 }, []), {});"),
+          T('does not mutate the input', "const src = { a: 1, b: 2 }; pick(src, ['a']); assertDeepEqual(src, { a: 1, b: 2 });"),
+          T('returns a new object every time', "const src = { a: 1 }; const one = pick(src, ['a']); assertEqual(one === src, false, 'same as source'); assertEqual(one === pick(src, ['a']), false, 'same across calls');"),
+          T('a falsy value is still a value', "assertDeepEqual(pick({ a: 0, b: '', c: false }, ['a', 'b', 'c']), { a: 0, b: '', c: false });"),
+        ],
+        hints: [
+          H('Nudge', ["Two tests rule out the two shortcuts: one forbids a `undefined` member for a key that was not there, the other forbids returning the source object."]),
+          H('Approach', ["Start from a fresh `{}`, loop the keys, and copy across only the ones the object actually has. `key in obj` is the membership test you want — checking `obj[key] !== undefined` would drop a key whose real value is `undefined`, and checking nothing at all would invent members."]),
+          H('Solution', ["Five lines. The `in` check is what separates \"this key is absent\" from \"this key holds a falsy value\", which the last test is there to enforce."],
+            `function pick(obj: Record<string, unknown>, keys: string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (key in obj) out[key] = obj[key];
+  }
+  return out;
+}`),
+        ],
+        debrief: D([
+          "Filtering the entries and rebuilding with `Object.fromEntries` says the same thing without a mutable accumulator, and it reads as what it is: keep the entries whose key was asked for. Note that it filters `Object.entries(obj)` rather than iterating `keys` — which quietly changes one behaviour, since the output now follows the source object's key order instead of the order the caller listed. Neither is wrong; the tests here do not distinguish them, and a caller who assumed one will be surprised by the other.",
+          "The typed version of this function is where the concept actually lives. `pick<T, K extends keyof T>(obj: T, keys: K[]): Pick<T, K>` makes the *result* type depend on the keys, so the caller gets an object the checker knows the shape of rather than a `Record<string, unknown>` they have to re-narrow. That is the difference between a helper that preserves type information and one that launders it away.",
+          "And it is a good illustration of structural typing paying off: the picked object is a genuinely different object with genuinely fewer members, and it satisfies every function that wanted a subset of what you kept — no interface to declare, no inheritance, no registration. Shape is the whole contract.",
+        ], `function pick(obj: Record<string, unknown>, keys: string[]): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(obj).filter(([key]) => keys.includes(key)),
+  );
+}`),
       },
     ],
   },
@@ -1426,51 +1625,54 @@ guarded, given a number: rejected: not an array`),
         ],
       },
       {
-        key: 't-unknown.v4', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: two levels deep into unvalidated JSON', fileLabel: 'read-only',
+        key: 't-unknown.v4', version: 3, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: where the bad payload is caught', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "`readBlind` trusts two levels deep on an `any`; `readGuarded` walks the same path one `unknown` at a time. One call throws — the `catch` decides what that prints.",
+          "The same two-level read out of parsed JSON, typed two ways at the boundary. Both versions are handed a good payload and then a payload missing the field they walk through.",
+          "Both compile. Read them, then commit to the one claim that holds.",
         ]),
-        code: `function readBlind(json: string) {
-  const data = JSON.parse(json);
-  return data.a.b; // trusts two levels deep
+        a: {
+          label: 'version A — any: the checker steps aside',
+          code: `function read(json: string) {
+  const data = JSON.parse(json); // any
+  return data.a.b;               // trusted, two levels deep
 }
-function readGuarded(json: string) {
+
+console.log('good payload:', read('{"a":{"b":7}}'));
+console.log('bad payload:', read('{"c":1}'));`,
+          throws: true,
+        },
+        b: {
+          label: 'version B — unknown: the checker insists',
+          code: `function read(json: string): unknown {
   const data: unknown = JSON.parse(json);
-  if (data === null || typeof data !== 'object') return 'rejected: missing a';
+  if (data === null || typeof data !== 'object') return 'rejected';
   const a = (data as { a?: unknown }).a;
-  if (a === null || typeof a !== 'object') return 'rejected: missing a';
+  if (a === null || typeof a !== 'object') return 'rejected';
   const b = (a as { b?: unknown }).b;
-  if (typeof b === 'undefined') return 'rejected: missing a.b';
-  return b;
+  return typeof b === 'undefined' ? 'rejected' : b;
 }
-console.log('blind, full shape:', readBlind('{"a":{"b":7}}'));
-try {
-  console.log('blind, a is missing:', readBlind('{"c":1}'));
-} catch (e) {
-  console.log('deep crash:', (e as Error).name);
-}
-console.log('guarded, a is missing:', readGuarded('{"c":1}'));
-console.log('guarded, a present but b missing:', readGuarded('{"a":{}}'));
-console.log('guarded, full shape:', readGuarded('{"a":{"b":7}}'));`,
-        expected: [
-          'blind, full shape: 7',
-          'deep crash: TypeError',
-          'guarded, a is missing: rejected: missing a',
-          'guarded, a present but b missing: rejected: missing a.b',
-          'guarded, full shape: 7',
+
+console.log('good payload:', read('{"a":{"b":7}}'));
+console.log('bad payload:', read('{"c":1}'));`,
+        },
+        options: [
+          O('a-runtime', "Both compile; A then throws a `TypeError` on the bad payload, because `data.a` is `undefined` and reading `.b` off it fails at runtime. B walks the same path one guard at a time and returns `'rejected'` instead.", true),
+          O('a-refused', "A is refused at compile time. `JSON.parse` returns `any`, and reading two levels into an `any` is exactly what `noImplicitAny` exists to reject."),
+          O('b-refused', "B is refused. Once a value is typed `unknown` no property can be read off it at all, so the casts to `{ a?: unknown }` are not enough to make the reads legal."),
+          O('same-throw', "Both throw on the bad payload. The casts in B assert a shape that is not there, and an assertion that turns out to be false fails the same way an untyped read does."),
         ],
+        explain: D([
+          "`JSON.parse` is declared to return `any`, which is the type that switches the checker off for everything downstream. So A compiles: `data.a.b` is two unchecked reads, and the compiler has been told not to have an opinion. On `{\"c\":1}` the first read gives `undefined` and the second one throws — at runtime, in whatever called this, with a stack that points at `read` rather than at the parse that let the shape through.",
+          "B types the boundary as `unknown` instead. `unknown` accepts any value coming in and permits nothing going out until you prove something about it, which is why every level needs its own guard. The casts do not assert the data is correct — each one only opens up one optional property so the next guard can examine it, and the guard is what actually decides.",
+          "The `same-throw` option is the one worth taking apart, because it treats `as` as a runtime claim. It is not: `as` emits nothing and checks nothing. B is safe not because the casts are true but because it never dereferences anything a `typeof` check has not already cleared. Delete the guards and leave the casts, and B becomes A with more typing.",
+          "The rule this concept exists for: `any` and `unknown` both mean \"could be anything\", and they differ in who pays. `any` is a promise you make to the compiler; `unknown` is a promise it extracts from you. Put `unknown` at every boundary where data arrives from outside — parsed JSON, `localStorage`, a message event — and validate once, there.",
+        ], `const data: unknown = JSON.parse(json); // nothing readable yet
+if (typeof data === 'object' && data !== null) { /* now something is */ }`),
         tests: [],
         hints: [
-          H('Nudge', ["`{\"c\":1}` has no `a`. What is `data.a`, and what happens when you read `.b` off that?"]),
-          H('Approach', ["Reading `data.a.b` is two dereferences, and only the full shape survives both. When `a` is missing, `data.a` is `undefined`, and reading `.b` off `undefined` throws — one level further than a single missing property would. The guarded version checks each level before touching the next, so it can name exactly which level failed."]),
-          H('Solution', ["A nested read fails two levels deep with a single crash that names neither level. A boundary check walks the same path one member at a time, so it can say precisely which member was missing — and `unknown` is what forces each step to be written."],
-            `blind, full shape: 7
-deep crash: TypeError
-guarded, a is missing: rejected: missing a
-guarded, a present but b missing: rejected: missing a.b
-guarded, full shape: 7`),
+          H('Nudge', ["First settle whether either version fails to compile, then ask what A does at runtime when `data.a` is `undefined`."]),
+          H('Approach', ["`JSON.parse` returns `any`, so A's `data.a.b` type-checks with no complaint — `any` suppresses exactly this. At runtime `{\"c\":1}` has no `a`, so `data.a` is `undefined` and `.b` on `undefined` throws. B's guards check each level before the next read, so the bad payload leaves through a `return` rather than a throw."]),
+          H('Solution', ["The claim that holds is that both compile and only A throws. `unknown` is what forces the guards; the casts in B are not doing the safety work, the `typeof` checks are."]),
         ],
       },
       {
@@ -1504,6 +1706,379 @@ guarded, full shape: 7`),
   const data: unknown = JSON.parse(json);
   return data.port;
 }`),
+        ],
+      },
+      {
+        key: 't-unknown.v6', kind: 'write', kindLabel: 'implement', title: 'Write: asStringArray, from spec', fileLabel: 'as-string-array.ts',
+        paras: P([
+          "Implement `asStringArray(input: unknown): string[] | null` — a validator for data arriving from outside. Return the array when every element is a string, and `null` otherwise.",
+          "`input` is `unknown`, so nothing can be read off it until you have established something. Check that it is an array before treating it as one, and check every element before claiming they are all strings.",
+          "An empty array is valid and gives `[]`. One non-string anywhere rejects the whole input — no filtering, no coercion.",
+        ]),
+        stub: `function asStringArray(input: unknown): string[] | null {
+  // reject anything that is not an array of strings; otherwise hand it back
+}`,
+        solution: `function asStringArray(input: unknown): string[] | null {
+  if (!Array.isArray(input)) return null;
+  const out: string[] = [];
+  for (const item of input) {
+    if (typeof item !== 'string') return null;
+    out.push(item);
+  }
+  return out;
+}`,
+        tests: [
+          T('an array of strings comes back', "assertDeepEqual(asStringArray(['a', 'b']), ['a', 'b']);"),
+          T('an empty array is valid', "assertDeepEqual(asStringArray([]), []);"),
+          T('one non-string rejects the whole input', "assertEqual(asStringArray(['a', 2, 'c']), null, 'number inside'); assertEqual(asStringArray(['a', null]), null, 'null inside');"),
+          T('non-arrays are rejected', "assertEqual(asStringArray('abc'), null, 'string'); assertEqual(asStringArray(null), null, 'null'); assertEqual(asStringArray(undefined), null, 'undefined'); assertEqual(asStringArray({ 0: 'a', length: 1 }), null, 'array-like');"),
+          T('nothing is coerced', "assertEqual(asStringArray([1, 2]), null, 'numbers'); assertEqual(asStringArray([true]), null, 'boolean');"),
+          T('empty strings are strings', "assertDeepEqual(asStringArray(['', 'a']), ['', 'a']);"),
+          T('parsed JSON is the real caller', "assertDeepEqual(asStringArray(JSON.parse('[\"x\",\"y\"]')), ['x', 'y'], 'good'); assertEqual(asStringArray(JSON.parse('[\"x\",1]')), null, 'bad');"),
+        ],
+        hints: [
+          H('Nudge', ["Two questions, in order, and the second one is only askable once the first has been answered: is it an array, and is every element a string?"]),
+          H('Approach', ["`Array.isArray(input)` is the guard the checker trusts for arrays — `typeof` answers `'object'` for them, which is no help. Once past it, walk the elements and bail on the first `typeof item !== 'string'`. The array-like test exists to rule out a duck-typed check on `.length`."]),
+          H('Solution', ["Guard, loop, bail. Building a new array as you go is optional — returning `input` also passes — but it makes the returned value's type honest rather than borrowed from `any[]`."],
+            `function asStringArray(input: unknown): string[] | null {
+  if (!Array.isArray(input)) return null;
+  const out: string[] = [];
+  for (const item of input) {
+    if (typeof item !== 'string') return null;
+    out.push(item);
+  }
+  return out;
+}`),
+        ],
+        debrief: D([
+          "A custom type predicate turns the same checks into something reusable. `function isStringArray(x: unknown): x is string[]` is an ordinary boolean function the checker agrees to believe, and once it exists the narrowing is available anywhere — in an `if`, in a `filter`, at any boundary — instead of being locked inside one validator's return type.",
+          "The word to sit with is *believe*. A predicate is an assertion the compiler takes on trust: write `x is string[]` over a body that returns `true` for anything and the types are now wrong everywhere the predicate is used, with no diagnostic. `every` composes cleanly here and keeps the body obviously correct, which is the property to protect — a predicate whose body you would not defend in review is worse than no predicate, because it launders a guess into a guarantee.",
+          "Either way, the boundary is the place for this. Validate once where the data arrives and hand typed values inward; the alternative is defensive checks scattered through code that should have been able to trust its inputs, and a crash three calls away from the parse that caused it.",
+        ], `function isStringArray(x: unknown): x is string[] {
+  return Array.isArray(x) && x.every((item) => typeof item === 'string');
+}
+
+function asStringArray(input: unknown): string[] | null {
+  return isStringArray(input) ? input : null;
+}`),
+      },
+    ],
+  },
+  // ── 27 · Checkpoint ───────────────────────────────────────────
+  {
+    id: 'ts-checkpoint', num: '27', track: 'ts', title: 'Checkpoint: types meet real data',
+    short: 'Mixed retrieval across the track — every item spans more than one thing the checker does or does not promise.',
+    checkpoint: true,
+    meta: {
+      prerequisites: ['t-narrow', 't-union', 't-exhaust', 't-unknown'],
+      objectives: [
+        'Decide which guarantee is missing without being told which lesson you are in',
+        'Debug code whose bug needs both a type rule and a runtime fact to explain',
+        'Hold narrowing, discriminants, exhaustiveness and boundary validation in mind at once',
+      ],
+      difficulty: 'advanced',
+      runtime: 'typescript',
+      tags: ['checkpoint', 'typescript', 'narrowing', 'unknown'],
+    },
+    lessonTitle: 'A checkpoint, not a new type',
+    lessonBody: L([
+      { model: "Every lesson here told you which guarantee was at stake. Real code does not, and the types compile away either way." },
+      "Nothing new below. Each item crosses at least two of the things this track has covered — the guards the checker trusts, the discriminant that identifies a variant, the `never` that turns a gap into a build error, the `unknown` that forces validation — because a real boundary involves all of them at once and none of them announces itself.",
+      "Practising a lesson's variants in a row is blocked practice: the heading has already told you which guarantee to check, which is the expensive step. Mixing them puts it back. Expect these to feel harder than the items they are built from.",
+      "One warm-up, spanning a `typeof` quirk and a runtime fact at the same time. The lesson bodies here run as plain JS, so this is what the emitted code actually does:",
+      { code: `console.log('typeof null ->', typeof null);
+console.log('Array.isArray([]) ->', Array.isArray([]));
+console.log('null as object ->', typeof null === 'object');
+console.log('[] as object ->', typeof [] === 'object');`,
+        expected: ['typeof null -> object', 'Array.isArray([]) -> true', 'null as object -> true', '[] as object -> true'] },
+      "Three different values all answer `'object'`, and the type system models that faithfully rather than papering over it. Which is why the order you write guards in decides which branch a value takes — and why the checker refuses code that reads a member off a narrow that still contains `null`.",
+    ]),
+    example: `function classify(x) {
+  if (x === null) return 'null';
+  if (Array.isArray(x)) return 'array';
+  if (typeof x === 'object') return 'object';
+  return typeof x;
+}
+console.log(classify(null), classify([1]), classify({ a: 1 }), classify('s'), classify(3));
+
+const parsed = JSON.parse('{"a":1}');
+console.log('any lets this through:', typeof parsed.a.b);`,
+    intro: {
+      key: 'ts-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the reader that trusts too much, twice', fileLabel: 'read-settings.ts',
+      paras: P([
+        "`readSettings(json)` should turn unvalidated JSON into a `Settings` object or reject it. Two things are wrong, from two different lessons, and each fails its own tests.",
+        "Find both. Keep the signature and the return contract — a `Settings` when the payload is good, the string `'invalid'` when it is not. The `Settings` type and `assertNever` stay as they are.",
+      ]),
+      stub: `type Mode = 'light' | 'dark' | 'auto';
+type Settings = { mode: Mode; retries: number };
+
+const assertNever = (x: never): never => {
+  throw new Error('unhandled mode: ' + JSON.stringify(x));
+};
+
+function describeMode(mode: Mode): string {
+  switch (mode) {
+    case 'light': return 'a light theme';
+    case 'dark': return 'a dark theme';
+    default: return assertNever(mode);
+  }
+}
+
+function readSettings(json: string): Settings | 'invalid' {
+  const data = JSON.parse(json);
+  if (typeof data !== 'object') return 'invalid';
+  if (typeof data.retries !== 'number') return 'invalid';
+  return { mode: data.mode, retries: data.retries };
+}`,
+      solution: `type Mode = 'light' | 'dark' | 'auto';
+type Settings = { mode: Mode; retries: number };
+
+const assertNever = (x: never): never => {
+  throw new Error('unhandled mode: ' + JSON.stringify(x));
+};
+
+function describeMode(mode: Mode): string {
+  switch (mode) {
+    case 'light': return 'a light theme';
+    case 'dark': return 'a dark theme';
+    case 'auto': return 'whatever the system says';
+    default: return assertNever(mode);
+  }
+}
+
+function readSettings(json: string): Settings | 'invalid' {
+  const data: unknown = JSON.parse(json);
+  if (data === null || typeof data !== 'object') return 'invalid';
+  const mode = (data as { mode?: unknown }).mode;
+  const retries = (data as { retries?: unknown }).retries;
+  if (mode !== 'light' && mode !== 'dark' && mode !== 'auto') return 'invalid';
+  if (typeof retries !== 'number') return 'invalid';
+  return { mode: mode, retries: retries };
+}`,
+      tests: [
+        T('a good payload is accepted', "assertDeepEqual(readSettings('{\"mode\":\"dark\",\"retries\":3}'), { mode: 'dark', retries: 3 });"),
+        T('null is rejected, not treated as an object', "assertEqual(readSettings('null'), 'invalid');"),
+        T('an unlisted mode is rejected', "assertEqual(readSettings('{\"mode\":\"neon\",\"retries\":1}'), 'invalid');"),
+        T('a missing mode is rejected', "assertEqual(readSettings('{\"retries\":1}'), 'invalid');"),
+        T('a non-number retries is rejected', "assertEqual(readSettings('{\"mode\":\"dark\",\"retries\":\"3\"}'), 'invalid');"),
+        T('every mode is described', "assertEqual(describeMode('light'), 'a light theme', 'light'); assertEqual(describeMode('dark'), 'a dark theme', 'dark'); assertEqual(describeMode('auto'), 'whatever the system says', 'auto');"),
+        T('all three modes survive a round trip', "assertDeepEqual(readSettings('{\"mode\":\"auto\",\"retries\":0}'), { mode: 'auto', retries: 0 });"),
+      ],
+      hints: [
+        H('Nudge', ["Run the suite and read the failures apart. One group is about payloads that should have been rejected and were not; the other is a single call that throws for a mode that is perfectly legal."]),
+        H('Approach', ["Bug one: `typeof data !== 'object'` lets `null` through, because `typeof null` is `'object'` — and nothing validates `mode` at all, so any string reaches the returned object. Bug two: `describeMode` has no `case 'auto'`, so a legal mode falls to the default and hits `assertNever`."]),
+        H('Solution', ["Rule out `null` explicitly, check `mode` against the three literals before building the result, and add the missing case. Note that the missing case is exactly the kind of gap `assertNever` is meant to catch at build time — it only became a runtime throw because the value arrived through an unvalidated boundary."],
+          `if (data === null || typeof data !== 'object') return 'invalid';
+if (mode !== 'light' && mode !== 'dark' && mode !== 'auto') return 'invalid';
+// ...and the missing case:
+case 'auto': return 'whatever the system says';`),
+      ],
+      debrief: D([
+        "The two bugs are one bug at two depths. `describeMode` is exhaustive over `Mode` and would have been caught at build time — except the value never came from `Mode`, it came from `JSON.parse` through a boundary that asserted a type instead of checking one. Once a lie enters at the edge, every guarantee downstream is only as good as the lie.",
+        "That is the thing to carry out of this track: exhaustiveness, discriminants and narrowing are all promises about values the type system has actually seen. None of them survives contact with `any` or an unchecked cast at the boundary. The validator is not ceremony in front of the interesting types — it is what makes them mean anything.",
+        "The version below extracts the mode check into a type predicate, which is worth doing the moment a second place needs it. It also removes the `as` casts by narrowing through `in`, so the only assertion left in the function is the one the guards have earned.",
+      ], `type Mode = 'light' | 'dark' | 'auto';
+type Settings = { mode: Mode; retries: number };
+
+const assertNever = (x: never): never => {
+  throw new Error('unhandled mode: ' + JSON.stringify(x));
+};
+
+const MODES = ['light', 'dark', 'auto'] as const;
+const isMode = (x: unknown): x is Mode => MODES.includes(x as Mode);
+
+function describeMode(mode: Mode): string {
+  switch (mode) {
+    case 'light': return 'a light theme';
+    case 'dark': return 'a dark theme';
+    case 'auto': return 'whatever the system says';
+    default: return assertNever(mode);
+  }
+}
+
+function readSettings(json: string): Settings | 'invalid' {
+  const data: unknown = JSON.parse(json);
+  if (data === null || typeof data !== 'object') return 'invalid';
+  if (!('mode' in data) || !('retries' in data)) return 'invalid';
+  const { mode, retries } = data;
+  if (!isMode(mode) || typeof retries !== 'number') return 'invalid';
+  return { mode: mode, retries: retries };
+}`),
+    },
+    variants: [
+      {
+        key: 'ts-checkpoint.v1', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: a router over validated input', fileLabel: 'route.ts',
+        paras: P([
+          "Implement `route(input: unknown): string`. The input arrives unvalidated. Reject anything that is not an object with a `kind` field naming one of the three commands, returning `'invalid'`.",
+          "For the commands: `{ kind: 'go', to: string }` gives `'go:<to>'`, `{ kind: 'back' }` gives `'back'`, and `{ kind: 'open', id: number }` gives `'open:<id>'`. A command whose own payload is the wrong type is `'invalid'` too.",
+          "The `Command` union and `assertNever` are already declared. Once you have narrowed to a `Command`, switch on the discriminant and let the default stay — it is what will break the build when a fourth command is added.",
+        ]),
+        stub: `type Command =
+  | { kind: 'go'; to: string }
+  | { kind: 'back' }
+  | { kind: 'open'; id: number };
+
+const assertNever = (x: never): never => {
+  throw new Error('unhandled command: ' + JSON.stringify(x));
+};
+
+function asCommand(input: unknown): Command | null {
+  // validate at the boundary: object, known kind, correct payload
+  return null;
+}
+
+function route(input: unknown): string {
+  const command = asCommand(input);
+  if (command === null) return 'invalid';
+  switch (command.kind) {
+    // one case per command
+    default:
+      return assertNever(command);
+  }
+}`,
+        solution: `type Command =
+  | { kind: 'go'; to: string }
+  | { kind: 'back' }
+  | { kind: 'open'; id: number };
+
+const assertNever = (x: never): never => {
+  throw new Error('unhandled command: ' + JSON.stringify(x));
+};
+
+function asCommand(input: unknown): Command | null {
+  if (input === null || typeof input !== 'object') return null;
+  const kind = (input as { kind?: unknown }).kind;
+  if (kind === 'back') return { kind: 'back' };
+  if (kind === 'go') {
+    const to = (input as { to?: unknown }).to;
+    return typeof to === 'string' ? { kind: 'go', to: to } : null;
+  }
+  if (kind === 'open') {
+    const id = (input as { id?: unknown }).id;
+    return typeof id === 'number' ? { kind: 'open', id: id } : null;
+  }
+  return null;
+}
+
+function route(input: unknown): string {
+  const command = asCommand(input);
+  if (command === null) return 'invalid';
+  switch (command.kind) {
+    case 'go':
+      return 'go:' + command.to;
+    case 'back':
+      return 'back';
+    case 'open':
+      return 'open:' + command.id;
+    default:
+      return assertNever(command);
+  }
+}`,
+        tests: [
+          T('routes each command', "assertEqual(route({ kind: 'go', to: '/home' }), 'go:/home', 'go'); assertEqual(route({ kind: 'back' }), 'back', 'back'); assertEqual(route({ kind: 'open', id: 7 }), 'open:7', 'open');"),
+          T('rejects non-objects', "assertEqual(route(null), 'invalid', 'null'); assertEqual(route('go'), 'invalid', 'string'); assertEqual(route(undefined), 'invalid', 'undefined'); assertEqual(route(3), 'invalid', 'number');"),
+          T('rejects an unknown kind', "assertEqual(route({ kind: 'teleport' }), 'invalid', 'unknown kind'); assertEqual(route({}), 'invalid', 'no kind');"),
+          T('rejects a command with the wrong payload type', "assertEqual(route({ kind: 'go', to: 42 }), 'invalid', 'go with a number'); assertEqual(route({ kind: 'open', id: '7' }), 'invalid', 'open with a string');"),
+          T('rejects a command missing its payload', "assertEqual(route({ kind: 'go' }), 'invalid', 'go with no to'); assertEqual(route({ kind: 'open' }), 'invalid', 'open with no id');"),
+          T('back needs no payload and tolerates extras', "assertEqual(route({ kind: 'back', stray: 1 }), 'back');"),
+          T('falsy payloads are still payloads', "assertEqual(route({ kind: 'open', id: 0 }), 'open:0', 'zero id'); assertEqual(route({ kind: 'go', to: '' }), 'go:', 'empty path');"),
+          T('parsed JSON is the real caller', "assertEqual(route(JSON.parse('{\"kind\":\"open\",\"id\":2}')), 'open:2', 'good'); assertEqual(route(JSON.parse('{\"kind\":\"open\",\"id\":\"2\"}')), 'invalid', 'bad');"),
+        ],
+        hints: [
+          H('Nudge', ["Two jobs, and keeping them apart is most of the exercise: `asCommand` decides whether this unknown value is one of the three commands, and `route` assumes it already is."]),
+          H('Approach', ["In `asCommand`: rule out `null` before `typeof input !== 'object'`, read `kind` through a cast to an optional-property shape, then branch on the three literals and check each one's own payload with `typeof`. Return a freshly built object so what comes back is a real `Command`. In `route`, one `case` per kind, reading only that variant's field."]),
+          H('Solution', ["The validator is the long half and the router is four lines. Note that the falsy-payload tests rule out `if (!to)` and `if (!id)` — an id of `0` and an empty path are both legitimate."],
+            `if (kind === 'go') {
+  const to = (input as { to?: unknown }).to;
+  return typeof to === 'string' ? { kind: 'go', to: to } : null;
+}`),
+        ],
+        debrief: D([
+          "The shape worth noticing is the seam. `asCommand` is the only function in the file that touches `unknown`, and everything after it works with a real `Command` — narrowing, exhaustiveness, and the `assertNever` default all become trustworthy because exactly one function did the work of earning them. Spread those checks through `route` instead and every branch would need its own defensive read.",
+          "The version below drives the same validation from a table of per-kind payload checks, which is the direction this grows when commands multiply. It buys one thing that matters: adding a variant to `Command` without adding a row makes the table stop satisfying its annotation, so the validator fails to compile for the same reason the switch does. The hand-written chain has no such property — a new variant simply falls through to `return null` and every payload of that kind is silently rejected at runtime.",
+          "That is the general lesson of this checkpoint. Exhaustiveness is not a property of `switch`; it is a property of any construct where leaving something out fails to type-check. A mapped type over the union's discriminant gets you the same guarantee at the boundary that `assertNever` gets you at the branch.",
+        ], `type Command =
+  | { kind: 'go'; to: string }
+  | { kind: 'back' }
+  | { kind: 'open'; id: number };
+
+const assertNever = (x: never): never => {
+  throw new Error('unhandled command: ' + JSON.stringify(x));
+};
+
+// one row per kind -- omit one and this stops satisfying its annotation
+const checks: { [K in Command['kind']]: (raw: Record<string, unknown>) => Command | null } = {
+  back: () => ({ kind: 'back' }),
+  go: (raw) => (typeof raw.to === 'string' ? { kind: 'go', to: raw.to } : null),
+  open: (raw) => (typeof raw.id === 'number' ? { kind: 'open', id: raw.id } : null),
+};
+
+function asCommand(input: unknown): Command | null {
+  if (input === null || typeof input !== 'object') return null;
+  const raw = input as Record<string, unknown>;
+  const check = checks[raw.kind as Command['kind']];
+  return check ? check(raw) : null;
+}
+
+function route(input: unknown): string {
+  const command = asCommand(input);
+  if (command === null) return 'invalid';
+  switch (command.kind) {
+    case 'go': return 'go:' + command.to;
+    case 'back': return 'back';
+    case 'open': return 'open:' + command.id;
+    default: return assertNever(command);
+  }
+}`),
+      },
+      {
+        key: 'ts-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: guards, discriminants, and an unchecked boundary', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "Compiled TypeScript, so the types are gone by the time any of this runs. `asShape` is the cast that lets an unlisted variant through the front door — everything after it is code that believes the annotation.",
+        ]),
+        code: `type Shape =
+  | { kind: 'circle'; r: number }
+  | { kind: 'square'; side: number };
+
+const asShape = (x: unknown) => x as Shape;
+
+function area(shape: Shape): number {
+  switch (shape.kind) {
+    case 'circle': return 3 * shape.r * shape.r;
+    case 'square': return shape.side * shape.side;
+  }
+}
+
+function describe(x: string | number[] | null): string {
+  if (x === null) return 'nothing';
+  if (Array.isArray(x)) return 'array of ' + x.length;
+  return 'text of ' + x.length;
+}
+
+console.log(describe(null), '|', describe([1, 2, 3]), '|', describe('abcd'));
+console.log('circle:', area({ kind: 'circle', r: 2 }));
+console.log('square:', area({ kind: 'square', side: 3 }));
+console.log('leaked:', area(asShape({ kind: 'triangle', base: 4 })));
+console.log('leaked is a number:', typeof area(asShape({ kind: 'triangle', base: 4 })));`,
+        expected: [
+          'nothing | array of 3 | text of 4',
+          'circle: 12',
+          'square: 9',
+          'leaked: undefined',
+          'leaked is a number: undefined',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["The first line is three guards in sequence. The last two are one question: what does a `switch` with no matching `case` and no `default` actually return?"]),
+          H('Approach', ["`describe` rules out `null`, then arrays, then falls through to the string branch — three inputs, three branches. `area` matches `kind` against two cases; a leaked `'triangle'` matches neither and there is no `default`, so the function falls off the end and returns `undefined` despite being annotated `: number`. Then ask what `typeof undefined` is."]),
+          H('Solution', ["Guard order gets all three right in `describe`. The leak returns `undefined` from a function that promised a `number` — no throw, no diagnostic, and `typeof` reports `'undefined'` rather than `'number'`. An `assertNever` in the default is what converts that silence into a build error."],
+            `nothing | array of 3 | text of 4
+circle: 12
+square: 9
+leaked: undefined
+leaked is a number: undefined`),
         ],
       },
     ],

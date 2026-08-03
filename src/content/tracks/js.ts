@@ -3,7 +3,7 @@
 // stub fails its suite and every solution passes. Edits go through the
 // (future) content pipeline, not this file.
 import type { Concept } from '../../types';
-import { H, L, P, T } from '../parse';
+import { D, H, L, O, P, T } from '../parse';
 
 export const JS_CONCEPTS: Concept[] = [
   // ── 01 · Closures ─────────────────────────────────────────────
@@ -241,42 +241,117 @@ let: 0 1 2`),
         ],
       },
       {
-        key: 'closures.v4', kind: 'predict', kindLabel: 'predict output', title: 'Predict: two counters, interleaved calls', fileLabel: 'read-only',
+        key: 'closures.v4', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: where the counter keeps its state', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "Two calls to the factory create two independent `n` bindings. Trace each call in the order it executes — not grouped by counter — and log the return value each time.",
+          "Two versions of the same counter factory, one line apart. Both build two counters, increment `a` twice and `b` once, then print the two readings.",
+          "Read both, then commit to the one claim that holds. The wrong options are the models that let this bug ship.",
         ]),
-        code: `function makeCounter(start) {
+        a: {
+          label: 'version A — counter.js',
+          code: `function makeCounter(start) {
   let n = start;
-  return {
-    inc: () => ++n,
-    dec: () => --n,
-  };
+  return { inc: () => ++n, get: () => n };
 }
 const a = makeCounter(0);
 const b = makeCounter(10);
-console.log(a.inc());
-console.log(b.dec());
-console.log(a.inc());
-console.log(b.dec());
-console.log(a.inc());
-console.log(a.dec());
-console.log(b.dec());`,
-        expected: ['1', '9', '2', '8', '3', '2', '7'],
+a.inc(); a.inc();
+b.inc();
+console.log(a.get(), b.get());`,
+        },
+        b: {
+          label: 'version B — counter.js',
+          code: `let n;
+function makeCounter(start) {
+  n = start;
+  return { inc: () => ++n, get: () => n };
+}
+const a = makeCounter(0);
+const b = makeCounter(10);
+a.inc(); a.inc();
+b.inc();
+console.log(a.get(), b.get());`,
+        },
+        options: [
+          O('one-binding', "B prints `13 13`: one `n` exists in the whole program, `makeCounter(10)` overwrote it, and every method on both counters reads that one binding.", true),
+          O('same-output', "Both print `2 11`. `n = start` inside the factory gives each call its own `n`, the same way A's `let n = start` does."),
+          O('last-write', "B prints `12 11`: each counter keeps the value it was built with, and only writes made after construction are shared."),
+          O('tdz', "B throws: the arrows read `n` while it is still uninitialized, which is a temporal dead zone error."),
+        ],
+        explain: D([
+          "The difference is one keyword, and it decides how many bindings exist. A declares `let n` **inside** the factory, so every call allocates a fresh binding and the two arrows returned by that call are the only things that can reach it. B declares `n` once at module scope; `n = start` is an assignment to that single binding, not a declaration, so the second `makeCounter` call reset the counter the first one was already using.",
+          "That is why B prints `13 13` and not `12 11`. There is no per-counter state to keep — `a.get` and `b.get` are two functions reading the same slot, so after three increments off a base of `10` they agree, and they will keep agreeing forever.",
+          "The dead-zone reading is the tempting one because `let n;` looks unfinished. It isn't: a `let` with no initializer is initialized to `undefined` the moment the declaration executes, and that happens on line 1, long before any arrow runs. TDZ would only bite if a call reached `n` from above its declaration.",
+          "The transferable rule: count the bindings before you reason about the values. State that must be per-instance has to be *declared* inside the factory — assigning to an outer name from inside one is the same shared-state bug wearing a factory's clothes.",
+        ], `function makeCounter(start) {
+  let n = start; // declaration inside the factory -> one binding per call
+  return { inc: () => ++n, get: () => n };
+}`),
         tests: [],
         hints: [
-          H('Nudge', ["Two calls to `makeCounter` create two separate `n` bindings — one per counter. Track `a`'s value and `b`'s value on separate scratch lines as you go."]),
-          H('Approach', ["Each `inc`/`dec` call mutates only the `n` it closed over at creation. Walk the seven calls in program order, updating only the matching counter each time."]),
-          H('Solution', ["`a` climbs 0→1→2→3→2 across its four calls; `b` falls 10→9→8→7 across its three. Interleave them in call order."],
-            `1
-9
-2
-8
-3
-2
-7`),
+          H('Nudge', ["Count the `n` bindings in each version. Not the assignments — the declarations."]),
+          H('Approach', ["In A, `let n = start` runs once per call, so two calls mean two bindings. In B there is a single module-level `n`; `n = start` writes to it, so the second `makeCounter(10)` clobbers whatever the first counter was using. Then work out what three increments off that one binding print."]),
+          H('Solution', ["The claim that holds is that B prints `13 13` from a single shared `n`. B's `let n;` is initialized to `undefined` on line 1, so nothing is ever read inside a dead zone."]),
         ],
+      },
+      {
+        key: 'closures.v5', kind: 'write', kindLabel: 'implement', title: 'Write: once, from spec', fileLabel: 'once.js',
+        paras: P([
+          "Implement `once(fn)`: it returns a wrapper that calls `fn` on the first invocation and, from then on, hands back that first result without calling `fn` again.",
+          "Later arguments are ignored — the wrapper is not a cache keyed by input, it is a latch. Two wrappers built from the same function are independent. And `undefined` is a real result: a `fn` that returns nothing must still be called exactly once.",
+          "That last clause is what rules out the shortest implementation. Decide what you are actually remembering: that a value arrived, or that the call happened.",
+        ]),
+        stub: `function once(fn) {
+  // return a wrapper that calls fn at most once and reuses its first result
+}`,
+        solution: `function once(fn) {
+  let called = false;
+  let value;
+  return function (...args) {
+    if (!called) {
+      called = true;
+      value = fn.apply(this, args);
+    }
+    return value;
+  };
+}`,
+        tests: [
+          T('the first call goes through', "const w = once((n) => n * 2); assertEqual(w(5), 10);"),
+          T('later calls reuse the first result', "const w = once((n) => n * 2); w(5); assertEqual(w(100), 10, 'second call'); assertEqual(w(), 10, 'third call, no args');"),
+          T('fn runs exactly once', "let calls = 0; const w = once(() => { calls += 1; return calls; }); w(); w(); w(); assertEqual(calls, 1);"),
+          T('a fn returning undefined is still called only once', "let calls = 0; const w = once(() => { calls += 1; }); assertEqual(w(), undefined, 'result'); w(); assertEqual(calls, 1, 'call count');"),
+          T('two wrappers are independent', "const make = () => once((n) => n); const a = make(), b = make(); assertEqual(a(1), 1, 'a'); assertEqual(b(2), 2, 'b'); assertEqual(a(9), 1, 'a again');"),
+          T('all arguments reach fn on that first call', "const w = once((...args) => args.join('-')); assertEqual(w(1, 2, 3), '1-2-3');"),
+        ],
+        hints: [
+          H('Nudge', ["The wrapper needs to remember something between calls, and a closure is where that something lives. What exactly does it need to remember?"]),
+          H('Approach', ["Two bindings inside `once`: a boolean for whether the call has happened, and a slot for the result. Guard on the boolean — not on whether the slot is still `undefined`, because `undefined` is a legal result."]),
+          H('Solution', ["`called` is the latch; `value` is the memory. Both are declared inside `once`, so every wrapper gets its own pair."],
+            `function once(fn) {
+  let called = false;
+  let value;
+  return function (...args) {
+    if (!called) {
+      called = true;
+      value = fn.apply(this, args);
+    }
+    return value;
+  };
+}`),
+        ],
+        debrief: D([
+          "A working alternative drops the boolean by rewriting the thing being called. The wrapper delegates to an inner `impl`; the first invocation computes the value and then replaces `impl` with a function that only returns it. The latch is no longer a flag you check — it is the fact that the code path itself has been swapped out.",
+          "The trade-off is legibility against branch count. The flag version says what it does on the line you read; the self-replacing version says it in the shape of the code, and a reader has to notice the reassignment to see the guard at all. The flag version is the one to reach for in shared code.",
+          "Both share the property that matters here: neither one asks whether the stored value is `undefined`. A `value === undefined` check would look correct on every function that returns something and quietly re-run the ones that don't — which is exactly the kind of bug that only shows up under load, when the second call was supposed to be free.",
+        ], `function once(fn) {
+  let impl = function (...args) {
+    const value = fn.apply(this, args);
+    impl = () => value; // the guard becomes the code path
+    return value;
+  };
+  return function (...args) {
+    return impl.apply(this, args);
+  };
+}`),
       },
     ],
   },
@@ -463,6 +538,52 @@ console.log(nums);`,
 undefined
 6
 [1, 2, 3]`),
+        ],
+      },
+      {
+        key: 'arrays.v4', kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: the reduce callback that forgets', fileLabel: 'read-only',
+        paras: P([
+          "Two tallies over the same three words. The bucketing line is identical in both; the callbacks differ by one statement.",
+          "Read both, then commit to the one claim that holds. Note that the difference does not show up on the first iteration — that is most of why this bug is hard to see in a diff.",
+        ]),
+        a: {
+          label: 'version A — count-by.js',
+          code: `const words = ['a', 'b', 'a'];
+const counts = words.reduce((acc, w) => {
+  acc[w] = (acc[w] || 0) + 1;
+  return acc;
+}, {});
+console.log(counts);`,
+        },
+        b: {
+          label: 'version B — count-by.js',
+          code: `const words = ['a', 'b', 'a'];
+const counts = words.reduce((acc, w) => {
+  acc[w] = (acc[w] || 0) + 1;
+}, {});
+console.log(counts);`,
+          throws: true,
+        },
+        options: [
+          O('b-throws', "B throws on the second element: its callback returns `undefined`, that becomes the next `acc`, and `acc['b']` is a property read on `undefined`.", true),
+          O('b-empty', "B prints `{}`. The bucketing still happens on the seed object, but `reduce` returns the callback's last value, which is `undefined` — so nothing is kept."),
+          O('b-partial', "B prints `{ a: 1 }`: the seed object survives, so the first tally sticks and the later iterations are simply dropped."),
+          O('same', "Both print `{ a: 2, b: 1 }`. The seed object is mutated in place, so what the callback returns makes no difference to the result."),
+        ],
+        explain: D([
+          "`reduce` has exactly one contract: whatever your callback returns becomes `acc` for the next element. A's callback hands the accumulator onward, so all three iterations write to the same object. B's braced arrow returns `undefined`, so the second iteration receives `undefined` as `acc` — and `acc['b'] = ...` on `undefined` is a `TypeError`, thrown before any of the later options could come true.",
+          "The first iteration is the trap. It gets the seed `{}` from `reduce` itself, so `acc.a` is set and everything looks fine; the failure is one element later, which is why a two-line smoke test with a single-element array passes and the bug reaches production. Version B on `['a']` alone returns `undefined` without throwing at all.",
+          "The two 'partial result' options both assume the mutation is what matters. It isn't — the seed object really is mutated, and if you had held a reference to it you would find `{ a: 1 }` in there afterwards. But `reduce` never looks at that object again; it only ever passes forward what the callback returned.",
+          "The rule worth carrying: a braced arrow body returns `undefined` unless you say otherwise. Any reduce whose callback has `{}` around it needs `return acc` as its last line — or drop the braces and let a concise body do it for you.",
+        ], `const counts = words.reduce((acc, w) => {
+  acc[w] = (acc[w] || 0) + 1;
+  return acc; // the accumulator, handed to the next element
+}, {});`),
+        tests: [],
+        hints: [
+          H('Nudge', ["Trace the value of `acc` at the start of each of the three iterations, in both versions. The first one is the same in each."]),
+          H('Approach', ["`reduce` feeds the callback's return value forward. B's braced arrow has no `return`, so it evaluates to `undefined` — which is what iteration two gets handed as `acc`. Ask what `acc[w] = ...` does when `acc` is `undefined`."]),
+          H('Solution', ["The claim that holds is that B throws on the second element. The mutation of the seed object is real but irrelevant: `reduce` passes forward the return value, never the object it handed in."]),
         ],
       },
     ],
@@ -686,33 +807,102 @@ console.log('6: sync end');`,
         ],
       },
       {
-        key: 'promises.v4', kind: 'predict', kindLabel: 'predict output', title: 'Predict: two awaits, one trailing then', fileLabel: 'read-only',
+        key: 'promises.v4', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: two ways to run two jobs', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "`task()` is called but never awaited directly — a `.then` is chained onto the promise it returns instead. Track each `await` as one microtask hop, and ask when that trailing `.then` actually gets a value to fire on.",
+          "The same `job` function, driven two ways. Each job logs when it starts and when it finishes, with one `await` in between.",
+          "Read both, then commit to the one claim that holds about the two output orders.",
         ]),
-        code: `async function task() {
-  console.log('task: start');
+        a: {
+          label: 'version A — runner.js',
+          code: `async function job(label) {
+  console.log(label, 'start');
   await null;
-  console.log('task: after first await');
-  await null;
-  console.log('task: after second await');
+  console.log(label, 'end');
 }
-task().then(() => console.log('task: done via then'));
-console.log('main: sync');`,
-        expected: ['task: start', 'main: sync', 'task: after first await', 'task: after second await', 'task: done via then'],
+job('one');
+job('two');
+console.log('after the calls');`,
+        },
+        b: {
+          label: 'version B — runner.js',
+          code: `async function job(label) {
+  console.log(label, 'start');
+  await null;
+  console.log(label, 'end');
+}
+(async () => {
+  await job('one');
+  await job('two');
+  console.log('after the calls');
+})();`,
+        },
+        options: [
+          O('interleaved', "A interleaves — `one start`, `two start`, `after the calls`, then `one end`, `two end` — while B runs each job to completion before the next, ending with `after the calls` last.", true),
+          O('identical', "Both print the same five lines in the same order. `await` only changes what the caller receives, not when the awaited function's own body runs."),
+          O('a-blocks', "A prints `one start`, `one end`, `two start`, `two end`, `after the calls`: each call runs to completion before the next statement, because the body is synchronous until it returns."),
+          O('b-last', "B prints `after the calls` first — the arrow's body is suspended at its first `await`, so the surrounding statement finishes ahead of both jobs."),
+        ],
+        explain: D([
+          "Both versions call the same function; only the caller differs. A calls `job` twice without awaiting, so each call runs its body up to the first `await` and returns a pending promise on the spot. Two `start` lines land synchronously, `after the calls` follows them, and only when the script yields do the two queued resumptions print their `end` lines — in the order they were suspended.",
+          "B awaits each call, which suspends the arrow's body until `job('one')`'s promise settles. Nothing else in that function runs in the meantime, so the jobs are strictly serialized and `after the calls` prints last.",
+          "The `identical` option is the one worth naming, because it states a true fact and draws the wrong conclusion from it. `await` really does not change what happens *inside* `job` — the body is identical in both versions. What it changes is whether the caller proceeds to its next statement while that body is suspended, and that is what reorders the output.",
+          "The rule: a call without `await` starts the work and moves on; a call with `await` starts the work and waits. Neither is the right default. Fan out with `Promise.all` when the jobs are independent, serialize with `await` in a loop when each one depends on the last — and never let the choice be an accident of where you did or didn't type the keyword.",
+        ], `await Promise.all([job('one'), job('two')]); // fan out, then join
+for (const label of ['one', 'two']) await job(label); // strictly in order`),
         tests: [],
         hints: [
-          H('Nudge', ["`task()` runs synchronously up to its first `await` — same as any function body would. The `.then` chained onto its return value has nothing to fire on until the function actually finishes."]),
-          H('Approach', ["Each `await null` costs exactly one microtask hop, so 'after first await' and 'after second await' land in two separate drains. Only once the second `await` resumes and the function returns does its promise settle — that is the trigger for the trailing `.then`, one more hop later."]),
-          H('Solution', ["Sync first: the call starts the body, then the outer script keeps going. Two await hops print the two 'after' lines. The trailing `.then` fires last, once `task()`'s own promise finally settles."],
-            `task: start
-main: sync
-task: after first await
-task: after second await
-task: done via then`),
+          H('Nudge', ["An async function body is synchronous up to its first `await`. In each version, ask what the *caller* does at that moment — keep going, or stop?"]),
+          H('Approach', ["In A nothing awaits the two calls, so both bodies reach their `await null` and park, and the script keeps running. In B the arrow awaits each call in turn, so `job('two')` cannot start until `job('one')`'s promise has settled. Write out the five lines for each."]),
+          H('Solution', ["The claim that holds is the first one: A interleaves the two jobs and prints `after the calls` before either `end`, while B serializes them and prints it last."]),
         ],
+      },
+      {
+        key: 'promises.v5', kind: 'write', kindLabel: 'implement', title: 'Write: inSeries, from spec', fileLabel: 'in-series.js',
+        paras: P([
+          "Implement `async function inSeries(tasks)`, where `tasks` is an array of zero-argument functions that each return a promise. Run them **one at a time, in order**, and resolve to the array of their results in that same order.",
+          "Strictly sequential: task `n + 1` must not start until task `n` has settled. Empty input resolves to `[]`. If a task rejects, `inSeries` rejects and the remaining tasks never run.",
+          "`Promise.all` is the wrong tool here — it starts everything at once. The tests watch for overlap.",
+        ]),
+        stub: `async function inSeries(tasks) {
+  // run each task to completion before starting the next; collect the results
+}`,
+        solution: `async function inSeries(tasks) {
+  const out = [];
+  for (const task of tasks) {
+    out.push(await task());
+  }
+  return out;
+}`,
+        tests: [
+          T('results come back in input order', "const mk = (v, ms) => () => new Promise((r) => setTimeout(() => r(v), ms)); assertDeepEqual(await inSeries([mk('a', 8), mk('b', 1), mk('c', 4)]), ['a', 'b', 'c']);"),
+          T('no two tasks overlap', "let live = 0, peak = 0; const mk = () => async () => { live += 1; peak = Math.max(peak, live); await new Promise((r) => setTimeout(r, 2)); live -= 1; }; await inSeries([mk(), mk(), mk()]); assertEqual(peak, 1, 'concurrent tasks');"),
+          T('tasks start in order, not all at once', "const started = []; const mk = (n) => async () => { started.push(n); await new Promise((r) => setTimeout(r, 2)); return n; }; const out = await inSeries([mk(1), mk(2), mk(3)]); assertDeepEqual(started, [1, 2, 3], 'start order'); assertDeepEqual(out, [1, 2, 3], 'results');"),
+          T('empty input resolves to an empty array', "assertDeepEqual(await inSeries([]), []);"),
+          T('a rejection propagates and stops the run', "let ran = 0; const ok = async () => { ran += 1; }; const bad = async () => { throw new Error('nope'); }; let caught = null; try { await inSeries([ok, bad, ok]); } catch (e) { caught = e.message; } assertEqual(caught, 'nope', 'rejection'); assertEqual(ran, 1, 'tasks run before the failure');"),
+          T('inSeries returns a promise', "const p = inSeries([]); assertEqual(typeof p.then, 'function'); await p;"),
+        ],
+        hints: [
+          H('Nudge', ["`Promise.all(tasks.map(...))` calls every task before awaiting anything — that is exactly the overlap the tests forbid. What loop shape lets you await inside the loop body?"]),
+          H('Approach', ["A `for...of` over `tasks`, awaiting each call and pushing the result, is the whole implementation. `await` inside a `for...of` genuinely suspends the loop; the same `await` inside a `forEach` callback would not."]),
+          H('Solution', ["Four lines. The sequencing comes free from awaiting inside a real loop rather than a callback."],
+            `async function inSeries(tasks) {
+  const out = [];
+  for (const task of tasks) {
+    out.push(await task());
+  }
+  return out;
+}`),
+        ],
+        debrief: D([
+          "The same sequencing falls out of a `reduce` that threads a promise instead of an array. Each step chains onto the previous promise, so the next task is only called inside a `.then` that runs after the last one settled — the chain *is* the ordering, and there is no mutable array and no loop.",
+          "It is worth being able to read, because the shape shows up wherever tasks are built dynamically. It is not worth preferring: it allocates a promise per task, the accumulator's type (`Promise<T[]>`) is a step removed from what the function returns, and a stack trace from the middle of the chain names the reducer rather than a line you wrote. The `for...of` version says 'in order' out loud.",
+          "Both versions get rejection handling for free — an unhandled rejection anywhere short-circuits the rest, because in one case the `await` throws and in the other the chain adopts the rejected state. Neither needs a `try`/`catch` to satisfy the spec.",
+        ], `async function inSeries(tasks) {
+  return tasks.reduce(
+    (chain, task) => chain.then(async (acc) => [...acc, await task()]),
+    Promise.resolve([]),
+  );
+}`),
       },
     ],
   },
@@ -938,45 +1128,100 @@ arrow sees undefined`),
         ],
       },
       {
-        key: 'this.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the receiver rides with the call, not the function', fileLabel: 'read-only',
+        key: 'this.v3', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: handing a method to someone else', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "This sandbox is strict mode: a plain call supplies no receiver at all. For each call, find what stands immediately left of the dot — or whether `.call` overrides it — before you decide what `this.balance` reads.",
+          "The same `wallet` object and the same `render` helper in both versions. The only difference is what gets passed to `render` on the first call.",
+          "Read both, then commit to the one claim that holds. Both versions end with an identical second call — that line is a control, and it matters.",
         ]),
-        code: `const wallet = {
+        a: {
+          label: 'version A — report.js',
+          code: `const wallet = {
   balance: 100,
   show() { return 'balance: ' + this.balance; },
 };
-console.log(wallet.show());
+function render(fn) { return '[' + fn() + ']'; }
 
-const detached = wallet.show;
-try {
-  console.log(detached());
-} catch (e) {
-  console.log('detached threw: ' + e.name);
-}
+console.log(render(wallet.show.bind(wallet)));
+console.log(render(() => wallet.show()));`,
+        },
+        b: {
+          label: 'version B — report.js',
+          code: `const wallet = {
+  balance: 100,
+  show() { return 'balance: ' + this.balance; },
+};
+function render(fn) { return '[' + fn() + ']'; }
 
-const savings = { balance: 500 };
-console.log(detached.call(savings));
-console.log(wallet.show.call({ balance: 1 }));
-
-function callTwice(fn, receiver) {
-  return fn.call(receiver) + ' / ' + fn.call(receiver);
-}
-console.log(callTwice(wallet.show, savings));`,
-        expected: ['balance: 100', 'detached threw: TypeError', 'balance: 500', 'balance: 1', 'balance: 500 / balance: 500'],
+console.log(render(wallet.show));
+console.log(render(() => wallet.show()));`,
+          throws: true,
+        },
+        options: [
+          O('b-throws', "B throws a `TypeError` on its first call: `render` receives a bare function and invokes it with no receiver, so `this` is `undefined` and `this.balance` is a property read on nothing.", true),
+          O('b-undefined', "B prints `[balance: undefined]` then `[balance: 100]`. `this` falls back to an empty global object, so the lookup misses rather than throwing."),
+          O('same', "Both print `[balance: 100]` twice. `wallet.show` carries the object it was defined on, so passing it to `render` keeps the receiver attached."),
+          O('both-fail', "Both versions throw. `render` calls `fn()` with no receiver in either case, and neither `bind` nor the arrow can survive being passed through a parameter."),
+        ],
+        explain: D([
+          "`wallet.show` is a property read that evaluates to a plain function value. The dot supplied a receiver at the moment of the call in `wallet.show()` — it does not staple `wallet` onto the function for later. So by the time `render` runs `fn()`, there is no dot and no receiver, and strict mode leaves `this` as `undefined` rather than papering over it.",
+          "The `undefined` reading is the pre-strict-mode answer, and it is worth knowing why it is wrong now. Sloppy-mode code boxed a missing receiver to the global object, so `this.balance` quietly read `undefined` and the bug surfaced somewhere downstream. Module code is strict, so the failure lands at the call-site where the hand-off actually went wrong — which is the improvement.",
+          "The second call is in both versions to rule out the last option. An arrow does not have a `this` of its own; it re-creates the dot *inside* its body by calling `wallet.show()` there. That works no matter where the arrow is invoked from, which is why the control line prints cleanly in A and would have printed cleanly in B too, had the first line not thrown first.",
+          "The rule: pin the receiver at the hand-off, not at the definition. `fn.bind(obj)` welds one on permanently; an arrow wrapper restores the dot at call time. Both are fine. Passing `obj.method` bare and hoping is the move that breaks.",
+        ], `bus.on(this.record.bind(this));      // welded once, survives any call-site
+bus.on((event) => this.record(event)); // the arrow puts the dot back`),
         tests: [],
         hints: [
-          H('Nudge', ["Four of the five calls use `.call` or a dot; only one is bare. Find that one first — the receiver question there has only one possible answer in strict mode."]),
-          H('Approach', ["`wallet.show()` and `wallet.show.call(...)` both supply an explicit receiver — a dot, or `.call`'s first argument. `detached()` supplies none: strict mode leaves `this` as `undefined`, and reading `.balance` off it throws. Passing `wallet.show` into `callTwice` as a bare parameter loses the dot the same way `detached` did — only the `.call(receiver)` inside `callTwice` restores one."]),
-          H('Solution', ["`wallet.show()` reads its own receiver. `detached()` has none and throws. Every remaining call names its receiver explicitly through `.call`, including the two calls made from inside the helper."],
-            `balance: 100
-detached threw: TypeError
-balance: 500
-balance: 1
-balance: 500 / balance: 500`),
+          H('Nudge', ["Look at what `render` actually does with its parameter: `fn()`. Is there anything to the left of that call?"]),
+          H('Approach', ["A property read hands back the function on its own — the receiver came from the dot at the call-site, and there is no dot inside `render`. So ask what `this` is during a plain call in strict mode, and what reading `.balance` off that value does."]),
+          H('Solution', ["The claim that holds is that B throws a `TypeError` on its first call. The shared second line is the control: an arrow wrapper restores the dot inside its own body, so it works in both versions."]),
         ],
+      },
+      {
+        key: 'this.v4', kind: 'write', kindLabel: 'implement', title: 'Write: bindAll, from spec', fileLabel: 'bind-all.js',
+        paras: P([
+          "Implement `bindAll(obj, names)`: for every method name in `names`, replace `obj[name]` with a copy permanently bound to `obj`, then return `obj` itself.",
+          "Mutate in place — callers rely on the object they passed in being fixed, and on getting it back so the call can be chained. Names not listed are left exactly as they were. An empty `names` array is a no-op.",
+          "The point is that the bound methods keep working after they are detached: `const f = obj.method; f()` must behave as if the dot were still there.",
+        ]),
+        stub: `function bindAll(obj, names) {
+  // bind each named method to obj, in place, and return obj
+}`,
+        solution: `function bindAll(obj, names) {
+  for (const name of names) {
+    obj[name] = obj[name].bind(obj);
+  }
+  return obj;
+}`,
+        tests: [
+          T('a bound method survives detachment', "const o = bindAll({ n: 7, get() { return this.n; } }, ['get']); const f = o.get; assertEqual(f(), 7);"),
+          T('returns the same object, not a copy', "const o = { n: 1, get() { return this.n; } }; assertEqual(bindAll(o, ['get']), o);"),
+          T('unlisted methods are left alone', "const o = bindAll({ n: 2, a() { return this.n; }, b() { return this.n; } }, ['a']); const a = o.a, b = o.b; assertEqual(a(), 2, 'bound'); let threw = false; try { b(); } catch (e) { threw = true; } assertEqual(threw, true, 'b still loses this');"),
+          T('binds several names at once', "const o = bindAll({ n: 3, a() { return this.n; }, b() { return this.n * 2; } }, ['a', 'b']); const { a, b } = o; assertEqual(a(), 3, 'a'); assertEqual(b(), 6, 'b');"),
+          T('an empty name list changes nothing', "const o = { n: 4, get() { return this.n; } }; const before = o.get; assertEqual(bindAll(o, []).get, before);"),
+          T('bound methods still take arguments', "const o = bindAll({ n: 10, add(x, y) { return this.n + x + y; } }, ['add']); const add = o.add; assertEqual(add(1, 2), 13);"),
+          T('two objects bind independently', "const mk = () => bindAll({ n: 0, bump() { this.n += 1; return this.n; } }, ['bump']); const p = mk(), q = mk(); const pb = p.bump; pb(); pb(); q.bump(); assertEqual(p.n, 2, 'p'); assertEqual(q.n, 1, 'q');"),
+        ],
+        hints: [
+          H('Nudge', ["`bind` already does the per-method work. The whole job is applying it to the right names and putting the results back where they came from."]),
+          H('Approach', ["Loop the `names` array. For each one, read `obj[name]`, call `.bind(obj)` on it, and assign the result back to `obj[name]`. Then return `obj` — the tests check identity, not just shape."]),
+          H('Solution', ["Four lines. Assigning back over the original property is what makes the fix visible to everyone holding the object, including code that destructures it later."],
+            `function bindAll(obj, names) {
+  for (const name of names) {
+    obj[name] = obj[name].bind(obj);
+  }
+  return obj;
+}`),
+        ],
+        debrief: D([
+          "The same mutation can be expressed as a single `Object.assign`: build an object of just the bound methods with `Object.fromEntries`, then fold it onto the original. It is one expression, and it separates the two ideas cleanly — deriving the bound versions, then applying them — instead of interleaving read and write inside a loop.",
+          "The trade-off is allocation and directness. The loop writes each property once and touches nothing else; the `Object.assign` version builds an intermediate array of pairs and an intermediate object on the way. At the sizes this is ever used for that cost is noise, so choose on which one reads better to you — but know that only the loop makes the in-place mutation obvious at a glance, and this function's whole contract is that it mutates.",
+          "What neither version can do is bind a method it looks up lazily. `bind` snapshots the function value at the moment it runs, so replacing `obj.get` afterwards leaves the bound copy pointing at the old implementation. That is the same live-vs-frozen choice the closures lesson makes, showing up one layer down.",
+        ], `function bindAll(obj, names) {
+  return Object.assign(
+    obj,
+    Object.fromEntries(names.map((name) => [name, obj[name].bind(obj)])),
+  );
+}`),
       },
     ],
   },
@@ -1128,26 +1373,47 @@ if (value === 0) return 'zero';`),
         ],
       },
       {
-        key: 'coercion.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: four booleans', fileLabel: 'read-only',
+        key: 'coercion.v3', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: two ways to ask "did this field arrive?"', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Booleans print bare: `console.log('A:', true)` prints `A: true`.",
-          "Work each comparison through `==`'s conversion rules on its own terms. Most of these lines turn an array into a primitive before comparing; the last line never gets that treatment at all.",
+          "The same form-field classifier, guarded two ways. Both run over the same six inputs and print one word per input.",
+          "Read both, then commit to the one claim that holds. Three of these inputs are the whole question.",
         ]),
-        code: `console.log('A:', [] == ![]);
-console.log('B:', [1] == 1);
-console.log('C:', [1,2] == '1,2');
-console.log('D:', {} == {});`,
-        expected: ['A: true', 'B: true', 'C: true', 'D: false'],
+        a: {
+          label: 'version A — classify.js',
+          code: `function classify(value) {
+  if (value == null) return 'missing';
+  return 'kept';
+}
+const inputs = [null, undefined, 0, '', false, 'ok'];
+console.log(inputs.map(classify).join(' '));`,
+        },
+        b: {
+          label: 'version B — classify.js',
+          code: `function classify(value) {
+  if (!value) return 'missing';
+  return 'kept';
+}
+const inputs = [null, undefined, 0, '', false, 'ok'];
+console.log(inputs.map(classify).join(' '));`,
+        },
+        options: [
+          O('b-swallows', "They agree on `null`, `undefined` and `'ok'`, but B also reports `0`, `''` and `false` as missing — it prints `missing` five times where A prints it twice.", true),
+          O('same', "Both print the same six words. `value == null` and `!value` are two spellings of the same emptiness test."),
+          O('a-broader', "A is the broader test: `==` converts, so `value == null` also matches `0` and `''`, while `!value` only catches the two nullish values."),
+          O('b-numeric', "B differs from A on `0` alone. `''` and `false` are objects of a different kind to the falsy numbers, so `!value` leaves them as `kept`."),
+        ],
+        explain: D([
+          "These are two different questions wearing similar syntax. `value == null` is the one loose comparison worth keeping: by the `==` algorithm, `null` and `undefined` equal each other and nothing else, so it means exactly \"this field never arrived.\" `!value` runs ToBoolean, whose falsy set is `false`, `0`, `-0`, `0n`, `NaN`, `''`, `null` and `undefined` — it means \"this field is empty *or* is one of several perfectly good answers.\"",
+          "So A prints `missing missing kept kept kept kept` and B prints `missing missing missing missing missing kept`. The three inputs where they diverge — `0`, `''`, `false` — are precisely the values a form legitimately submits: a quantity of zero, a cleared text box, an unchecked box. B reports all three as absent, which is how a saved `0` turns back into a default on the next load.",
+          "The `a-broader` option inverts the two. It is tempting because `==` is the operator with a reputation for converting, so it feels like the promiscuous one — but here the conversion rules are narrow and it is truthiness, which converts nothing and just consults a list, that casts the wide net.",
+          "The rule: `x == null` is the null-or-undefined idiom and the only loose equality worth writing. Reach for truthiness when you genuinely mean \"empty or falsy,\" and never as a shorthand for \"absent\" on data where `0`, `''` or `false` can legally show up.",
+        ], `if (value == null) return 'missing'; // absent: null or undefined, nothing else
+if (!value) return 'empty';          // falsy: 0, '', false, NaN included`),
         tests: [],
         hints: [
-          H('Nudge', ["A, B and C all reduce an array to a primitive before `==` runs its number or string rules. D never coerces anything — two object literals are never the same reference."]),
-          H('Approach', ["`![]` is `false` (an array is truthy, so its negation is `false`). A boolean forces a number conversion first: `false` becomes `0`. Now it is `[] == 0`: the array converts to the primitive `''`, and `'' == 0` numbers the string to `0` — true. `[1] == 1` converts the one-element array to the string `'1'`, then that string numbers to `1`, matching the right side. `[1,2] == '1,2'` converts the array straight to the string `'1,2'`, which matches the right side with no further conversion needed. `{} == {}` never coerces at all: both sides are already objects, so `==` falls back to reference identity, and two separate literals are never the same object."]),
-          H('Solution', ["`[] == ![]` funnels through boolean-to-number, then array-to-string, and lands on `0 == 0`. `[1] == 1` and `[1,2] == '1,2'` both start by turning the array into its string form, then finish as a plain number or string match. `{} == {}` short-circuits: same-type objects compare by reference, and distinct literals are never the same one."],
-            `A: true
-B: true
-C: true
-D: false`),
+          H('Nudge', ["Six inputs. Work down them one at a time in each version and mark where the two answers stop agreeing."]),
+          H('Approach', ["`value == null` is `true` for exactly `null` and `undefined` — that pairing is a rule of the `==` algorithm, not a conversion. `!value` asks ToBoolean instead, and its falsy set includes `0`, `''` and `false`. Count how many `missing`s each version produces."]),
+          H('Solution', ["The claim that holds is the first: the versions agree on the two nullish inputs and on `'ok'`, and diverge on `0`, `''` and `false`, which B calls missing and A keeps."]),
         ],
       },
     ],
@@ -1400,6 +1666,236 @@ inspect().forEach((line) => console.log(line));`,
 read a again: 1
 read b: undefined
 read c threw: ReferenceError`),
+        ],
+      },
+    ],
+  },
+  // ── 24 · Checkpoint ───────────────────────────────────────────
+  {
+    id: 'js-checkpoint', num: '24', track: 'js', title: 'Checkpoint: the mechanics together',
+    short: 'Mixed retrieval across the track — every item spans more than one lesson.',
+    checkpoint: true,
+    meta: {
+      prerequisites: ['closures', 'this', 'promises', 'tdz'],
+      objectives: [
+        'Recognise which mechanic is in play without being told which lesson you are in',
+        'Debug a failure whose cause is two mechanics interacting, not one',
+        'Hold binding rules and queue order in mind at the same time',
+      ],
+      difficulty: 'advanced',
+      runtime: 'worker-js',
+      tags: ['checkpoint', 'closures', 'this', 'promises', 'tdz'],
+    },
+    lessonTitle: 'A checkpoint, not a new mechanic',
+    lessonBody: L([
+      { model: "Every earlier lesson told you which mechanic you were about to use. Here nothing does — naming it is the work." },
+      "There is nothing new below. Each item in this checkpoint deliberately crosses two of the mechanics you have already practised, because that is the part practice normally skips: when you work through one lesson's variants in a row, the hardest step — deciding *which* rule applies — has already been taken for you by the page you are on.",
+      "That is the difference between blocked and mixed practice. Blocked practice feels smoother and measures worse; the fluency belongs to the block, not to you. Mixed practice feels worse and transfers, because retrieval has to start with identification. Expect these to be harder than the items they are built from. That is the instrument working.",
+      "One warm-up, spanning two lessons at once — a detached method and a counter that lives in a closure. Decide both lines before you reveal:",
+      { code: `let count = 0;
+const bump = () => ++count;
+const timer = { label: 'timer', report() { return this.label + ':' + bump(); } };
+
+const detached = timer.report;
+try { detached(); } catch (e) { console.log('detached ->', e.name); }
+console.log('with the dot ->', timer.report());`,
+        expected: ['detached -> TypeError', 'with the dot -> timer:1'] },
+      "Note what the first line proves about the second: `detached()` threw while evaluating `this.label`, which is *before* `bump()` ever ran — so the counter is still at `0` when the working call increments it to `1`. Two mechanics, and the order they fail in decides the answer.",
+    ]),
+    example: `const scheduler = [];
+function makeJob(name) {
+  let runs = 0;
+  return {
+    name: name,
+    run() { runs += 1; return this.name + ' #' + runs; },
+    queue() { scheduler.push(this.run.bind(this)); },
+  };
+}
+makeJob('alpha').queue();
+makeJob('beta').queue();
+scheduler.forEach((job) => console.log(job()));
+
+for (var i = 0; i < 2; i++) Promise.resolve().then(() => console.log('var i =', i));
+console.log('sync last line');`,
+    intro: {
+      key: 'js-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the ticker that shares its count and loses its receiver', fileLabel: 'ticker.js',
+      paras: P([
+        "`makeTicker(label)` should mint independent tickers that record `label:n` on every tick, and keep working after `register` hands `tick` to a scheduler. Two things are wrong, from two different lessons, and each one fails a different test.",
+        "Find both. Keep the returned shape — `{ label, ticks, tick, register }` — and the recorded format. The scheduler is a harness and stays as is: like a real one, it invokes every callback as a plain call.",
+      ]),
+      stub: `// Minimal scheduler: run() invokes each callback as a plain call. Do not edit.
+function createScheduler() {
+  const queue = [];
+  return {
+    add(fn) { queue.push(fn); },
+    run() { queue.forEach((fn) => fn()); },
+  };
+}
+
+let count = 0; // every ticker shares this
+
+function makeTicker(label) {
+  return {
+    label: label,
+    ticks: [],
+    tick() { count += 1; this.ticks.push(this.label + ':' + count); },
+    register(scheduler) { scheduler.add(this.tick); },
+  };
+}`,
+      solution: `// Minimal scheduler: run() invokes each callback as a plain call. Do not edit.
+function createScheduler() {
+  const queue = [];
+  return {
+    add(fn) { queue.push(fn); },
+    run() { queue.forEach((fn) => fn()); },
+  };
+}
+
+function makeTicker(label) {
+  let count = 0; // one fresh binding per ticker
+  return {
+    label: label,
+    ticks: [],
+    tick() { count += 1; this.ticks.push(this.label + ':' + count); },
+    register(scheduler) { scheduler.add(this.tick.bind(this)); },
+  };
+}`,
+      tests: [
+        T('a direct tick records label and count', "const t = makeTicker('a'); t.tick(); assertDeepEqual(t.ticks, ['a:1']);"),
+        T('each ticker counts from its own zero', "const a = makeTicker('a'), b = makeTicker('b'); a.tick(); a.tick(); b.tick(); assertDeepEqual(a.ticks, ['a:1', 'a:2'], 'a'); assertDeepEqual(b.ticks, ['b:1'], 'b');"),
+        T('a scheduled tick reaches its own instance', "const s = createScheduler(); const t = makeTicker('web'); t.register(s); s.run(); assertDeepEqual(t.ticks, ['web:1']);"),
+        T('two registered tickers stay separate', "const s = createScheduler(); const a = makeTicker('a'), b = makeTicker('b'); a.register(s); b.register(s); s.run(); s.run(); assertDeepEqual(a.ticks, ['a:1', 'a:2'], 'a'); assertDeepEqual(b.ticks, ['b:1', 'b:2'], 'b');"),
+        T('direct and scheduled ticks share one counter per ticker', "const s = createScheduler(); const t = makeTicker('m'); t.register(s); t.tick(); s.run(); assertDeepEqual(t.ticks, ['m:1', 'm:2']);"),
+      ],
+      hints: [
+        H('Nudge', ["Two tests fail for two unrelated reasons. Run them and read which is which: one is about a number being too high, the other is about a crash."]),
+        H('Approach', ["Bug one is the shared `count` at module scope — every ticker increments the same binding, so the second ticker's first tick reads `2`. Bug two is `scheduler.add(this.tick)`: that hands over a bare function, and the scheduler calls it with no receiver, so `this.ticks` throws. Move the state in, and pin the receiver at the hand-off."]),
+        H('Solution', ["Declare `count` inside the factory so each call mints its own, and bind at registration. Neither fix helps the other test — they are genuinely two lessons meeting in one file."],
+          `function makeTicker(label) {
+  let count = 0; // one fresh binding per ticker
+  return {
+    label: label,
+    ticks: [],
+    tick() { count += 1; this.ticks.push(this.label + ':' + count); },
+    register(scheduler) { scheduler.add(this.tick.bind(this)); },
+  };
+}`),
+      ],
+      debrief: D([
+        "There is a version of this with no `this` in it at all. Close over `count` *and* `ticks` in the factory, define `tick` as an arrow, and expose that same function on the object: the receiver question stops existing, because nothing in the implementation ever reads `this`. `register` can then hand `tick` over bare and it still works — there is no dot to lose.",
+        "The trade-off is what the object means afterwards. In the bound version, `t.tick` is a method of `t` and reassigning `t.label` changes what later ticks record; in the closure version the label was captured at construction and the object's properties are a read-only view of state that lives somewhere else. Neither is more correct — but the second one quietly stops being an object with behaviour and becomes a record beside a function, and the tests cannot tell you which you wanted.",
+        "The rule worth taking: `this` is a feature you opt into. If a factory closes over everything anyway, methods that read `this` add a call-site requirement — every hand-off must preserve the dot — in exchange for nothing.",
+      ], `// Minimal scheduler: run() invokes each callback as a plain call. Do not edit.
+function createScheduler() {
+  const queue = [];
+  return {
+    add(fn) { queue.push(fn); },
+    run() { queue.forEach((fn) => fn()); },
+  };
+}
+
+function makeTicker(label) {
+  let count = 0;
+  const ticks = [];
+  const tick = () => {
+    count += 1;
+    ticks.push(label + ':' + count);
+  };
+  return {
+    label: label,
+    ticks: ticks,
+    tick: tick,
+    register(scheduler) { scheduler.add(tick); }, // nothing to lose
+  };
+}`),
+    },
+    variants: [
+      {
+        key: 'js-checkpoint.v1', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: loadSummary, order and tally in one pass', fileLabel: 'load-summary.js',
+        paras: P([
+          "Implement `async function loadSummary(ids, load)`. `load(id)` returns a promise for a record shaped `{ name, status }`. Resolve to `{ names, byStatus }`: `names` is every record's `name` in **input order**, and `byStatus` counts how many records carried each status.",
+          "The loads are independent, so run them concurrently — but the delays are uneven on purpose and the tests check that `names` still follows the order of `ids`, not the order the promises settled in.",
+          "Empty input resolves to `{ names: [], byStatus: {} }`. A status nobody has must not appear as a key.",
+        ]),
+        stub: `async function loadSummary(ids, load) {
+  // load concurrently; return { names (input order), byStatus (tally) }
+}`,
+        solution: `async function loadSummary(ids, load) {
+  const records = await Promise.all(ids.map((id) => load(id)));
+  return {
+    names: records.map((r) => r.name),
+    byStatus: records.reduce((acc, r) => {
+      acc[r.status] = (acc[r.status] || 0) + 1;
+      return acc;
+    }, {}),
+  };
+}`,
+        tests: [
+          T('names follow input order despite uneven delays', "const load = (id) => new Promise((r) => setTimeout(() => r({ name: 'n' + id, status: 'ok' }), id % 2 ? 1 : 8)); const out = await loadSummary([2, 1, 4, 3], load); assertDeepEqual(out.names, ['n2', 'n1', 'n4', 'n3']);"),
+          T('byStatus tallies every record', "const rows = { a: 'ok', b: 'ok', c: 'failed' }; const load = async (id) => ({ name: id, status: rows[id] }); const out = await loadSummary(['a', 'b', 'c'], load); assertDeepEqual(out.byStatus, { ok: 2, failed: 1 });"),
+          T('empty input resolves to the empty summary', "assertDeepEqual(await loadSummary([], async () => ({ name: 'x', status: 'ok' })), { names: [], byStatus: {} });"),
+          T('absent statuses are not keys', "const load = async (id) => ({ name: id, status: 'ok' }); const out = await loadSummary(['a'], load); assertDeepEqual(Object.keys(out.byStatus), ['ok']);"),
+          T('the loads actually overlap', "let live = 0, peak = 0; const load = async (id) => { live += 1; peak = Math.max(peak, live); await new Promise((r) => setTimeout(r, 4)); live -= 1; return { name: id, status: 'ok' }; }; await loadSummary(['a', 'b', 'c'], load); assertEqual(peak, 3, 'concurrent loads');"),
+          T('load is called once per id, in input order', "const seen = []; const load = async (id) => { seen.push(id); return { name: id, status: 'ok' }; }; await loadSummary(['x', 'y'], load); assertDeepEqual(seen, ['x', 'y']);"),
+        ],
+        hints: [
+          H('Nudge', ["Two lessons meet here. One decides how the loads are started and how order survives them; the other decides how a list becomes a tally."]),
+          H('Approach', ["`ids.map((id) => load(id))` starts every load immediately and gives you an array of promises; `Promise.all` resolves them **in input order** regardless of which settled first. Then it is ordinary array work over the settled records: `map` for the names, `reduce` with an object seed for the counts — and the accumulator has to be returned."]),
+          H('Solution', ["`Promise.all` over a `map` is the concurrency and the ordering in one move. The tally is the standard count-by reduce; the `|| 0` covers a status's first sighting and `return acc` is the line that keeps it alive."],
+            `async function loadSummary(ids, load) {
+  const records = await Promise.all(ids.map((id) => load(id)));
+  return {
+    names: records.map((r) => r.name),
+    byStatus: records.reduce((acc, r) => {
+      acc[r.status] = (acc[r.status] || 0) + 1;
+      return acc;
+    }, {}),
+  };
+}`),
+        ],
+        debrief: D([
+          "Both outputs can come out of one `reduce` over the settled records, seeded with the finished shape. It is a single traversal instead of two, and the seed states the return type on the line where the fold starts — which is a real readability win when the shape grows past two fields.",
+          "The trade-off is that one callback now does two unrelated jobs, and they degrade differently: push order is the contract for `names`, key accumulation is the contract for `byStatus`, and a future edit that reorders or filters inside that callback silently breaks one of them while the other keeps passing. The two-pass version can't have that bug, because each pass has exactly one thing to get right.",
+          "Neither version should reach for a sequential loop here. `await` inside a `for...of` would serialize four independent network calls into four round trips — the ordering guarantee you would be buying is one `Promise.all` already gives you for free.",
+        ], `async function loadSummary(ids, load) {
+  const records = await Promise.all(ids.map((id) => load(id)));
+  return records.reduce(
+    (acc, r) => {
+      acc.names.push(r.name);
+      acc.byStatus[r.status] = (acc.byStatus[r.status] || 0) + 1;
+      return acc;
+    },
+    { names: [], byStatus: {} },
+  );
+}`),
+      },
+      {
+        key: 'js-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: loop bindings meet the microtask queue', fileLabel: 'read-only',
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "Two questions at once, and they are independent: which binding each callback reads, and when each callback runs. Settle the binding count for both loops first, then sort the six lines into sync and microtask.",
+        ]),
+        code: `for (var i = 0; i < 2; i++) {
+  Promise.resolve().then(() => console.log('var i =', i));
+}
+
+for (let j = 0; j < 2; j++) {
+  Promise.resolve().then(() => console.log('let j =', j));
+}
+
+console.log('sync end');`,
+        expected: ['sync end', 'var i = 2', 'var i = 2', 'let j = 0', 'let j = 1'],
+        tests: [],
+        hints: [
+          H('Nudge', ["Nothing in either loop runs when the loop runs — `.then` only queues. So ask what `i` and `j` hold *after* both loops have finished, which is when every callback finally reads them."]),
+          H('Approach', ["`var i` is one function-scoped binding that ends at `2`, and both its callbacks read that same one. `let j` mints a fresh binding per iteration, so each callback kept its own `0` and `1`. All four callbacks were queued as microtasks during synchronous code, so `sync end` prints first and the four drain in the order they were queued."]),
+          H('Solution', ["Synchronous code finishes first. Then the microtask queue drains FIFO: the two `var` callbacks — both reading the single `i`, now `2` — then the two `let` callbacks with their per-iteration snapshots."],
+            `sync end
+var i = 2
+var i = 2
+let j = 0
+let j = 1`),
         ],
       },
     ],
