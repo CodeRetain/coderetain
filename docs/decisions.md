@@ -152,7 +152,7 @@ the comparison is exact.
 ## Prerendering is per route, and stops at the head
 
 `scripts/prerender.ts` runs as `postbuild` and writes one directory index per
-shareable route — 29 of them: home, privacy, four tracks, 23 concepts. Each is
+shareable route — 33 of them: home, privacy, four tracks, 27 concepts. Each is
 the built SPA with its own head swapped in.
 
 Nothing is server-rendered. The body stays the empty shell React mounts into,
@@ -171,3 +171,74 @@ still unfurled every URL as the home page. The `prerenderedRoutes` middleware in
 `vite.config.ts` closes that gap, for the same reason `previewDeployHeaders`
 exists next to it: the artifact the suite runs against has to behave like the
 deployed one where the feature under test lives.
+
+## The item mix is a taxonomy of five buckets, enforced per track
+
+Practice was 52% predict. Prediction is cheap to author and pleasant to grade,
+and left alone it crowds out every other kind of retrieval — so the mix drifted
+by accretion rather than by anyone deciding it should.
+
+The target is 25% predict / 25% fix / 25% implement / 15% compare-explain /
+10% cumulative, and `src/content/meta.test.ts` holds every track inside
+tolerance bands (±5pp on the three quarters, ±3pp on the other two). Reporting
+the mix would not have helped: the previous skew was visible in the counts the
+whole time. A band that fails the gate is the only version of this that
+survives an authoring session in a hurry. Widen one only as a named decision
+here, never to make a diff fit.
+
+Buckets fold mechanical kinds, because the pedagogy is what is being balanced
+and the pane is not it. `fix` and `debug` are both bug-hunting; `write` and
+`cloze` are both producing code. And every item of a checkpoint concept counts
+as `cumulative` whatever its mechanics — the point of a checkpoint item is the
+set of concepts it spans, not which editor it opens.
+
+## Cumulative checkpoints are concepts, not a new kind of item
+
+A checkpoint could have been a flag on individual items. Making it a concept
+with `checkpoint: true` means it inherits everything concepts already have:
+a lesson, a place on the map, its own memory record and scheduling, and
+`meta.prerequisites` as the gate — a checkpoint is exactly a concept whose
+prerequisites are the things it mixes. One per track, appended last, numbered
+after the existing sequence so no shipped concept had to be renumbered.
+
+The cost is that a checkpoint's items are graded and scheduled as one unit, so
+failing the promise-ordering item lapses the whole checkpoint. That is the
+intended reading — the checkpoint measures whether the mechanics hold together
+under mixed retrieval, and they either do or they don't.
+
+## A wrong compare answer is never told what the right one was
+
+Compare items grade locally: the selection is a draft, checked against the
+keyed option, no sandbox run. Three rules follow from the fact that the answer
+is a choice among options already on screen.
+
+A wrong check says "not it yet" and nothing else. Naming the correct option
+would turn the retry into reading comprehension, and the review log cannot tell
+a recalled answer from a re-read one. An empty check is explained but is *not*
+counted as an attempt — submitting nothing is not a failed recall, and counting
+it would corrupt the first-attempt measurement the scheduler runs on. And a
+completed compare drops its selection like any other draft, so a later rotation
+cannot hand the answer back.
+
+The expert explanation renders only after a correct answer, through the same
+`DebriefPanel` an editor item's `debrief` uses.
+
+## Debrief code must pass the item's own suite
+
+A debrief presents an expert alternative to the learner's solution. If that
+code does not actually work, the panel is teaching a wrong answer with more
+authority than the challenge had.
+
+So `src/sandbox/selftest.test.ts` runs every `debrief.code` against its item's
+full suite and fails on any red test — the same standard the authored solution
+is held to. This is not theoretical: three debriefs written for this branch
+claimed to be working alternatives and were not (a React deps-array variant
+that cannot compose within one event, a ref returned where a number was
+expected, a scheduler harness omitted from the file). Each was replaced rather
+than weakened, and two of them became better debriefs for having a named
+failure to explain.
+
+Compare items get the parallel treatment: both sides are executed, and error
+presence must match the side's `throws` flag. On the `typescript` runtime that
+includes failing to compile, which is what lets a compare item make "the
+checker refuses this" a claim the suite verifies by compiling it.
