@@ -1185,8 +1185,11 @@ supposed to prevent exactly this asked whether `HOME_DESCRIPTION` appeared
 _somewhere_ in the file. It did. In one of the three places.
 
 The block now sits between sentinels and is compared against a fresh render
-byte for byte. `index.html` went into `.prettierignore`, because prettier
-rewraps long attribute values and the comparison is exact.
+byte for byte. `npm run generate:counts` rewrites it, which is where it
+belongs: the description quotes the counts, so the step that recomputes those
+is the step that should be updating the sentence they appear in. `index.html`
+went into `.prettierignore`, because prettier rewraps long attribute values
+and the comparison is exact.
 
 **`vite preview` had to learn what the hosts do**
 
