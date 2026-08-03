@@ -122,12 +122,16 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       320 instead of resizing into it — 20 tests × 3 engines. e2e/tsconfig now
       runs in the gate; the browser suite itself stays out of CI, reasoning in
       .github/workflows/ci.yml
-- [ ] two rows still clip instead of wrapping at 320px: the header (~70px,
+- [x] two rows still clip instead of wrapping at 320px: the header (~70px,
       taking the help button with it) and the challenge top bar (~12–26px).
       The editor toolbar is fixed. DECIDED: the header's fixed 52px height
       becomes a min-height that only wraps under 360px, so nothing changes on
       desktop or on a normal phone and only the narrowest viewports get a
-      two-row header. Not implemented
+      two-row header. Done as decided — both bars moved out of `st()` into
+      `.crHeader` / `.crChallengeBar` in globals.css, which is where a media
+      query can reach them, and the header's actions row had to opt into
+      wrapping too or the clip just moved down a line. One new spec × 3
+      engines; it fails on all three with the query disabled
 - [x] back button from a lesson should return to originating track page;
       per-route meta/OG tags; crash-loop dedupe on client_error — the back
       control is an up-link resolving to the page the lesson was opened from,

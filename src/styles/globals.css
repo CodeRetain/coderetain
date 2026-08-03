@@ -93,13 +93,25 @@ button {
 }
 
 @keyframes crFloat {
-  0% { opacity: 0; transform: translateY(5px); }
-  12% { opacity: 1; }
-  68% { opacity: 1; }
-  100% { opacity: 0; transform: translateY(-16px); }
+  0% {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  12% {
+    opacity: 1;
+  }
+  68% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
 }
 @keyframes crSpin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* The challenge layout lives here rather than inline because it needs a media
@@ -133,19 +145,109 @@ button {
   }
 }
 
+/* The app header and the challenge's top bar. Here rather than inline for the
+   same reason as the grid above: they need a media query.
+
+   Both rows are wider than a 320px viewport and the shell is overflow:hidden,
+   so the tail didn't scroll — it was simply gone. The header lost about 70px,
+   which took the help button with it; the challenge bar lost 12-26px of the
+   queue count. Wrapping is the fix, but only where it's needed: the fixed
+   height becomes a floor so a second row can exist, and flex-wrap turns on
+   under 360px. Every width a current phone reports is 360 or wider, so this
+   changes nothing on any of them. */
+.crHeader {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 0 20px;
+  border-bottom: 1px solid #1c222b;
+  background: #0d1117;
+}
+.crChallengeBar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 0 20px;
+  border-bottom: 1px solid #1c222b;
+  background: #0d1117;
+}
+@media (max-width: 359px) {
+  .crHeader {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 7px 12px;
+  }
+  /* the actions are a row in their own right and overflow on their own too, so
+     wrapping the header alone would move the clip down a line, not remove it */
+  .crHeaderActions {
+    flex-wrap: wrap;
+  }
+  /* a vertical rule at the head of a wrapped row separates nothing */
+  .crHeaderRule {
+    display: none;
+  }
+  .crChallengeBar {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 6px 12px;
+  }
+}
+
 /* hover states ported from the prototype's style-hover attributes. !important so
    they win over the inline base styles the components still carry. */
-.hbright:hover { filter: brightness(1.08) !important; }
-.hghost:hover { color: #dbe4ee !important; border-color: #3a4452 !important; }
-.hbtn:hover { background: #1d2530 !important; border-color: #3a4452 !important; }
-.hicon:hover { background: #1d2530 !important; color: #dbe4ee !important; }
-.hpillghost:hover { border-color: #3a4452 !important; color: #adb8c2 !important; }
-.hpractice:hover { border-color: #3a4452 !important; background: #161c24 !important; }
-.hlearn:hover { background: rgba(86, 212, 200, 0.16) !important; }
-.hreveal:hover { border-color: var(--ac, #56d4c8) !important; color: var(--ac, #56d4c8) !important; }
-.hgiveup:hover { background: rgba(248, 81, 73, 0.12) !important; }
-.hclock:hover { border-color: var(--ac, #56d4c8) !important; color: var(--ac, #56d4c8) !important; }
-.hresetclock:hover { color: #adb8c2 !important; border-color: #2c3440 !important; }
-.hwipe:hover { color: #f85149 !important; border-color: rgba(248, 81, 73, 0.4) !important; }
-.hcardtitle:hover { color: var(--ac, #56d4c8) !important; }
-.hmapnode:hover { background: #11161d !important; border-color: #232a34 !important; }
+.hbright:hover {
+  filter: brightness(1.08) !important;
+}
+.hghost:hover {
+  color: #dbe4ee !important;
+  border-color: #3a4452 !important;
+}
+.hbtn:hover {
+  background: #1d2530 !important;
+  border-color: #3a4452 !important;
+}
+.hicon:hover {
+  background: #1d2530 !important;
+  color: #dbe4ee !important;
+}
+.hpillghost:hover {
+  border-color: #3a4452 !important;
+  color: #adb8c2 !important;
+}
+.hpractice:hover {
+  border-color: #3a4452 !important;
+  background: #161c24 !important;
+}
+.hlearn:hover {
+  background: rgba(86, 212, 200, 0.16) !important;
+}
+.hreveal:hover {
+  border-color: var(--ac, #56d4c8) !important;
+  color: var(--ac, #56d4c8) !important;
+}
+.hgiveup:hover {
+  background: rgba(248, 81, 73, 0.12) !important;
+}
+.hclock:hover {
+  border-color: var(--ac, #56d4c8) !important;
+  color: var(--ac, #56d4c8) !important;
+}
+.hresetclock:hover {
+  color: #adb8c2 !important;
+  border-color: #2c3440 !important;
+}
+.hwipe:hover {
+  color: #f85149 !important;
+  border-color: rgba(248, 81, 73, 0.4) !important;
+}
+.hcardtitle:hover {
+  color: var(--ac, #56d4c8) !important;
+}
+.hmapnode:hover {
+  background: #11161d !important;
+  border-color: #232a34 !important;
+}

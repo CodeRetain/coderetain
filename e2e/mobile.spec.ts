@@ -30,7 +30,9 @@ async function expectFits(target: Locator, label: string): Promise<void> {
   const box = await target.boundingBox();
   expect(box, `${label} should render`).not.toBeNull();
   expect(box!.x, `${label} starts inside the viewport`).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width, `${label} ends inside the viewport`).toBeLessThanOrEqual(321);
+  expect(box!.x + box!.width, `${label} ends inside the viewport`).toBeLessThanOrEqual(
+    321,
+  );
 }
 
 /** The element hides nothing beyond its own edge. */
@@ -54,7 +56,9 @@ async function expectBarsFitAt320(page: Page): Promise<void> {
   expect(note!.y).toBeGreaterThan(label!.y);
 }
 
-test("rating and outcome bars wrap at 320px without horizontal overflow", async ({ page }) => {
+test("rating and outcome bars wrap at 320px without horizontal overflow", async ({
+  page,
+}) => {
   const item = editorItemByKey("closures.v2");
   await seedReviewDue(page, "closures", { vNext: 1, stability: 4 });
   await startDueReview(page);
@@ -67,7 +71,9 @@ test("rating and outcome bars wrap at 320px without horizontal overflow", async 
   await expectBarsFitAt320(page);
   // and the document itself gained no sideways scroll
   expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
   ).toBeLessThanOrEqual(0);
 
   await page.getByTestId("rate-hard").click();
@@ -80,6 +86,45 @@ test("rating and outcome bars wrap at 320px without horizontal overflow", async 
 
 test.describe("a phone that never sees a wider viewport", () => {
   test.use({ viewport: PHONE });
+
+  // The two rows that were still clipping after the editor toolbar was fixed.
+  // Both live inside `overflow:hidden` shells, so the failure was silent: the
+  // tail of the row — the help button, the end of the queue count — was laid
+  // out past the viewport edge and nothing scrolled to it. expectFits catches
+  // that where a document-level scrollWidth check can't.
+  test("the header and the challenge top bar wrap instead of losing their tail", async ({
+    page,
+  }) => {
+    await seedReviewDue(page, "closures", { vNext: 1, stability: 4 });
+    await page.goto("/");
+
+    const header = page.getByTestId("app-header");
+    await expect(header).toBeVisible();
+    await expectNoInnerOverflow(header, "app-header");
+    const help = page.getByRole("button", { name: "Keyboard shortcuts" });
+    // the help button is last on the row and so the first thing lost
+    await expectFits(help, "help button");
+    await expectFits(
+      page.getByRole("button", { name: "Reviews due · 1" }),
+      "reviews-due pill",
+    );
+    await expectFits(page.getByRole("button", { name: /Skill map/ }), "skill map button");
+    // it wrapped rather than merely shrank: the actions sit below the wordmark
+    const wordmark = (await header
+      .getByText("CodeRetain", { exact: true })
+      .boundingBox())!;
+    expect((await help.boundingBox())!.y).toBeGreaterThan(wordmark.y);
+
+    await page.getByTestId("start-reviews").click();
+    await expect(page.getByTestId("challenge-mode")).toHaveText("review");
+
+    const bar = page.getByTestId("challenge-bar");
+    await expect(bar).toBeVisible();
+    await expectNoInnerOverflow(bar, "challenge-bar");
+    await expectFits(page.getByTestId("challenge-mode"), "challenge mode chip");
+    // the queue count is the tail of this one
+    await expectFits(page.getByText("queue: 1 due"), "queue count");
+  });
 
   test("the whole review loop works at 320px: home, lesson, editor, run, dock, rating", async ({
     page,
