@@ -8,6 +8,7 @@ import { OutcomeBar } from "./OutcomeBar";
 export function ResultsDock({ item }: { item: Item }) {
   const s = useStore();
   const isPredict = item.kind === "predict";
+  const isCompare = item.kind === "compare";
   const res = s.results;
 
   let head: string;
@@ -23,9 +24,13 @@ export function ResultsDock({ item }: { item: Item }) {
       ? all
         ? `output matches · ${passN}/${res.length} lines`
         : `${passN}/${res.length} lines match`
-      : `tests ${passN}/${res.length} passing`;
+      : isCompare
+        ? all
+          ? "correct — the expert read is open above"
+          : "not it yet"
+        : `tests ${passN}/${res.length} passing`;
   } else {
-    head = isPredict ? "output check" : "tests — not run yet";
+    head = isPredict ? "output check" : isCompare ? "answer check" : "tests — not run yet";
     headColor = "#7a848e";
   }
 
@@ -33,7 +38,9 @@ export function ResultsDock({ item }: { item: Item }) {
   const noRun = !res && !s.fatal;
   const noRunText = isPredict
     ? "type your prediction, then Check output (⌘/Ctrl ↩) — it runs the code once in the worker and compares line by line"
-    : "⌘/Ctrl ↩ runs the suite · the stub fails as-is — that is the point";
+    : isCompare
+      ? "read both versions, commit to the one claim that holds, then Check answer (⌘/Ctrl ↩) — graded locally, no code runs"
+      : "⌘/Ctrl ↩ runs the suite · the stub fails as-is — that is the point";
   // the label states the destination continueAfter will actually take, because
   // both read the same answer
   const target = store.continueTarget();
@@ -67,7 +74,9 @@ export function ResultsDock({ item }: { item: Item }) {
         </span>
         <span className={ui.flex1} />
         <span className={ui.monoMuted10}>
-          isolated Web Worker · 2s execution timeout · console captured
+          {isCompare
+            ? "graded locally · one claim is correct · wrong picks stay wrong, not explained"
+            : "isolated Web Worker · 2s execution timeout · console captured"}
         </span>
       </div>
 

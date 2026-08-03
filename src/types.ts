@@ -34,7 +34,7 @@ export interface NamedTest {
   code: string;
 }
 
-export type ItemKind = "fix" | "write" | "predict" | "cloze" | "debug";
+export type ItemKind = "fix" | "write" | "predict" | "cloze" | "debug" | "compare";
 
 interface ItemBase {
   key: string;
@@ -54,11 +54,20 @@ interface ItemBase {
   hints: Hint[];
 }
 
+/** Post-pass "compare with an expert solution" panel. `code` is the expert's
+ * version — when present it must pass the item's own suite, calibrated by the
+ * selftest, so the panel can never present a solution that doesn't hold. */
+export interface Debrief {
+  paras: Paragraph[];
+  code: string | null;
+}
+
 export interface EditorItem extends ItemBase {
   kind: "fix" | "write" | "cloze" | "debug";
   stub: string;
   solution: string;
   tests: NamedTest[];
+  debrief?: Debrief;
 }
 
 export interface PredictItem extends ItemBase {
@@ -68,7 +77,40 @@ export interface PredictItem extends ItemBase {
   tests: never[];
 }
 
-export type Item = EditorItem | PredictItem;
+/** One of a compare item's two versions. `throws` declares the side is
+ * expected to error — throw at runtime or, on the 'typescript' runtime, fail
+ * to compile. The selftest executes both sides and requires error presence to
+ * match the flag, so every claim a compare item makes about its code is real. */
+export interface CompareSide {
+  label: string;
+  code: string;
+  throws?: boolean;
+}
+
+export interface CompareOption {
+  /** Stable id; the learner's selection persists under the item's draft key. */
+  id: string;
+  text: Paragraph;
+  correct?: boolean;
+}
+
+/** Two versions of the same code plus claims about them. Graded locally —
+ * pick the option whose claim holds; exactly one is correct (selftest). The
+ * expert explanation reveals only after a correct answer. */
+export interface CompareItem extends ItemBase {
+  kind: "compare";
+  a: CompareSide;
+  b: CompareSide;
+  options: CompareOption[];
+  explain: Debrief;
+  tests: never[];
+}
+
+export type Item = EditorItem | PredictItem | CompareItem;
+
+/** The kinds that put code in the editor and grade by running a suite. */
+export const isEditorItem = (it: Item): it is EditorItem =>
+  it.kind !== "predict" && it.kind !== "compare";
 
 /** Which track a concept belongs to. Drives the grouped home view. */
 export type TrackId = "js" | "react" | "vue" | "ts";
@@ -137,6 +179,11 @@ export interface Concept {
   track: TrackId;
   title: string;
   short: string;
+  /** A cumulative checkpoint: its items deliberately mix several earlier
+   * concepts (named in meta.prerequisites, which gate it like any concept).
+   * Every item of a checkpoint counts toward the "cumulative" mix bucket
+   * regardless of its mechanical kind. */
+  checkpoint?: true;
   meta: ConceptMeta;
   lessonTitle: string;
   lessonBody: LessonBlock[];

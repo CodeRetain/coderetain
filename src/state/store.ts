@@ -1,17 +1,18 @@
 import { useSyncExternalStore } from "react";
 import { CONCEPTS, draftKey, draftKeyAt, itemVersion } from "../content/concepts";
 import { norm } from "../content/parse";
-import type {
-  AssistanceLevel,
-  CodeDiagnostic,
-  Concept,
-  Item,
-  MemoryState,
-  ReviewRecord,
-  RuntimeId,
-  Streak,
-  TestResult,
-  TrackId,
+import {
+  isEditorItem,
+  type AssistanceLevel,
+  type CodeDiagnostic,
+  type Concept,
+  type Item,
+  type MemoryState,
+  type ReviewRecord,
+  type RuntimeId,
+  type Streak,
+  type TestResult,
+  type TrackId,
 } from "../types";
 import {
   HOME,
@@ -539,7 +540,7 @@ export class Store {
   draftFor(it: Item): string {
     const d = this.drafts[draftKey(it)];
     if (d != null) return d;
-    return it.kind === "predict" ? "" : it.stub;
+    return isEditorItem(it) ? it.stub : "";
   }
   /** A draft written against an EARLIER revision of this item, when no draft
    * exists for the current one. It is never auto-loaded — the challenge was
@@ -920,6 +921,7 @@ export class Store {
     const c = this.concept();
     if (!it || !c || !this.sandbox) return false;
     if (it.kind === "predict") return this.gradePredict(it, c);
+    if (it.kind === "compare") return this.gradeCompare(it);
     const code = this.draftFor(it);
     const ctx = this.beginRun(c, it);
     const signal = this.runAbort!.signal;
@@ -1000,6 +1002,53 @@ export class Store {
       });
     const passed = n > 0 && results.every((t) => t.pass);
     this.set({ running: false, results, passed });
+    this.trackOutcome(passed);
+    if (passed) this.onPass();
+    return true;
+  }
+
+  /** Compare items grade locally — the selection either names the one correct
+   * claim or it doesn't. Synchronous, so it can never go stale the way a
+   * worker run can. A check with nothing selected explains itself but is NOT
+   * an attempt: no recall measurement is recorded for an empty submit. A
+   * wrong check deliberately doesn't say which option was right — that would
+   * hand the retry its answer. */
+  private gradeCompare(it: Item): boolean {
+    if (it.kind !== "compare") return false;
+    const chosen = this.drafts[draftKey(it)] || "";
+    const opt = it.options.find((o) => o.id === chosen);
+    if (!opt) {
+      this.set({
+        running: false,
+        fatal: null,
+        timedOut: false,
+        passed: false,
+        results: [
+          {
+            name: "no answer selected",
+            pass: false,
+            error: "pick the claim you believe, then check it",
+          },
+        ],
+      });
+      return true;
+    }
+    const passed = !!opt.correct;
+    this.set({
+      running: false,
+      fatal: null,
+      timedOut: false,
+      passed,
+      results: [
+        {
+          name: "your call",
+          pass: passed,
+          ...(passed
+            ? {}
+            : { error: "not this one — walk both versions again, then commit again" }),
+        },
+      ],
+    });
     this.trackOutcome(passed);
     if (passed) this.onPass();
     return true;
