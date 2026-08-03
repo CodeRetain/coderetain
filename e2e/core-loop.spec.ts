@@ -19,10 +19,10 @@ import {
 // long-interval outcome.
 //
 // Those assertions are about direction, not arithmetic. A clean pass grows the
-// interval and says "next due"; an assisted one shortens it and says "confirm
-// it tomorrow". The figures themselves come out of the FSRS fit and are
-// checked against a reference implementation in the unit oracle, so pinning
-// them here would only make this spec re-blessable rather than meaningful.
+// interval and says "next due". An assisted one shortens it and says "confirm
+// it tomorrow". The figures come out of the FSRS fit and get checked against a
+// reference implementation in the unit oracle, so pinning them here would only
+// mean re-blessing this spec every time the weights move.
 
 const CONCEPT = "closures";
 // seeded vNext 1 → variants[1] = closures.v2, an editor (debug) item
@@ -70,24 +70,24 @@ test("fail, hint, fix, pass: capped rating, relearn scheduling surfaced", async 
   await replaceEditorCode(page, item.solution);
   await runAndExpect(page, /tests 4\/4 passing/);
 
-  // rating bar: collected, but capped — no promise of a longer interval
+  // rating bar shows up and is capped, so no promise of a longer interval
   const rateBar = page.getByTestId("rate-bar");
   await expect(rateBar).toBeVisible();
   await expect(page.getByTestId("rate-note")).toHaveText(/assisted recall — the rating is recorded/);
   await expect(page.getByTestId("rate-easy")).not.toContainText("longer");
   await page.getByTestId("rate-hard").click();
 
-  // Scheduler consequence, as shown to the learner: a failed first attempt is
-  // graded Again, so this is a lapse and it comes back tomorrow. SM-2 held
-  // stability flat here; FSRS shortens it, which is the honest reading of "I
-  // could not produce this from memory today".
+  // What the learner is told. A failed first attempt grades Again, so this is a
+  // lapse and it comes back tomorrow. SM-2 held stability flat here. FSRS
+  // shortens it, which is the honest reading of "I couldn't produce this from
+  // memory today".
   await expect(page.getByTestId("outcome-title")).toHaveText("Relearned.");
   const detail = page.getByTestId("outcome-detail");
   await expect(detail).toContainText("passed after failed attempts — scheduled as a lapse");
   await expect(detail).toContainText("confirm it tomorrow");
   await expect(detail).not.toContainText("next due");
 
-  // shortened, and specifically not reset: the whole point of lapsing under FSRS
+  // shortened but not reset, which is the whole point of a lapse under FSRS
   const lapse = await stabilityShift(page);
   expect(lapse.after).toBeLessThan(lapse.before);
   expect(lapse.after).toBeGreaterThan(0);

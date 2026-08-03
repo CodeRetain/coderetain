@@ -5,6 +5,7 @@ import {
   intervalDays,
   nextState,
   retrievability,
+  S_MIN,
   type FsrsState,
   type Grade,
 } from "./fsrs";
@@ -56,10 +57,21 @@ export const defaultMemory = (): MemoryState => ({
   vNext: 0,
 });
 
-/** FSRS memory, or null when this concept has never been reviewed. The zero
- * sentinel matches FSRS's own "no state yet" convention. */
+/**
+ * FSRS memory, or null when this concept has no usable state. The zero sentinel
+ * matches FSRS's own "no state yet" convention.
+ *
+ * The rejection check deliberately mirrors the one `nextState` throws on, so
+ * anything this lets through is schedulable. A record that's corrupt,
+ * hand-edited or half-migrated, say with difficulty still on the old 0 to 1
+ * scale, reads as "treat this as a first review" rather than throwing in the
+ * middle of someone's session. Losing one concept's history is annoying. A
+ * store exception on the commit path loses the whole session.
+ */
 export function fsrsStateOf(m: MemoryState): FsrsState | null {
-  if (m.reps === 0 || m.stability <= 0 || m.difficulty <= 0) return null;
+  if (m.reps === 0) return null;
+  if (!Number.isFinite(m.stability) || m.stability < S_MIN) return null;
+  if (!Number.isFinite(m.difficulty) || m.difficulty < 1) return null;
   return { stability: m.stability, difficulty: m.difficulty };
 }
 
@@ -142,7 +154,10 @@ export type OutcomeKind =
   | "relearned"
   | "corrective"
   | "relearn"
-  | "lapsed";
+  | "lapsed"
+  /** Not a scheduling outcome: another tab graded this revision first, so this
+   * one was refused rather than counted twice. Never reaches the review log. */
+  | "superseded";
 export interface Outcome {
   kind: OutcomeKind;
   detail: string;

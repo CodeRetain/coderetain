@@ -171,16 +171,16 @@ export async function replaceEditorCode(
 }
 
 /**
- * The `stability Xd → Yd` transition out of a rendered outcome line.
+ * Pulls `stability Xd → Yd` back out of a rendered outcome line.
  *
- * Specs assert the *direction* of the move rather than the pair of numbers.
- * Under SM-2 those numbers were arithmetic a spec could reproduce by hand;
- * under FSRS they fall out of a 21-parameter fit and pinning them turns every
- * spec into a change-detector that has to be re-blessed whenever the weights
- * move. What the product actually promises is the direction: a clean pass
- * grows the interval, a lapse shortens it without resetting it. Exact figures
- * belong in the unit oracle, where they are checked against a reference
- * implementation rather than against themselves.
+ * Specs assert which way the number moved, not what the two numbers are. Under
+ * SM-2 you could work them out by hand. Under FSRS they fall out of a
+ * 21-parameter fit, so pinning them turns every spec into a change-detector
+ * that needs re-blessing whenever the weights move. What the product actually
+ * promises is the direction. A clean pass grows the interval and a lapse
+ * shortens it without resetting it. The exact figures belong in the unit
+ * oracle, where they get checked against a reference implementation instead of
+ * against themselves.
  */
 export async function stabilityShift(page: Page): Promise<{ before: number; after: number }> {
   const text = (await page.getByTestId("outcome-detail").textContent()) ?? "";

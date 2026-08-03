@@ -857,73 +857,76 @@ properties — orderings, bounds, and "the interval is the stability rounded".
 Exact figures belong in the oracle test, where they are checked against a
 reference rather than against themselves.
 
-## The browser suite, and the copy the model made untrue
+## The browser suite, and the copy that stopped being true
 
-The above was declared done on a green `vitest`. It wasn't. The Playwright
-suite is excluded from CI on purpose (reasoning in `.github/workflows/ci.yml`),
-so it has to be run by hand, and it was not: **nine of the 27 chromium specs
-were failing.** For any change that touches the scheduler, the outcome copy or
-the persisted schema, the unit gate alone is not sufficient. That is the
-process lesson, and it is the reason this section exists.
+I called all of the above done on a green `vitest`. It wasn't done. Playwright
+is kept out of CI on purpose (the reasoning is in `.github/workflows/ci.yml`),
+which means somebody has to run it by hand, and I didn't. Nine of the 27
+chromium specs were failing.
 
-Three of the nine were pure copy drift. Two were the schema version pinned to
-the literal `2` and the intro's "first review tomorrow", which is now day two.
-The other four were **behavioural**, and updating them was a deliberate
-re-blessing of the contract rather than a find-and-replace:
+So, for anything that touches the scheduler, the outcome copy or the persisted
+schema, the unit gate on its own isn't enough. That's the lesson and it's why
+this section exists.
 
-- A pass that *recovered* after a failed first attempt used to hold its
-  stability and come back tomorrow — SM-2 had a separate relearning branch that
-  charged nothing for the failure. FSRS grades the first attempt, so this is a
-  lapse: stability shortens (4d → 0.9d on the seeded fixture). The specs
-  asserted `not.toContainText("next due")` on the strength of the old
-  behaviour; that assertion survives, because the lapse line still says
-  "confirm it tomorrow" instead, but it now means something different.
+Three of the nine were just copy drift. Two more were the schema version pinned
+to a literal `2` and the intro's "first review tomorrow", which is day two now.
+The other four were behaviour changes, and I updated those specs deliberately
+rather than search-and-replacing them.
+
+- A pass that recovered after a failed first attempt used to keep its stability
+  and come back tomorrow. SM-2 had a separate relearning branch that charged
+  nothing for the failure. FSRS grades the first attempt, so this is a lapse
+  and stability shortens, 4d down to 0.9d on the seeded fixture. The specs
+  asserted `not.toContainText("next due")` because of the old behaviour. That
+  assertion still holds, since the lapse line says "confirm it tomorrow"
+  instead, but it means something different now.
 - A corrective completion after "mark lapsed" used to hold the shortened
-  stability flat. It now recovers — from the lapsed value, not back to where it
-  started. The lapse still costs something, which is the property worth
-  asserting.
-- Reading the solution *during* relearning now shortens stability again rather
-  than holding it. It lapses on top of a lapse, which is what it is.
+  stability flat. It recovers now, from the lapsed value rather than back to
+  where it started. The lapse still costs you something, and that's the part
+  worth asserting.
+- Reading the solution during relearning now shortens stability again instead
+  of holding it. It lapses on top of a lapse, which is what it is.
 
-Two pieces of product copy became false the moment the model changed, and both
-were fixed here rather than left for later — they were promises the scheduler
-no longer keeps:
+Two bits of product copy stopped being true the moment the model changed. I
+fixed both here rather than leaving them, because they were promises the
+scheduler no longer keeps.
 
-- The rate bar advertised **"easy multiplies the new interval by 1.3"**, with a
-  `×1.3` badge on the button. That was literally what SM-2 did. FSRS has no
-  such multiplier: "felt easy" grades the review Easy instead of Good, and how
-  far that stretches the interval depends on the concept's own stability and
-  difficulty. The copy now states the direction — "easy stretches the next
-  interval further than a plain pass" — and leaves the arithmetic to the
-  outcome line, which reports the actual before → after.
+- The rate bar said **"easy multiplies the new interval by 1.3"** and put a
+  `×1.3` badge on the button. That's exactly what SM-2 did. FSRS has no
+  multiplier at all. "Felt easy" grades the review Easy instead of Good, and
+  how far that stretches the interval depends on the concept's own stability
+  and difficulty, so no fixed number is honest. The copy now says which
+  direction it goes, "easy stretches the next interval further than a plain
+  pass", and leaves the arithmetic to the outcome line, which reports the real
+  before and after.
 - The give-up affordance promised **"stability ×0.4 (min 0.5d) · difficulty
-  +0.15"**. Also literally SM-2's flat rule. FSRS scales the lapse by how
-  established the memory was, so a concept held for a year lands far softer
-  than one held for a week. It now reads "stability shortens in proportion to
-  how established it was — never to zero · difficulty rises".
+  +0.15"**. Also SM-2's flat rule, word for word. FSRS scales a lapse by how
+  established the memory was, so a concept you've held for a year lands much
+  softer than one you've held for a week. It reads "stability shortens in
+  proportion to how established it was, never to zero, difficulty rises" now.
 
-The specs themselves moved onto properties, the same move the unit suite made.
-A new `stabilityShift(page)` helper in `e2e/helpers.ts` reads the rendered
-`stability Xd → Yd` transition back out of the outcome line, and the specs
-assert its *direction*: a clean pass grows it, a lapse shortens it without
-reaching zero. Pinning the pair would make every spec a change-detector that
-needs re-blessing whenever the weights move, and the weights are exactly what
-the oracle test already checks against a reference implementation. The
-export spec now reads `SCHEMA_VERSION` from the source instead of pinning `2`,
-so the next bump cannot silently pass.
+The specs moved onto properties, same move the unit suite already made. There's
+a new `stabilityShift(page)` helper in `e2e/helpers.ts` that reads the rendered
+`stability Xd → Yd` back out of the outcome line, and the specs assert which
+way it moved. A clean pass grows it. A lapse shortens it without hitting zero.
+Pinning the actual numbers would turn every spec into a change-detector that
+needs re-blessing whenever the weights move, and the weights are the one thing
+the oracle test already checks against a reference implementation. The export
+spec reads `SCHEMA_VERSION` from the source now instead of pinning `2`, so the
+next bump can't slip through.
 
-Verified by mutation, chromium only:
+Two mutations, chromium only.
 
 | mutation | caught by |
 |---|---|
 | `gradeOf` returns Good for a failed first attempt | 2 specs |
 | the FSRS `Again` branch holds stability instead of shortening it | 6 specs |
 
-**81/81 across chromium, firefox and webkit.** The three specs `main` added in
-session 8's follow-up seed a `v: 2` snapshot with a 0–1 difficulty and no
-`lastReview`, and they pass on the merged tree — so the browser suite now
-drives the v2 → v3 migration end to end, which closes the last deferred item
-below.
+**81/81 across chromium, firefox and webkit.** One nice accident. The three
+specs `main` added in session 8's follow-up seed a `v: 2` snapshot with an old
+0 to 1 difficulty and no `lastReview`, and they pass on the merged tree, so the
+browser suite drives the v2 to v3 migration end to end without anyone building
+it. That closes the last deferred item below.
 
 ## Deferred (session 9)
 
@@ -940,3 +943,127 @@ below.
 - ~~**No e2e for the upgrade path.**~~ Closed incidentally: `e2e/helpers.ts`
   seeds a `v: 2` snapshot, so every spec that seeds a due review also drives
   `load()`'s v2 → v3 migration in a real browser.
+
+# Session 10 — the double-grade guard (`fix/multi-tab-double-grade`, 2026-08-02)
+
+Two tabs, same item. You solve it in one, switch to the other where your answer
+is still sitting in the buffer, hit run, and it grades a second time. One
+recall, two lines in the log.
+
+Session 8 found this and parked it, guessing it would need real leader election
+between tabs. It doesn't.
+
+## What changed
+
+**The guard** (`src/state/store.ts`)
+
+`reps` and `vNext` both go up exactly once per graded review, so the pair
+already identifies a version of the item that's only allowed to be graded once.
+`enterItem` grabs that pair on the way in, and `revisionSuperseded` checks it
+again at commit. A grade that shows up for a version that has already moved on
+gets turned away.
+
+I looked at using a lease and dropped the idea. You'd have to take the lease
+before the learner starts typing and release it on a tab that might just get
+closed, and all of that machinery would be protecting a counter we already had.
+
+Turning a grade away isn't the same as throwing it out. `declineSupersededGrade`
+takes the state that won, since that tab really did grade a real attempt. It
+ends the session and says "already completed in another tab". The duplicate log
+line goes. The review stays.
+
+**Saving merges now** (`store.persist`)
+
+I only found this one because the guard wouldn't fire on the intro path.
+Session 8 made the snapshot mergeable and reconciled it on the `storage` event
+and on foreground, but every save in between still went out wholesale. That
+meant our own save could wipe the other tab's review a moment before the guard
+went looking for it. Both of those hooks are notifications, and notifications
+get missed. A frozen tab will miss one. So will a bfcache restore, or two writes
+landing closer together than the event loop.
+
+`persist` folds disk in first now. The same hole was open in production, and
+closing it is what makes disk reliable enough to read the token off.
+
+Drafts stay out of that merge on purpose. `mergeSnapshots` unions the draft
+keys, and a union can't say "this one was deleted". So folding disk back in on
+every save brings back exactly the drafts session 7 clears on completion. Your
+finished answer lands back in the buffer and gets handed to you again next time
+the variant comes round, which is the bug that started all of this. Three
+existing tests caught me when I tried it.
+
+**`fsrsStateOf` gives up instead of throwing**
+
+A record with difficulty still on the old 0 to 1 scale got as far as `nextState`
+and blew up. The rejection check now matches exactly what `nextState` throws on,
+so anything corrupt, hand-edited or half-migrated just reads as "never
+reviewed". Losing one concept's history is annoying. Losing the session you're
+in the middle of is worse.
+
+## Tests
+
+9 new, 574 up to 583. I checked three mutations. Break `revisionSuperseded` and
+4 tests fail. Read the entry token from memory instead of disk and 1 fails. Put
+`persist` back to a wholesale write and 2 fail.
+
+That middle one was a real bug I wrote, not a hypothetical. My first version
+read the token off `this.state` and compared it against disk, which meant any
+write another tab had made *before* this session started looked like a
+supersede. A false positive there quietly stops recording reviews, which is
+worse than the duplicate I was trying to prevent.
+
+## What Copilot caught on PR #6
+
+Copilot left two comments on the FSRS pull request. Both were worth acting on. I
+reproduced each one before changing anything.
+
+**`pruneLog` could hand back more records than the limit.** The per-concept
+floor was an absolute veto, so if the floor ended up protecting more records
+than the limit allowed, the drop loop ran out of records it was permitted to
+drop and returned the log untouched. I reproduced it with 30 concepts of 4
+records each. `pruneLog(records, 50, 20)` gave back all 120 and dropped nothing.
+`appendReview` then goes and writes a log it has already been told won't fit. It
+doesn't loop, but the write fails, and every append after it fails the same way.
+
+So the floor is a preference now rather than a rule. Every record gets a tier,
+either unprotected, inside the floor, or the concept's own most recent review.
+Tier sorts first, ahead of provenance and age. The limit always gets met, and
+the floor gives way in a sensible order instead of all at once. The thinking is
+that if the log won't fit, the write fails and the learner loses the review they
+just did. Keeping a rarely-reviewed concept's history is worth a lot, but it
+isn't worth that.
+
+This can't actually happen in the app. We have 23 concepts, so the floor tops
+out at 460 protected records against a limit of 20,000, and you'd need a
+thousand-concept catalog to hit it. But `limit` is a parameter on an exported
+function, so anyone can reach it, and the docstring already promised the log
+would come back under the limit.
+
+The same comment caught a code comment of mine that said the opposite of the
+code it sat above. It read "worst value last in this list, so pop from the end",
+sitting over a sort that put the worst first and a loop that read front to back.
+The code was fine. The comment had been wrong since I wrote it.
+
+**`import.meta.dirname` in `fsrs-bundle.test.ts`.** Copilot said it "is not a
+standard Node ESM feature and can be undefined in many Node/Vitest
+environments". That isn't right. It's been standard since Node 20.11, CI runs
+22, and the test passes. But we don't pin `engines` anywhere, so someone on 20.9
+would get `undefined` and a crash at import time with nothing useful to go on.
+`fileURLToPath(new URL("..", import.meta.url))` is one line and takes the Node
+version out of the picture. Pinning `engines` properly is a separate job.
+
+Three more mutations. Put the veto back and 3 of the new tests fail. Let
+provenance sort ahead of tier and the existing rarely-reviewed-concept test
+fails. Leave the trailing slash on `SRC` and the bundle test fails with
+`ngine/fsrs-oracle.test.ts`.
+
+## Deferred (session 10)
+
+- **Still no e2e for any of this.** Playwright can run two contexts against one
+  origin and would exercise the real `storage` event. For now the store tests
+  are all we have.
+- **Our save can still flatten another tab's drafts.** Same behaviour as
+  before, except now it's commented rather than accidental. Fixing it properly
+  means per-key deletion tombstones.
+- **No `engines` in `package.json`.** CI says Node 22 and nothing else says
+  anything. Worth pinning on its own rather than working around it per test.

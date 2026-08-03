@@ -191,6 +191,16 @@ interface ItemSession {
   assistAtPass: AssistanceLevel;
   /** the due date this review was measured against, captured on entry */
   prevDueAt: number | null;
+  /**
+   * The concept revision this session is grading, captured on entry.
+   *
+   * `reps` and `vNext` both advance exactly once per graded review, so together
+   * they name a revision that can legitimately be graded once. Another tab
+   * holding the same item open and grading it first moves them; this session is
+   * then measuring a revision that no longer exists, and committing would write
+   * a second log line for one act of recall. See `revisionSuperseded`.
+   */
+  revision: { conceptId: string; reps: number; vNext: number } | null;
 }
 
 const emptySession = (): ItemSession => ({
@@ -199,6 +209,7 @@ const emptySession = (): ItemSession => ({
   firstResult: null,
   assistAtPass: "none",
   prevDueAt: null,
+  revision: null,
 });
 
 /**
@@ -296,12 +307,45 @@ export class Store {
       drafts: this.drafts,
     };
   }
+  /**
+   * This tab's state folded over whatever is on disk right now.
+   *
+   * Session 8 made the snapshot mergeable and reconciled it on the `storage`
+   * event and on foreground. Both of those are notifications, and
+   * notifications get missed. A frozen tab will miss one. So will a bfcache
+   * restore, or two writes landing closer together than the event loop. Every
+   * save in between still went out wholesale until now, so the merge was a
+   * repair rather than a guarantee.
+   *
+   * Merging at the point of writing makes it a guarantee. A save can't move
+   * progress backwards any more, even if this tab never hears about the other
+   * one. It also makes disk reliable enough to read as the revision token in
+   * `revisionSuperseded`, which is how I found this. The intro guard couldn't
+   * see the other tab's review because our own save had already flattened it.
+   *
+   * Only `mem` and `streak` come from the merge. Drafts stay as this tab's own
+   * map on purpose. `mergeSnapshots` unions draft keys and a union can't say
+   * "this one was deleted", so folding disk back in on every save brings back
+   * exactly the drafts the review-integrity fix clears when an item is
+   * completed. The finished answer lands back in the buffer and gets handed
+   * over again on the next rotation, which is the bug session 7 existed to fix.
+   * Another tab's drafts still arrive through `reconcile`, which is the path
+   * that has the context to adopt them.
+   */
+  private mergedSnapshot(): persistence.Snapshot {
+    const mine = this.snapshot();
+    const onDisk = persistence.load();
+    if (!onDisk) return mine;
+    const merged = persistence.mergeSnapshots(mine, onDisk);
+    return { ...merged, drafts: mine.drafts };
+  }
+
   private persist() {
     if (this.state.storage !== "local") return;
     // a full save supersedes any debounced draft save still pending
     clearTimeout(this.draftTimer);
     this.draftTimer = undefined;
-    const savedAt = persistence.save(this.snapshot());
+    const savedAt = persistence.save(this.mergedSnapshot());
     // set() emits right after this, so folding savedAt in here is enough to
     // keep the footer's timestamp live without a second render.
     if (savedAt !== null) {
@@ -641,12 +685,16 @@ export class Store {
     // store state, not URL state, so a mid-review refresh lands on home with
     // the remaining queue intact. Browse challenges keep their concept's URL.
     if (mode === "review") this.syncUrl(HOME, "push");
+    // Read through liveMem, not this.state: the revision token is compared
+    // against disk at commit, so it has to be captured from disk too.
+    const entryMem = this.liveMem(id) ?? memOf(this.state.mem, id);
     this.session = {
       startedAt: Date.now(),
       attempts: 0,
       firstResult: null,
       assistAtPass: "none",
       prevDueAt: memOf(this.state.mem, id).dueAt,
+      revision: { conceptId: id, reps: entryMem.reps, vNext: entryMem.vNext },
     };
     trackEvent("challenge_start", { concept: id, track: c?.track, mode, kind: item?.kind });
     if (mode === "review") trackEvent("review_return", { concept: id, track: c?.track });
@@ -941,6 +989,7 @@ export class Store {
       this.set({ emailPromptOpen: true }, false);
     }
     if (this.state.mode === "intro") {
+      if (this.revisionSuperseded(c.id)) return this.declineSupersededGrade(c.id);
       const { mem, outcome } = applyIntro(memOf(this.state.mem, c.id), this.now());
       this.commitMem(c.id, mem, outcome);
     } else if (this.state.mode === "practice") {
@@ -971,6 +1020,7 @@ export class Store {
     this.session.firstResult !== "pass" || this.session.assistAtPass !== "none";
 
   private finishReview(c: Concept, opts: { easy: boolean; rating: "easy" | "hard" | null }) {
+    if (this.revisionSuperseded(c.id)) return this.declineSupersededGrade(c.id);
     const ses = this.session;
     const now = this.now();
     const sig = {
@@ -991,6 +1041,7 @@ export class Store {
     if (s.mode !== "review" || s.sessionDone) return;
     const c = this.concept();
     if (!c) return;
+    if (this.revisionSuperseded(c.id)) return this.declineSupersededGrade(c.id);
     const it = this.item();
     const now = this.now();
     const assistance = it ? assistanceOf(it.hints, s.hintTier) : "none";
@@ -1077,6 +1128,66 @@ export class Store {
     const it = this.item();
     if (!it) return;
     delete this.drafts[draftKey(it)];
+  }
+
+  /**
+   * True when another tab already graded the revision this session is holding.
+   *
+   * The last multi-tab hole, carried over from session 8, which parked it as
+   * needing real leader election. It doesn't. A lease would have to be taken
+   * before the learner starts typing and released on a tab that might just get
+   * closed, and all of that machinery would be protecting a counter we already
+   * have. `reps` and `vNext` go up exactly once per graded review, so the
+   * revision captured on entry works as an optimistic-concurrency token. Check
+   * it at commit and a stale grade identifies itself.
+   *
+   * We re-read disk instead of trusting `this.state` because the `storage`
+   * event that would have reconciled the other tab's write fires whenever the
+   * browser gets round to it, and the commit path can't wait for that.
+   */
+  private revisionSuperseded(id: string): boolean {
+    const started = this.session.revision;
+    if (!started || started.conceptId !== id) return false;
+    const current = this.liveMem(id);
+    if (!current) return false;
+    return current.reps > started.reps || current.vNext > started.vNext;
+  }
+
+  /**
+   * This concept's memory as it stands on disk, falling back to ours.
+   *
+   * Both ends of the revision check have to read the same source or the
+   * comparison means nothing. Reading disk at commit but memory at entry means
+   * any write another tab made *before* this session started looks like a
+   * supersede. That false positive quietly stops recording reviews, which is
+   * worse than the duplicate it was meant to prevent. The "lets a genuine
+   * second review through" case caught it.
+   */
+  private liveMem(id: string): MemoryState | undefined {
+    const onDisk = this.state.storage === "local" ? persistence.load()?.mem[id] : undefined;
+    return onDisk ?? this.state.mem[id];
+  }
+
+  /**
+   * Fold in the other tab's result and tell the learner, instead of writing a
+   * second review for one act of recall.
+   *
+   * Nothing is lost: the grade that landed first is a real grading of a real
+   * attempt, and this tab adopts it. What is refused is only the duplicate log
+   * line and the second scheduler advance.
+   */
+  private declineSupersededGrade(id: string): void {
+    const winner = this.liveMem(id);
+    this.dropCompletedDraft();
+    this.set({
+      mem: winner ? { ...this.state.mem, [id]: winner } : this.state.mem,
+      outcome: {
+        kind: "superseded",
+        detail: "already completed in another tab · this one wasn't counted twice",
+      },
+      sessionDone: true,
+    });
+    trackEvent("review_superseded", { concept: id });
   }
 
   private commitMem(id: string, m: MemoryState, outcome: Outcome) {

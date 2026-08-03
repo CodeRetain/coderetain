@@ -11,6 +11,7 @@ const TITLE: Record<Outcome["kind"], string> = {
   corrective: "Back on schedule.",
   relearn: "Still relearning.",
   lapsed: "Lapsed.",
+  superseded: "Already done.",
 };
 
 // The result of a committed attempt. Lapsed/still-relearning are red + a ghost

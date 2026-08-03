@@ -26,10 +26,10 @@ import {
 const CONCEPT = "closures";
 const GIVE_UP = "Mark lapsed — reschedule";
 const DAY = 86_400_000;
-/** What `seedReviewDue` writes (a v2 snapshot, difficulty 0.3 on the old 0–1
- * scale) becomes after the v3 migration rescales it linearly onto FSRS's 1–10.
- * Seeding a v2 snapshot is deliberate: it means every spec here also drives
- * the upgrade path a returning learner will take. */
+/** `seedReviewDue` writes a v2 snapshot with difficulty 0.3 on the old 0 to 1
+ * scale, and the v3 migration rescales that linearly onto FSRS's 1 to 10. We
+ * seed v2 on purpose, so every spec in here also drives the upgrade path a
+ * returning learner will take. */
 const SEED_DIFFICULTY = 1 + 0.3 * 9;
 
 const giveUpButton = (page: Page) => page.getByRole("button", { name: GIVE_UP });
@@ -58,9 +58,9 @@ test("give up is offered only after a failed attempt, and writes a lapse", async
   await expect(detail).toContainText("shortened, not reset");
   await expect(detail).toContainText("pass it once to rejoin the schedule");
 
-  // shortened rather than reset — the promise the copy just made. SM-2 did
-  // this with a flat ×0.4; FSRS scales it by how established the memory was,
-  // so the spec asserts the direction the product guarantees, not the factor.
+  // shortened rather than reset, which is what the copy just promised. SM-2
+  // did this with a flat ×0.4. FSRS scales it by how established the memory
+  // was, so assert the direction the product guarantees, not the factor.
   const lapse = await stabilityShift(page);
   expect(lapse.after).toBeLessThan(lapse.before);
   expect(lapse.after).toBeGreaterThan(0);
@@ -122,13 +122,12 @@ test("a corrective completion the day after a lapse puts the concept back on sch
   await expect(detail).toContainText(/stability [\d.]+d/);
   await expect(detail).toContainText("next due");
 
-  // The relearning flag is cleared and the lapse is still on the record. What
-  // the stability does here changed with FSRS and the change is deliberate:
-  // SM-2 held the shortened value flat, treating the corrective pass as proof
-  // of nothing. FSRS credits it as the successful review it was, so stability
-  // recovers — but from the lapsed value, not back to where it was before the
-  // give-up. The lapse still cost something, which is the property that
-  // matters.
+  // The relearning flag clears and the lapse stays on the record. What the
+  // stability does here changed with FSRS, on purpose. SM-2 held the shortened
+  // value flat, treating the corrective pass as proof of nothing. FSRS credits
+  // it as the real review it was, so stability recovers, but from the lapsed
+  // value rather than back to where it was before the give-up. The lapse still
+  // cost you something, and that's the part worth asserting.
   const mem = await storedMemory(page, CONCEPT);
   expect(mem.relearn).toBe(false);
   expect(mem.lapses).toBe(1);
@@ -158,10 +157,10 @@ test("reading the solution during relearning does not clear the relearning flag"
     "solution revealed — still relearning",
   );
 
-  // Reading the answer is graded Again, so it lapses again on top of the lapse
-  // that put it here: stability shortens further rather than holding at the
-  // seeded 1.6d the way SM-2's flat relearning branch did. The flag surviving
-  // is the assertion this test exists for; the stability is the corroboration.
+  // Reading the answer grades Again, so it lapses on top of the lapse that put
+  // it here. Stability shortens further instead of holding at the seeded 1.6d
+  // the way SM-2's flat relearning branch did. The flag surviving is what this
+  // test is really for. The stability just backs it up.
   const mem = await storedMemory(page, CONCEPT);
   expect(mem.relearn).toBe(true);
   expect(mem.stability).toBeLessThan(1.6);

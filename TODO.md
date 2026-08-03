@@ -68,9 +68,19 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       undone, and the snapshot merges under rules that only move progress
       forward, reconciled on the storage event and on foreground. 26 new
       tests, 12 of which fail against mutated fixes. See
-      docs/REVIEW-FIXES-LOG.md session 8. Still open: two tabs can both grade
-      the same item, and per-field stability/difficulty reconciliation needs
-      a schema stamp that belongs with the FSRS migration
+      docs/REVIEW-FIXES-LOG.md session 8
+- [x] two tabs can both grade the same item — `reps` and `vNext` advance once
+      per graded review, so the pair is an optimistic-concurrency token
+      captured on entry and re-checked at commit; the loser adopts the winning
+      state rather than discarding it. Found alongside it: `persist` wrote the
+      snapshot wholesale, so this tab's own save could flatten another tab's
+      review between storage events. It now merges — drafts excluded, since a
+      union can't express a deletion and folding them back resurrects the very
+      drafts session 7 drops. See session 10
+- [x] per-field stability/difficulty reconciliation needs a schema stamp —
+      `updatedAt`, landed with FSRS in session 9. Merges still take a whole
+      record, deliberately: under FSRS stability and difficulty are derived
+      from each other, so a field-wise merge yields a state neither tab held
 - [x] e2e specs for both review-integrity regressions (stale-run navigation,
       completed-draft rotation) and for multi-tab coordination — 5 specs × 3
       engines, 66 → 81 browser tests. Four of the five fail against the code
