@@ -39,6 +39,10 @@ console.log('typeof NaN  ->', typeof NaN);`,
       { pitfall: "Guard order is load-bearing", paras: [
         "Rule out `null` first — it impersonates an object. Run `Array.isArray` before any generic object check — arrays pass those too. Then `typeof` for the primitive arms. A wrong order type-checks in your head and takes the wrong branch in production.",
       ] },
+      { deepdive: "Where the checker stops believing", paras: [
+        "Narrowing is flow analysis along one function's straight-line paths, and it survives only what the checker can follow. Assign to the variable and it re-narrows to what you assigned. Capture a mutable variable in a callback and the guard's narrow is gone — the callback may run long after the check, so the checker refuses to carry a `let`'s guarantee across that boundary.",
+        "`const` gets better treatment: nothing can reassign it behind the checker's back, so its narrowing holds even inside closures created after the guard. That is the idiom for a stubborn case — copy into a local `const` first, and the checker trusts for the copy what it cannot for the mutable original.",
+      ] },
       "For every union, fix the guard order before writing branches, and remember what the reveal showed: the two liars in `typeof`'s answers are exactly where unions go wrong.",
     ]),
     example: `console.log('typeof null ->', typeof null);
@@ -276,6 +280,10 @@ console.log('the total    ->', Math.PI * shape.radius * shape.radius);`,
       "No throw at the read — just `undefined` sliding into the arithmetic and surfacing later as `NaN` in a total nobody can trace back. That is the leak the discriminant check exists to plug, and it survives compilation because the check is ordinary runtime code.",
       { pitfall: "Presence is not identity", paras: [
         "`if (shape.radius)` sniffs a payload field instead of reading `kind` — it mistakes presence for identity, it is fooled by stray extra properties, and it fails outright on a legitimate `radius: 0`, which is falsy. The discriminant is the identity; branch on it and let the fields follow.",
+      ] },
+      { deepdive: "Why your handmade variant won't narrow", paras: [
+        "Build a variant first and annotate later — `const made = { kind: 'square', size: 4 }` and then `const s: Shape = made` — and the assignment fails: `made.kind` inferred as `string`, not `'square'`, because mutable properties widen to keep reassignment legal, and a `string` cannot prove which variant this is. The same literal written directly into an annotated position works fine; contextual typing keeps it narrow.",
+        "For the build-first path, `as const` is the tool: it freezes every property to its literal type and the object slots into the union like a factory-made variant. That is most of what `as const` is for — manufacturing values whose types are as specific as their contents.",
       ] },
     ]),
     example: `const shapes = [
@@ -603,6 +611,10 @@ function loud(status) {
 }
 try { loud('refunded'); } catch (e) { console.log('throwing default ->', e.message); }` },
       "A switch that just ends hands `undefined` onward to fail somewhere far away — or worse, to render. The throwing default converts that silent leak into a loud, named failure at the exact line the model outgrew. End every switch over a closed set with one; adding a variant should break tests, not dashboards.",
+      { deepdive: "`never` is doing quiet work everywhere", paras: [
+        "`never` is the bottom type: assignable to everything, receiving nothing. Unions silently drop it — `string | never` is just `string` — and that is the algebra exhaustiveness runs on: each `case` subtracts a variant, and the `default` holds whatever the subtraction left. Cover everything and the leftover is the empty union: `never`.",
+        "It also steers control flow: a call typed to return `never` — a throw helper, `process.exit` — tells the checker the path does not continue, so code after it is unreachable and narrowing settles accordingly. `assertNever` is both uses at once: a parameter no real value can satisfy, on a path that must not return.",
+      ] },
     ]),
     example: `function labelLoose(state) {
   switch (state) {
@@ -929,6 +941,13 @@ console.log('own property?    ->', Object.hasOwn(s, 'move'));
 console.log('typeof s.move    ->', typeof s.move);`,
         expected: ["'move' in s      -> true", 'own property?    -> false', 'typeof s.move    -> function'] },
       "Members living on the prototype count in full — `in` and `typeof` see them; `Object.hasOwn` deliberately does not. What a value can do is decided by what it has, never by what its constructor is called. At every boundary where data arrives untyped, write down the members you need and the `typeof` each one must answer, check exactly those, and stop. A constructor-name check is a nominal habit that structural code should not have.",
+      { pitfall: "Every same-shaped stranger walks right in", paras: [
+        "Structural acceptance cuts both ways: a user id and a post id that are both `string` interchange freely, and any `{ x, y }` — a vector, a mouse position — satisfies `Point`. The checker cannot enforce a distinction the members do not express. When identity matters, add a member that expresses it: a `private` field makes a class nominal in practice, and a brand does the same for primitives.",
+      ], code: `type UserId = string & { readonly __brand: 'user' };
+type PostId = string & { readonly __brand: 'post' };
+declare const uid: UserId;
+const pid: PostId = uid;
+// ⛔ Type 'UserId' is not assignable to type 'PostId'` },
     ]),
     example: `function area(rect) { return rect.width * rect.height; }
 
@@ -1165,6 +1184,10 @@ console.log('trusted   ->', url, '(no error -- yet)');` },
       "Same typo'd payload, two fates: the validated boundary fails immediately and says why; the trusted read hands `'host:undefined'` onward to fail later, deeper, and nameless.",
       { pitfall: "The annotation is not the boundary", paras: [
         "Validate where data enters — network, storage, user input — and trust everything after. If bad input can reach code that assumes a shape, you wrote `any`, whatever the annotation said.",
+      ] },
+      { deepdive: "Top of the lattice, and the one type that cheats", paras: [
+        "`unknown` is the top type: every value is assignable to it, and it is assignable only to itself and `any`. That is the honest direction — accepting anything commits you to proving something before use. `any` cheats both directions at once, assignable to and from everything, which is why a single `any` laundered through a helper can switch checking off far from where it entered.",
+        "The compiler has flags for the worst entry points: `useUnknownInCatchVariables` types `catch (e)` as `unknown` — anything can be thrown in JS, not just `Error` — and `noImplicitAny` stops the quiet leaks. `JSON.parse` stays `any` for history's sake; wrap it once in a helper that returns `unknown` and the lie is contained at one line.",
       ] },
     ]),
     example: `const good = JSON.parse('{"user":{"name":"Ada"}}');

@@ -317,6 +317,10 @@ console.log('sum:', sum);` },
 
 [].reduce((a, b) => a + b);
 // → TypeError: Reduce of empty array with no initial value` },
+      { deepdive: "The loop underneath reads `length` once", paras: [
+        "All three methods snapshot `length` before the first callback, so elements you push during iteration are never visited — `arr.forEach((v) => arr.push(v))` terminates instead of running forever. And each index gets a has-property check before the callback runs, so a hole in a sparse array is skipped entirely, not handed to you as `undefined`.",
+        "`map` keeps those holes in its output: where the callback never ran, nothing was produced, so the new array has the same missing keys. `[1, , 3].map((x) => x * 2)` is `[2, , 6]` — length 3, one key short of it.",
+      ] },
       "One sharper edge: callbacks receive `(value, index, array)` — all three arguments, whether you wanted them or not. Predict this one, then reveal:",
       { code: `console.log(['10', '10', '10'].map(parseInt));`,
         expected: ['[10, NaN, 2]'] },
@@ -502,6 +506,10 @@ Promise.resolve()
   .then(() => console.log('microtask 3 - still before the timer'));` },
       { pitfall: "async in the wrong seat", paras: [
         "Calling an async function without `await` hands you a pending promise — `config.retries` on a promise is `undefined`, no error thrown. And `forEach(async ...)` fires every callback and returns immediately; nothing collects those promises, so the caller proceeds with whatever state existed synchronously. Collect with `Promise.all(arr.map(async ...))`, or go sequential with `for...of` and `await`.",
+      ] },
+      { deepdive: "What `await` compiles into", paras: [
+        "An `async` function is one function cut into pieces at every `await`. Each piece after an `await` is registered as a reaction on the awaited promise — the same machinery as `.then` — which is why resumption queues as a microtask even when the value is already known: `await null` first wraps the value in a resolved promise, then schedules the rest of the body on it.",
+        "Awaiting a native promise reuses it directly, so `await p` resumes one microtask after `p` settles. Awaiting a hand-rolled thenable goes through the wrap instead, and the resumption lands a tick later — same-looking code, visibly different ordering.",
       ] },
     ]),
     example: `console.log('A: sync');
@@ -747,6 +755,10 @@ wrapped();                     // → 7   (the arrow restores the dot inside)` }
       ], code: `const greeter = { who: 'crew', greet: () => 'hello, ' + this.who };
 greeter.greet();
 // → TypeError: Cannot read properties of undefined (reading 'who')` },
+      { deepdive: "The dot survives parentheses, not commas", paras: [
+        "`obj.method` evaluates to a reference — the function plus the base it was read off — and a call expression consumes that base as the receiver. Plain parentheses preserve the reference, so `(counter.get)()` still sees the dot. Any other operation collapses it to a bare value first: `(0, counter.get)()` calls with no receiver, which is why that comma shows up in minified code as a deliberate this-stripper.",
+        "Outside strict mode the lost receiver used to be papered over — a plain call boxed `this` to the global object. Module code is strict, so the papering is gone and the `TypeError` surfaces at the call-site where the hand-off bug always was.",
+      ] },
       "For every function that reads `this`, find its call-site and name the receiver. If you cannot — you handed the function away as a bare value — supply one at the hand-off: wrap it in an arrow, or `bind` it once.",
     ]),
     example: `const greeter = {
@@ -1004,6 +1016,13 @@ console.log('null == undefined->', null == undefined);`,
         "The restarts are why the results cascade: `'1' == true` is really `'1' == 1`, then `1 == 1`.",
       ] },
       "Truthiness is a third question, and it is not equality. `if (x)` runs ToBoolean; the falsy set is exactly `false`, `0`, `-0`, `0n`, `NaN`, `''`, `null`, `undefined`. So `'0'` is truthy even though `'0' == false` — the two tests disagree. `+` has its own trap: one string operand makes it concatenation, so `'2' + 1` is `'21'` while `'2' - 1` is `1`.",
+      { pitfall: "An empty array is loosely equal to false", paras: [
+        "The object-vs-primitive restart makes container checks lie: `[] == false` converts `[]` → `''` → `0` and lands `true` — while `[]` itself is truthy, so `if ([])` takes the very branch its `==` test just denied. Ask arrays about their `length`, never their equality.",
+      ], code: `[] == false;  // → true    ('' -> 0, both sides 0)
+if ([]) { }   // runs -- [] is truthy
+[0] == false; // → true    ('0' -> 0)
+[1] == true;  // → true    ('1' -> 1)
+[2] == true;  // → false   ('2' -> 2, and 2 != 1)` },
       "Default to `===`. Allow yourself exactly one loose idiom: `x == null`, the terse null-or-undefined check. And when `NaN` can flow through a comparison, use `Object.is` — or the self-inequality test it formalizes.",
     ]),
     example: `console.log('1 == "1" ->', 1 == '1', '| 1 === "1" ->', 1 === '1');
@@ -1173,6 +1192,10 @@ function hoisted() {}
 notYet();
 // → TypeError: notYet is not a function   (the var exists, holding undefined)
 var notYet = function () {};` },
+      { deepdive: "Why the dead zone exists at all", paras: [
+        "TDZ is the price of making `const` mean anything. If early reads returned `undefined` the way `var` does, a `const` could be observed holding two values across its lifetime — `undefined`, then the real one. Throwing until the initializer runs is the only way one-binding-one-value survives hoisting.",
+        "The engine implements it as a poisoned slot: the binding is allocated at scope entry holding a marker, and every read checks for the marker until the declaration executes. `typeof` performs an ordinary read, which is exactly why it throws inside the zone but stays quiet on names no scope ever registered.",
+      ] },
       "In loops, `var` means one binding for the whole loop, leaking past it; `let` mints a fresh binding per iteration and stays inside. Write `const` by default, `let` when you reassign, `var` never — then every dead-zone throw reads as what it is: a use-before-declaration bug, visible top to bottom.",
     ]),
     example: `console.log('var read early:', early);

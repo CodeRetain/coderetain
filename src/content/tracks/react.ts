@@ -138,6 +138,10 @@ effectFromRender0();`,
       { pitfall: "Deleting the dep silences the linter, not the bug", paras: [
         "The tempting fourth exit — drop `count` from the deps array, or suppress the `exhaustive-deps` warning — changes nothing about the closure: the effect still holds the values of the render that created it, and now nothing will ever replace them. The linter was reporting the staleness, not causing it. Each honest exit changes which values the callback can see; editing the deps array only changes whether anyone warns you.",
       ] },
+      { deepdive: "How an Effect Event stays current", paras: [
+        "It is the latest-ref pattern with a seatbelt. Every commit writes the freshest callback — new closure, new values — into a ref; the wrapper you call is one stable function that reads `ref.current` at fire time. Identity never changes, which is why it is exempt from deps; the read happens late, which is why it always sees the last committed render.",
+        "The seatbelt is the timing rule: the swap happens during commit, so calling an Effect Event while rendering would hand you a callback from an older commit. That is why the rules confine it to effects and handlers — the code that runs after commit.",
+      ] },
       "For every callback that outlives its render, decide which vintage of values it may see. Writing state: updater, keep the deps tight. Reading state: name it in the deps and pay the re-run — or, when the cost you are trying to avoid is tearing the subscription down and rebuilding it, wrap the reader in `useEffectEvent` instead. What you may not do is read the past and call it current.",
     ]),
     example: `// One render of a component, reduced to plain closures.
@@ -445,6 +449,10 @@ console.log('Object.is([1], [1])     ->', Object.is([1], [1]));`,
       { pitfall: "The comparison fails in both directions", paras: [
         "A fresh-reference dep re-runs the effect forever — noisy, at least visible. A *missing* dep is the same comparison failing silently: the effect reads a value React is not watching, nothing re-runs when it changes, and the old closure serves stale reads — the previous lesson's bug, self-inflicted.",
       ] },
+      { deepdive: "Where last render's array lives", paras: [
+        "Each component instance keeps its hooks as a list on React's internal fiber, in call order — slot 1, slot 2, slot 3. An effect's slot stores the previous deps array, and the comparison walks stored against new, index by index. Nothing is keyed by name; position is the only identity a hook has.",
+        "That storage model is the real content of the rules of hooks: a conditional hook call shifts every later hook into the wrong slot, and deps start being compared against a different hook's history. The lint rule about call order and the one about exhaustive deps are guarding the two halves of the same comparison.",
+      ] },
       "The rule: depend on exactly what the effect reads, and make each dep primitive when you can — reach through for `user.id`, not `user`. A reference that must be a dep needs a stable identity (state, a memo), never a fresh literal.",
     ]),
     example: `console.log('primitives:', Object.is('pro', 'pro'), Object.is(42, 42));
@@ -709,6 +717,13 @@ console.log('three updaters    ->', fold([(c) => c + 1, (c) => c + 1, (c) => c +
 console.log('value then updater->', fold([5, (c) => c + 1], 0));`,
         expected: ['three plain sets  -> 1', 'three updaters    -> 3', 'value then updater-> 6'] },
       "A plain value wipes everything before it; an updater receives the previous queue result and builds on it. That is the entire rule — and it is why reading state right after a `set` call still shows the old value: the fold has not run yet.",
+      { pitfall: "Updaters run twice in development", paras: [
+        "An updater must be a pure transform: previous state in, next state out. Strict Mode deliberately runs each one twice in development to surface impurity — an updater that also mutates its argument, bumps an outside counter, or fires a request does that work double. If two runs with the same input would misbehave, the code belongs in a handler or an effect, not in the fold.",
+      ] },
+      { deepdive: "Where a batch begins and ends", paras: [
+        "React 18 batches by scheduling window, not by event type: every update queued in one synchronous run — event handler, timeout callback, promise reaction — folds into one render. An `await` splits the window: the code after it resumes in a new microtask, so updates on either side are two batches and two renders.",
+        "`flushSync` is the deliberate hole: it forces the queued fold to run before the next line, at the cost of a synchronous render per call. It exists for imperative seams like reading layout right after an update — using it to 'fix' reading state after a set call is paying a render to keep the wrong mental model.",
+      ] },
       "Decide per call: next state computed from previous state — updater, always. Genuinely independent value — a plain set is fine. Either way, never read the result synchronously; it does not exist until the next render.",
     ]),
     example: `function fold(queue, state) {
@@ -985,6 +1000,10 @@ setCount(count + 1);         // queued -- and causes the next render` },
       { pitfall: "A ref in the render output is a lying UI", paras: [
         "`<span>{votes.current}</span>` moves the number without moving the render — the screen shows a stale value and catches up only when something unrelated re-renders. No warning fires; the mutation is legal, just unseen. Anything the component *renders* must live in state.",
       ] },
+      { deepdive: "When a DOM ref actually fills in", paras: [
+        "The other job of `useRef` is holding a DOM node, and the filling is scheduled, not magic: React assigns `ref.current` during commit, after the DOM exists — during render it is still `null`, which is exactly why measurement code belongs in an effect. Effects run after commit; render runs before the node is real.",
+        "On unmount, or when the ref moves to a different element, React writes `null` back before detaching the old node. A callback ref makes both moments explicit — called with the node on attach, with `null` on detach; the object form is just that pair of calls writing into `{ current }` for you.",
+      ] },
       "So choose by reader. Rendered by the component: state, no exceptions. Read only by effects, callbacks, or bookkeeping — previous values, timer ids, has-this-run flags: a ref. Recomputed fresh from other values each render: a plain local; it never needed to survive.",
     ]),
     example: `// The three boxes, outside React: a local, a ref, and state.
@@ -1202,6 +1221,10 @@ cleanup();                      // unmount`,
       "Three guarantees follow from that schedule: the old subscription goes out before the new one comes in, a single effect never has two live setups at once, and nothing survives unmount. With several effects in one component, all due cleanups run first, then all the setups, each pass in hook order.",
       { pitfall: "The leak is the default", paras: [
         "`subscribe` without returning the unsubscribe means every re-run stacks one more live subscription and unmount abandons them all. It passes every quick test — one mount, no changes — and surfaces later as double-fired handlers and counts that drift.",
+      ] },
+      { deepdive: "Why development mounts everything twice", paras: [
+        "Strict Mode runs every effect's first cycle twice in development: setup, cleanup, setup again. It is a fire drill for the schedule above — if cleanup truly releases what setup acquired, the double pass is invisible; if it leaks, you see doubled subscriptions at mount instead of months later in production.",
+        "The drill exists because React reserves the right to detach and re-attach live trees — offscreen restoration, fast refresh — which replays the same cycle with state preserved. An effect that only survives one setup per lifetime is exactly the thing being flushed out.",
       ] },
       "The rule: an effect that acquires returns the matching release, built in the same closure. If you find yourself releasing by hand 'at the right moment' instead, you are re-implementing this schedule — and the moment you will miss is unmount.",
     ]),
@@ -1485,6 +1508,10 @@ console.log('Object.is(a, b) ->', Object.is(a, b));`,
         "The failure modes are symmetric. Deps too narrow: a stale value served after an input changed. Deps that are fresh references — an object literal in the deps array — recompute on every render; the memo moved the churn one hook up and bought nothing.",
       ] },
       "And be clear about what `useMemo` is: a performance optimization, not a semantic guarantee. React may discard the cache and run `fn` again with the same deps — it already does this for offscreen trees, and reserves the right to do it for memory reclamation later — so nothing may *depend* on the recompute being skipped. Keep `fn` pure and side-effect free, and your code cannot tell the difference between a cache hit and a recompute; if forgetting the cache would break correctness, `useMemo` was the wrong tool.",
+      { deepdive: "The version of this the compiler writes for you", paras: [
+        "React Compiler does this transform automatically: it analyzes the component body, finds values whose inputs did not change, and reuses them across renders — effectively inserting the memo and its deps at every site worth memoizing. Under the compiler, hand-written `useMemo` stops being a performance chore and shrinks to its semantic uses, like pinning an identity a downstream comparison depends on.",
+        "The contract does not soften: compiled memoization still assumes render-time code is pure, and it is still a cache React may drop. The compiler removes the labor of memoizing, not the rule that correctness may never depend on it.",
+      ] },
       "Memoize when the compute is heavy or when the result's identity feeds another comparison — an effect's deps, a memoized child. And give the memo primitive or stable deps, or you have bought nothing.",
     ]),
     example: `// useMemo's core, outside React: cache one result, keyed by deps.
