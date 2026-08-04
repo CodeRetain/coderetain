@@ -99,8 +99,6 @@ const mini = (o: { fx?: boolean; ref?: boolean; memo?: boolean; un?: boolean }):
 
 const MINI_SE = mini({ fx: true });
 const MINI_SEU = mini({ fx: true, un: true });
-const MINI_SM = mini({ memo: true });
-const MINI_SME = mini({ fx: true, memo: true });
 
 // Test doubles the 'react'-runtime items ship inside the learner's file, as
 // "do not edit" blocks. They exist so the item can assert on something the
@@ -297,6 +295,71 @@ const mountFeed = (bus) => {
     send(patch) {
       props = { ...props, ...patch };
       return r.update(Feed, props);
+    },
+  };
+};`;
+
+// Memoization is half a claim about work skipped and half a claim about a
+// reference held, and the second one is only observable from inside the
+// render that produced it — so both of its items ship a spy the component
+// hands each render's memoized value to, and the suites compare the ones it
+// collected.
+const REPORT_HARNESS = `// Metered derive and an identity spy. Do not edit.
+function makeStats() {
+  const seen = [];
+  let computes = 0;
+  return {
+    summarize(rows) {
+      computes += 1;
+      let total = 0;
+      rows.forEach((n) => { total += n; });
+      return { total: total, count: rows.length };
+    },
+    saw(summary) { seen.push(summary); },
+    computes: () => computes,
+    last: () => seen[seen.length - 1],
+  };
+}
+
+// Mounter. Do not edit.
+const mountReport = (stats) => {
+  let props = { stats, rows: [2, 3, 4], theme: 'light' };
+  const r = render(Report, props);
+  return {
+    r,
+    send(patch) {
+      props = { ...props, ...patch };
+      return r.update(Report, props);
+    },
+  };
+};`;
+
+const SEARCH_HARNESS = `// Sync meter and an identity spy. Do not edit.
+function makeStats() {
+  const seen = [];
+  let syncs = 0;
+  return {
+    sync() { syncs += 1; },
+    saw(list) { seen.push(list); },
+    syncs: () => syncs,
+    last: () => seen[seen.length - 1],
+  };
+}
+
+// Mounter. Do not edit.
+const mountSearch = (stats) => {
+  let props = { stats, items: ['ant', 'bee', 'cat'], query: '', tick: 0 };
+  const r = render(Search, props);
+  const update = () => r.update(Search, props);
+  return {
+    r,
+    send(patch) {
+      props = { ...props, ...patch };
+      return update();
+    },
+    poke() {
+      props = { ...props, tick: props.tick + 1 };
+      return update();
     },
   };
 };`;
@@ -1962,7 +2025,7 @@ function Feed({ bus, topic }) {
         'Treat the cache as an optimization, never a semantic guarantee',
       ],
       difficulty: 'intermediate',
-      runtime: 'worker-js',
+      runtime: 'react',
       tags: ['react', 'useMemo', 'memoization'],
     },
     lessonTitle: 'useMemo caches by deps',
@@ -1987,77 +2050,64 @@ console.log('Object.is(a, b) ->', Object.is(a, b));`,
       ] },
       "Memoize when the compute is heavy or when the result's identity feeds another comparison — an effect's deps, a memoized child. And give the memo primitive or stable deps, or you have bought nothing.",
     ]),
-    example: `// useMemo's core, outside React: cache one result, keyed by deps.
-function memo(fn) {
-  let deps = null, val;
-  return (nextDeps) => {
-    const hit = deps && nextDeps.every((d, i) => Object.is(d, deps[i]));
-    if (!hit) { console.log('recompute'); val = fn.apply(null, nextDeps); deps = nextDeps; }
-    else { console.log('cache hit'); }
-    return val;
-  };
+    example: `// One memo, watched across three renders.
+const seen = [];
+let bump, retune;
+
+function Picker() {
+  const [min, setMin] = React.useState(3);
+  const [tick, setTick] = React.useState(0);
+  bump = () => setTick((t) => t + 1);
+  retune = setMin;
+  const words = React.useMemo(() => {
+    console.log('recompute for min =', min);
+    return 'ant,bee,ox'.split(',').filter((s) => s.length >= min);
+  }, [min]);
+  seen.push(words);
+  console.log('render', tick, '->', words.join('|'));
+  return <p>{words.join('|')}</p>;
 }
-const pick = memo((csv, min) => csv.split(',').filter((s) => s.length >= min));
-const a = pick(['ant,bee,ox', 3]);
-const b = pick(['ant,bee,ox', 3]);
-console.log('same reference:', a === b);
-const c = pick(['ant,bee,ox', 2]);
-console.log('same reference after a dep change:', b === c);`,
+
+const r = render(<Picker />);
+await r.act(() => bump()); // a render that changes nothing the memo reads
+console.log('same reference:', Object.is(seen[0], seen[1]));
+await r.act(() => retune(2));
+console.log('same reference after a dep change:', Object.is(seen[1], seen[2]));`,
     intro: {
-      key: 'r-memo.intro', kind: 'write', kindLabel: 'implement', title: 'Write: memoize the report summary', fileLabel: 'report.js',
+      key: 'r-memo.intro', kind: 'write', kindLabel: 'implement', title: 'Write: memoize the report summary', fileLabel: 'report.jsx',
+      version: 2,
       paras: P([
-        "`Report` derives a summary from `rows` next to a theme toggle. `summarize` is metered: as written it runs on every render, so each theme toggle pays a full pass over the data — and returns a fresh object, so anything watching the summary's identity re-fires with it.",
+        "`Report` derives a summary from `rows` while its parent also hands down a `theme`. `stats.summarize` is metered: as written it runs on every render, so each theme change pays a full pass over the data — and returns a fresh object, so anything watching the summary's identity re-fires with it.",
         "Make `summary` a `useMemo` that recomputes exactly when `rows` changes. The tests meter `summarize` calls and check that the summary keeps its identity across unrelated renders.",
+        "This runs on real React. `stats.saw(summary)` hands each render's summary to the spy so the tests can compare them; leave that line and the harness alone.",
       ]),
-      stub: MINI_SM + `
+      stub: REPORT_HARNESS + `
 
-// Metered derive. Do not edit.
-function summarize(rows, stats) {
-  stats.computes += 1;
-  let total = 0;
-  rows.forEach((n) => { total += n; });
-  return { total: total, count: rows.length };
-}
-
-function makeReport(stats) {
-  return function Report() {
-    const [rows, setRows] = useState([2, 3, 4]);
-    const [theme, setTheme] = useState('light');
-    const summary = summarize(rows, stats); // every render pays the full pass
-    return { label: theme + ' / total ' + summary.total, summary: summary, setRows: setRows, setTheme: setTheme };
-  };
+function Report({ stats, rows, theme }) {
+  const summary = stats.summarize(rows); // every render pays the full pass
+  stats.saw(summary);
+  return <p>{theme + ' / total ' + summary.total}</p>;
 }`,
-      solution: MINI_SM + `
+      solution: REPORT_HARNESS + `
 
-// Metered derive. Do not edit.
-function summarize(rows, stats) {
-  stats.computes += 1;
-  let total = 0;
-  rows.forEach((n) => { total += n; });
-  return { total: total, count: rows.length };
-}
-
-function makeReport(stats) {
-  return function Report() {
-    const [rows, setRows] = useState([2, 3, 4]);
-    const [theme, setTheme] = useState('light');
-    const summary = useMemo(() => summarize(rows, stats), [rows]);
-    return { label: theme + ' / total ' + summary.total, summary: summary, setRows: setRows, setTheme: setTheme };
-  };
+function Report({ stats, rows, theme }) {
+  const summary = React.useMemo(() => stats.summarize(rows), [rows]);
+  stats.saw(summary);
+  return <p>{theme + ' / total ' + summary.total}</p>;
 }`,
       tests: [
-        T('computes once on mount', "const s = { computes: 0 }; const r = render(makeReport(s)); assertEqual(s.computes, 1, 'summarize calls'); assertEqual(r.output().label, 'light / total 9');"),
-        T('theme toggles do not recompute', "const s = { computes: 0 }; const r = render(makeReport(s)); r.act(() => r.output().setTheme('dark')); r.act(() => r.output().setTheme('midnight')); assertEqual(s.computes, 1, 'summarize calls'); assertEqual(r.output().label, 'midnight / total 9');"),
-        T('the summary keeps its identity across theme renders', "const s = { computes: 0 }; const r = render(makeReport(s)); const before = r.output().summary; r.act(() => r.output().setTheme('dark')); assertEqual(r.output().summary === before, true, 'same object back');"),
-        T('changing rows recomputes once', "const s = { computes: 0 }; const r = render(makeReport(s)); r.act(() => r.output().setRows([1, 1, 1, 1])); assertEqual(s.computes, 2, 'summarize calls'); assertEqual(r.output().label, 'light / total 4');"),
-        T('new rows give a new summary object', "const s = { computes: 0 }; const r = render(makeReport(s)); const before = r.output().summary; r.act(() => r.output().setRows([5])); assertEqual(r.output().summary === before, false, 'fresh object');"),
-        T('a bare rerender stays cached', "const s = { computes: 0 }; const r = render(makeReport(s)); r.rerender(); r.rerender(); assertEqual(s.computes, 1, 'summarize calls');"),
+        T('computes once on mount', "const s = makeStats(); const p = mountReport(s); assertEqual(s.computes(), 1, 'summarize calls'); assertEqual(p.r.text(), 'light / total 9');"),
+        T('theme changes do not recompute', "const s = makeStats(); const p = mountReport(s); await p.send({ theme: 'dark' }); await p.send({ theme: 'midnight' }); assertEqual(s.computes(), 1, 'summarize calls'); assertEqual(p.r.text(), 'midnight / total 9');"),
+        T('the summary keeps its identity across theme renders', "const s = makeStats(); const p = mountReport(s); const before = s.last(); await p.send({ theme: 'dark' }); assertEqual(s.last() === before, true, 'same object back');"),
+        T('changing rows recomputes once', "const s = makeStats(); const p = mountReport(s); await p.send({ rows: [1, 1, 1, 1] }); assertEqual(s.computes(), 2, 'summarize calls'); assertEqual(p.r.text(), 'light / total 4');"),
+        T('new rows give a new summary object', "const s = makeStats(); const p = mountReport(s); const before = s.last(); await p.send({ rows: [5] }); assertEqual(s.last() === before, false, 'fresh object');"),
+        T('a bare rerender stays cached', "const s = makeStats(); const p = mountReport(s); await p.send({}); await p.send({}); assertEqual(s.computes(), 1, 'summarize calls');"),
       ],
       hints: [
-        H('Nudge', ["Which state changes actually change the summary, and which merely re-render past it?"]),
-        H('Approach', ["`useMemo(() => summarize(rows, stats), [rows])`: compute during render, cache by deps. Theme renders hit the cache and get the same object back — zero calls, stable identity. A new `rows` array fails `Object.is` and recomputes once."]),
-        H('Solution', ["One line. The deps list is `[rows]` because that is all the derive reads; adding `theme` would recompute on toggles, and `[]` would serve a stale total after `setRows`."],
-          `const summary = useMemo(() => summarize(rows, stats), [rows]);`),
+        H('Nudge', ["Which prop changes actually change the summary, and which merely re-render past it?"]),
+        H('Approach', ["`React.useMemo(() => stats.summarize(rows), [rows])`: compute during render, cache by deps. Theme renders hit the cache and get the same object back — zero calls, stable identity. A new `rows` array fails `Object.is` and recomputes once."]),
+        H('Solution', ["One line. The deps list is `[rows]` because that is all the derive reads; adding `theme` would recompute on every theme change, and `[]` would serve a stale total after new rows arrive."],
+          `const summary = React.useMemo(() => stats.summarize(rows), [rows]);`),
       ],
     },
     variants: [
@@ -2066,29 +2116,32 @@ function makeReport(stats) {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
-          "`big` depends on a primitive; `label` depends on `style`, an object rebuilt every render. A memo logs only when its function actually runs.",
+          "This is real React. `big` depends on a primitive; `label` depends on `style`, an object rebuilt every render. A memo logs only when its function actually runs.",
         ]),
-        code: MINI_SM + `
+        version: 2,
+        code: `let bumpN, swapTheme;
 
 function Board() {
-  const [n, setN] = useState(2);
-  const [theme, setTheme] = useState('light');
-  const big = useMemo(() => {
+  const [n, setN] = React.useState(2);
+  const [theme, setTheme] = React.useState('light');
+  bumpN = setN;
+  swapTheme = setTheme;
+  const big = React.useMemo(() => {
     console.log('computing big for n =', n);
     return n * 10;
   }, [n]);
   const style = { theme: theme };
-  const label = useMemo(() => {
+  const label = React.useMemo(() => {
     console.log('computing label');
     return 'board-' + style.theme;
   }, [style]);
   console.log('render:', big, label);
-  return { setN: setN, setTheme: setTheme };
+  return <p>{label}</p>;
 }
 
-const r = render(Board);
-r.act(() => r.output().setTheme('dark'));
-r.act(() => r.output().setN(3));`,
+const r = render(<Board />);
+await r.act(() => swapTheme('dark'));
+await r.act(() => bumpN(3));`,
         expected: ['computing big for n = 2', 'computing label', 'render: 20 board-light', 'computing label', 'render: 20 board-dark', 'computing big for n = 3', 'computing label', 'render: 30 board-dark'],
         tests: [],
         hints: [
@@ -2106,59 +2159,53 @@ render: 30 board-dark`),
         ],
       },
       {
-        key: 'r-memo.v2', kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: the stable pipeline', fileLabel: 'search.js',
+        key: 'r-memo.v2', kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: the stable pipeline', fileLabel: 'search.jsx',
+        version: 2,
         paras: P([
-          "`Search` filters `items` by `query`, and an effect syncs the visible list downstream. Both deps arguments are blanked to `null` — no array at all — so the filter re-runs and the sync re-fires on every render, including unrelated `poke`s.",
+          "`Search` filters `items` by `query`, and an effect syncs the visible list downstream. Both deps arguments are blanked to `null` — no array at all — so the filter re-runs and the sync re-fires on every render, including the unrelated `poke`s that only move `tick`.",
           "Blank (1): recompute the list exactly when its inputs change. Blank (2): re-sync only when the visible list really changes — which works only because (1) keeps the list's identity stable.",
+          "This runs on real React. `stats.saw(visible)` hands each render's list to a spy so the tests can compare identities; leave it and the harness alone.",
         ]),
-        stub: MINI_SME + `
+        stub: SEARCH_HARNESS + `
 
-function makeSearch(stats) {
-  return function Search() {
-    const [items, setItems] = useState(['ant', 'bee', 'cat']);
-    const [query, setQuery] = useState('');
-    const [tick, setTick] = useState(0);
-    const visible = useMemo(() => {
-      return items.filter((w) => w.indexOf(query) !== -1);
-    }, null /* (1) recompute exactly when the inputs change */);
-    useEffect(() => {
-      stats.syncs += 1;
-    }, null /* (2) re-sync only when the visible list changes */);
-    return { visible: visible, setItems: setItems, setQuery: setQuery, poke: () => setTick(tick + 1) };
-  };
+function Search({ stats, items, query, tick }) {
+  const visible = React.useMemo(() => {
+    return items.filter((w) => w.indexOf(query) !== -1);
+  }, null /* (1) recompute exactly when the inputs change */);
+  React.useEffect(() => {
+    stats.sync();
+  }, null /* (2) re-sync only when the visible list changes */);
+  stats.saw(visible);
+  return <p>{tick + ': ' + visible.join(',')}</p>;
 }`,
-        solution: MINI_SME + `
+        solution: SEARCH_HARNESS + `
 
-function makeSearch(stats) {
-  return function Search() {
-    const [items, setItems] = useState(['ant', 'bee', 'cat']);
-    const [query, setQuery] = useState('');
-    const [tick, setTick] = useState(0);
-    const visible = useMemo(() => {
-      return items.filter((w) => w.indexOf(query) !== -1);
-    }, [items, query]);
-    useEffect(() => {
-      stats.syncs += 1;
-    }, [visible]);
-    return { visible: visible, setItems: setItems, setQuery: setQuery, poke: () => setTick(tick + 1) };
-  };
+function Search({ stats, items, query, tick }) {
+  const visible = React.useMemo(() => {
+    return items.filter((w) => w.indexOf(query) !== -1);
+  }, [items, query]);
+  React.useEffect(() => {
+    stats.sync();
+  }, [visible]);
+  stats.saw(visible);
+  return <p>{tick + ': ' + visible.join(',')}</p>;
 }`,
         tests: [
-          T('filters and syncs once on mount', "const s = { syncs: 0 }; const r = render(makeSearch(s)); assertDeepEqual(r.output().visible, ['ant', 'bee', 'cat']); assertEqual(s.syncs, 1, 'sync calls');"),
-          T('pokes do not re-sync', "const s = { syncs: 0 }; const r = render(makeSearch(s)); r.act(() => r.output().poke()); r.act(() => r.output().poke()); assertEqual(s.syncs, 1, 'sync calls');"),
-          T('the visible list keeps its identity across pokes', "const s = { syncs: 0 }; const r = render(makeSearch(s)); const before = r.output().visible; r.act(() => r.output().poke()); assertEqual(r.output().visible === before, true, 'same array back');"),
-          T('a query change refilters and re-syncs', "const s = { syncs: 0 }; const r = render(makeSearch(s)); r.act(() => r.output().setQuery('c')); assertDeepEqual(r.output().visible, ['cat']); assertEqual(s.syncs, 2, 'sync calls');"),
-          T('new items refilter and re-sync', "const s = { syncs: 0 }; const r = render(makeSearch(s)); r.act(() => r.output().setItems(['owl', 'ox'])); assertDeepEqual(r.output().visible, ['owl', 'ox']); assertEqual(s.syncs, 2, 'sync calls');"),
+          T('filters and syncs once on mount', "const s = makeStats(); mountSearch(s); assertDeepEqual(s.last(), ['ant', 'bee', 'cat']); assertEqual(s.syncs(), 1, 'sync calls');"),
+          T('pokes do not re-sync', "const s = makeStats(); const p = mountSearch(s); await p.poke(); await p.poke(); assertEqual(s.syncs(), 1, 'sync calls');"),
+          T('the visible list keeps its identity across pokes', "const s = makeStats(); const p = mountSearch(s); const before = s.last(); await p.poke(); assertEqual(s.last() === before, true, 'same array back');"),
+          T('a query change refilters and re-syncs', "const s = makeStats(); const p = mountSearch(s); await p.send({ query: 'c' }); assertDeepEqual(s.last(), ['cat']); assertEqual(s.syncs(), 2, 'sync calls');"),
+          T('new items refilter and re-sync', "const s = makeStats(); const p = mountSearch(s); await p.send({ items: ['owl', 'ox'] }); assertDeepEqual(s.last(), ['owl', 'ox']); assertEqual(s.syncs(), 2, 'sync calls');"),
         ],
         hints: [
           H('Nudge', ["`null` means no deps array at all — both hooks run every render. What does the memo read? What should the effect watch?"]),
           H('Approach', ["(1) reads `items` and `query`: `[items, query]`. Now `visible` keeps one identity until an input changes — which is exactly the signal (2) wants: `[visible]`. (`[items, query]` also passes there; `[visible]` names the dependency you actually mean.)"]),
           H('Solution', ["The memo stabilizes the identity; the effect rides on it. Without (1), (2) has nothing stable to watch — that chain is the concept."],
-            `const visible = useMemo(() => {
+            `const visible = React.useMemo(() => {
   return items.filter((w) => w.indexOf(query) !== -1);
 }, [items, query]);
-useEffect(() => {
-  stats.syncs += 1;
+React.useEffect(() => {
+  stats.sync();
 }, [visible]);`),
         ],
       },
