@@ -20,7 +20,7 @@ function Inline({ p }: { p: Paragraph }) {
           <code
             key={i}
             style={st(
-              `font-family:${MONO};font-size:11px;background:#161c24;border:1px solid #232a34;border-radius:4px;padding:0 4px;color:#8fd8cf;white-space:nowrap`,
+              `font-family:${MONO};font-size:11px;background:var(--code-chip-bg);border:1px solid var(--code-chip-border);border-radius:4px;padding:0 4px;color:var(--code-chip-ink);white-space:nowrap`,
             )}
           >
             {part.s}
@@ -79,13 +79,13 @@ export function ComparePane({ item }: { item: CompareItem }) {
 
       <fieldset
         style={st(
-          "border:1px solid #232a34;border-radius:9px;background:#0d1117;margin:0;padding:0;min-inline-size:0",
+          "border:1px solid var(--line);border-radius:9px;background:var(--surface);margin:0;padding:0;min-inline-size:0",
         )}
       >
         <legend className="visually-hidden">Which claim holds?</legend>
         <div
           style={st(
-            "display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid #1c222b;background:#11161d",
+            "display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--line-soft);background:var(--surface-2)",
           )}
         >
           <span className={ui.monoMuted11}>
@@ -105,7 +105,7 @@ export function ComparePane({ item }: { item: CompareItem }) {
             <label
               key={o.id}
               style={st(
-                `display:flex;gap:10px;align-items:baseline;padding:7px 10px;border-radius:6px;cursor:${locked ? "default" : "pointer"};border:1px solid ${selected === o.id ? "rgba(86,212,200,0.45)" : "transparent"};background:${selected === o.id ? "rgba(86,212,200,0.06)" : "transparent"}`,
+                `display:flex;gap:10px;align-items:baseline;padding:7px 10px;border-radius:6px;cursor:${locked ? "default" : "pointer"};border:1px solid ${selected === o.id ? "var(--ac-border)" : "transparent"};background:${selected === o.id ? "var(--ac-wash)" : "transparent"}`,
               )}
             >
               <input
@@ -115,9 +115,9 @@ export function ComparePane({ item }: { item: CompareItem }) {
                 checked={selected === o.id}
                 disabled={locked}
                 onChange={() => choose(o.id)}
-                style={st("accent-color:var(--ac,#56d4c8);margin-top:2px;flex:none")}
+                style={st("accent-color:var(--ac-ink);margin-top:2px;flex:none")}
               />
-              <span style={st("font-size:13px;line-height:1.55;color:#b6c2cd")}>
+              <span style={st("font-size:13px;line-height:1.55;color:var(--body)")}>
                 <Inline p={o.text} />
               </span>
             </label>

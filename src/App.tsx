@@ -49,7 +49,7 @@ export default function App() {
     // than the visible area, which pushes the footer off screen.
     <div
       style={st(
-        `height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:#0d1117;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px`,
+        `height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--body);font-family:var(--font-body);font-size:14px`,
       )}
     >
       <a href="#main" className="skipLink">
@@ -66,7 +66,7 @@ export default function App() {
           {!ready && (
             <div
               style={st(
-                `padding:80px 32px;text-align:center;font-family:${MONO};font-size:12px;color:#7a848e`,
+                `padding:80px 32px;text-align:center;font-family:${MONO};font-size:12px;color:var(--muted)`,
               )}
             >
               loading concepts…

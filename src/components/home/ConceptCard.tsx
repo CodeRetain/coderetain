@@ -3,14 +3,14 @@ import { store, useStore } from "../../state/store";
 import { DAY, fdate } from "../../engine/scheduler";
 import type { Concept } from "../../types";
 import { useWarmEditor } from "../../hooks/useCodeMirror";
-import { st, MONO } from "../../lib/style";
+import { st, MONO, trackVars } from "../../lib/style";
 import ui from "../../styles/ui.module.css";
 
 const STATUS_COLOR = {
-  new: "#7a848e",
-  learning: "#d29922",
-  fragile: "#6cb6ff",
-  durable: "#3fb950",
+  new: "var(--st-new)",
+  learning: "var(--st-learning)",
+  fragile: "var(--st-fragile)",
+  durable: "var(--st-durable)",
 } as const;
 
 const f1 = (x: number) => String(Math.round(x * 10) / 10);
@@ -26,7 +26,7 @@ export function ConceptCard({ concept, isDue }: { concept: Concept; isDue: boole
 
   let meta: string;
   let dueText = "";
-  let dueColor = "#7a848e";
+  let dueColor = "var(--st-new)";
   if (status === "new") {
     meta = "not started · lesson ≈ 2 min";
   } else {
@@ -36,7 +36,7 @@ export function ConceptCard({ concept, isDue }: { concept: Concept; isDue: boole
     if (isDue) {
       const over = Math.floor((store.now() - (m.dueAt ?? 0)) / DAY);
       dueText = over >= 1 ? `overdue ${over}d` : "due now";
-      dueColor = status === "fragile" ? "#6cb6ff" : "#d29922";
+      dueColor = status === "fragile" ? "var(--st-fragile)" : "var(--st-learning)";
     } else {
       dueText = `next ${fdate(m.dueAt ?? 0)}`;
     }
@@ -46,12 +46,16 @@ export function ConceptCard({ concept, isDue }: { concept: Concept; isDue: boole
 
   return (
     <div
-      style={st(
-        "display:flex;flex-direction:column;gap:10px;background:#11161d;border:1px solid #232a34;border-radius:10px;padding:18px 18px 16px;min-height:172px",
-      )}
+      className="hcard"
+      style={{
+        ...st(
+          "display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:18px 18px 16px;min-height:172px;box-shadow:var(--shadow-card);transition:box-shadow 120ms ease",
+        ),
+        ...trackVars(concept.track),
+      }}
     >
       <div className={ui.rowGap10}>
-        <span className={ui.monoMuted11}>{concept.num}</span>
+        <span className={ui.trackBadge}>{concept.num}</span>
         <span className={ui.flex1} />
         <span className={ui.statusDot} style={{ ["--dot"]: color } as CSSProperties} />
         <span className={ui.statusLabel} style={{ ["--fg"]: color } as CSSProperties}>
@@ -62,12 +66,14 @@ export function ConceptCard({ concept, isDue }: { concept: Concept; isDue: boole
         className="hcardtitle"
         onClick={openLesson}
         style={st(
-          "background:none;border:none;padding:0;text-align:left;font-size:16.5px;font-weight:650;color:#e6edf3;letter-spacing:-0.2px;line-height:1.3",
+          "background:none;border:none;padding:0;text-align:left;font-size:16.5px;font-weight:650;color:var(--ink);letter-spacing:-0.2px;line-height:1.3",
         )}
       >
         {concept.title}
       </button>
-      <div style={st("font-size:13px;line-height:1.55;color:#9fb0c0;text-wrap:pretty")}>
+      <div
+        style={st("font-size:13px;line-height:1.55;color:var(--body);text-wrap:pretty")}
+      >
         {concept.short}
       </div>
       <div className={ui.flex1} />
@@ -79,7 +85,7 @@ export function ConceptCard({ concept, isDue }: { concept: Concept; isDue: boole
             onClick={openLesson}
             aria-label={`Learn: ${concept.title}`}
             style={st(
-              "background:rgba(86,212,200,0.08);border:1px solid var(--ac,#56d4c8);color:var(--ac,#56d4c8);border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:600",
+              "background:var(--ac-wash);border:1px solid var(--ac-border);color:var(--ac-ink);border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:600",
             )}
           >
             Learn
@@ -91,7 +97,7 @@ export function ConceptCard({ concept, isDue }: { concept: Concept; isDue: boole
             onClick={() => store.reviewNow(concept.id)}
             aria-label={`Review now: ${concept.title}`}
             style={st(
-              "background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:650",
+              "background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:650",
             )}
           >
             Review now
@@ -103,7 +109,7 @@ export function ConceptCard({ concept, isDue }: { concept: Concept; isDue: boole
             onClick={openLesson}
             aria-label={`Practice again: ${concept.title}`}
             style={st(
-              "background:transparent;border:1px solid #5f6a79;color:#adb8c2;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:500",
+              "background:transparent;border:1px solid var(--line-strong);color:var(--body);border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:500",
             )}
           >
             Practice again

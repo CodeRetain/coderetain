@@ -1371,7 +1371,7 @@ export class Store {
    * and the challenge below it agree about what the framework does because
    * they are the same framework. `snippetRuntime` is what decides. */
   runSnippet = async (code: string): Promise<{ text: string; color: string }[]> => {
-    if (!this.sandbox) return [{ text: "sandbox unavailable", color: "#f85149" }];
+    if (!this.sandbox) return [{ text: "sandbox unavailable", color: "var(--fail)" }];
     const runtime = snippetRuntime(this.concept()?.meta.runtime ?? "worker-js");
     let r: RunResult;
     try {
@@ -1379,16 +1379,19 @@ export class Store {
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
       return [
-        { text: `the ${runtime} runtime failed to load (${why})`, color: "#f85149" },
+        { text: `the ${runtime} runtime failed to load (${why})`, color: "var(--fail)" },
       ];
     }
-    if (r.fatal) return [{ text: r.fatal, color: "#f85149" }];
+    if (r.fatal) return [{ text: r.fatal, color: "var(--fail)" }];
     if (r.timeout)
       return [
-        { text: `terminated at ${RUNTIME_BUDGET_MS[runtime] / 1000}s`, color: "#f85149" },
+        {
+          text: `terminated at ${RUNTIME_BUDGET_MS[runtime] / 1000}s`,
+          color: "var(--fail)",
+        },
       ];
-    const rows = (r.logs || []).map((t) => ({ text: t, color: "#9fb0c0" }));
-    if (r.ok === false && r.error) rows.push({ text: r.error, color: "#f85149" });
+    const rows = (r.logs || []).map((t) => ({ text: t, color: "var(--ed-ink)" }));
+    if (r.ok === false && r.error) rows.push({ text: r.error, color: "var(--fail)" });
     return rows;
   };
 

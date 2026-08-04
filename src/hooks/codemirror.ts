@@ -9,11 +9,12 @@ import {
 } from "@codemirror/view";
 import { EditorState, Prec } from "@codemirror/state";
 import {
-  defaultHighlightStyle,
+  HighlightStyle,
   syntaxHighlighting,
   indentOnInput,
   bracketMatching,
 } from "@codemirror/language";
+import { tags as t } from "@lezer/highlight";
 import {
   defaultKeymap,
   history,
@@ -22,7 +23,6 @@ import {
 } from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
 import { lintGutter, setDiagnostics } from "@codemirror/lint";
-import { oneDark } from "@codemirror/theme-one-dark";
 import { toEditorDiagnostics } from "../lib/diagnostics";
 import type { CodeDiagnostic } from "../types";
 
@@ -30,19 +30,58 @@ import type { CodeDiagnostic } from "../types";
 // the whole editor stack lands in one chunk that useCodeMirror pulls on
 // demand. Nothing here may be imported statically from the app graph.
 
-const theme = EditorView.theme(
-  {
-    "&": { backgroundColor: "#0d1117", fontSize: "inherit", height: "100%" },
-    ".cm-scroller": {
-      fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace",
-      lineHeight: "1.6",
-    },
-    ".cm-gutters": { backgroundColor: "#0d1117", borderRight: "1px solid #1c222b" },
-    ".cm-activeLine": { backgroundColor: "rgba(86, 212, 200, 0.05)" },
-    ".cm-activeLineGutter": { backgroundColor: "transparent" },
+// Both the chrome and the highlighting are written in --ed-* tokens rather
+// than literals, so one theme object serves light and dark: theme.css
+// re-points every token and the editor follows without a remount. This is
+// also why oneDark is gone — it hardcodes its palette.
+const theme = EditorView.theme({
+  "&": { backgroundColor: "var(--ed-bg)", fontSize: "inherit", height: "100%" },
+  "&, .cm-content": { color: "var(--ed-ink)" },
+  ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "1.6" },
+  ".cm-gutters": {
+    backgroundColor: "var(--ed-bg)",
+    color: "var(--ed-gutter)",
+    borderRight: "1px solid var(--line-soft)",
   },
-  { dark: true },
-);
+  ".cm-activeLine": { backgroundColor: "var(--ac-wash)" },
+  ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--ed-punct)" },
+  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--ed-ink)" },
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
+    { backgroundColor: "var(--ac-wash-strong)" },
+  ".cm-selectionMatch": { backgroundColor: "var(--ac-wash)" },
+  "&.cm-focused .cm-matchingBracket": {
+    backgroundColor: "var(--ac-wash)",
+    outline: "1px solid var(--ac-border)",
+  },
+  ".cm-lintRange-error": { backgroundColor: "var(--ed-bugline)" },
+});
+
+const highlight = HighlightStyle.define([
+  {
+    tag: [t.keyword, t.moduleKeyword, t.controlKeyword, t.operatorKeyword],
+    color: "var(--ed-kw)",
+  },
+  { tag: [t.definitionKeyword, t.modifier, t.self], color: "var(--ed-kw)" },
+  {
+    tag: [t.function(t.variableName), t.function(t.propertyName)],
+    color: "var(--ed-fn)",
+  },
+  { tag: [t.definition(t.function(t.variableName))], color: "var(--ed-fn)" },
+  { tag: [t.className, t.typeName, t.namespace], color: "var(--ed-fn)" },
+  { tag: [t.string, t.special(t.string), t.regexp], color: "var(--ed-lit)" },
+  { tag: [t.number, t.bool, t.null, t.atom], color: "var(--ed-lit)" },
+  {
+    tag: [t.comment, t.lineComment, t.blockComment],
+    color: "var(--ed-comment)",
+    fontStyle: "italic",
+  },
+  { tag: [t.punctuation, t.separator, t.bracket, t.operator], color: "var(--ed-punct)" },
+  { tag: [t.variableName, t.propertyName, t.attributeName], color: "var(--ed-ink)" },
+  { tag: t.invalid, color: "var(--fail)" },
+  { tag: t.strong, fontWeight: "600" },
+  { tag: t.emphasis, fontStyle: "italic" },
+  { tag: t.link, textDecoration: "underline" },
+]);
 
 export interface CreateEditorArgs {
   parent: HTMLElement;
@@ -92,11 +131,10 @@ export function createEditor({
         drawSelection(),
         indentOnInput(),
         bracketMatching(),
-        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+        syntaxHighlighting(highlight, { fallback: true }),
         highlightActiveLine(),
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
         javascript({ typescript: !!typescript }),
-        oneDark,
         theme,
         EditorView.updateListener.of((u) => {
           if (u.docChanged) onChange(u.state.doc.toString());

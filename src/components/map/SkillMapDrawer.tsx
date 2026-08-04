@@ -8,10 +8,10 @@ import { StabilityRing } from "./StabilityRing";
 import ui from "../../styles/ui.module.css";
 
 const STATUS_COLOR = {
-  new: "#7a848e",
-  learning: "#d29922",
-  fragile: "#6cb6ff",
-  durable: "#3fb950",
+  new: "var(--st-new)",
+  learning: "var(--st-learning)",
+  fragile: "var(--st-fragile)",
+  durable: "var(--st-durable)",
 } as const;
 const f1 = (x: number) => String(Math.round(x * 10) / 10);
 const names = (list: { title: string }[]) => list.map((c) => c.title).join(" · ");
@@ -35,7 +35,7 @@ export function SkillMapDrawer() {
       role="dialog"
       aria-labelledby="skillmap-title"
       style={st(
-        "position:absolute;top:0;right:0;bottom:0;width:min(390px,100vw);background:#0f141b;border-left:1px solid #232a34;box-shadow:-18px 0 36px rgba(0,0,0,0.4);z-index:30;overflow-y:auto;overflow-x:hidden;padding:20px 22px 28px",
+        "position:absolute;top:0;right:0;bottom:0;width:min(390px,100vw);background:var(--surface);border-left:1px solid var(--line);box-shadow:var(--shadow-drawer);z-index:30;overflow-y:auto;overflow-x:hidden;padding:20px 22px 28px",
       )}
     >
       <div className={ui.rowGap10}>
@@ -51,19 +51,21 @@ export function SkillMapDrawer() {
           ✕
         </button>
       </div>
-      <div style={st(`margin-top:6px;font-family:${MONO};font-size:11px;color:#7a848e`)}>
+      <div
+        style={st(`margin-top:6px;font-family:${MONO};font-size:11px;color:var(--muted)`)}
+      >
         {summary}
       </div>
       <div
         style={st(
-          "display:flex;gap:14px;flex-wrap:wrap;margin:16px 0 6px;padding:10px 12px;background:#11161d;border:1px solid #232a34;border-radius:8px",
+          "display:flex;gap:14px;flex-wrap:wrap;margin:16px 0 6px;padding:10px 12px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px",
         )}
       >
         {(["new", "learning", "fragile", "durable"] as const).map((k) => (
           <span
             key={k}
             style={st(
-              `display:inline-flex;align-items:center;gap:6px;font-family:${MONO};font-size:10.5px;color:#8b949e`,
+              `display:inline-flex;align-items:center;gap:6px;font-family:${MONO};font-size:10.5px;color:var(--muted)`,
             )}
           >
             <span
@@ -79,7 +81,7 @@ export function SkillMapDrawer() {
           data-testid="map-recommended"
           className={ui.sessionHead}
           style={st(
-            "margin-top:16px;background:rgba(86,212,200,0.06);border:1px solid rgba(86,212,200,0.35);border-radius:8px;padding:12px 14px",
+            "margin-top:16px;background:var(--ac-wash);border:1px solid var(--ac-border);border-radius:8px;padding:12px 14px",
           )}
         >
           <div className={ui.sessionHeadText}>
@@ -103,7 +105,7 @@ export function SkillMapDrawer() {
             onClick={() => store.openLesson(rec.id)}
             aria-label={`Learn the recommended next concept: ${rec.title}`}
             style={st(
-              "background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:6px;padding:6px 14px;font-size:12.5px;font-weight:650",
+              "background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:6px;padding:6px 14px;font-size:12.5px;font-weight:650",
             )}
           >
             Learn
@@ -154,7 +156,7 @@ export function SkillMapDrawer() {
                     {rec && rec.id === c.id && (
                       <span
                         style={st(
-                          `font-family:${MONO};font-size:10px;letter-spacing:0.6px;text-transform:uppercase;color:#0b1016;background:var(--ac,#56d4c8);border-radius:4px;padding:1px 6px`,
+                          `font-family:${MONO};font-size:10px;letter-spacing:0.6px;text-transform:uppercase;color:var(--ac-ink);background:var(--ac-wash-strong);border-radius:4px;padding:1px 6px`,
                         )}
                       >
                         recommended next
@@ -183,7 +185,7 @@ export function SkillMapDrawer() {
                 {gain && (
                   <span
                     style={st(
-                      `position:absolute;top:8px;right:10px;font-family:${MONO};font-size:11px;font-weight:700;color:var(--ac,#56d4c8);animation:crFloat 2.4s ease-out both`,
+                      `position:absolute;top:8px;right:10px;font-family:${MONO};font-size:11px;font-weight:700;color:var(--ac-ink);animation:crFloat 2.4s ease-out both`,
                     )}
                   >
                     {gain}
@@ -193,7 +195,7 @@ export function SkillMapDrawer() {
               {i < concepts.length - 1 && (
                 <div
                   style={st(
-                    "margin-left:32px;height:16px;border-left:2px dashed #232a34",
+                    "margin-left:32px;height:16px;border-left:2px dashed var(--line)",
                   )}
                 />
               )}
@@ -203,7 +205,7 @@ export function SkillMapDrawer() {
       </div>
       <div
         style={st(
-          `margin-top:18px;font-family:${MONO};font-size:10.5px;color:#7a848e;line-height:1.7`,
+          `margin-top:18px;font-family:${MONO};font-size:10.5px;color:var(--muted);line-height:1.7`,
         )}
       >
         durable = 4+ reps and stability ≥ 21d · fragile = overdue by &gt;50% of its

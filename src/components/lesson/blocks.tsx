@@ -9,18 +9,20 @@ import ui from "../../styles/ui.module.css";
 // render inline in LessonView; everything stateful lives here so each block
 // owns its own reveal/run state.
 
-const PRE = `margin:2px 0 16px;padding:11px 15px;background:#0d1117;border:1px solid #232a34;border-radius:8px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:#cdd7e0;overflow-x:auto;tab-size:2`;
+const PRE = `margin:2px 0 16px;padding:11px 15px;background:var(--ed-bg);border:1px solid var(--line);border-radius:8px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:var(--ed-ink);overflow-x:auto;tab-size:2`;
 
 function ConsoleRows({ rows }: { rows: { text: string; color: string }[] }) {
   return (
     <div
       role="status"
       aria-live="polite"
-      style={st("border-top:1px solid #1c222b;padding:9px 14px 11px;background:#0b0f14")}
+      style={st(
+        "border-top:1px solid var(--line-soft);padding:9px 14px 11px;background:var(--surface-2)",
+      )}
     >
       <div
         style={st(
-          `font-family:${MONO};font-size:10px;letter-spacing:1px;text-transform:uppercase;color:#7a848e;margin-bottom:5px`,
+          `font-family:${MONO};font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:5px`,
         )}
       >
         console
@@ -44,20 +46,20 @@ export function ModelLine({ b }: { b: Extract<LessonBlock, { kind: "model" }> })
   return (
     <div
       style={st(
-        "display:flex;gap:10px;align-items:baseline;margin:0 0 16px;padding:10px 14px;background:#10161e;border:1px solid #232a34;border-left:3px solid var(--ac,#56d4c8);border-radius:0 8px 8px 0",
+        "display:flex;gap:10px;align-items:baseline;margin:0 0 16px;padding:10px 14px;background:var(--surface-2);border:1px solid var(--line);border-left:3px solid var(--ac);border-radius:0 8px 8px 0",
       )}
     >
       <span
         style={st(
-          `font-family:${MONO};font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--ac,#56d4c8);white-space:nowrap`,
+          `font-family:${MONO};font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--ac-ink);white-space:nowrap`,
         )}
       >
         the model
       </span>
       <RichText
         paras={[b.parts]}
-        paraStyle="margin:0;font-size:14px;line-height:1.6;color:#dbe4ee"
-        codeStyle={`font-family:${MONO};font-size:12px;background:#161c24;border:1px solid #232a34;border-radius:4px;padding:1px 5px;color:#8fd8cf;white-space:nowrap`}
+        paraStyle="margin:0;font-size:14px;line-height:1.6;color:var(--ink)"
+        codeStyle={`font-family:${MONO};font-size:12px;background:var(--code-chip-bg);border:1px solid var(--code-chip-border);border-radius:4px;padding:1px 5px;color:var(--code-chip-ink);white-space:nowrap`}
       />
     </div>
   );
@@ -71,28 +73,32 @@ export function RevealBlock({ b }: { b: Extract<LessonBlock, { kind: "reveal" }>
   return (
     <div
       style={st(
-        "margin:2px 0 16px;background:#0d1117;border:1px solid #232a34;border-radius:8px;overflow:hidden",
+        "margin:2px 0 16px;background:var(--ed-bg);border:1px solid var(--line);border-radius:8px;overflow:hidden",
       )}
     >
       <pre
         style={st(
-          `margin:0;padding:11px 15px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:#cdd7e0;overflow-x:auto;tab-size:2`,
+          `margin:0;padding:11px 15px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:var(--ed-ink);overflow-x:auto;tab-size:2`,
         )}
       >
         {b.code}
       </pre>
       {open ? (
-        <ConsoleRows rows={b.expected.map((text) => ({ text, color: "#9fb0c0" }))} />
+        <ConsoleRows
+          rows={b.expected.map((text) => ({ text, color: "var(--ed-ink)" }))}
+        />
       ) : (
         <div
-          style={st("border-top:1px solid #1c222b;padding:7px 14px;background:#0b0f14")}
+          style={st(
+            "border-top:1px solid var(--line-soft);padding:7px 14px;background:var(--surface-2)",
+          )}
         >
           <button
             className="hbtn"
             aria-expanded={false}
             onClick={() => setOpen(true)}
             style={st(
-              "background:#161c24;border:1px solid #5f6a79;color:#dbe4ee;border-radius:6px;padding:4px 12px;font-size:12px;font-weight:500",
+              "background:var(--surface-2);border:1px solid var(--line-strong);color:var(--ink);border-radius:6px;padding:4px 12px;font-size:12px;font-weight:500",
             )}
           >
             What logs? — decide, then reveal
@@ -117,12 +123,12 @@ export function RunBlock({ b }: { b: Extract<LessonBlock, { kind: "run" }> }) {
   return (
     <div
       style={st(
-        "margin:2px 0 16px;background:#0d1117;border:1px solid #232a34;border-radius:8px;overflow:hidden",
+        "margin:2px 0 16px;background:var(--ed-bg);border:1px solid var(--line);border-radius:8px;overflow:hidden",
       )}
     >
       <div
         style={st(
-          "display:flex;align-items:center;gap:10px;padding:6px 14px;border-bottom:1px solid #1c222b;background:#11161d",
+          "display:flex;align-items:center;gap:10px;padding:6px 14px;border-bottom:1px solid var(--line-soft);background:var(--surface-2)",
         )}
       >
         <span className={ui.monoMuted11}>runs in the worker</span>
@@ -132,7 +138,7 @@ export function RunBlock({ b }: { b: Extract<LessonBlock, { kind: "run" }> }) {
           onClick={run}
           disabled={busy}
           style={st(
-            "background:#161c24;border:1px solid #5f6a79;color:#dbe4ee;border-radius:6px;padding:3px 12px;font-size:12px;font-weight:500",
+            "background:var(--surface-2);border:1px solid var(--line-strong);color:var(--ink);border-radius:6px;padding:3px 12px;font-size:12px;font-weight:500",
           )}
         >
           {rows ? "Run again" : "Run"}
@@ -140,7 +146,7 @@ export function RunBlock({ b }: { b: Extract<LessonBlock, { kind: "run" }> }) {
       </div>
       <pre
         style={st(
-          `margin:0;padding:11px 15px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:#cdd7e0;overflow-x:auto;tab-size:2`,
+          `margin:0;padding:11px 15px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:var(--ed-ink);overflow-x:auto;tab-size:2`,
         )}
       >
         {b.code}
@@ -154,12 +160,12 @@ export function RunBlock({ b }: { b: Extract<LessonBlock, { kind: "run" }> }) {
 export function CalloutBlock({ b }: { b: Extract<LessonBlock, { kind: "callout" }> }) {
   const pit = b.tone === "pitfall";
   const [open, setOpen] = useState(pit);
-  const edge = pit ? "#e3b341" : "#5f6a79";
+  const edge = pit ? "var(--overdue)" : "var(--line-strong)";
   const label = pit ? "pitfall" : "deep dive";
   return (
     <div
       style={st(
-        `margin:2px 0 16px;background:#10161e;border:1px solid #232a34;border-left:3px solid ${edge};border-radius:0 8px 8px 0`,
+        `margin:2px 0 16px;background:var(--surface-2);border:1px solid var(--line);border-left:3px solid ${edge};border-radius:0 8px 8px 0`,
       )}
     >
       <button
@@ -178,7 +184,7 @@ export function CalloutBlock({ b }: { b: Extract<LessonBlock, { kind: "callout" 
         >
           {pit ? label : `${open ? "▾" : "▸"} ${label}`}
         </span>
-        <span style={st("font-size:13.5px;font-weight:600;color:#dbe4ee")}>
+        <span style={st("font-size:13.5px;font-weight:600;color:var(--ink)")}>
           {b.title}
         </span>
       </button>
@@ -186,8 +192,8 @@ export function CalloutBlock({ b }: { b: Extract<LessonBlock, { kind: "callout" 
         <div style={st("padding:4px 14px 12px")}>
           <RichText
             paras={b.paras}
-            paraStyle="margin:0 0 8px;font-size:13.5px;line-height:1.65;color:#b9c4d0"
-            codeStyle={`font-family:${MONO};font-size:12px;background:#161c24;border:1px solid #232a34;border-radius:4px;padding:1px 5px;color:#8fd8cf;white-space:nowrap`}
+            paraStyle="margin:0 0 8px;font-size:13.5px;line-height:1.65;color:var(--body)"
+            codeStyle={`font-family:${MONO};font-size:12px;background:var(--code-chip-bg);border:1px solid var(--code-chip-border);border-radius:4px;padding:1px 5px;color:var(--code-chip-ink);white-space:nowrap`}
           />
           {b.code && <pre style={st(PRE + ";margin-bottom:2px")}>{b.code}</pre>}
         </div>

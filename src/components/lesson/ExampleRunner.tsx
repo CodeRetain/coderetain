@@ -10,12 +10,12 @@ export function ExampleRunner({ example }: { example: string }) {
   return (
     <div
       style={st(
-        "margin-top:22px;background:#0d1117;border:1px solid #232a34;border-radius:9px;overflow:hidden",
+        "margin-top:22px;background:var(--ed-bg);border:1px solid var(--line);border-radius:9px;overflow:hidden",
       )}
     >
       <div
         style={st(
-          "display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid #1c222b;background:#11161d",
+          "display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line-soft);background:var(--surface-2)",
         )}
       >
         <span className={ui.monoMuted11}>example.js · runs in the worker</span>
@@ -25,7 +25,7 @@ export function ExampleRunner({ example }: { example: string }) {
           onClick={store.runExample}
           disabled={s.exampleRunning}
           style={st(
-            "display:inline-flex;align-items:center;gap:8px;background:#161c24;border:1px solid #5f6a79;color:#dbe4ee;border-radius:6px;padding:4px 12px;font-size:12px;font-weight:500",
+            "display:inline-flex;align-items:center;gap:8px;background:var(--surface-2);border:1px solid var(--line-strong);color:var(--ink);border-radius:6px;padding:4px 12px;font-size:12px;font-weight:500",
           )}
         >
           Run example <span className={ui.kbdGh}>⌘/Ctrl ↩</span>
@@ -44,12 +44,12 @@ export function ExampleRunner({ example }: { example: string }) {
           role="status"
           aria-live="polite"
           style={st(
-            "border-top:1px solid #1c222b;padding:10px 14px 12px;background:#0b0f14",
+            "border-top:1px solid var(--line-soft);padding:10px 14px 12px;background:var(--surface-2)",
           )}
         >
           <div
             style={st(
-              `font-family:${MONO};font-size:10px;letter-spacing:1px;text-transform:uppercase;color:#7a848e;margin-bottom:6px`,
+              `font-family:${MONO};font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:6px`,
             )}
           >
             console

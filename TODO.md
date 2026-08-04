@@ -185,6 +185,23 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
 - [ ] DOM runtime + CSS/HTML/a11y tracks (post-launch per frozen scope; use a
       standards-tested a11y library + axe, never a homemade accessible-name
       algorithm)
+- [ ] kill the dark-theme flash of light. `initAppearance()` runs before
+      `createRoot`, which is early enough that no component renders against the
+      wrong palette, but not early enough for the browser's first paint: the
+      module script that carries it is deferred by spec, so the page paints
+      light with no `data-theme` on `<html>` and only then repaints. Only a
+      classic, non-deferred, inline `<script>` in the head runs before that
+      paint. Affects the people who chose dark, not the light default, so
+      weigh it before doing it. Three things make it more than a four-line
+      script: `script-src 'self'` blocks inline scripts, so its sha256 has to
+      be allowlisted in **both** `vercel.json` and `public/_headers` (only one
+      is live at a time, and `vite dev` sends no CSP, so getting it wrong is
+      invisible until deploy); the digest covers the exact bytes, so it should
+      be computed at build time rather than pasted, or editing the script
+      silently breaks the theme; and it has to sit outside the head sentinels
+      that `generate:counts` rewrites and `routes.test.ts` compares byte for
+      byte, with `scripts/prerender.ts` checked to carry it into all 33 route
+      copies.
 - [x] housekeeping on the Mac: `npm ci` (sandbox repaired a truncated
       posthog-js), delete .git/stale-locks/ (inert sandbox leftovers),
       `npx playwright install chromium && npm run test:e2e`

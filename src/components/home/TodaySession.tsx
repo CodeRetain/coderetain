@@ -70,9 +70,9 @@ function copyFor(plan: DailySession, conceptCount: number, allDurable: boolean):
 }
 
 const ACTIVE_CARD =
-  "background:rgba(86,212,200,0.06);border:1px solid rgba(86,212,200,0.35);border-radius:10px;padding:16px 20px;margin-bottom:26px";
+  "background:var(--ac-wash);border:1px solid var(--ac-border);border-radius:10px;padding:16px 20px;margin-bottom:26px";
 const QUIET_CARD =
-  "background:#11161d;border:1px dashed #232a34;border-radius:10px;padding:16px 20px;margin-bottom:26px";
+  "background:var(--surface);border:1px dashed var(--line);border-radius:10px;padding:16px 20px;margin-bottom:26px";
 
 export function TodaySession() {
   const s = useStore();
@@ -112,7 +112,7 @@ export function TodaySession() {
             onClick={store.startSession}
             aria-label={ctaLabel}
             style={st(
-              "display:inline-flex;align-items:center;gap:9px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:8px 16px;font-size:13px;font-weight:650",
+              "display:inline-flex;align-items:center;gap:9px;background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:7px;padding:8px 16px;font-size:13px;font-weight:650",
             )}
           >
             {cta} <span className={ui.kbdAc}>↩</span>
@@ -143,7 +143,9 @@ export function TodaySession() {
       )}
 
       <div
-        style={st(`font-family:${MONO};font-size:11.5px;color:#8b949e;line-height:1.6`)}
+        style={st(
+          `font-family:${MONO};font-size:11.5px;color:var(--muted);line-height:1.6`,
+        )}
       >
         {detail}
       </div>

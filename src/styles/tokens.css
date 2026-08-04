@@ -1,8 +1,97 @@
-/* Design tokens. Defaults hardcoded from the prototype; the prop-editor
-   variants (other accents, editor font sizes) aren't exposed in the UI. */
+/* CodeRetain — "Track & field" theme (direction 1c)
+   Drop-in replacement for src/styles/tokens.css.
+   Legacy names (--ac, --efs, --mono) are kept so nothing breaks. */
 :root {
-  --ac: #56d4c8; /* accent */
-  --efs: 13px; /* editor font size */
-  /* keep in sync with MONO in src/lib/style.ts */
+  /* fonts — self-hosted via @fontsource (see MIGRATION.md §1); the
+     "Variable" names are what @fontsource-variable packages register */
+  --font-display:
+    "Bricolage Grotesque Variable", "Bricolage Grotesque", system-ui, sans-serif;
+  --font-body: "Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, monospace;
+  --efs: 13px; /* editor font size */
+
+  /* surfaces + ink. The dim tiers below --body are darker than the 1c mock
+     drew them: contrast.test.ts holds every text color to 4.5:1 and every
+     control border to 3:1 on the surfaces it actually sits on, and the mock's
+     values landed between 1.2:1 and 3.7:1. Hue and chroma are the mock's;
+     only lightness moved. See docs/A11Y.md. */
+  --bg: #f2f4f7; /* page */
+  --surface: #ffffff; /* cards, panels, header */
+  --surface-2: #f8fafb; /* hint cards, hover fills */
+  --ink: #131f29; /* headings, primary buttons */
+  --body: #46555f; /* body text */
+  --muted: #5c6b75; /* secondary text */
+  --faint: #64717a; /* tertiary / locked */
+  --line: #e2e8ee; /* card borders */
+  --line-soft: #eef1f5; /* inner dividers */
+  --line-strong: #858d93; /* input/button borders */
+
+  /* accent — brand amber (was teal). --ac kept for legacy var(--ac) reads.
+     Use --ac-ink for text/links on light surfaces (contrast-safe). */
+  --ac: oklch(0.62 0.13 80);
+  --ac-ink: oklch(0.45 0.12 80);
+  --ac-wash: oklch(0.62 0.13 80 / 0.14);
+  --ac-wash-strong: oklch(0.62 0.13 80 / 0.24);
+  --ac-border: oklch(0.62 0.13 80 / 0.4);
+
+  /* primary action = navy, not accent */
+  --cta: var(--ink);
+  --cta-ink: #ffffff;
+
+  /* per-track hues — set --track-h per view, or use the ready-made pairs */
+  --track-js: oklch(0.62 0.13 80);
+  --track-js-ink: oklch(0.5 0.13 80);
+  --track-react: oklch(0.62 0.13 230);
+  --track-react-ink: oklch(0.48 0.13 230);
+  --track-vue: oklch(0.62 0.12 155);
+  --track-vue-ink: oklch(0.45 0.12 155);
+  --track-ts: oklch(0.62 0.12 280);
+  --track-ts-ink: oklch(0.45 0.12 280);
+
+  /* memory-status colors (dot + label pairs for --dot/--fg consumers) */
+  --st-fragile: oklch(0.62 0.14 255);
+  --st-fragile-ink: oklch(0.5 0.14 255);
+  --st-learning: oklch(0.643 0.13 80);
+  --st-learning-ink: oklch(0.54 0.13 80);
+  --st-durable: oklch(0.62 0.12 155);
+  --st-durable-ink: oklch(0.45 0.12 155);
+  --st-new: var(--muted);
+
+  /* outcomes. The pass and overdue washes mirror the fail pair because the
+     outcome bar and the due warning tint their whole strip, not just text. */
+  --pass: oklch(0.5 0.12 155);
+  --pass-wash: oklch(0.58 0.12 155 / 0.08);
+  --pass-border: oklch(0.58 0.12 155 / 0.4);
+  --fail: oklch(0.55 0.16 30);
+  --fail-wash: oklch(0.58 0.16 30 / 0.08);
+  --fail-border: oklch(0.58 0.16 30 / 0.4);
+  --overdue: oklch(0.55 0.15 45);
+  --overdue-wash: oklch(0.62 0.15 45 / 0.12);
+  --overdue-border: oklch(0.62 0.15 45 / 0.4);
+
+  /* editor */
+  --ed-bg: #fbfcfd;
+  --ed-ink: #2b3742;
+  --ed-gutter: #6b757d;
+  --ed-kw: oklch(0.48 0.17 265);
+  --ed-fn: oklch(0.52 0.12 75);
+  --ed-lit: oklch(0.5 0.13 155);
+  --ed-comment: #69757f;
+  --ed-punct: #63727d;
+  --ed-bugline: oklch(0.62 0.15 45 / 0.09);
+  --code-chip-bg: oklch(0.62 0.13 80 / 0.1);
+  --code-chip-border: oklch(0.62 0.13 80 / 0.3);
+  --code-chip-ink: oklch(0.45 0.12 80);
+
+  /* shape */
+  --r-card: 14px;
+  --r-btn: 9px;
+  --r-chip: 999px;
+  --shadow-card: 0 1px 2px rgba(19, 31, 41, 0.05);
+  --shadow-hover: 0 4px 14px rgba(19, 31, 41, 0.1);
+  /* things that float over the page: the help scrim, the settings and help
+     dialogs, and the skill map's edge-anchored drawer */
+  --scrim: rgba(19, 31, 41, 0.38);
+  --shadow-modal: 0 24px 64px rgba(19, 31, 41, 0.18);
+  --shadow-drawer: -18px 0 36px rgba(19, 31, 41, 0.14);
 }

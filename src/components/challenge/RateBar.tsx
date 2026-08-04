@@ -19,11 +19,9 @@ export function RateBar() {
     <div
       data-testid="rate-bar"
       className={ui.reviewBar}
-      style={st(
-        "background:rgba(86,212,200,0.06);border-bottom:1px solid rgba(86,212,200,0.3)",
-      )}
+      style={st("background:var(--ac-wash);border-bottom:1px solid var(--ac-border)")}
     >
-      <span style={st("font-size:13px;font-weight:600;color:#e6edf3")}>
+      <span style={st("font-size:13px;font-weight:600;color:var(--ink)")}>
         All green. Rate the recall:
       </span>
       <button
@@ -39,7 +37,7 @@ export function RateBar() {
         className={`${ui.ghostBtn} hbtn`}
         onClick={() => store.rate(true)}
       >
-        Pass — felt easy {!capped && <span style={st("color:#8b949e")}>longer</span>}
+        Pass — felt easy {!capped && <span style={st("color:var(--muted)")}>longer</span>}
       </button>
       <span data-testid="rate-note" className={`${ui.monoMuted105} ${ui.reviewBarNote}`}>
         {capped

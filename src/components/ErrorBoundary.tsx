@@ -50,7 +50,7 @@ function downloadSavedData(): string {
   }
 }
 
-const ghost = `background:#161c24;border:1px solid #5f6a79;color:#dbe4ee;border-radius:6px;padding:7px 14px;font-size:12.5px;font-weight:500`;
+const ghost = `background:var(--surface-2);border:1px solid var(--line-strong);color:var(--ink);border-radius:6px;padding:7px 14px;font-size:12.5px;font-weight:500`;
 
 export class ErrorBoundary extends Component<{ children: ReactNode }, EBState> {
   state: EBState = { crashed: false, armed: false, note: null };
@@ -107,13 +107,13 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, EBState> {
     return (
       <div
         style={st(
-          `min-height:100dvh;display:flex;align-items:center;justify-content:center;background:#0d1117;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;padding:24px`,
+          `min-height:100dvh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;padding:24px`,
         )}
       >
         <div role="alert" style={st("max-width:560px")}>
           <div
             style={st(
-              `font-family:${MONO};font-size:12px;color:#f85149;letter-spacing:1px`,
+              `font-family:${MONO};font-size:12px;color:var(--fail);letter-spacing:1px`,
             )}
           >
             something went wrong
@@ -127,7 +127,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, EBState> {
           </h1>
           <p
             style={st(
-              "margin:12px 0 0;font-size:13.5px;line-height:1.7;color:#9fb0c0;text-wrap:pretty",
+              "margin:12px 0 0;font-size:13.5px;line-height:1.7;color:var(--body);text-wrap:pretty",
             )}
           >
             Your progress lives in this browser's storage and a crash like this doesn't
@@ -142,7 +142,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, EBState> {
               className="hbright"
               onClick={() => window.location.reload()}
               style={st(
-                "background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:7px 18px;font-size:13px;font-weight:650",
+                "background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:7px;padding:7px 18px;font-size:13px;font-weight:650",
               )}
             >
               Reload
@@ -154,7 +154,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, EBState> {
               className="hwipe"
               onClick={this.reset}
               style={st(
-                "background:transparent;border:1px solid rgba(248,81,73,0.4);color:#f85149;border-radius:7px;padding:7px 14px;font-size:12.5px",
+                "background:transparent;border:1px solid var(--fail-border);color:var(--fail);border-radius:7px;padding:7px 14px;font-size:12.5px",
               )}
             >
               {this.state.armed ? "Click again to erase everything" : "Reset saved data"}
@@ -163,7 +163,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, EBState> {
           {this.state.note && (
             <div
               style={st(
-                `margin-top:14px;font-family:${MONO};font-size:11.5px;line-height:1.7;color:${this.state.armed ? "#f85149" : "#8fd8cf"}`,
+                `margin-top:14px;font-family:${MONO};font-size:11.5px;line-height:1.7;color:${this.state.armed ? "var(--fail)" : "var(--code-chip-ink)"}`,
               )}
             >
               {this.state.note}
@@ -171,7 +171,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, EBState> {
           )}
           <p
             style={st(
-              `margin:18px 0 0;font-family:${MONO};font-size:10.5px;line-height:1.7;color:#7a848e`,
+              `margin:18px 0 0;font-family:${MONO};font-size:10.5px;line-height:1.7;color:var(--muted)`,
             )}
           >
             Reset is the last resort for a crash that returns after every reload — it

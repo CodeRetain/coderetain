@@ -42,7 +42,7 @@ export function StabilityRing({ color, p }: { color: string; p: number }) {
       aria-hidden="true"
       style={{ flex: "none" }}
     >
-      <circle cx="23" cy="23" r="16" fill="none" stroke="#1c222b" strokeWidth="4" />
+      <circle cx="23" cy="23" r="16" fill="none" stroke="var(--line)" strokeWidth="4" />
       <circle
         cx="23"
         cy="23"

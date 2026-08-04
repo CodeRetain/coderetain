@@ -1,196 +1,169 @@
-/* Shared style classes for the st()-to-className migration.
-   Each class mirrors one verbatim inline-style string from the prototype. */
-
-/* source string count: 1 */
+/* CodeRetain — "Track & field" theme (1c). Drop-in replacement for
+   src/styles/ui.module.css. Same class names; light palette. */
 .flex1 {
   flex: 1;
 }
-
-/* source string count: 1 */
 .monoMuted11 {
   font-family: var(--mono);
   font-size: 11px;
-  color: #7a848e;
+  color: var(--muted);
 }
-
-/* source string count: 1 */
+/* Reads --track from whichever section or card set it, so one rule serves
+   every track. Mixing into --surface rather than white keeps it legible when
+   the dark theme re-points the surfaces. */
+.trackBadge {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.4px;
+  padding: 1px 8px;
+  border-radius: var(--r-chip);
+  background: color-mix(in oklch, var(--track, var(--muted)) 14%, var(--surface));
+  color: var(--track-ink, var(--muted));
+}
+.trackRule {
+  flex: none;
+  width: 3px;
+  align-self: stretch;
+  min-height: 18px;
+  border-radius: 2px;
+  background: var(--track, var(--line-strong));
+}
 .kbdAc {
   font-family: var(--mono);
   font-size: 10px;
-  border: 1px solid rgba(11, 16, 22, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.35); /* sits on the navy CTA */
   border-radius: 4px;
   padding: 0 5px;
   line-height: 1.6;
 }
-
-/* source string count: 1 */
 .monoMuted105 {
   font-family: var(--mono);
   font-size: 10.5px;
-  color: #7a848e;
+  color: var(--muted);
 }
-
-/* source string count: 1 */
 .rowGap10 {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-
-/* source string count: 1 */
 .monoMuted105Nowrap {
   font-family: var(--mono);
   font-size: 10.5px;
-  color: #7a848e;
+  color: var(--muted);
   white-space: nowrap;
 }
-
-/* source string count: 1 */
 .kbdGh {
   font-family: var(--mono);
   font-size: 10px;
-  color: #7a848e;
-  border: 1px solid #5f6a79;
+  color: var(--faint);
+  border: 1px solid var(--line-strong);
   border-radius: 4px;
   padding: 0 5px;
   line-height: 1.6;
 }
-
-/* source string count: 1 */
 .monoSubtle11 {
   font-family: var(--mono);
   font-size: 11px;
-  color: #8b949e;
+  color: var(--muted);
 }
-
-/* source string count: 1 */
 .ghostBtn {
-  background: #161c24;
-  border: 1px solid #5f6a79;
-  color: #dbe4ee;
-  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  color: var(--body);
+  border-radius: 8px;
   padding: 5px 12px;
   font-size: 12.5px;
   font-weight: 500;
 }
-
-/* source string count: 1 */
 .resultKey {
-  color: #7a848e;
+  color: var(--muted);
   display: inline-block;
   min-width: 104px;
 }
-
-/* source string count: 1 */
 .checkRow {
   display: flex;
   align-items: flex-start;
   gap: 9px;
   font-size: 12.5px;
   line-height: 1.6;
-  color: #9fb0c0;
+  color: var(--body);
   cursor: pointer;
 }
-
-/* source string count: 1 */
 .codeRow {
   display: flex;
   font-family: var(--mono);
   font-size: 12.5px;
   line-height: 1.65;
 }
-
-/* source string count: 1 */
 .accentBtn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: var(--ac, #56d4c8);
-  border: 1px solid var(--ac, #56d4c8);
-  color: #0b1016;
-  border-radius: 6px;
+  background: var(--cta);
+  border: 1px solid var(--cta);
+  color: var(--cta-ink);
+  border-radius: 8px;
   padding: 3px 12px;
   font-size: 12px;
   font-weight: 650;
 }
-
-/* source string count: 1 */
 .paneShell {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid #5f6a79;
-  border-radius: 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
   overflow: hidden;
-  background: #0d1117;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
 }
-
-/* source string count: 1 */
 .paneHead {
   flex: none;
   display: flex;
-  /* the pane clips its overflow, so an unwrapped row doesn't scroll — at 320px
-     it took the right-hand end of the Run button off screen with it */
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 7px 12px;
-  border-bottom: 1px solid #1c222b;
-  background: #11161d;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--surface);
 }
-
-/* source string count: 1 */
 .gutter {
   flex: none;
   width: 44px;
   padding-right: 14px;
   text-align: right;
-  color: #7a848e;
+  color: var(--ed-gutter);
   user-select: none;
 }
-
-/* source string count: 1 */
 .monoMuted10 {
   font-family: var(--mono);
   font-size: 10px;
-  color: #7a848e;
+  color: var(--faint);
 }
-
-/* source string count: 1 */
 .monoMuted11Nowrap {
   font-family: var(--mono);
   font-size: 11px;
-  color: #7a848e;
+  color: var(--muted);
   white-space: nowrap;
 }
-
-/* source string count: 1 */
 .mt3 {
   margin-top: 3px;
 }
-
-/* source string count: 1 */
 .preOut {
   white-space: pre;
-  color: #cdd7e0;
+  color: var(--ed-ink);
 }
-
-/* source string count: 1 */
 .iconBtn {
   width: 26px;
   height: 26px;
   background: transparent;
-  border: 1px solid #5f6a79;
-  color: #8b949e;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
   border-radius: 6px;
   font-size: 12px;
 }
-
-/* Review-state bars (rate / outcome). Layout only — colors stay with the
-   component. flex-wrap is the load-bearing part: at 320px the buttons and the
-   explanatory note drop to their own rows instead of clipping against the
-   viewport edge. */
 .reviewBar {
   flex: none;
   display: flex;
@@ -200,28 +173,20 @@
   padding: 10px 16px;
   min-width: 0;
 }
-
-/* the long mono explainer: fills leftover row space, wraps below when tight */
 .reviewBarNote {
   flex: 1 1 220px;
   min-width: 0;
   line-height: 1.5;
 }
-
-/* right-aligned even after wrapping to its own row, unlike a flex:1 spacer */
 .reviewBarEnd {
   margin-left: auto;
 }
-
-/* sanctioned dynamic-var class: consumer sets --dot per instance */
 .statusDot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--dot);
 }
-
-/* sanctioned dynamic-var class: consumer sets --fg per instance */
 .statusLabel {
   font-family: var(--mono);
   font-size: 10.5px;
@@ -229,11 +194,6 @@
   text-transform: uppercase;
   color: var(--fg);
 }
-
-/* Today's-session card (home) and the skill map's recommended-next block.
-   Layout only — the accent fills stay with the components. flex-wrap is the
-   load-bearing part again: at 320px the call to action drops onto its own row
-   instead of squeezing the heading off the viewport. */
 .sessionHead {
   display: flex;
   flex-wrap: wrap;
@@ -241,22 +201,19 @@
   gap: 10px 16px;
   min-width: 0;
 }
-
 .sessionHeadText {
   flex: 1 1 200px;
   min-width: 0;
 }
-
 .sessionTitle {
   margin: 0;
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.8px;
+  letter-spacing: 1.6px;
   text-transform: uppercase;
-  color: #7a848e;
+  color: var(--muted);
 }
-
 .sessionQueue {
   display: flex;
   flex-direction: column;
@@ -265,22 +222,19 @@
   margin: 14px 0 12px;
   padding: 0;
 }
-
 .sessionStep {
   display: flex;
   align-items: baseline;
   gap: 10px;
   min-width: 0;
 }
-
 .sessionStepNum {
   flex: none;
   width: 16px;
   font-family: var(--mono);
   font-size: 10.5px;
-  color: #7a848e;
+  color: var(--muted);
 }
-
 .sessionStepBody {
   display: flex;
   flex-wrap: wrap;
@@ -288,43 +242,29 @@
   gap: 2px 10px;
   min-width: 0;
 }
-
-/* concept titles are the longest strings on the card; let them break rather
-   than push the layout wider than the viewport */
 .sessionStepTitle {
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 600;
-  color: #e6edf3;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
-
-/* map: a node's title. `button { white-space: nowrap }` is a global, and the
-   longest concept titles ran 7px past the drawer's clipped right edge at
-   320px — inside a button they have to opt back into wrapping. */
 .nodeTitle {
   font-size: 13.5px;
   font-weight: 650;
-  color: #e6edf3;
+  color: var(--ink);
   white-space: normal;
   overflow-wrap: anywhere;
 }
-
-/* `button { white-space: nowrap }` is a global, and a button whose label
-   carries a concept title sets its own width from that text — past the
-   viewport edge on a phone. Opting back into wrapping also gives the label a
-   min-content width small enough for flex to shrink it. */
 .btnWrapLabel {
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: left;
 }
-
-/* map: the locked / recommended annotation under a node, wrapping freely */
 .nodeNote {
   font-family: var(--mono);
   font-size: 10.5px;
   line-height: 1.5;
-  color: #7a848e;
+  color: var(--muted);
   white-space: normal;
   overflow-wrap: anywhere;
 }

@@ -3,6 +3,7 @@ import { store, useStore } from "../state/store";
 import { hasOptedOut, setOptOut } from "../lib/analytics";
 import { shortcutsEnabled, setShortcutsEnabled } from "../lib/prefs";
 import { st, MONO } from "../lib/style";
+import { AppearanceSection } from "./AppearanceSection";
 import ui from "../styles/ui.module.css";
 
 // Data safety lives here: download a backup, restore one, or reset. Every
@@ -18,8 +19,8 @@ function fmtSaved(ts: number | null): string {
   );
 }
 
-const btn = `background:#161c24;border:1px solid #5f6a79;color:#dbe4ee;border-radius:6px;padding:6px 12px;font-size:12.5px;font-family:${MONO}`;
-const danger = `background:transparent;border:1px solid rgba(248,81,73,0.4);color:#f85149;border-radius:6px;padding:6px 12px;font-size:12.5px;font-family:${MONO}`;
+const btn = `background:var(--surface-2);border:1px solid var(--line-strong);color:var(--ink);border-radius:6px;padding:6px 12px;font-size:12.5px;font-family:${MONO}`;
+const danger = `background:transparent;border:1px solid var(--fail-border);color:var(--fail);border-radius:6px;padding:6px 12px;font-size:12.5px;font-family:${MONO}`;
 
 export function SettingsPanel() {
   const s = useStore();
@@ -57,7 +58,10 @@ export function SettingsPanel() {
       role="dialog"
       aria-labelledby="settings-title"
       style={st(
-        "position:absolute;right:16px;bottom:52px;z-index:40;width:min(420px,calc(100vw - 32px));background:#0f141b;border:1px solid #2c3440;border-radius:10px;padding:16px;box-shadow:0 18px 44px rgba(0,0,0,0.5)",
+        // The panel is anchored to the footer and grows upward, so on a short
+        // viewport its top — and the controls up there — used to end up above
+        // the fold with no way to reach them. It scrolls itself instead.
+        "position:absolute;right:16px;bottom:52px;z-index:40;width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 76px);overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:16px;box-shadow:var(--shadow-modal)",
       )}
     >
       <div style={st("display:flex;align-items:baseline;gap:10px;margin-bottom:12px")}>
@@ -70,14 +74,14 @@ export function SettingsPanel() {
           onClick={store.closeSettings}
           aria-label="Close settings"
           style={st(
-            `background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:2px 9px;font-size:12px;font-family:${MONO}`,
+            `background:transparent;border:1px solid var(--line-strong);color:var(--muted);border-radius:6px;padding:2px 9px;font-size:12px;font-family:${MONO}`,
           )}
         >
           close
         </button>
       </div>
 
-      <p style={st("margin:0 0 12px;font-size:12.5px;line-height:1.6;color:#9fb0c0")}>
+      <p style={st("margin:0 0 12px;font-size:12.5px;line-height:1.6;color:var(--body)")}>
         Progress saved locally · {fmtSaved(s.savedAt)}. It lives in this browser only.
         Clearing site data, using a private window, or switching browsers loses it, so
         download a backup if it matters to you.
@@ -112,7 +116,7 @@ export function SettingsPanel() {
         <div
           role="alert"
           style={st(
-            `font-family:${MONO};font-size:11.5px;color:#f85149;border:1px solid rgba(248,81,73,0.4);border-radius:6px;padding:8px 10px;margin-bottom:12px;line-height:1.6`,
+            `font-family:${MONO};font-size:11.5px;color:var(--fail);border:1px solid var(--fail-border);border-radius:6px;padding:8px 10px;margin-bottom:12px;line-height:1.6`,
           )}
         >
           {s.importError}
@@ -122,14 +126,16 @@ export function SettingsPanel() {
         <div
           role="status"
           style={st(
-            `font-family:${MONO};font-size:11.5px;color:#8fd8cf;border:1px solid rgba(86,212,200,0.35);border-radius:6px;padding:8px 10px;margin-bottom:12px;line-height:1.6`,
+            `font-family:${MONO};font-size:11.5px;color:var(--code-chip-ink);border:1px solid var(--ac-border);border-radius:6px;padding:8px 10px;margin-bottom:12px;line-height:1.6`,
           )}
         >
           {s.importNotice}
         </div>
       )}
 
-      <div style={st("border-top:1px solid #1c222b;padding-top:12px")}>
+      <AppearanceSection />
+
+      <div style={st("border-top:1px solid var(--line-soft);padding-top:12px")}>
         <label className={ui.checkRow}>
           <input
             type="checkbox"
@@ -151,14 +157,18 @@ export function SettingsPanel() {
         <button
           onClick={store.openPrivacy}
           style={st(
-            "margin:4px 0 0 26px;background:none;border:none;padding:0;color:var(--ac,#56d4c8);font-size:12.5px;text-decoration:underline;cursor:pointer",
+            "margin:4px 0 0 26px;background:none;border:none;padding:0;color:var(--ac-ink);font-size:12.5px;text-decoration:underline;cursor:pointer",
           )}
         >
           What's collected
         </button>
       </div>
 
-      <div style={st("border-top:1px solid #1c222b;margin-top:12px;padding-top:12px")}>
+      <div
+        style={st(
+          "border-top:1px solid var(--line-soft);margin-top:12px;padding-top:12px",
+        )}
+      >
         <label className={ui.checkRow}>
           <input
             type="checkbox"
