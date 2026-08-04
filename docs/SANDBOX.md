@@ -78,7 +78,7 @@ as another `RuntimeId` value and one adapter; the protocol, the store, and
 this table's discipline don't change.
 
 Migration is per concept, not per track, and `meta.runtime` is the roster:
-`r-stale`, `r-deps`, `r-batch` and `r-ref` are graded by the real React and
+`r-stale`, `r-deps`, `r-batch`, `r-ref` and `r-cleanup` are graded by the real React and
 `v-ref` by the real Vue, while the concepts that have not moved yet still ship the
 mini-React and mini-reactivity models they were authored against. Both models
 are retired with the last concept that uses one, not before.

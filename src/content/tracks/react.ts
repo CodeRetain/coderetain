@@ -99,7 +99,6 @@ const mini = (o: { fx?: boolean; ref?: boolean; memo?: boolean; un?: boolean }):
 
 const MINI_SE = mini({ fx: true });
 const MINI_SEU = mini({ fx: true, un: true });
-const MINI_SERU = mini({ fx: true, ref: true, un: true });
 const MINI_SM = mini({ memo: true });
 const MINI_SME = mini({ fx: true, memo: true });
 
@@ -219,6 +218,85 @@ const mountTracker = (stats) => {
     send(patch) {
       props = { ...props, ...patch };
       return r.update(Tracker, props);
+    },
+  };
+};`;
+
+// Cleanup ordering is a claim about what happens between two renders and at
+// unmount, so each of its items ships the resource it acquires plus a mounter
+// that moves the prop the effect depends on. `send({})` — a re-render that
+// changes nothing — is how the suites prove an effect did not re-run.
+const CHAT_HUB = `// Connection hub: counts live connections per room. Do not edit.
+function makeHub() {
+  const live = {}; let total = 0;
+  return {
+    connect(room) {
+      live[room] = (live[room] || 0) + 1; total += 1;
+      return () => { live[room] -= 1; };
+    },
+    liveIn: (room) => live[room] || 0,
+    liveTotal: () => Object.keys(live).reduce((a, k) => a + live[k], 0),
+    connects: () => total,
+  };
+}
+
+// Mounter. Do not edit.
+const mountChat = (hub) => {
+  let props = { hub, room: 'general' };
+  const r = render(Chat, props);
+  return {
+    r,
+    send(patch) {
+      props = { ...props, ...patch };
+      return r.update(Chat, props);
+    },
+  };
+};`;
+
+const PRESENCE_BUS = `// Presence bus. Do not edit.
+function makeBus() {
+  const live = [];
+  return {
+    announce(channel) {
+      live.push(channel);
+      return () => live.splice(live.indexOf(channel), 1);
+    },
+    live: () => live.slice(),
+  };
+}
+
+// Mounter. Do not edit.
+const mountBeacon = (bus) => {
+  let props = { bus, channel: 'lobby' };
+  const r = render(Beacon, props);
+  return {
+    r,
+    send(patch) {
+      props = { ...props, ...patch };
+      return r.update(Beacon, props);
+    },
+  };
+};`;
+
+const FEED_BUS = `// Subscription bus (do not edit): live lists open subscriptions.
+function createBus() {
+  const live = [], log = [];
+  return {
+    live: live, log: log,
+    subscribe(t) { live.push(t); log.push('sub ' + t); },
+    unsubscribe(t) { const i = live.indexOf(t); if (i >= 0) live.splice(i, 1); log.push('unsub ' + t); },
+  };
+}
+
+// Mounter. Do not edit.
+const mountFeed = (bus) => {
+  let props = { bus, topic: 'a' };
+  const r = render(Feed, props);
+  return {
+    r,
+    send(patch) {
+      props = { ...props, ...patch };
+      return r.update(Feed, props);
     },
   };
 };`;
@@ -1580,21 +1658,24 @@ function makeTallies(stats) {
         'Return the release from the effect that acquired the resource',
       ],
       difficulty: 'intermediate',
-      runtime: 'worker-js',
+      runtime: 'react',
       tags: ['react', 'useEffect', 'cleanup'],
     },
     lessonTitle: 'Cleanup pairs with its own render',
     lessonBody: L([
       { model: "The cleanup is born in the same render as its setup — same closure, same values — so it releases exactly what that run acquired, right before the next run or at unmount." },
-      "Whatever an effect returns becomes its cleanup, and React calls it at exactly two moments: right before that effect re-runs, and at unmount. The pairing is per render, and it is pure closure mechanics — the release remembers what its own setup acquired:",
-      { code: `function setup(room) {
-  console.log('subscribe', room);
-  return () => console.log('unsubscribe', room); // closes over THIS room
+      "Whatever an effect returns becomes its cleanup, and React calls it at exactly two moments: right before that effect re-runs, and at unmount. The pairing is per render, and it is pure closure mechanics — the release remembers what its own setup acquired. Predict all four lines, then reveal:",
+      { code: `function Room({ room }) {
+  React.useEffect(() => {
+    console.log('subscribe', room);
+    return () => console.log('unsubscribe', room); // closes over THIS room
+  }, [room]);
+  return <p>{room}</p>;
 }
-let cleanup = setup('lobby');   // effect run, render N
-cleanup();                      // deps changed: cleanup N first...
-cleanup = setup('general');     // ...then effect run, render N+1
-cleanup();                      // unmount`,
+
+const r = render(Room, { room: 'lobby' });
+await r.update(Room, { room: 'general' }); // dep changed: cleanup, then setup
+await r.unmount();`,
         expected: ['subscribe lobby', 'unsubscribe lobby', 'subscribe general', 'unsubscribe general'] },
       "Three guarantees follow from that schedule: the old subscription goes out before the new one comes in, a single effect never has two live setups at once, and nothing survives unmount. With several effects in one component, all due cleanups run first, then all the setups, each pass in hook order.",
       { pitfall: "The leak is the default", paras: [
@@ -1606,90 +1687,63 @@ cleanup();                      // unmount`,
       ] },
       "The rule: an effect that acquires returns the matching release, built in the same closure. If you find yourself releasing by hand 'at the right moment' instead, you are re-implementing this schedule — and the moment you will miss is unmount.",
     ]),
-    example: `// React's contract for one effect, replayed by hand.
+    example: `// React's contract for one effect, run by React.
 let live = 0;
-function effect(renderN) {
-  live += 1;
-  console.log('setup', renderN, '-> live:', live);
-  return function cleanup() {
-    live -= 1;
-    console.log('cleanup', renderN, '-> live:', live);
-  };
+
+function Session({ n }) {
+  React.useEffect(() => {
+    live += 1;
+    console.log('setup', n, '-> live:', live);
+    return () => {
+      live -= 1;
+      console.log('cleanup', n, '-> live:', live);
+    };
+  }, [n]);
+  return <p>session {n}</p>;
 }
-let dispose = effect(1);        // mount: effect runs after render 1
-dispose(); dispose = effect(2); // dep changed: cleanup 1 BEFORE setup 2
-dispose(); dispose = effect(3);
-dispose();                      // unmount: the last cleanup
+
+const r = render(Session, { n: 1 });      // mount: setup after the first render
+await r.update(Session, { n: 2 });        // dep changed: cleanup 1 BEFORE setup 2
+await r.update(Session, { n: 3 });
+await r.unmount();                        // unmount: the last cleanup
 console.log('after unmount, live:', live);`,
     intro: {
-      key: 'r-cleanup.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the leaking room switcher', fileLabel: 'chat.js',
+      key: 'r-cleanup.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the leaking room switcher', fileLabel: 'chat.jsx',
+      version: 2,
       paras: P([
         "`Chat` connects to the current room whenever `room` changes. Switching opens the next connection without closing the last: the effect acquires and never releases, so live connections stack and unmount abandons them all.",
-        "`connect` already returns the matching disconnect. Hand it to React so it runs before every re-run and at unmount. The tests meter live connections and total connects — reconnecting on bare rerenders fails too.",
+        "`connect` already returns the matching disconnect. Hand it to React so it runs before every re-run and at unmount. The tests meter live connections and total connects — reconnecting on bare re-renders fails too.",
+        "This runs on real React. `mountChat(hub)` renders it and hands back `send`, so `await c.send({ room: 'dev' })` is a parent switching rooms and `await c.send({})` is a re-render that changes nothing.",
       ]),
-      stub: MINI_SEU + `
+      stub: CHAT_HUB + `
 
-// Connection hub: counts live connections per room. Do not edit.
-function makeHub() {
-  const live = {}; let total = 0;
-  return {
-    connect(room) {
-      live[room] = (live[room] || 0) + 1; total += 1;
-      return () => { live[room] -= 1; };
-    },
-    liveIn: (room) => live[room] || 0,
-    liveTotal: () => Object.keys(live).reduce((a, k) => a + live[k], 0),
-    connects: () => total,
-  };
-}
-
-function makeChat(hub) {
-  return function Chat() {
-    const [room, setRoom] = useState('general');
-    useEffect(() => {
-      hub.connect(room); // the disconnect it returns is thrown away
-    }, [room]);
-    return { room: room, join: setRoom };
-  };
+function Chat({ hub, room }) {
+  React.useEffect(() => {
+    hub.connect(room); // the disconnect it returns is thrown away
+  }, [room]);
+  return <p>room: {room}</p>;
 }`,
-      solution: MINI_SEU + `
+      solution: CHAT_HUB + `
 
-// Connection hub: counts live connections per room. Do not edit.
-function makeHub() {
-  const live = {}; let total = 0;
-  return {
-    connect(room) {
-      live[room] = (live[room] || 0) + 1; total += 1;
-      return () => { live[room] -= 1; };
-    },
-    liveIn: (room) => live[room] || 0,
-    liveTotal: () => Object.keys(live).reduce((a, k) => a + live[k], 0),
-    connects: () => total,
-  };
-}
-
-function makeChat(hub) {
-  return function Chat() {
-    const [room, setRoom] = useState('general');
-    useEffect(() => {
-      return hub.connect(room); // React disconnects before the next run, and at unmount
-    }, [room]);
-    return { room: room, join: setRoom };
-  };
+function Chat({ hub, room }) {
+  React.useEffect(() => {
+    return hub.connect(room); // React disconnects before the next run, and at unmount
+  }, [room]);
+  return <p>room: {room}</p>;
 }`,
       tests: [
-        T('mount opens one connection', "const h = makeHub(); render(makeChat(h)); assertEqual(h.liveTotal(), 1);"),
-        T('switching rooms keeps one live connection', "const h = makeHub(); const r = render(makeChat(h)); r.act(() => r.output().join('dev')); assertEqual(h.liveTotal(), 1, 'live connections');"),
-        T('the survivor is the current room', "const h = makeHub(); const r = render(makeChat(h)); r.act(() => r.output().join('dev')); assertEqual(h.liveIn('dev'), 1, 'dev'); assertEqual(h.liveIn('general'), 0, 'general');"),
-        T('three switches, one survivor', "const h = makeHub(); const r = render(makeChat(h)); r.act(() => r.output().join('dev')); r.act(() => r.output().join('ops')); r.act(() => r.output().join('help')); assertEqual(h.liveTotal(), 1, 'live connections');"),
-        T('unmount disconnects', "const h = makeHub(); const r = render(makeChat(h)); r.act(() => r.output().join('dev')); r.unmount(); assertEqual(h.liveTotal(), 0, 'live connections');"),
-        T('bare rerenders do not reconnect', "const h = makeHub(); const r = render(makeChat(h)); r.rerender(); r.rerender(); assertEqual(h.connects(), 1, 'total connects');"),
+        T('mount opens one connection', "const h = makeHub(); mountChat(h); assertEqual(h.liveTotal(), 1);"),
+        T('switching rooms keeps one live connection', "const h = makeHub(); const c = mountChat(h); await c.send({ room: 'dev' }); assertEqual(h.liveTotal(), 1, 'live connections');"),
+        T('the survivor is the current room', "const h = makeHub(); const c = mountChat(h); await c.send({ room: 'dev' }); assertEqual(h.liveIn('dev'), 1, 'dev'); assertEqual(h.liveIn('general'), 0, 'general');"),
+        T('three switches, one survivor', "const h = makeHub(); const c = mountChat(h); await c.send({ room: 'dev' }); await c.send({ room: 'ops' }); await c.send({ room: 'help' }); assertEqual(h.liveTotal(), 1, 'live connections');"),
+        T('unmount disconnects', "const h = makeHub(); const c = mountChat(h); await c.send({ room: 'dev' }); await c.r.unmount(); assertEqual(h.liveTotal(), 0, 'live connections');"),
+        T('bare rerenders do not reconnect', "const h = makeHub(); const c = mountChat(h); await c.send({}); await c.send({}); assertEqual(h.connects(), 1, 'total connects');"),
       ],
       hints: [
-        H('Nudge', ["After `join('dev')`, how many disconnect functions has anyone ever called? Who was supposed to call them, and when?"]),
+        H('Nudge', ["After `send({ room: 'dev' })`, how many disconnect functions has anyone ever called? Who was supposed to call them, and when?"]),
         H('Approach', ["Return the release: `return hub.connect(room)`. React pairs it with this run of the effect — before the next connect it disconnects the old room, and at unmount it disconnects the last one. Keep deps `[room]`: dropping them reconnects on every render, and the connect meter objects."]),
         H('Solution', ["One line: the acquire's return value goes back to React. The cleanup closes over this run's `room`, so it always disconnects the right one."],
-          `useEffect(() => {
+          `React.useEffect(() => {
   return hub.connect(room); // React disconnects before the next run, and at unmount
 }, [room]);`),
       ],
@@ -1700,28 +1754,30 @@ function makeChat(hub) {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "Two effects: one keyed to `ch`, one mount-only. On a change, the due cleanups run first — each closing over its own render — then the new setups, in hook order; unmount runs every remaining cleanup.",
+          "This is real React. Two effects: one keyed to `ch`, one mount-only. On a change, the due cleanups run first — each closing over its own render — then the new setups, in hook order; unmount runs every remaining cleanup.",
         ]),
-        code: MINI_SEU + `
+        version: 2,
+        code: `let swap;
 
 function Feed() {
-  const [ch, setCh] = useState('a');
-  useEffect(() => {
+  const [ch, setCh] = React.useState('a');
+  swap = setCh;
+  React.useEffect(() => {
     console.log('subscribe', ch);
     return () => console.log('unsubscribe', ch);
   }, [ch]);
-  useEffect(() => {
+  React.useEffect(() => {
     console.log('online');
     return () => console.log('offline');
   }, []);
-  return { swap: setCh };
+  return <p>channel: {ch}</p>;
 }
 
-const r = render(Feed);
+const r = render(<Feed />);
 console.log('-- swap to b --');
-r.act(() => r.output().swap('b'));
+await r.act(() => swap('b'));
 console.log('-- unmount --');
-r.unmount();`,
+await r.unmount();`,
         expected: ['subscribe a', 'online', '-- swap to b --', 'unsubscribe a', 'subscribe b', '-- unmount --', 'unsubscribe b', 'offline'],
         tests: [],
         hints: [
@@ -1739,77 +1795,46 @@ offline`),
         ],
       },
       {
-        key: 'r-cleanup.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the manual janitor', fileLabel: 'beacon.js',
+        key: 'r-cleanup.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the manual janitor', fileLabel: 'beacon.jsx',
+        version: 2,
         paras: P([
           "`Beacon` announces presence on the current channel, and every switching test passes — move around all you like, exactly one announcement stays live. The unmount test fails: one announcement survives forever.",
           "The author does React's job by hand. Trace when the manual release runs, and find the moment that schedule can never cover. The fix deletes code; `makeBus` stays as is.",
+          "This runs on real React. `mountBeacon(bus)` renders it and hands back `send`, so `await p.send({ channel: 'dev' })` moves the beacon and `await p.r.unmount()` tears it down.",
         ]),
-        stub: MINI_SERU + `
+        stub: PRESENCE_BUS + `
 
-// Presence bus. Do not edit.
-function makeBus() {
-  const live = [];
-  return {
-    announce(channel) {
-      live.push(channel);
-      return () => live.splice(live.indexOf(channel), 1);
-    },
-    live: () => live.slice(),
-  };
-}
-
-function makeBeacon(bus) {
-  return function Beacon() {
-    const [channel, setChannel] = useState('lobby');
-    const drop = useRef(null);
-    useEffect(() => {
-      if (drop.current) drop.current();
-      drop.current = bus.announce(channel);
-    }, [channel]);
-    return { move: setChannel };
-  };
+function Beacon({ bus, channel }) {
+  const drop = React.useRef(null);
+  React.useEffect(() => {
+    if (drop.current) drop.current();
+    drop.current = bus.announce(channel);
+  }, [channel]);
+  return <p>on {channel}</p>;
 }`,
-        solution: MINI_SERU + `
+        solution: PRESENCE_BUS + `
 
-// Presence bus. Do not edit.
-function makeBus() {
-  const live = [];
-  return {
-    announce(channel) {
-      live.push(channel);
-      return () => live.splice(live.indexOf(channel), 1);
-    },
-    live: () => live.slice(),
-  };
-}
-
-function makeBeacon(bus) {
-  return function Beacon() {
-    const [channel, setChannel] = useState('lobby');
-    useEffect(() => {
-      return bus.announce(channel);
-    }, [channel]);
-    return { move: setChannel };
-  };
+function Beacon({ bus, channel }) {
+  React.useEffect(() => {
+    return bus.announce(channel);
+  }, [channel]);
+  return <p>on {channel}</p>;
 }`,
         tests: [
-          T('announces on mount', "const b = makeBus(); render(makeBeacon(b)); assertDeepEqual(b.live(), ['lobby']);"),
-          T('moving replaces the announcement', "const b = makeBus(); const r = render(makeBeacon(b)); r.act(() => r.output().move('dev')); assertDeepEqual(b.live(), ['dev']);"),
-          T('moving back replaces it again', "const b = makeBus(); const r = render(makeBeacon(b)); r.act(() => r.output().move('dev')); r.act(() => r.output().move('lobby')); assertDeepEqual(b.live(), ['lobby']);"),
-          T('unmount goes silent', "const b = makeBus(); const r = render(makeBeacon(b)); r.act(() => r.output().move('dev')); r.unmount(); assertDeepEqual(b.live(), []);"),
+          T('announces on mount', "const b = makeBus(); mountBeacon(b); assertDeepEqual(b.live(), ['lobby']);"),
+          T('moving replaces the announcement', "const b = makeBus(); const p = mountBeacon(b); await p.send({ channel: 'dev' }); assertDeepEqual(b.live(), ['dev']);"),
+          T('moving back replaces it again', "const b = makeBus(); const p = mountBeacon(b); await p.send({ channel: 'dev' }); await p.send({ channel: 'lobby' }); assertDeepEqual(b.live(), ['lobby']);"),
+          T('unmount goes silent', "const b = makeBus(); const p = mountBeacon(b); await p.send({ channel: 'dev' }); await p.r.unmount(); assertDeepEqual(b.live(), []);"),
         ],
         hints: [
           H('Nudge', ["List the moments a live announcement must be released. The `if (drop.current)` line covers which of them — and misses which?"]),
           H('Approach', ["Manual release-at-next-run rebuilds half of React's schedule and skips unmount entirely: nothing ever calls the last disposer. Return the release from the effect and delete the ref — React runs it before each re-run and at unmount."]),
           H('Solution', ["Three lines shorter and unmount-safe. If the effect returns the release, the 'call the old one first' bookkeeping is React's job again."],
-            `function makeBeacon(bus) {
-  return function Beacon() {
-    const [channel, setChannel] = useState('lobby');
-    useEffect(() => {
-      return bus.announce(channel);
-    }, [channel]);
-    return { move: setChannel };
-  };
+            `function Beacon({ bus, channel }) {
+  React.useEffect(() => {
+    return bus.announce(channel);
+  }, [channel]);
+  return <p>on {channel}</p>;
 }`),
         ],
       },
@@ -1866,69 +1891,44 @@ console.log(log.join(' | '));`,
         ],
       },
       {
-        key: 'r-cleanup.v4', kind: 'write', kindLabel: 'implement', title: 'Write: a subscription that never doubles up', fileLabel: 'feed.js',
+        key: 'r-cleanup.v4', kind: 'write', kindLabel: 'implement', title: 'Write: a subscription that never doubles up', fileLabel: 'feed.jsx',
+        version: 2,
         paras: P([
-          "Implement the component returned by `makeFeed(bus)`. It holds a `topic` starting at `'a'` and returns `{ topic, setTopic }`.",
+          "Implement `Feed`. Its parent hands it a `bus` and a `topic` starting at `'a'`, and re-renders it with a new topic whenever the reader moves.",
           "An effect must keep the bus subscribed to exactly the current topic: subscribe on mount, and whenever `topic` changes, release the old subscription before taking the new one. Unmounting must leave nothing subscribed.",
-          "`bus.live` is the list of open subscriptions and `bus.log` records every call in order — the tests read both. The bus is a harness and stays as is.",
+          "`bus.live` is the list of open subscriptions and `bus.log` records every call in order — the tests read both. The bus and the mounter are a harness and stay as they are.",
         ]),
-        stub: MINI_SEU + `
+        stub: FEED_BUS + `
 
-// Subscription bus (do not edit): live lists open subscriptions.
-function createBus() {
-  const live = [], log = [];
-  return {
-    live: live, log: log,
-    subscribe(t) { live.push(t); log.push('sub ' + t); },
-    unsubscribe(t) { const i = live.indexOf(t); if (i >= 0) live.splice(i, 1); log.push('unsub ' + t); },
-  };
-}
-
-function makeFeed(bus) {
-  return function Feed() {
-    const [topic, setTopic] = useState('a');
-    useEffect(() => {
-      bus.subscribe(topic);
-      // nothing releases this one
-    }, [topic]);
-    return { topic: topic, setTopic: setTopic };
-  };
+function Feed({ bus, topic }) {
+  React.useEffect(() => {
+    bus.subscribe(topic);
+    // nothing releases this one
+  }, [topic]);
+  return <p>topic: {topic}</p>;
 }`,
-        solution: MINI_SEU + `
+        solution: FEED_BUS + `
 
-// Subscription bus (do not edit): live lists open subscriptions.
-function createBus() {
-  const live = [], log = [];
-  return {
-    live: live, log: log,
-    subscribe(t) { live.push(t); log.push('sub ' + t); },
-    unsubscribe(t) { const i = live.indexOf(t); if (i >= 0) live.splice(i, 1); log.push('unsub ' + t); },
-  };
-}
-
-function makeFeed(bus) {
-  return function Feed() {
-    const [topic, setTopic] = useState('a');
-    useEffect(() => {
-      bus.subscribe(topic);
-      return () => bus.unsubscribe(topic);
-    }, [topic]);
-    return { topic: topic, setTopic: setTopic };
-  };
+function Feed({ bus, topic }) {
+  React.useEffect(() => {
+    bus.subscribe(topic);
+    return () => bus.unsubscribe(topic);
+  }, [topic]);
+  return <p>topic: {topic}</p>;
 }`,
         tests: [
-          T('mount opens one subscription', "const bus = createBus(); render(makeFeed(bus)); assertDeepEqual(bus.live, ['a']);"),
-          T('changing topic leaves exactly one open', "const bus = createBus(); const r = render(makeFeed(bus)); r.act(() => r.output().setTopic('b')); assertDeepEqual(bus.live, ['b']);"),
-          T('the old topic is released before the new one is taken', "const bus = createBus(); const r = render(makeFeed(bus)); r.act(() => r.output().setTopic('b')); assertDeepEqual(bus.log, ['sub a', 'unsub a', 'sub b']);"),
-          T('the release names the topic it acquired', "const bus = createBus(); const r = render(makeFeed(bus)); r.act(() => r.output().setTopic('b')); r.act(() => r.output().setTopic('c')); assertDeepEqual(bus.log, ['sub a', 'unsub a', 'sub b', 'unsub b', 'sub c'], 'log'); assertDeepEqual(bus.live, ['c'], 'live');"),
-          T('a re-render with no topic change does not resubscribe', "const bus = createBus(); const r = render(makeFeed(bus)); r.rerender(); r.rerender(); assertDeepEqual(bus.log, ['sub a']);"),
-          T('unmount leaves nothing subscribed', "const bus = createBus(); const r = render(makeFeed(bus)); r.act(() => r.output().setTopic('b')); r.unmount(); assertDeepEqual(bus.live, [], 'live'); assertDeepEqual(bus.log, ['sub a', 'unsub a', 'sub b', 'unsub b'], 'log');"),
+          T('mount opens one subscription', "const bus = createBus(); mountFeed(bus); assertDeepEqual(bus.live, ['a']);"),
+          T('changing topic leaves exactly one open', "const bus = createBus(); const f = mountFeed(bus); await f.send({ topic: 'b' }); assertDeepEqual(bus.live, ['b']);"),
+          T('the old topic is released before the new one is taken', "const bus = createBus(); const f = mountFeed(bus); await f.send({ topic: 'b' }); assertDeepEqual(bus.log, ['sub a', 'unsub a', 'sub b']);"),
+          T('the release names the topic it acquired', "const bus = createBus(); const f = mountFeed(bus); await f.send({ topic: 'b' }); await f.send({ topic: 'c' }); assertDeepEqual(bus.log, ['sub a', 'unsub a', 'sub b', 'unsub b', 'sub c'], 'log'); assertDeepEqual(bus.live, ['c'], 'live');"),
+          T('a re-render with no topic change does not resubscribe', "const bus = createBus(); const f = mountFeed(bus); await f.send({}); await f.send({}); assertDeepEqual(bus.log, ['sub a']);"),
+          T('unmount leaves nothing subscribed', "const bus = createBus(); const f = mountFeed(bus); await f.send({ topic: 'b' }); await f.r.unmount(); assertDeepEqual(bus.live, [], 'live'); assertDeepEqual(bus.log, ['sub a', 'unsub a', 'sub b', 'unsub b'], 'log');"),
         ],
         hints: [
           H('Nudge', ["The effect acquires something. React has exactly one channel for giving it back, and it is the effect's return value."]),
           H('Approach', ["Return a function from the effect body: `return () => bus.unsubscribe(topic)`. React runs it before this effect's next run and again at unmount, so both the change case and the teardown case are covered by the same line."]),
           H('Solution', ["One returned arrow. Note that it closes over `topic` from the render that subscribed — which is exactly right, because that is the subscription it is releasing."],
-            `useEffect(() => {
+            `React.useEffect(() => {
   bus.subscribe(topic);
   return () => bus.unsubscribe(topic);
 }, [topic]);`),
@@ -1937,28 +1937,15 @@ function makeFeed(bus) {
           "The cleanup could read the topic out of a ref instead of closing over it, and that is almost always a mistake — but it is worth seeing why, because the instinct behind it (\"the closure might be stale\") is the one this whole track spends its time correcting. Here staleness is the feature. The cleanup's job is to release the subscription *this run acquired*, so it must see the value that run saw, not the newest one. A ref would hand it the new topic and it would unsubscribe from something it never opened.",
           "The version below makes the pairing explicit instead: capture what was acquired in a local, and release exactly that. It is the same behaviour with the dependence written down, and it is the shape to reach for when the setup computes something the teardown needs — a subscription handle, a timer id, an abort controller.",
           "The rule underneath: cleanup is scoped to its own effect run, not to the component. Anything the teardown needs should come from the setup that ran beside it, whether by closure or by a local the setup wrote. Reaching outside that pair for a \"current\" value is how you end up releasing the wrong resource.",
-        ], MINI_SEU + `
+        ], FEED_BUS + `
 
-// Subscription bus (do not edit): live lists open subscriptions.
-function createBus() {
-  const live = [], log = [];
-  return {
-    live: live, log: log,
-    subscribe(t) { live.push(t); log.push('sub ' + t); },
-    unsubscribe(t) { const i = live.indexOf(t); if (i >= 0) live.splice(i, 1); log.push('unsub ' + t); },
-  };
-}
-
-function makeFeed(bus) {
-  return function Feed() {
-    const [topic, setTopic] = useState('a');
-    useEffect(() => {
-      const acquired = topic; // what this run took
-      bus.subscribe(acquired);
-      return () => bus.unsubscribe(acquired); // exactly that, given back
-    }, [topic]);
-    return { topic: topic, setTopic: setTopic };
-  };
+function Feed({ bus, topic }) {
+  React.useEffect(() => {
+    const acquired = topic; // what this run took
+    bus.subscribe(acquired);
+    return () => bus.unsubscribe(acquired); // exactly that, given back
+  }, [topic]);
+  return <p>topic: {topic}</p>;
 }`),
       },
     ],
