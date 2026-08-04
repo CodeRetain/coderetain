@@ -97,7 +97,6 @@ const mini = (o: { fx?: boolean; ref?: boolean; memo?: boolean; un?: boolean }):
     '// ------------------------------------------------------------------',
   ].join('\n');
 
-const MINI_S = mini({});
 const MINI_SE = mini({ fx: true });
 const MINI_SEU = mini({ fx: true, un: true });
 const MINI_SR = mini({ ref: true });
@@ -191,6 +190,22 @@ const mountWatcher = (log) => {
     },
   };
 };`;
+
+// Batching is a claim about how many renders an event costs, so its double is
+// a counter the component bumps from its own body — the only place that sees
+// every render — paired with a helper that fires several buttons inside one
+// act(), which is what "one event" means once the queue is React's own.
+const BATCH_HARNESS = `// Render counter and a click helper. Do not edit.
+function makeStats() {
+  let renders = 0;
+  return { mark: () => { renders += 1; }, renders: () => renders };
+}
+
+// Fires the named buttons inside one act(): one event, however many clicks.
+const clicks = (r, ...names) =>
+  r.act(() => {
+    for (const name of names) r.root.findByProps({ name: name }).props.onClick();
+  });`;
 
 export const REACT_CONCEPTS: Concept[] = [
   // ── 07 · Stale closures in effects ────────────────────────────
@@ -847,22 +862,29 @@ function Watcher({ log, id, n }) {
         'Use updater functions when the next state depends on the last',
       ],
       difficulty: 'foundational',
-      runtime: 'worker-js',
+      runtime: 'react',
       tags: ['react', 'useState', 'batching'],
     },
     lessonTitle: 'setState queues; updaters compose',
     lessonBody: L([
       { model: "A set call queues; the queue folds at the next render. Plain values replace, updater functions transform — and nothing exists to read until the fold runs." },
       "`setCount(x)` assigns nothing. It queues an update and requests a render; until that render commits, `count` in your handler keeps this render's value. And React batches: every update queued during one event is paid for with a single re-render.",
-      "At render time the queue folds in order — and the fold is small enough to hold in one hand. Predict all three, then reveal (verified against real React: 1, 3, and 6 are what `useState` produces):",
-      { code: `// the queue's fold, extracted: values replace, updaters transform
-function fold(queue, base) {
-  return queue.reduce((acc, u) => (typeof u === 'function' ? u(acc) : u), base);
-}
+      "At render time the queue folds in order — and the fold is small enough to hold in one hand. Below, `fold` queues whatever you hand it inside one event and reads back what the render landed on: this is real React answering, not a model of it. Predict all three, then reveal:",
+      { code: `const fold = async (queue) => {
+  let set;
+  function Box() {
+    const [n, setN] = React.useState(0);
+    set = setN;
+    return <p>{n}</p>;
+  }
+  const r = render(<Box />);
+  await r.act(() => queue.forEach((u) => set(u))); // one event, one render
+  return r.text();
+};
 // three setCount(count + 1) calls -- each read the same stale count = 0
-console.log('three plain sets  ->', fold([1, 1, 1], 0));
-console.log('three updaters    ->', fold([(c) => c + 1, (c) => c + 1, (c) => c + 1], 0));
-console.log('value then updater->', fold([5, (c) => c + 1], 0));`,
+console.log('three plain sets  ->', await fold([1, 1, 1]));
+console.log('three updaters    ->', await fold([(c) => c + 1, (c) => c + 1, (c) => c + 1]));
+console.log('value then updater->', await fold([5, (c) => c + 1]));`,
         expected: ['three plain sets  -> 1', 'three updaters    -> 3', 'value then updater-> 6'] },
       "A plain value wipes everything before it; an updater receives the previous queue result and builds on it. That is the entire rule — and it is why reading state right after a `set` call still shows the old value: the fold has not run yet.",
       { pitfall: "Updaters run twice in development", paras: [
@@ -874,62 +896,95 @@ console.log('value then updater->', fold([5, (c) => c + 1], 0));`,
       ] },
       "Decide per call: next state computed from previous state — updater, always. Genuinely independent value — a plain set is fine. Either way, never read the result synchronously; it does not exist until the next render.",
     ]),
-    example: `function fold(queue, state) {
-  queue.forEach((u) => {
-    state = typeof u === 'function' ? u(state) : u;
-    console.log('after update:', state);
-  });
-  return state;
+    example: `let set;
+
+function Counter() {
+  const [count, setCount] = React.useState(0);
+  set = setCount;
+  console.log('render, count =', count);
+  return <p>{count}</p>;
 }
-const count = 0; // what the event handler's closure sees
-console.log('-- three values, all computed from count = 0 --');
-fold([count + 1, count + 1, count + 1], 0);
-console.log('-- three updaters --');
-fold([(c) => c + 1, (c) => c + 1, (c) => c + 1], 0);
+
+const r = render(<Counter />);
+
+console.log('-- three plain values, all computed from count = 0 --');
+await r.act(() => {
+  set(0 + 1);
+  set(0 + 1);
+  set(0 + 1);
+});
+console.log('one render later, count =', r.text());
+
+console.log('-- three updaters, each transforming the last --');
+await r.act(() => {
+  set((c) => { console.log('  updater got', c); return c + 1; });
+  set((c) => { console.log('  updater got', c); return c + 1; });
+  set((c) => { console.log('  updater got', c); return c + 1; });
+});
+console.log('one render later, count =', r.text());
+
 console.log('-- replace, then transform --');
-fold([5, (c) => c + 1], 0);`,
+await r.act(() => {
+  set(5);
+  set((c) => { console.log('  updater got', c); return c + 1; });
+});
+console.log('one render later, count =', r.text());`,
     intro: {
-      key: 'r-batch.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the add-three button', fileLabel: 'stepper.js',
+      key: 'r-batch.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the add-three button', fileLabel: 'stepper.jsx',
+      version: 2,
       paras: P([
         "`Stepper` sells by the crate: `addThree` calls `setQty(qty + 1)` three times and moves the count by one. All three calls read this render's `qty`, so the queue holds the same replacement value three times.",
         "Rewrite the updates as updaters so each builds on the last. The tests mix `addThree` and `addOne` inside one event — every update that derives from previous state must compose — and one event must still cost exactly one render.",
+        "This runs on real React, so the batching is React's own. `clicks(r, 'three', 'one')` fires both buttons inside a single `act()` — one event — and `stats.mark()` is how the tests count the renders it cost.",
       ]),
-      stub: MINI_S + `
+      stub: BATCH_HARNESS + `
 
 function makeStepper(stats) {
   return function Stepper() {
-    stats.renders += 1;
-    const [qty, setQty] = useState(0);
+    stats.mark();
+    const [qty, setQty] = React.useState(0);
     const addOne = () => setQty(qty + 1);
     const addThree = () => {
       setQty(qty + 1); // all three read the same qty --
       setQty(qty + 1); // the queue holds [1, 1, 1],
       setQty(qty + 1); // and the fold ends at 1
     };
-    return { qty: qty, addOne: addOne, addThree: addThree };
+    return (
+      <p>
+        qty: {qty}
+        <button name="one" onClick={addOne} />
+        <button name="three" onClick={addThree} />
+      </p>
+    );
   };
 }`,
-      solution: MINI_S + `
+      solution: BATCH_HARNESS + `
 
 function makeStepper(stats) {
   return function Stepper() {
-    stats.renders += 1;
-    const [qty, setQty] = useState(0);
+    stats.mark();
+    const [qty, setQty] = React.useState(0);
     const addOne = () => setQty((q) => q + 1);
     const addThree = () => {
       setQty((q) => q + 1); // each updater transforms
       setQty((q) => q + 1); // the previous queue result:
       setQty((q) => q + 1); // 1, 2, 3
     };
-    return { qty: qty, addOne: addOne, addThree: addThree };
+    return (
+      <p>
+        qty: {qty}
+        <button name="one" onClick={addOne} />
+        <button name="three" onClick={addThree} />
+      </p>
+    );
   };
 }`,
       tests: [
-        T('addOne increments', "const s = { renders: 0 }; const r = render(makeStepper(s)); r.act(() => r.output().addOne()); assertEqual(r.output().qty, 1);"),
-        T('addThree adds three', "const s = { renders: 0 }; const r = render(makeStepper(s)); r.act(() => r.output().addThree()); assertEqual(r.output().qty, 3);"),
-        T('two addThree in one event add six', "const s = { renders: 0 }; const r = render(makeStepper(s)); r.act(() => { r.output().addThree(); r.output().addThree(); }); assertEqual(r.output().qty, 6);"),
-        T('addThree then addOne in one event add four', "const s = { renders: 0 }; const r = render(makeStepper(s)); r.act(() => { r.output().addThree(); r.output().addOne(); }); assertEqual(r.output().qty, 4);"),
-        T('one event costs one render', "const s = { renders: 0 }; const r = render(makeStepper(s)); const before = s.renders; r.act(() => r.output().addThree()); assertEqual(s.renders - before, 1, 'renders for the event');"),
+        T('addOne increments', "const s = makeStats(); const r = render(makeStepper(s)); await clicks(r, 'one'); assertEqual(r.text(), 'qty: 1');"),
+        T('addThree adds three', "const s = makeStats(); const r = render(makeStepper(s)); await clicks(r, 'three'); assertEqual(r.text(), 'qty: 3');"),
+        T('two addThree in one event add six', "const s = makeStats(); const r = render(makeStepper(s)); await clicks(r, 'three', 'three'); assertEqual(r.text(), 'qty: 6');"),
+        T('addThree then addOne in one event add four', "const s = makeStats(); const r = render(makeStepper(s)); await clicks(r, 'three', 'one'); assertEqual(r.text(), 'qty: 4');"),
+        T('one event costs one render', "const s = makeStats(); const r = render(makeStepper(s)); const before = s.renders(); await clicks(r, 'three'); assertEqual(s.renders() - before, 1, 'renders for the event');"),
       ],
       hints: [
         H('Nudge', ["Log `qty` before each `setQty` inside `addThree`. Three logs — what value, every time?"]),
@@ -949,100 +1004,131 @@ const addThree = () => {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
-          "The harness mounts `Counter`, and `act` batches whatever its callback queues, then flushes one re-render — the component logs every time it runs.",
+          "This is real React. Each `click` fires one button's handler inside a single `act()`, so everything that handler queues is one event; the component logs every time it runs, and `r.text()` is what it rendered.",
         ]),
-        code: MINI_S + `
-
-function Counter() {
-  const [n, set] = useState(0);
+        version: 2,
+        code: `function Counter() {
+  const [n, setN] = React.useState(0);
   console.log('render, n =', n);
-  return { n: n, set: set };
+  const three = () => {
+    setN(n + 1);
+    setN(n + 1);
+    setN(n + 1);
+    console.log('inside the event, n is still', n);
+  };
+  const updaters = () => {
+    setN((x) => x + 1);
+    setN((x) => x + 1);
+  };
+  const mixed = () => {
+    setN(10);
+    setN((x) => x + 1);
+  };
+  return (
+    <p>
+      n = {n}
+      <button name="three" onClick={three} />
+      <button name="updaters" onClick={updaters} />
+      <button name="mixed" onClick={mixed} />
+    </p>
+  );
 }
 
-const r = render(Counter);
-r.act(() => {
-  const o = r.output();
-  o.set(o.n + 1); o.set(o.n + 1); o.set(o.n + 1);
-  console.log('inside the event, n is still', r.output().n);
-});
-console.log('after:', r.output().n);
-r.act(() => {
-  const o = r.output();
-  o.set((x) => x + 1);
-  o.set((x) => x + 1);
-});
-console.log('after updaters:', r.output().n);
-r.act(() => {
-  const o = r.output();
-  o.set(10);
-  o.set((x) => x + 1);
-});
-console.log('replace then transform:', r.output().n);`,
-        expected: ['render, n = 0', 'inside the event, n is still 0', 'render, n = 1', 'after: 1', 'render, n = 3', 'after updaters: 3', 'render, n = 11', 'replace then transform: 11'],
+const r = render(<Counter />);
+const click = (name) => r.act(() => r.root.findByProps({ name: name }).props.onClick());
+await click('three');
+console.log('after:', r.text());
+await click('updaters');
+console.log('after updaters:', r.text());
+await click('mixed');
+console.log('replace then transform:', r.text());`,
+        expected: ['render, n = 0', 'inside the event, n is still 0', 'render, n = 1', 'after: n = 1', 'render, n = 3', 'after updaters: n = 3', 'render, n = 11', 'replace then transform: n = 11'],
         tests: [],
         hints: [
-          H('Nudge', ["Count the `render, n =` lines: one per flush, not one per `set`. And what does `r.output().n` hold while you are still inside the event?"]),
-          H('Approach', ["Event one queues `1, 1, 1` — three replacements, all computed from `n = 0` — and one render folds them to 1. Event two queues two transforms: 3. Event three queues a replacement, then a transform: 10, then 11."]),
-          H('Solution', ["Three events, three renders — never one per `set`. Values replace, updaters transform, and reads inside the event stay stale."],
+          H('Nudge', ["Count the `render, n =` lines: one per event, not one per `setN`. And the log at the end of `three` reads the `n` its own render handed it — has anything replaced that yet?"]),
+          H('Approach', ["Event one queues `1, 1, 1` — three replacements, all computed from `n = 0` — and one render folds them to 1; the handler's own log runs before that render. Event two queues two transforms: 3. Event three queues a replacement, then a transform: 10, then 11."]),
+          H('Solution', ["Three events, three renders — never one per `setN`. Values replace, updaters transform, and the `n` a handler can see stays this render's until the next one commits."],
             `render, n = 0
 inside the event, n is still 0
 render, n = 1
-after: 1
+after: n = 1
 render, n = 3
-after updaters: 3
+after updaters: n = 3
 render, n = 11
-replace then transform: 11`),
+replace then transform: n = 11`),
         ],
       },
       {
-        key: 'r-batch.v2', kind: 'write', kindLabel: 'implement', title: 'Write: a tally that composes', fileLabel: 'tally.js',
+        key: 'r-batch.v2', kind: 'write', kindLabel: 'implement', title: 'Write: a tally that composes', fileLabel: 'tally.jsx',
+        version: 2,
         paras: P([
-          "Implement the component returned by `makeTally(stats)`: state `count` starting at 0, returned as `{ count, add }` where `add(n)` adds `n`. Keep the `stats.renders` bump at the top of the body — the tests meter renders per event.",
-          "The contract with teeth: several `add` calls inside one event must all land — `add(2); add(3)` ends at 5 — and one event pays exactly one render. Queue transforms, not replacements.",
+          "Implement the component returned by `makeTally(stats)`: state `count` starting at 0, rendered as `count: N`, with an `add(n)` each button hands its own amount to. Keep the `stats.mark()` call at the top of the body — the tests meter renders per event.",
+          "The contract with teeth: several buttons clicked inside one event must all land — `clicks(r, '2', '3')` ends at 5 — and one event pays exactly one render. Queue transforms, not replacements.",
         ]),
-        stub: MINI_S + `
+        stub: BATCH_HARNESS + `
 
 function makeTally(stats) {
   return function Tally() {
-    stats.renders += 1;
-    // state: a count starting at 0.
+    stats.mark();
+    // state: a count starting at 0, rendered where the 0 is now.
     // add(n) must queue an update that composes with the other
     // updates queued in the same event.
-    return { count: 0, add: (n) => {} };
+    const add = (n) => {};
+    return (
+      <p>
+        count: 0
+        <button name="1" onClick={() => add(1)} />
+        <button name="2" onClick={() => add(2)} />
+        <button name="3" onClick={() => add(3)} />
+        <button name="5" onClick={() => add(5)} />
+      </p>
+    );
   };
 }`,
-        solution: MINI_S + `
+        solution: BATCH_HARNESS + `
 
 function makeTally(stats) {
   return function Tally() {
-    stats.renders += 1;
-    const [count, setCount] = useState(0);
-    return {
-      count: count,
-      add: (n) => setCount((c) => c + n),
-    };
+    stats.mark();
+    const [count, setCount] = React.useState(0);
+    const add = (n) => setCount((c) => c + n);
+    return (
+      <p>
+        count: {count}
+        <button name="1" onClick={() => add(1)} />
+        <button name="2" onClick={() => add(2)} />
+        <button name="3" onClick={() => add(3)} />
+        <button name="5" onClick={() => add(5)} />
+      </p>
+    );
   };
 }`,
         tests: [
-          T('add(1) lands', "const s = { renders: 0 }; const r = render(makeTally(s)); r.act(() => r.output().add(1)); assertEqual(r.output().count, 1);"),
-          T('add(5) adds five', "const s = { renders: 0 }; const r = render(makeTally(s)); r.act(() => r.output().add(5)); assertEqual(r.output().count, 5);"),
-          T('add(2) then add(3) in one event reach 5', "const s = { renders: 0 }; const r = render(makeTally(s)); r.act(() => { r.output().add(2); r.output().add(3); }); assertEqual(r.output().count, 5);"),
-          T('three add(1) in one event reach 3', "const s = { renders: 0 }; const r = render(makeTally(s)); r.act(() => { const o = r.output(); o.add(1); o.add(1); o.add(1); }); assertEqual(r.output().count, 3);"),
-          T('separate events accumulate', "const s = { renders: 0 }; const r = render(makeTally(s)); r.act(() => r.output().add(2)); r.act(() => r.output().add(3)); assertEqual(r.output().count, 5);"),
-          T('one event costs one render', "const s = { renders: 0 }; const r = render(makeTally(s)); const before = s.renders; r.act(() => { r.output().add(2); r.output().add(3); }); assertEqual(s.renders - before, 1, 'renders for the event');"),
+          T('add(1) lands', "const s = makeStats(); const r = render(makeTally(s)); await clicks(r, '1'); assertEqual(r.text(), 'count: 1');"),
+          T('add(5) adds five', "const s = makeStats(); const r = render(makeTally(s)); await clicks(r, '5'); assertEqual(r.text(), 'count: 5');"),
+          T('add(2) then add(3) in one event reach 5', "const s = makeStats(); const r = render(makeTally(s)); await clicks(r, '2', '3'); assertEqual(r.text(), 'count: 5');"),
+          T('three add(1) in one event reach 3', "const s = makeStats(); const r = render(makeTally(s)); await clicks(r, '1', '1', '1'); assertEqual(r.text(), 'count: 3');"),
+          T('separate events accumulate', "const s = makeStats(); const r = render(makeTally(s)); await clicks(r, '2'); await clicks(r, '3'); assertEqual(r.text(), 'count: 5');"),
+          T('one event costs one render', "const s = makeStats(); const r = render(makeTally(s)); const before = s.renders(); await clicks(r, '2', '3'); assertEqual(s.renders() - before, 1, 'renders for the event');"),
         ],
         hints: [
-          H('Nudge', ["If two `add` calls run in the same event, the second cannot read the first's result out of `count` — the fold has not happened yet. Where does the running value live?"]),
-          H('Approach', ["`useState(0)` for the count. In `add`, queue a transform: `setCount((c) => c + n)` — `c` is the previous queue result, `n` rides in on the argument."]),
-          H('Solution', ["`setCount(count + n)` passes the single-call tests and folds multi-call events to the last replacement — the composing tests exist to kill exactly that."],
+          H('Nudge', ["If two clicks land in the same event, the second `add` cannot read the first's result out of `count` — the fold has not happened yet. Where does the running value live?"]),
+          H('Approach', ["`useState(0)` for the count, and render it instead of the literal `0`. In `add`, queue a transform: `setCount((c) => c + n)` — `c` is the previous queue result, `n` rides in on the argument."]),
+          H('Solution', ["`setCount(count + n)` passes the single-click tests and folds multi-click events to the last replacement — the composing tests exist to kill exactly that."],
             `function makeTally(stats) {
   return function Tally() {
-    stats.renders += 1;
-    const [count, setCount] = useState(0);
-    return {
-      count: count,
-      add: (n) => setCount((c) => c + n),
-    };
+    stats.mark();
+    const [count, setCount] = React.useState(0);
+    const add = (n) => setCount((c) => c + n);
+    return (
+      <p>
+        count: {count}
+        <button name="1" onClick={() => add(1)} />
+        <button name="2" onClick={() => add(2)} />
+        <button name="3" onClick={() => add(3)} />
+        <button name="5" onClick={() => add(5)} />
+      </p>
+    );
   };
 }`),
         ],
@@ -1052,25 +1138,29 @@ function makeTally(stats) {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
-          "One event queues six updates across two pieces of state — three plain values for `a`, three updaters for `b` — and `act` folds all of it into a single render.",
+          "This is real React. One click queues six updates across two pieces of state — three plain values for `a`, three updaters for `b` — and `act` folds all of it into a single render.",
         ]),
-        code: MINI_S + `
-
-function Panel() {
-  const [a, setA] = useState(0);
-  const [b, setB] = useState(0);
+        version: 2,
+        code: `function Panel() {
+  const [a, setA] = React.useState(0);
+  const [b, setB] = React.useState(0);
   console.log('render, a =', a, 'b =', b);
   const bump = () => {
     setA(a + 1); setA(a + 1); setA(a + 1);
     setB((x) => x + 1); setB((x) => x + 1); setB((x) => x + 1);
   };
-  return { a: a, b: b, bump: bump };
+  return (
+    <p>
+      a = {a}, b = {b}
+      <button onClick={bump} />
+    </p>
+  );
 }
 
-const r = render(Panel);
-r.act(() => r.output().bump());
-console.log('after one event, a =', r.output().a, 'b =', r.output().b);`,
-        expected: ['render, a = 0 b = 0', 'render, a = 1 b = 3', 'after one event, a = 1 b = 3'],
+const r = render(<Panel />);
+await r.act(() => r.find('button').props.onClick());
+console.log('after one event:', r.text());`,
+        expected: ['render, a = 0 b = 0', 'render, a = 1 b = 3', 'after one event: a = 1, b = 3'],
         tests: [],
         hints: [
           H('Nudge', ["All three `setA` calls read the same `a` from this render's closure. All three `setB` calls are updaters. Fold each queue by itself before combining."]),
@@ -1078,7 +1168,7 @@ console.log('after one event, a =', r.output().a, 'b =', r.output().b);`,
           H('Solution', ["Three direct calls collapse to the value they all compute once; three updaters compose into three real steps — in the same single render."],
             `render, a = 0 b = 0
 render, a = 1 b = 3
-after one event, a = 1 b = 3`),
+after one event: a = 1, b = 3`),
         ],
       },
       {
