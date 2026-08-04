@@ -8,12 +8,13 @@ package manager.
 ```bash
 npm run dev                                              # vite dev server
 # the gate, must be green before merge — mirrored step for step in .github/workflows/ci.yml
-npx vitest run && npx tsc --noEmit && npx tsc -p e2e/tsconfig.json --noEmit && npm run lint && npm run build
+npx vitest run && npx tsc --noEmit && npx tsc -p e2e/tsconfig.json --noEmit && npm run lint && npm run format:check && npm run build
 npx vitest run src/sandbox/selftest.test.ts              # content calibration net
 npm run test:e2e                                         # playwright on chromium/firefox/webkit; builds itself
 npx playwright install chromium firefox webkit           # once per machine, before the first e2e run
 npm run generate:counts                                  # regenerates content counts (runs on prebuild)
-npm run format                                           # prettier
+npm run format                                           # prettier, write
+npm run format:check                                     # prettier, in the gate
 ```
 
 ## Branching (mandatory)
@@ -40,6 +41,14 @@ Commit messages are plain imperative prose describing the why, like the existing
 attribution trailers, no generated-by footers, no emoji. Comment code only where the code can't
 explain itself. Don't narrate what a line does or restate the diff.
 
+Prettier owns the formatting of everything it isn't told to skip, and `format:check` is in the
+gate, so run `npm run format` before committing rather than hand-wrapping. What it skips is
+listed with its reason in `.prettierignore`: the two generated files and `index.html`, which are
+asserted byte for byte against their generators, and `src/content/tracks/` plus
+`src/content/concepts.ts`, which are authored in single quotes and one dense line per item.
+Don't reformat those to match the rest of the repo — that convention is deliberate and changing
+it is a content decision, not a tooling one.
+
 ## Validation
 
 Every code change is incomplete until the full gate passes. `src/sandbox/selftest.test.ts` is the
@@ -54,14 +63,14 @@ failing. See `docs/REVIEW-FIXES-LOG.md` session 9.
 
 ## Layout
 
-| Path | Holds |
-|------|-------|
-| `src/content/` | tracks, lessons, variants (authored content) |
-| `src/sandbox/` | worker execution and the content selftest |
-| `src/engine/` | grading and scheduling logic |
-| `src/components/`, `src/router/`, `src/state/` | UI |
-| `e2e/` | Playwright specs |
-| `docs/` | decisions, a11y, privacy, sandbox notes, marketing |
+| Path                                           | Holds                                              |
+| ---------------------------------------------- | -------------------------------------------------- |
+| `src/content/`                                 | tracks, lessons, variants (authored content)       |
+| `src/sandbox/`                                 | worker execution and the content selftest          |
+| `src/engine/`                                  | grading and scheduling logic                       |
+| `src/components/`, `src/router/`, `src/state/` | UI                                                 |
+| `e2e/`                                         | Playwright specs                                   |
+| `docs/`                                        | decisions, a11y, privacy, sandbox notes, marketing |
 
 `vite.config.ts.timestamp-*.mjs` files are Vite scratch output. Ignore them, never read them,
 delete them if they accumulate.

@@ -15,6 +15,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      # prettier is pinned to an exact version, not a caret range: this step
+      # fails on formatting, so a prettier minor release must be an explicit
+      # upgrade rather than something that breaks an unrelated PR overnight
+      - run: npm run format:check
       - run: npx tsc --noEmit
       # the Playwright layer is its own project so the app build never depends
       # on @playwright/test; without this line nothing type-checks e2e/
