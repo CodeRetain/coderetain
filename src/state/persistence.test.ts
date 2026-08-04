@@ -20,8 +20,22 @@ import type { MemoryState, ReviewRecord } from "../types";
 
 const snapshot: Snapshot = {
   mem: {
-    closures: { stability: 4.5, difficulty: 0.3, dueAt: 1_700_000_000_000, reps: 3, lapses: 1, vNext: 1 },
-    "r-memo": { stability: 1, difficulty: 0.5, dueAt: null, reps: 1, lapses: 0, vNext: 0 },
+    closures: {
+      stability: 4.5,
+      difficulty: 0.3,
+      dueAt: 1_700_000_000_000,
+      reps: 3,
+      lapses: 1,
+      vNext: 1,
+    },
+    "r-memo": {
+      stability: 1,
+      difficulty: 0.5,
+      dueAt: null,
+      reps: 1,
+      lapses: 0,
+      vNext: 0,
+    },
   },
   clockOffset: 0,
   streak: { count: 5, last: 1_700_000_000_000 },
@@ -42,7 +56,12 @@ describe("progress export / import", () => {
 
   it("survives a wipe: export, clear, import gives back identical state", () => {
     const backup = JSON.stringify(toEnvelope(snapshot, 1_700_000_000_000));
-    let live: Snapshot = { mem: {}, clockOffset: 0, streak: { count: 0, last: null }, drafts: {} };
+    let live: Snapshot = {
+      mem: {},
+      clockOffset: 0,
+      streak: { count: 0, last: null },
+      drafts: {},
+    };
     const r = parseEnvelope(backup);
     expect(r.ok).toBe(true);
     if (r.ok) live = r.state;
@@ -62,21 +81,27 @@ describe("progress export / import", () => {
   });
 
   it("rejects a mismatched schema version rather than guessing", () => {
-    const r = parseEnvelope(JSON.stringify({ schemaVersion: 99, exportedAt: "", state: snapshot }));
+    const r = parseEnvelope(
+      JSON.stringify({ schemaVersion: 99, exportedAt: "", state: snapshot }),
+    );
     expect(r).toMatchObject({ ok: false });
     if (!r.ok) expect(r.error).toContain("99");
   });
 
   it("rejects the whole file when one memory record is malformed", () => {
     const bad = { ...snapshot, mem: { ...snapshot.mem, broken: { stability: "lots" } } };
-    const r = parseEnvelope(JSON.stringify({ schemaVersion: SCHEMA_VERSION, exportedAt: "", state: bad }));
+    const r = parseEnvelope(
+      JSON.stringify({ schemaVersion: SCHEMA_VERSION, exportedAt: "", state: bad }),
+    );
     expect(r).toMatchObject({ ok: false });
     if (!r.ok) expect(r.error).toContain("broken");
   });
 
   it("drops non-string drafts instead of importing junk", () => {
     const dirty = { ...snapshot, drafts: { good: "ok", bad: 42 } };
-    const r = parseEnvelope(JSON.stringify({ schemaVersion: SCHEMA_VERSION, exportedAt: "", state: dirty }));
+    const r = parseEnvelope(
+      JSON.stringify({ schemaVersion: SCHEMA_VERSION, exportedAt: "", state: dirty }),
+    );
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.state.drafts).toEqual({ good: "ok" });
   });
@@ -94,7 +119,9 @@ describe("progress export / import", () => {
       ...snapshot,
       mem: { ...snapshot.mem, closures: { ...snapshot.mem.closures, relearn: "yes" } },
     };
-    const r = parseEnvelope(JSON.stringify({ schemaVersion: SCHEMA_VERSION, exportedAt: "", state: bad }));
+    const r = parseEnvelope(
+      JSON.stringify({ schemaVersion: SCHEMA_VERSION, exportedAt: "", state: bad }),
+    );
     expect(r).toMatchObject({ ok: false });
   });
 });
@@ -134,13 +161,19 @@ describe("v1 backup migration", () => {
   });
 
   it("migrateStreakToLocalDays keeps an empty streak empty", () => {
-    expect(migrateStreakToLocalDays({ count: 0, last: null })).toEqual({ count: 0, last: null });
+    expect(migrateStreakToLocalDays({ count: 0, last: null })).toEqual({
+      count: 0,
+      last: null,
+    });
   });
 });
 
 describe("review log in the export envelope", () => {
   it("round-trips log records byte for byte", () => {
-    const log = [record(), record({ ts: 1_700_100_000_000, rating: null, firstAttemptResult: "fail" })];
+    const log = [
+      record(),
+      record({ ts: 1_700_100_000_000, rating: null, firstAttemptResult: "fail" }),
+    ];
     const r = parseEnvelope(JSON.stringify(toEnvelope(snapshot, 1_700_000_000_000, log)));
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.log).toEqual(log);
@@ -148,7 +181,14 @@ describe("review log in the export envelope", () => {
 
   it("drops malformed log records rather than failing the whole import", () => {
     const env = toEnvelope(snapshot, 1_700_000_000_000, [record()]);
-    const dirty = { ...env, log: [record(), { ts: "not a number" }, record({ assistanceLevel: "cheated" as never })] };
+    const dirty = {
+      ...env,
+      log: [
+        record(),
+        { ts: "not a number" },
+        record({ assistanceLevel: "cheated" as never }),
+      ],
+    };
     const r = parseEnvelope(JSON.stringify(dirty));
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.log).toEqual([record()]);
@@ -162,7 +202,9 @@ describe("review log in the export envelope", () => {
   });
 
   it("drops a record whose itemVersion is not a number", () => {
-    const env = toEnvelope(snapshot, 1_700_000_000_000, [record({ itemVersion: "two" as never })]);
+    const env = toEnvelope(snapshot, 1_700_000_000_000, [
+      record({ itemVersion: "two" as never }),
+    ]);
     const r = parseEnvelope(JSON.stringify(env));
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.log).toEqual([]);
@@ -191,7 +233,11 @@ describe("localStorage round trips", () => {
     const first = record();
     expect(appendReview(first)).toBe(true);
     const storedBefore = JSON.parse(map.get(LOG_KEY)!).records[0];
-    expect(appendReview(record({ ts: 1_700_200_000_000, assistanceLevel: "solution_revealed" }))).toBe(true);
+    expect(
+      appendReview(
+        record({ ts: 1_700_200_000_000, assistanceLevel: "solution_revealed" }),
+      ),
+    ).toBe(true);
     const stored = JSON.parse(map.get(LOG_KEY)!);
     expect(stored.records).toHaveLength(2);
     expect(stored.records[0]).toEqual(storedBefore);
@@ -215,10 +261,17 @@ describe("localStorage round trips", () => {
   // here is a raw write into the map, which is exactly how its work arrives.
   describe("a second tab writing the same log", () => {
     const ids = () => loadLog().map((r) => r.ts);
-    const stored = () => JSON.parse(map.get(LOG_KEY)!) as { epoch?: string; records: ReviewRecord[] };
+    const stored = () =>
+      JSON.parse(map.get(LOG_KEY)!) as { epoch?: string; records: ReviewRecord[] };
     /** what another tab writes after building on the read it holds */
-    const otherTabWrites = (base: { epoch?: string; records: ReviewRecord[] }, rec: ReviewRecord) =>
-      map.set(LOG_KEY, JSON.stringify({ v: 1, epoch: base.epoch, records: [...base.records, rec] }));
+    const otherTabWrites = (
+      base: { epoch?: string; records: ReviewRecord[] },
+      rec: ReviewRecord,
+    ) =>
+      map.set(
+        LOG_KEY,
+        JSON.stringify({ v: 1, epoch: base.epoch, records: [...base.records, rec] }),
+      );
 
     const r1 = record({ ts: 1 });
     const r2 = record({ ts: 2 });
@@ -292,7 +345,11 @@ describe("localStorage round trips", () => {
 
   it("load() migrates a v1 snapshot's streak and passes a v2 streak through", () => {
     const reviewedAt = new Date(2026, 5, 1, 12).getTime();
-    const v1 = { v: 1, ...snapshot, streak: { count: 3, last: Math.floor(reviewedAt / DAY) } };
+    const v1 = {
+      v: 1,
+      ...snapshot,
+      streak: { count: 3, last: Math.floor(reviewedAt / DAY) },
+    };
     map.set(STORAGE_KEY, JSON.stringify(v1));
     expect(load()?.streak).toEqual({ count: 3, last: localDayNumber(reviewedAt) });
 
@@ -378,13 +435,22 @@ describe("mergeSnapshots", () => {
   });
 
   it("breaks a rep tie on lapses, then variant cursor, then due date", () => {
-    const lapsed = mergeSnapshots(snap({ mem: { c: mem({ lapses: 1 }) } }), snap({ mem: { c: mem() } }));
+    const lapsed = mergeSnapshots(
+      snap({ mem: { c: mem({ lapses: 1 }) } }),
+      snap({ mem: { c: mem() } }),
+    );
     expect(lapsed.mem.c.lapses).toBe(1);
 
-    const cycled = mergeSnapshots(snap({ mem: { c: mem() } }), snap({ mem: { c: mem({ vNext: 3 }) } }));
+    const cycled = mergeSnapshots(
+      snap({ mem: { c: mem() } }),
+      snap({ mem: { c: mem({ vNext: 3 }) } }),
+    );
     expect(cycled.mem.c.vNext).toBe(3);
 
-    const later = mergeSnapshots(snap({ mem: { c: mem() } }), snap({ mem: { c: mem({ dueAt: 1_800_000_000_000 }) } }));
+    const later = mergeSnapshots(
+      snap({ mem: { c: mem() } }),
+      snap({ mem: { c: mem({ dueAt: 1_800_000_000_000 }) } }),
+    );
     expect(later.mem.c.dueAt).toBe(1_800_000_000_000);
   });
 
@@ -393,19 +459,31 @@ describe("mergeSnapshots", () => {
       snap({ drafts: { "closures.v1": "mine" } }),
       snap({ drafts: { "closures.v1": "theirs", "arrays.intro": "only theirs" } }),
     );
-    expect(merged.drafts).toEqual({ "closures.v1": "mine", "arrays.intro": "only theirs" });
+    expect(merged.drafts).toEqual({
+      "closures.v1": "mine",
+      "arrays.intro": "only theirs",
+    });
   });
 
   it("takes the later streak day, and the longer count on the same day", () => {
     expect(
-      mergeSnapshots(snap({ streak: { count: 9, last: 5 } }), snap({ streak: { count: 1, last: 7 } })).streak,
+      mergeSnapshots(
+        snap({ streak: { count: 9, last: 5 } }),
+        snap({ streak: { count: 1, last: 7 } }),
+      ).streak,
     ).toEqual({ count: 1, last: 7 });
     expect(
-      mergeSnapshots(snap({ streak: { count: 3, last: 7 } }), snap({ streak: { count: 6, last: 7 } })).streak,
+      mergeSnapshots(
+        snap({ streak: { count: 3, last: 7 } }),
+        snap({ streak: { count: 6, last: 7 } }),
+      ).streak,
     ).toEqual({ count: 6, last: 7 });
   });
 
   it("leaves the demo clock alone — the offset is this tab's tooling", () => {
-    expect(mergeSnapshots(snap({ clockOffset: 0 }), snap({ clockOffset: 9 * DAY })).clockOffset).toBe(0);
+    expect(
+      mergeSnapshots(snap({ clockOffset: 0 }), snap({ clockOffset: 9 * DAY }))
+        .clockOffset,
+    ).toBe(0);
   });
 });

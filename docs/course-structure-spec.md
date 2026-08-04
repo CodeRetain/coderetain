@@ -1,11 +1,11 @@
 # Course Structure Spec — orientation, tracks, syllabus, topic index
 
-*Work order for the executing model (Opus). Written 2026-08-02 after a full audit
+_Work order for the executing model (Opus). Written 2026-08-02 after a full audit
 of all 23 shipped lessons and the planned-track specs. Execute exactly; every
 open decision is already decided below. Companion file for future tracks:
 `coderetain-harness-and-course-schemas.md`, which lives one level ABOVE the
 repo root at `/Users/randallwhitlock/coderetain-app/` — referenced below as
-"the companion file".*
+"the companion file"._
 
 ---
 
@@ -58,13 +58,13 @@ Every one of the 23 lessons opens mid-stream. The first thing a learner reads
 is the compressed mental model, then mechanism prose that assumes they already
 know what the concept is, why it matters, and what the jargon means:
 
-- `js/closures` opens: *"A captured variable is a live wire back to its
-  binding."* — assumes you know what "captured," "binding," and closures are.
-- `vue/v-ref` opens: *"`ref(v)` returns an object with one tracked property."*
+- `js/closures` opens: _"A captured variable is a live wire back to its
+  binding."_ — assumes you know what "captured," "binding," and closures are.
+- `vue/v-ref` opens: _"`ref(v)` returns an object with one tracked property."_
   — assumes you know what a ref is for and what "tracked" means.
-- `ts/t-narrow` opens: *"Narrowing is the checker believing your runtime
-  checks."* — "narrowing," "checker," and unions are never introduced.
-- `react/r-stale` says mid-lesson *"it is the closures lesson"* — but nothing
+- `ts/t-narrow` opens: _"Narrowing is the checker believing your runtime
+  checks."_ — "narrowing," "checker," and unions are never introduced.
+- `react/r-stale` says mid-lesson _"it is the closures lesson"_ — but nothing
   tells a learner to do the JS closures lesson first; `meta.prerequisites` is
   `[]` because gating is per-track.
 
@@ -125,8 +125,8 @@ export interface Orientation {
 //   recommends?: string[];
 
 export interface TrackSection {
-  title: string;      // e.g. "Renders and closures"
-  goal: string;       // one sentence: what this section makes you able to do
+  title: string; // e.g. "Renders and closures"
+  goal: string; // one sentence: what this section makes you able to do
   conceptIds: string[]; // ordered; display order within the track
 }
 ```
@@ -137,12 +137,12 @@ export interface TrackSection {
 export interface TrackMeta {
   id: TrackId;
   label: string;
-  blurb: string;         // stays; card-level copy
-  audience: string;      // who this track is for, one sentence
-  outcomes: string[];    // 3-4 "after this track you can …" statements
-  assumes: string[];     // entry requirements in plain words (may name tracks)
+  blurb: string; // stays; card-level copy
+  audience: string; // who this track is for, one sentence
+  outcomes: string[]; // 3-4 "after this track you can …" statements
+  assumes: string[]; // entry requirements in plain words (may name tracks)
   sections: TrackSection[]; // ordered syllabus; every track concept exactly once
-  startHereId: string;   // first concept of the first section; must have no hard prereqs
+  startHereId: string; // first concept of the first section; must have no hard prereqs
 }
 ```
 
@@ -150,7 +150,11 @@ Builder in `src/content/parse.ts` (backtick spans parse as inline code, same as
 everything else):
 
 ```ts
-export const ORI = (o: { hook: string; what: string; terms?: [string, string][] }): Orientation => ({
+export const ORI = (o: {
+  hook: string;
+  what: string;
+  terms?: [string, string][];
+}): Orientation => ({
   hook: P([o.hook])[0],
   what: P([o.what])[0],
   terms: (o.terms ?? []).map(([term, def]) => ({ term, def: P([def])[0] })),
@@ -174,6 +178,7 @@ layer (tracks/sections/topic index)."
 ## 4. UI surfaces
 
 **LessonView** (`src/components/lesson/LessonView.tsx`)
+
 - Replace the raw `{c.num} · {c.title}` breadcrumb text with
   `{track.label} · Lesson {i} of {n}` from `lessonPos`.
 - Between `<h1>{c.lessonTitle}</h1>` and the body, render the orientation
@@ -191,6 +196,7 @@ layer (tracks/sections/topic index)."
   Collapsed is NOT allowed — the whole point is that it's read first.
 
 **TrackView** (`src/components/home/TrackView.tsx`)
+
 - Header: label, blurb, then `audience`, `outcomes` ("After this track you
   can …"), `assumes` ("You'll want …").
 - Body: render `sections` in order — section title + goal, then that section's
@@ -200,6 +206,7 @@ layer (tracks/sections/topic index)."
   affordance on `startHereId` when the learner has zero reps in the track.
 
 **Topic index** — new route `/topics`
+
 - Build the index at module load in `src/content/concepts.ts`:
   `topicIndex(): { topic: string; conceptIds: string[] }[]` — union of
   `meta.tags` and lowercased `orientation.terms[].term`, alphabetized,
@@ -231,6 +238,7 @@ material); 1, 2, 6, 7 still apply to them:
 7. Example runner + bridge to the challenge (exists — unchanged)
 
 Authoring rules for orientation copy:
+
 - `hook`: 1–2 sentences, second person, names a bug or moment the reader has
   lived ("You returned a value from `forEach` and got `undefined`…"). Never
   starts with the concept's name.
@@ -255,6 +263,7 @@ edits in the same content branch.
 ### JavaScript (branch `content/orientation-js`)
 
 **js/closures (01)** — hard prereqs: none · recommends: none
+
 - hook angle: two counters that increment each other / a callback that logs a
   value from the past.
 - what: a closure is a function that keeps access to the variables of the place
@@ -263,6 +272,7 @@ edits in the same content branch.
   on this word from sentence one), `capture`, `factory function`.
 
 **js/arrays (02)** — hard: none · recommends: none
+
 - hook: you returned a value inside `forEach` and got `undefined`; or a `map`
   full of `undefined`s because the callback didn't return.
 - what: the three core array verbs differ only in what they hand back — that
@@ -270,6 +280,7 @@ edits in the same content branch.
 - terms: `callback`, `accumulator`, `chaining`.
 
 **js/promises (03)** — hard: `arrays` (exists) · recommends: none
+
 - hook: your `console.log`s printed in an order you didn't write.
 - what: a promise is a placeholder for a value that isn't ready; the runtime
   runs finished-promise callbacks on a separate, higher-priority queue.
@@ -277,6 +288,7 @@ edits in the same content branch.
   (The body uses macrotask/microtask from its first paragraph.)
 
 **js/this (04)** — hard: `closures` (exists) · recommends: none
+
 - hook: the method worked until you passed it as a callback; then `this` was
   `undefined`.
 - what: `this` is an extra argument that the call decides, not the function.
@@ -284,12 +296,14 @@ edits in the same content branch.
   `strict mode` (if the body mentions default binding).
 
 **js/coercion (05)** — hard: none · recommends: none
+
 - hook: `'' == 0` is true, and an `if` treated your `0` like it wasn't there.
 - what: `==` converts before comparing, `===` never converts, and conditionals
   use a third rule (truthiness) that matches neither.
 - terms: `coercion`, `truthy/falsy`, `NaN`.
 
 **js/tdz (06)** — hard: none · recommends: none
+
 - hook: one variable read `undefined`, the same read a line earlier threw a
   ReferenceError — different declarations, different failures.
 - what: declarations are registered before any line runs; the kinds differ in
@@ -305,6 +319,7 @@ point at specific JS lessons.
 **react/r-stale (07)** — hard: none · **add `recommends: ['closures']`** (the
 body literally says "it is the closures lesson" — make that a link, not an
 aside)
+
 - hook: an interval counter that climbs to 1 and sticks.
 - what: every render is a fresh function call; every callback made during it
   keeps that call's values forever.
@@ -313,6 +328,7 @@ aside)
 **react/r-deps (08)** — hard: `r-stale` (exists) · **add
 `recommends: ['coercion']`** (`Object.is` vs `===` is the coercion lesson's
 territory)
+
 - hook: an effect that re-runs every render even though "nothing changed" —
   because a new object is never the old object.
 - what: the deps array is the effect's re-run policy, compared slot by slot
@@ -320,12 +336,14 @@ territory)
 - terms: `dependency array`, `Object.is`, `referential identity`.
 
 **react/r-batch (09)** — hard: none · recommends: none
+
 - hook: three `setCount(count + 1)` calls, one increment.
 - what: a set call queues an update; the queue is applied at the next render,
   so nothing you can read changes mid-handler.
 - terms: `queue/batching`, `updater function`, `render commit`.
 
 **react/r-ref (10)** — hard: none · recommends: none
+
 - hook: you stored a value in state and got a render loop — or in a local and
   it vanished every render.
 - what: three boxes (local, state, ref) sorted by two questions: survives the
@@ -333,12 +351,14 @@ territory)
 - terms: `ref`, `re-render`, `mutable box`.
 
 **react/r-cleanup (11)** — hard: `r-deps` (exists) · recommends: none
+
 - hook: duplicate subscriptions / a listener that outlived its component.
 - what: whatever an effect returns is its cleanup, and it runs paired with its
   own render's setup — old cleanup before new setup.
 - terms: `cleanup`, `unmount`, `subscription`.
 
 **react/r-memo (12)** — hard: `r-deps` (exists) · recommends: none
+
 - hook: you wrapped a child in `memo` and it re-rendered anyway — the object
   prop was rebuilt every render.
 - what: `useMemo` trades a deps comparison for a recompute, buying either
@@ -350,6 +370,7 @@ territory)
 
 **vue/v-ref (13)** — hard: none · **add `recommends: ['closures']`** (the body
 frames refs as "the JS closures lesson wearing Vue clothes")
+
 - hook: you copied `count.value` into a variable and the view went dead.
 - what: reactivity means Vue watches reads and writes to decide what to update;
   a ref is the one-property box that makes a primitive watchable.
@@ -357,12 +378,14 @@ frames refs as "the JS closures lesson wearing Vue clothes")
   `template unwrap`.
 
 **vue/v-destructure (14)** — hard: `v-ref` (exists) · recommends: none
+
 - hook: `const { count } = state` and updates stopped arriving.
 - what: tracking lives in the property read on the proxy; destructuring does
   that read once and hands you a dead value.
 - terms: `Proxy`, `property get`, `toRefs`.
 
 **vue/v-computed (15)** — hard: `v-ref` (exists) · recommends: none
+
 - hook: you expected the computed to run when you wrote the source — it ran
   when something read it.
 - what: a computed is lazy and cached: first read runs it, writes only mark it
@@ -370,12 +393,14 @@ frames refs as "the JS closures lesson wearing Vue clothes")
 - terms: `lazy`, `cached`, `dirty flag`, `derived state`.
 
 **vue/v-watch (16)** — hard: `v-ref` (exists) · recommends: none
+
 - hook: your `watch` stayed silent at setup and you didn't know why — or your
   `watchEffect` fired on things you never listed.
 - what: two watcher contracts — eager-and-broad vs lazy-and-precise.
 - terms: `watcher`, `source`, `eager vs lazy`, `immediate`.
 
 **vue/v-deep (17)** — hard: `v-destructure` (exists) · recommends: none
+
 - hook: you mutated a nested field inside a `shallowRef` and nothing moved.
 - what: deep reactivity tracks every nested property; shallow tracks only the
   reference — one visible move: replace the whole value.
@@ -384,6 +409,7 @@ frames refs as "the JS closures lesson wearing Vue clothes")
 **vue/v-flush (18)** — hard: `v-watch` (exists) · **add
 `recommends: ['promises']`** (the flush IS the microtask queue — the JS lesson
 is the mechanism)
+
 - hook: you wrote state, read the DOM on the next line, and got the old frame.
 - what: writes are synchronous, reactions are batched onto one microtask flush;
   `nextTick` is your appointment after it.
@@ -394,6 +420,7 @@ is the mechanism)
 
 **ts/t-narrow (19)** — hard: none · **add `recommends: ['coercion']`** (the
 `typeof` liars — `null`, arrays, `NaN` — are the same runtime facts)
+
 - hook: it compiled clean and still blew up on real API data.
 - what: types are erased at compile time; narrowing is the checker trusting the
   runtime checks you actually wrote, so the guard is the only protection that
@@ -402,18 +429,21 @@ is the mechanism)
   `erasure`, `the checker`.
 
 **ts/t-union (20)** — hard: `t-narrow` (exists) · recommends: none
+
 - hook: a bag of optional fields where illegal combinations type-checked fine.
 - what: a discriminated union gives every variant one shared literal field;
   read it first and everything else follows.
 - terms: `discriminant`, `literal type`, `variant`.
 
 **ts/t-exhaust (21)** — hard: `t-union` (exists) · recommends: none
+
 - hook: you added a variant and every switch silently fell through.
 - what: `never` is the type of nothing-left-over; parking a `never` assertion
   in the default turns a missing case into a compile error.
 - terms: `never`, `exhaustiveness`, `assertNever`.
 
 **ts/t-structural (22)** — hard: none · recommends: none
+
 - hook: a function accepted an object you never meant it to take — the shape
   matched, the name didn't matter.
 - what: compatibility is decided by members, not names — unlike Java/C#-style
@@ -421,17 +451,20 @@ is the mechanism)
 - terms: `structural vs nominal typing`, `excess-property check`, `shape`.
 
 **ts/t-unknown (23)** — hard: `t-narrow` (exists) · recommends: none
+
 - hook: the crash was three calls away from the `JSON.parse` that caused it.
 - what: `any` and `unknown` both mean "could be anything" — they differ in who
   pays, and where.
 - terms: `any`, `unknown`, `boundary`, `validation`.
 
 ### Checkpoints (all four; author orientation in each track's content branch,
+
 AFTER `feat/item-mix` has landed the concepts)
 
 Same template for `js-checkpoint`, `react-checkpoint`, `vue-checkpoint`,
 `ts-checkpoint` — hard prereqs are whatever `feat/item-mix` shipped (2–4
 in-track ids); recommends: none.
+
 - hook angle: you can pass each mechanic's lesson on its own — real bugs
   arrive with two or three of them tangled together.
 - what: a checkpoint is a review that deliberately mixes several earlier
@@ -453,6 +486,7 @@ Every track ends with a one-concept "Checkpoint" section — always last, after
 every possible prerequisite.
 
 **js — JavaScript**
+
 - audience: "You write JavaScript regularly but keep re-debugging the same six
   mechanics."
 - outcomes: read any closure and say what it sees · predict async log order ·
@@ -470,6 +504,7 @@ every possible prerequisite.
      `['js-checkpoint']`
 
 **react — React**
+
 - audience: "You ship React but effects, deps, and stale state still bite."
 - outcomes: diagnose any stale-closure bug · write deps arrays deliberately ·
   choose local/state/ref on purpose · make memoization actually memoize.
@@ -492,6 +527,7 @@ display order must come from sections, not `num`. The map's "recommended next"
 logic is unaffected (it reads prerequisites, not display order).
 
 **vue — Vue**
+
 - audience: "You use the Composition API but reactivity still disconnects
   silently on you."
 - outcomes: never lose reactivity to a copy-out again · know when computeds and
@@ -510,6 +546,7 @@ logic is unaffected (it reads prerequisites, not display order).
      `['vue-checkpoint']`
 
 **ts — TypeScript**
+
 - audience: "You write TypeScript but runtime data keeps embarrassing your
   types."
 - outcomes: write guards the checker trusts · model variants as discriminated
@@ -540,6 +577,7 @@ matter — the structure tests will enforce it automatically since they run over
 pointer to this spec so no future author starts without it.
 
 **css — CSS & Layout** (8 starter concepts, runtime `dom`, build first)
+
 - audience: "You can style a page but layout still feels like guessing."
 - outcomes: predict which rule wins · size boxes without off-by-padding bugs ·
   choose flex vs grid on purpose · build layouts that survive 320px.
@@ -558,6 +596,7 @@ pointer to this spec so no future author starts without it.
   z-index that can't win).
 
 **html-a11y — Semantic HTML & Accessibility** (7 starter, runtime `dom` + choose)
+
 - audience: "You build UI and want it to hold up for keyboards and screen
   readers — with honest grading, not a badge."
 - outcomes: structure a document machines can navigate · label every control ·
@@ -577,6 +616,7 @@ pointer to this spec so no future author starts without it.
   `focusable`, `label association`.
 
 **motion — Motion & Animation** (6 starter, runtime `dom`, after css)
+
 - proposed ids (companion file names none — these are now canonical):
   `m-transitions`, `m-compositor`, `m-keyframes`, `m-waapi`, `m-flip`,
   `m-reduced`.
@@ -593,11 +633,12 @@ pointer to this spec so no future author starts without it.
   `layout property`, `FLIP`, `prefers-reduced-motion`.
 
 **ts deepening** (5 concepts, worker runtime, no new infra)
+
 - Not a new track: a new SECTION inserted into the ts track BEFORE its
   Checkpoint section —
   "Generics and utilities" — goal: write types that write themselves —
   proposed ids `['t-generics', 't-utility', 't-guards-compose', 't-satisfies',
-  't-template']` (canonical as of this spec).
+'t-template']` (canonical as of this spec).
 - Each needs orientation like any concept; `t-generics` gets
   hard prereq `t-narrow`; the rest chain within the section as authored.
 - Mix warning: adding 5 concepts' items to the ts track moves its bucket
@@ -609,6 +650,7 @@ pointer to this spec so no future author starts without it.
 and "exactly one checkpoint per track" test from `feat/item-mix` run over ALL
 tracks in `CONCEPTS`. A new track that ships without a checkpoint concept and
 a mix-compliant item spread goes red in the gate on arrival. Therefore:
+
 - Each planned track ships a checkpoint concept in a final "Checkpoint"
   section from day one — canonical ids: `c-checkpoint`, `h-checkpoint`,
   `m-checkpoint` (nums continue the global sequence at authoring time).
@@ -661,6 +703,7 @@ hardcode from this spec — the sentinel test enforces the exact number.
 
 Manual review checklist per lesson (not automatable — do it in the PR
 description, one line per lesson):
+
 - hook names a lived bug, not the concept
 - what uses no term that isn't in terms/common knowledge
 - every listed term from §6 present

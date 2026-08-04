@@ -10,7 +10,8 @@ import type { CodeDiagnostic } from "../types";
 // catches, and eyeballing line/col numbers would not.
 
 const docOf = (code: string) => Text.of(code.split("\n"));
-const covered = (code: string, d: { from: number; to: number }) => code.slice(d.from, d.to);
+const covered = (code: string, d: { from: number; to: number }) =>
+  code.slice(d.from, d.to);
 
 const diag = (over: Partial<CodeDiagnostic> = {}): CodeDiagnostic => ({
   code: 2322,
@@ -46,7 +47,9 @@ describe("toEditorDiagnostics", () => {
   });
 
   it("drops diagnostics the compiler could not place", () => {
-    expect(toEditorDiagnostics(docOf("const a = 1;"), [diag({ line: 0, col: 0 })])).toEqual([]);
+    expect(
+      toEditorDiagnostics(docOf("const a = 1;"), [diag({ line: 0, col: 0 })]),
+    ).toEqual([]);
   });
 
   it("always covers at least one character, so a zero-length span still shows", () => {
@@ -56,13 +59,17 @@ describe("toEditorDiagnostics", () => {
 
   it("clamps positions past the end of the document instead of throwing", () => {
     const code = "const a = 1;";
-    const marks = toEditorDiagnostics(docOf(code), [diag({ line: 99, col: 99, length: 500 })]);
+    const marks = toEditorDiagnostics(docOf(code), [
+      diag({ line: 99, col: 99, length: 500 }),
+    ]);
     expect(marks[0].from).toBeLessThanOrEqual(code.length);
     expect(marks[0].to).toBe(code.length);
   });
 
   it("returns nothing for code that compiles clean", () => {
     const code = "const n: number = 1;\nconsole.log(n);";
-    expect(toEditorDiagnostics(docOf(code), gradeTs(code, undefined).diagnostics)).toEqual([]);
+    expect(
+      toEditorDiagnostics(docOf(code), gradeTs(code, undefined).diagnostics),
+    ).toEqual([]);
   });
 });

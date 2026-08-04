@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { CONCEPTS, CONTENT_VERSION, TRACKS, draftKeyAt, itemVersion } from "./concepts";
-import { MIX_BUCKETS, TARGET_MIX, mixBucket, type MixBucket } from "../../scripts/counts-lib";
+import {
+  MIX_BUCKETS,
+  TARGET_MIX,
+  mixBucket,
+  type MixBucket,
+} from "../../scripts/counts-lib";
 import { RUNTIME_BUDGET_MS } from "../sandbox/runtime";
 
 // The metadata layer is content too: prerequisites must resolve, stay inside
@@ -81,8 +86,16 @@ describe("item mix", () => {
   for (const t of TRACKS) {
     it(`${t.id}: every bucket inside its band`, () => {
       const list = CONCEPTS.filter((c) => c.track === t.id);
-      const pairs = list.flatMap((c) => [c.intro, ...c.variants].map((it) => ({ c, it })));
-      const mix: Record<MixBucket, number> = { predict: 0, fix: 0, implement: 0, compare: 0, cumulative: 0 };
+      const pairs = list.flatMap((c) =>
+        [c.intro, ...c.variants].map((it) => ({ c, it })),
+      );
+      const mix: Record<MixBucket, number> = {
+        predict: 0,
+        fix: 0,
+        implement: 0,
+        compare: 0,
+        cumulative: 0,
+      };
       for (const { c, it } of pairs) mix[mixBucket(c, it)] += 1;
       for (const b of MIX_BUCKETS) {
         const share = mix[b] / pairs.length;

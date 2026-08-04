@@ -33,7 +33,9 @@ function downloadSavedData(): string {
       if (raw === null && rawLog === null) return "No saved data found in this browser.";
       payload = { [persistence.STORAGE_KEY]: raw, [persistence.LOG_KEY]: rawLog };
     }
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -84,7 +86,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, EBState> {
           "Download your data first. Click again to confirm.",
       });
       clearTimeout(this.disarmTimer);
-      this.disarmTimer = setTimeout(() => this.setState({ armed: false, note: null }), 4000);
+      this.disarmTimer = setTimeout(
+        () => this.setState({ armed: false, note: null }),
+        4000,
+      );
       return;
     }
     clearTimeout(this.disarmTimer);
@@ -100,23 +105,45 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, EBState> {
   render() {
     if (!this.state.crashed) return this.props.children;
     return (
-      <div style={st(`min-height:100dvh;display:flex;align-items:center;justify-content:center;background:#0d1117;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;padding:24px`)}>
+      <div
+        style={st(
+          `min-height:100dvh;display:flex;align-items:center;justify-content:center;background:#0d1117;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;padding:24px`,
+        )}
+      >
         <div role="alert" style={st("max-width:560px")}>
-          <div style={st(`font-family:${MONO};font-size:12px;color:#f85149;letter-spacing:1px`)}>
+          <div
+            style={st(
+              `font-family:${MONO};font-size:12px;color:#f85149;letter-spacing:1px`,
+            )}
+          >
             something went wrong
           </div>
-          <h1 style={st("margin:10px 0 0;font-size:22px;font-weight:700;letter-spacing:-0.4px;line-height:1.3")}>
+          <h1
+            style={st(
+              "margin:10px 0 0;font-size:22px;font-weight:700;letter-spacing:-0.4px;line-height:1.3",
+            )}
+          >
             CodeRetain hit an error it couldn't recover from.
           </h1>
-          <p style={st("margin:12px 0 0;font-size:13.5px;line-height:1.7;color:#9fb0c0;text-wrap:pretty")}>
-            Your progress lives in this browser's storage and a crash like this doesn't touch it —
-            reloading almost always brings everything back.
+          <p
+            style={st(
+              "margin:12px 0 0;font-size:13.5px;line-height:1.7;color:#9fb0c0;text-wrap:pretty",
+            )}
+          >
+            Your progress lives in this browser's storage and a crash like this doesn't
+            touch it — reloading almost always brings everything back.
           </p>
-          <div style={st("display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:20px")}>
+          <div
+            style={st(
+              "display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:20px",
+            )}
+          >
             <button
               className="hbright"
               onClick={() => window.location.reload()}
-              style={st("background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:7px 18px;font-size:13px;font-weight:650")}
+              style={st(
+                "background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:7px 18px;font-size:13px;font-weight:650",
+              )}
             >
               Reload
             </button>
@@ -126,19 +153,29 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, EBState> {
             <button
               className="hwipe"
               onClick={this.reset}
-              style={st("background:transparent;border:1px solid rgba(248,81,73,0.4);color:#f85149;border-radius:7px;padding:7px 14px;font-size:12.5px")}
+              style={st(
+                "background:transparent;border:1px solid rgba(248,81,73,0.4);color:#f85149;border-radius:7px;padding:7px 14px;font-size:12.5px",
+              )}
             >
               {this.state.armed ? "Click again to erase everything" : "Reset saved data"}
             </button>
           </div>
           {this.state.note && (
-            <div style={st(`margin-top:14px;font-family:${MONO};font-size:11.5px;line-height:1.7;color:${this.state.armed ? "#f85149" : "#8fd8cf"}`)}>
+            <div
+              style={st(
+                `margin-top:14px;font-family:${MONO};font-size:11.5px;line-height:1.7;color:${this.state.armed ? "#f85149" : "#8fd8cf"}`,
+              )}
+            >
               {this.state.note}
             </div>
           )}
-          <p style={st(`margin:18px 0 0;font-family:${MONO};font-size:10.5px;line-height:1.7;color:#7a848e`)}>
-            Reset is the last resort for a crash that returns after every reload — it clears this
-            browser's saved CodeRetain data so the app can boot fresh.
+          <p
+            style={st(
+              `margin:18px 0 0;font-family:${MONO};font-size:10.5px;line-height:1.7;color:#7a848e`,
+            )}
+          >
+            Reset is the last resort for a crash that returns after every reload — it
+            clears this browser's saved CodeRetain data so the app can boot fresh.
           </p>
         </div>
       </div>

@@ -45,31 +45,74 @@ export function ConceptCard({ concept, isDue }: { concept: Concept; isDue: boole
   const openLesson = () => store.openLesson(concept.id);
 
   return (
-    <div style={st("display:flex;flex-direction:column;gap:10px;background:#11161d;border:1px solid #232a34;border-radius:10px;padding:18px 18px 16px;min-height:172px")}>
+    <div
+      style={st(
+        "display:flex;flex-direction:column;gap:10px;background:#11161d;border:1px solid #232a34;border-radius:10px;padding:18px 18px 16px;min-height:172px",
+      )}
+    >
       <div className={ui.rowGap10}>
         <span className={ui.monoMuted11}>{concept.num}</span>
         <span className={ui.flex1} />
         <span className={ui.statusDot} style={{ ["--dot"]: color } as CSSProperties} />
-        <span className={ui.statusLabel} style={{ ["--fg"]: color } as CSSProperties}>{status}</span>
+        <span className={ui.statusLabel} style={{ ["--fg"]: color } as CSSProperties}>
+          {status}
+        </span>
       </div>
-      <button className="hcardtitle" onClick={openLesson} style={st("background:none;border:none;padding:0;text-align:left;font-size:16.5px;font-weight:650;color:#e6edf3;letter-spacing:-0.2px;line-height:1.3")}>
+      <button
+        className="hcardtitle"
+        onClick={openLesson}
+        style={st(
+          "background:none;border:none;padding:0;text-align:left;font-size:16.5px;font-weight:650;color:#e6edf3;letter-spacing:-0.2px;line-height:1.3",
+        )}
+      >
         {concept.title}
       </button>
-      <div style={st("font-size:13px;line-height:1.55;color:#9fb0c0;text-wrap:pretty")}>{concept.short}</div>
+      <div style={st("font-size:13px;line-height:1.55;color:#9fb0c0;text-wrap:pretty")}>
+        {concept.short}
+      </div>
       <div className={ui.flex1} />
       <div className={ui.monoMuted11}>{meta}</div>
       <div style={st("display:flex;align-items:center;gap:10px;margin-top:2px")}>
         {status === "new" && (
-          <button className="hlearn" onClick={openLesson} aria-label={`Learn: ${concept.title}`} style={st("background:rgba(86,212,200,0.08);border:1px solid var(--ac,#56d4c8);color:var(--ac,#56d4c8);border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:600")}>Learn</button>
+          <button
+            className="hlearn"
+            onClick={openLesson}
+            aria-label={`Learn: ${concept.title}`}
+            style={st(
+              "background:rgba(86,212,200,0.08);border:1px solid var(--ac,#56d4c8);color:var(--ac,#56d4c8);border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:600",
+            )}
+          >
+            Learn
+          </button>
         )}
         {isDue && (
-          <button className="hbright" onClick={() => store.reviewNow(concept.id)} aria-label={`Review now: ${concept.title}`} style={st("background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:650")}>Review now</button>
+          <button
+            className="hbright"
+            onClick={() => store.reviewNow(concept.id)}
+            aria-label={`Review now: ${concept.title}`}
+            style={st(
+              "background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:650",
+            )}
+          >
+            Review now
+          </button>
         )}
         {!isDue && status !== "new" && (
-          <button className="hpractice" onClick={openLesson} aria-label={`Practice again: ${concept.title}`} style={st("background:transparent;border:1px solid #5f6a79;color:#adb8c2;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:500")}>Practice again</button>
+          <button
+            className="hpractice"
+            onClick={openLesson}
+            aria-label={`Practice again: ${concept.title}`}
+            style={st(
+              "background:transparent;border:1px solid #5f6a79;color:#adb8c2;border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:500",
+            )}
+          >
+            Practice again
+          </button>
         )}
         <span className={ui.flex1} />
-        <span style={st(`font-family:${MONO};font-size:11px;color:${dueColor}`)}>{dueText}</span>
+        <span style={st(`font-family:${MONO};font-size:11px;color:${dueColor}`)}>
+          {dueText}
+        </span>
       </div>
     </div>
   );

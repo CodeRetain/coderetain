@@ -56,7 +56,8 @@ export interface GradeSignals {
  */
 export function gradeOf(sig: GradeSignals): Grade {
   if (sig.gaveUp) return Again;
-  if (sig.assistance === "solution_revealed" || sig.assistance === "code_hint") return Again;
+  if (sig.assistance === "solution_revealed" || sig.assistance === "code_hint")
+    return Again;
   if (!sig.firstAttemptPass) return Again;
   if (sig.assistance === "conceptual_hint") return Hard;
   return sig.easy ? Easy : Good;

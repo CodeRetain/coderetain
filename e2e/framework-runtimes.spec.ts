@@ -17,7 +17,9 @@ async function runAndSettle(page: Page, timeoutMs: number): Promise<"graded" | s
     if ((await alert.count()) > 0) return;
     throw new Error("still running");
   }).toPass({ timeout: timeoutMs });
-  return (await alert.count()) > 0 ? ((await alert.first().textContent()) ?? "fatal") : "graded";
+  return (await alert.count()) > 0
+    ? ((await alert.first().textContent()) ?? "fatal")
+    : "graded";
 }
 
 /** Headless environments that can't deliver the worker chunk skip loudly
@@ -38,11 +40,15 @@ test("the framework worker is served eval-scoped and cacheable, like the sandbox
   expect(fw.headers()["content-type"]).toContain("javascript");
   // it executes learner code, so it takes the sandbox worker's policy — and
   // no connect-src, because React and Vue ship inside the chunk
-  expect(fw.headers()["content-security-policy"]).toBe("default-src 'none'; script-src 'unsafe-eval'");
+  expect(fw.headers()["content-security-policy"]).toBe(
+    "default-src 'none'; script-src 'unsafe-eval'",
+  );
   expect(fw.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
 });
 
-test("the react runtime transpiles JSX and grades against real React", async ({ page }) => {
+test("the react runtime transpiles JSX and grades against real React", async ({
+  page,
+}) => {
   // the compiler chunk is fetched for the JSX on first use; give it room
   test.setTimeout(240_000);
   const intro = editorItemByKey("r-stale.intro");
@@ -62,7 +68,9 @@ test("the react runtime transpiles JSX and grades against real React", async ({ 
   // editor-style diagnostic and every check reported not run
   await replaceEditorCode(page, intro.solution.replace("</p>", "</p"));
   expect(await runAndSettle(page, 60_000)).toBe("graded");
-  await expect(page.getByText("not run — fix the syntax errors first").first()).toBeVisible();
+  await expect(
+    page.getByText("not run — fix the syntax errors first").first(),
+  ).toBeVisible();
 
   await replaceEditorCode(page, intro.solution);
   expect(await runAndSettle(page, 60_000)).toBe("graded");
@@ -70,7 +78,9 @@ test("the react runtime transpiles JSX and grades against real React", async ({ 
   await expect(page.getByTestId("outcome-title")).toHaveText("Learned.");
 });
 
-test("the vue runtime grades against real Vue, with no compiler chunk needed", async ({ page }) => {
+test("the vue runtime grades against real Vue, with no compiler chunk needed", async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   const intro = editorItemByKey("v-ref.intro");
 

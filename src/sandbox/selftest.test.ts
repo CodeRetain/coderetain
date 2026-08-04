@@ -61,7 +61,8 @@ describe("content selfTest", () => {
         it(`${itm.key}: predicted output matches`, async () => {
           // no fileName: a predict's label ('read-only') names a pane, not a file
           const r = await runtime.execute(itm.code, { mode: "exec", ts: itm.ts });
-          if (compiles(c.meta.runtime)) expect(r.error, "predict code must compile").toBeUndefined();
+          if (compiles(c.meta.runtime))
+            expect(r.error, "predict code must compile").toBeUndefined();
           const got = (r.logs || []).map(norm).filter(Boolean);
           expect(got).toEqual(itm.expected.map(norm));
         });
@@ -84,17 +85,30 @@ describe("content selfTest", () => {
           }
           expect(itm.options.length, "at least three options").toBeGreaterThanOrEqual(3);
           expect(new Set(itm.options.map((o) => o.id)).size).toBe(itm.options.length);
-          expect(itm.options.filter((o) => o.correct).length, "exactly one correct option").toBe(1);
+          expect(
+            itm.options.filter((o) => o.correct).length,
+            "exactly one correct option",
+          ).toBe(1);
           expect(itm.explain.paras.length).toBeGreaterThan(0);
         });
       } else {
         it(`${itm.key}: solution passes, stub fails`, async () => {
           const grade = (code: string) =>
-            runtime.execute(code, { mode: "tests", tests: itm.tests, fileName: itm.fileLabel, ts: itm.ts });
+            runtime.execute(code, {
+              mode: "tests",
+              tests: itm.tests,
+              fileName: itm.fileLabel,
+              ts: itm.ts,
+            });
           const sol = await grade(itm.solution);
           expect(sol.results && sol.results.length).toBeTruthy();
           const failing = sol.results!.filter((t) => !t.pass);
-          expect(failing, failing.map((t) => `${t.name}: ${t.error ?? `${t.actual} ≠ ${t.expected}`}`).join("\n")).toEqual([]);
+          expect(
+            failing,
+            failing
+              .map((t) => `${t.name}: ${t.error ?? `${t.actual} ≠ ${t.expected}`}`)
+              .join("\n"),
+          ).toEqual([]);
 
           const stub = await grade(itm.stub);
           expect(stub.results!.filter((t) => !t.pass).length).toBeGreaterThan(0);
@@ -121,7 +135,9 @@ describe("content selfTest", () => {
 // honesty contract as predicts, applied to the reading layer — and on the same
 // runtime the store runs lesson snippets on, so a React lesson's
 // demonstration is React's answer.
-const hasExecutable = CONCEPTS.some((c) => c.lessonBody.some((b) => b.kind === "reveal" || b.kind === "run"));
+const hasExecutable = CONCEPTS.some((c) =>
+  c.lessonBody.some((b) => b.kind === "reveal" || b.kind === "run"),
+);
 
 describe.runIf(hasExecutable)("lesson-body calibration", () => {
   for (const c of CONCEPTS) {
@@ -150,7 +166,9 @@ describe.runIf(hasExecutable)("lesson-body calibration", () => {
 describe("concept example calibration", () => {
   for (const c of CONCEPTS) {
     it(`${c.track}/${c.id} example: executes cleanly`, async () => {
-      const r = await RUNTIMES[snippetRuntime(c.meta.runtime)].execute(c.example, { mode: "exec" });
+      const r = await RUNTIMES[snippetRuntime(c.meta.runtime)].execute(c.example, {
+        mode: "exec",
+      });
       expect(r.error).toBeUndefined();
     });
   }

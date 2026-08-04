@@ -214,7 +214,7 @@ is a choice among options already on screen.
 
 A wrong check says "not it yet" and nothing else. Naming the correct option
 would turn the retry into reading comprehension, and the review log cannot tell
-a recalled answer from a re-read one. An empty check is explained but is *not*
+a recalled answer from a re-read one. An empty check is explained but is _not_
 counted as an attempt — submitting nothing is not a failed recall, and counting
 it would corrupt the first-attempt measurement the scheduler runs on. And a
 completed compare drops its selection like any other draft, so a later rotation

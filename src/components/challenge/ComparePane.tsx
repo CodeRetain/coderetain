@@ -69,7 +69,11 @@ export function ComparePane({ item }: { item: CompareItem }) {
   };
 
   return (
-    <div style={st("flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px")}>
+    <div
+      style={st(
+        "flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px",
+      )}
+    >
       <SidePane side={item.a} />
       <SidePane side={item.b} />
 

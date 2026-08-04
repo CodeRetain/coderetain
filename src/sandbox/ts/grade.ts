@@ -50,7 +50,11 @@ const norm = (s: string) => s.replace(/\s+/g, " ").trim();
 // lib source files are immutable and expensive to parse — cache across runs
 const libCache = new Map<string, ts.SourceFile>();
 
-export function gradeTs(code: string, spec: TsSpec | undefined, fileName = "main.ts"): TsCompileReply {
+export function gradeTs(
+  code: string,
+  spec: TsSpec | undefined,
+  fileName = "main.ts",
+): TsCompileReply {
   try {
     return compile(code, spec ?? {}, fileName);
   } catch (e) {
@@ -98,7 +102,8 @@ export function transpileTsx(source: string, fileName = "main.jsx"): TsTranspile
     return { code: diagnostics.length ? null : out.outputText, diagnostics };
   } catch (e) {
     return {
-      fatal: "TypeScript transpile error: " + (e instanceof Error ? e.message : String(e)),
+      fatal:
+        "TypeScript transpile error: " + (e instanceof Error ? e.message : String(e)),
       code: null,
       diagnostics: [],
     };
@@ -120,11 +125,16 @@ function compile(code: string, spec: TsSpec, fileName: string): TsCompileReply {
   let emitted: string | null = null;
   const host: ts.CompilerHost = {
     fileExists: (f) => f === main || f === SANDBOX_DTS_NAME || TS_LIBS.has(f),
-    readFile: (f) => (f === main ? code : f === SANDBOX_DTS_NAME ? SANDBOX_DTS : TS_LIBS.get(f)),
+    readFile: (f) =>
+      f === main ? code : f === SANDBOX_DTS_NAME ? SANDBOX_DTS : TS_LIBS.get(f),
     getSourceFile(f, languageVersion) {
-      const version = typeof languageVersion === "object" ? languageVersion.languageVersion : languageVersion;
+      const version =
+        typeof languageVersion === "object"
+          ? languageVersion.languageVersion
+          : languageVersion;
       if (f === main) return ts.createSourceFile(f, code, version, true);
-      if (f === SANDBOX_DTS_NAME) return ts.createSourceFile(f, SANDBOX_DTS, version, true);
+      if (f === SANDBOX_DTS_NAME)
+        return ts.createSourceFile(f, SANDBOX_DTS, version, true);
       const lib = TS_LIBS.get(f);
       if (lib === undefined) return undefined;
       const key = version + ":" + f;
@@ -155,14 +165,24 @@ function compile(code: string, spec: TsSpec, fileName: string): TsCompileReply {
 
   const sf = program.getSourceFile(main);
   const checker = program.getTypeChecker();
-  const checks = gradeChecks(spec.checks ?? [{ kind: "no-errors" }], diagnostics, checker, sf, emitted);
+  const checks = gradeChecks(
+    spec.checks ?? [{ kind: "no-errors" }],
+    diagnostics,
+    checker,
+    sf,
+    emitted,
+  );
   return { diagnostics, checks, typesOk: diagnostics.length === 0, emitted };
 }
 
 /** `display` is what the learner's file is called on screen, which is not
  * always what the compiler was handed — a transpile parses `.tsx` whatever
  * the item labels its file. */
-function formatDiag(d: ts.Diagnostic, main: string, display = main.slice(1)): CodeDiagnostic {
+function formatDiag(
+  d: ts.Diagnostic,
+  main: string,
+  display = main.slice(1),
+): CodeDiagnostic {
   const message = ts.flattenDiagnosticMessageText(d.messageText, "\n  ");
   const length = d.length ?? 0;
   if (d.file && typeof d.start === "number") {
@@ -177,7 +197,14 @@ function formatDiag(d: ts.Diagnostic, main: string, display = main.slice(1)): Co
       formatted: `${name}(${pos.line + 1},${pos.character + 1}): error TS${d.code}: ${message}`,
     };
   }
-  return { code: d.code, message, line: 0, col: 0, length, formatted: `error TS${d.code}: ${message}` };
+  return {
+    code: d.code,
+    message,
+    line: 0,
+    col: 0,
+    length,
+    formatted: `error TS${d.code}: ${message}`,
+  };
 }
 
 function gradeChecks(
@@ -197,14 +224,25 @@ function gradeChecks(
       case "diagnostic": {
         const name = c.label ?? `type-check: expects error TS${c.code}`;
         if (diags.some((d) => d.code === c.code)) return { name, pass: true };
-        const got = diags.length ? "got:\n" + allFormatted() : "the code type-checks clean";
+        const got = diags.length
+          ? "got:\n" + allFormatted()
+          : "the code type-checks clean";
         return { name, pass: false, error: `expected error TS${c.code} — ${got}` };
       }
       case "inferred-type": {
         const name = `inferred type of ${c.decl}`;
         const node = sf && findDecl(sf, c.decl);
-        if (!node) return { name, pass: false, error: `no top-level declaration named '${c.decl}'` };
-        const actual = checker.typeToString(checker.getTypeAtLocation(node), node, ts.TypeFormatFlags.NoTruncation);
+        if (!node)
+          return {
+            name,
+            pass: false,
+            error: `no top-level declaration named '${c.decl}'`,
+          };
+        const actual = checker.typeToString(
+          checker.getTypeAtLocation(node),
+          node,
+          ts.TypeFormatFlags.NoTruncation,
+        );
         if (norm(actual) === norm(c.expected)) return { name, pass: true };
         return { name, pass: false, expected: c.expected, actual };
       }
@@ -212,10 +250,20 @@ function gradeChecks(
         const name = c.label ?? "emitted JS";
         if (emitted === null) return { name, pass: false, error: "nothing was emitted" };
         for (const s of c.includes ?? []) {
-          if (!emitted.includes(s)) return { name, pass: false, error: `emitted JS should contain ${JSON.stringify(s)}` };
+          if (!emitted.includes(s))
+            return {
+              name,
+              pass: false,
+              error: `emitted JS should contain ${JSON.stringify(s)}`,
+            };
         }
         for (const s of c.excludes ?? []) {
-          if (emitted.includes(s)) return { name, pass: false, error: `emitted JS should not contain ${JSON.stringify(s)}` };
+          if (emitted.includes(s))
+            return {
+              name,
+              pass: false,
+              error: `emitted JS should not contain ${JSON.stringify(s)}`,
+            };
         }
         return { name, pass: true };
       }
@@ -231,7 +279,10 @@ function findDecl(sf: ts.SourceFile, name: string): ts.Node | undefined {
       for (const d of st.declarationList.declarations) {
         if (ts.isIdentifier(d.name) && d.name.text === name) return d.name;
       }
-    } else if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name?.text === name) {
+    } else if (
+      (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) &&
+      st.name?.text === name
+    ) {
       return st.name;
     }
   }

@@ -22,10 +22,22 @@ export interface TsWorkerRequest {
 }
 
 (function shadow() {
-  const blocked = ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "indexedDB", "caches"];
+  const blocked = [
+    "fetch",
+    "XMLHttpRequest",
+    "WebSocket",
+    "EventSource",
+    "importScripts",
+    "indexedDB",
+    "caches",
+  ];
   for (const name of blocked) {
     try {
-      Object.defineProperty(self, name, { value: undefined, writable: true, configurable: true });
+      Object.defineProperty(self, name, {
+        value: undefined,
+        writable: true,
+        configurable: true,
+      });
     } catch {
       try {
         (self as unknown as Record<string, unknown>)[name] = undefined;
@@ -45,6 +57,8 @@ ctx.onmessage = (e) => {
   const { seq, kind, code, spec, fileName } = e.data;
   // neither entry point throws — compiler crashes come back as `fatal`
   ctx.postMessage(
-    kind === "transpile" ? { seq, ...transpileTsx(code, fileName) } : { seq, ...gradeTs(code, spec, fileName) },
+    kind === "transpile"
+      ? { seq, ...transpileTsx(code, fileName) }
+      : { seq, ...gradeTs(code, spec, fileName) },
   );
 };

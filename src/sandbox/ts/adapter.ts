@@ -26,7 +26,11 @@ export const TRANSPILE_TIMEOUT_MS = 5_000;
 export const NOT_RUN_TYPE_ERRORS = "not run — fix the type errors first";
 
 export interface TsAdapterDeps {
-  compile(code: string, spec: TsSpec | undefined, fileName: string | undefined): Promise<TsCompileReply>;
+  compile(
+    code: string,
+    spec: TsSpec | undefined,
+    fileName: string | undefined,
+  ): Promise<TsCompileReply>;
   runJs(payload: Payload, signal?: AbortSignal): Promise<RunResult>;
   dispose?(): void;
 }
@@ -60,9 +64,17 @@ export class TypeScriptAdapter implements RuntimeAdapter {
 
     if (spec.mode === "exec") {
       if (!reply.typesOk) {
-        return { ok: false, logs: [], error: diagnostics.map((d) => d.formatted).join("\n"), diagnostics };
+        return {
+          ok: false,
+          logs: [],
+          error: diagnostics.map((d) => d.formatted).join("\n"),
+          diagnostics,
+        };
       }
-      const exec = await this.deps.runJs({ mode: "exec", code: reply.emitted ?? "" }, signal);
+      const exec = await this.deps.runJs(
+        { mode: "exec", code: reply.emitted ?? "" },
+        signal,
+      );
       return exec.aborted ? ABORTED : { ...exec, diagnostics };
     }
 
@@ -74,11 +86,18 @@ export class TypeScriptAdapter implements RuntimeAdapter {
         diagnostics,
         results: [
           ...reply.checks,
-          ...tests.map((t) => ({ name: t.name, pass: false, error: NOT_RUN_TYPE_ERRORS })),
+          ...tests.map((t) => ({
+            name: t.name,
+            pass: false,
+            error: NOT_RUN_TYPE_ERRORS,
+          })),
         ],
       };
     }
-    const run = await this.deps.runJs({ mode: "tests", code: reply.emitted ?? "", tests }, signal);
+    const run = await this.deps.runJs(
+      { mode: "tests", code: reply.emitted ?? "", tests },
+      signal,
+    );
     if (run.aborted) return ABORTED;
     if (run.fatal || run.timeout) return { ...run, diagnostics };
     return { diagnostics, results: [...reply.checks, ...(run.results ?? [])] };
@@ -97,14 +116,22 @@ const fatalReply = (fatal: string): TsCompileReply => ({
   emitted: null,
 });
 
-const fatalTranspile = (fatal: string): TsTranspileReply => ({ fatal, code: null, diagnostics: [] });
+const fatalTranspile = (fatal: string): TsTranspileReply => ({
+  fatal,
+  code: null,
+  diagnostics: [],
+});
 
 /** The compiler worker's two jobs, seen from the main thread. Both the
  * 'typescript' runtime (compile) and the 'react' runtime (transpile) go
  * through one client, so a learner who touches both tracks pays for the
  * compiler chunk once. */
 export interface TsClient {
-  compile(code: string, spec: TsSpec | undefined, fileName: string | undefined): Promise<TsCompileReply>;
+  compile(
+    code: string,
+    spec: TsSpec | undefined,
+    fileName: string | undefined,
+  ): Promise<TsCompileReply>;
   transpile(code: string, fileName: string | undefined): Promise<TsTranspileReply>;
   release(): void;
 }
@@ -175,7 +202,8 @@ function bootClient(): TsClient {
       clearTimeout(p.timer);
       p.resolve(reply);
     };
-    w.onerror = (ev) => fail("TypeScript worker error: " + (ev.message || "failed to load"));
+    w.onerror = (ev) =>
+      fail("TypeScript worker error: " + (ev.message || "failed to load"));
     return w;
   };
 
@@ -189,7 +217,11 @@ function bootClient(): TsClient {
   ): Promise<T> =>
     new Promise<T>((resolve) => {
       if (typeof Worker === "undefined") {
-        resolve(onFail("TypeScript runtime unavailable — Web Workers are blocked in this browser"));
+        resolve(
+          onFail(
+            "TypeScript runtime unavailable — Web Workers are blocked in this browser",
+          ),
+        );
         return;
       }
       if (!worker) {

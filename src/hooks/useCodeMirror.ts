@@ -56,7 +56,15 @@ interface Args {
 // Owns the CM6 instance lifecycle: recreate when the active item (or a reset)
 // changes, tear down on unmount. Keeps the "which key is mounted" bookkeeping
 // the prototype did by hand in one place.
-export function useCodeMirror({ itemKey, epoch, doc, typescript, diagnostics, onRun, onChange }: Args) {
+export function useCodeMirror({
+  itemKey,
+  epoch,
+  doc,
+  typescript,
+  diagnostics,
+  onRun,
+  onChange,
+}: Args) {
   const parent = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const [failed, setFailed] = useState(false);

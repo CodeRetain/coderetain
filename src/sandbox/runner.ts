@@ -29,7 +29,9 @@ export class Sandbox {
     const url = this.url;
     return new Promise((resolve) => {
       if (!url || typeof Worker === "undefined") {
-        resolve({ fatal: "sandbox unavailable — Web Workers are blocked in this browser" });
+        resolve({
+          fatal: "sandbox unavailable — Web Workers are blocked in this browser",
+        });
         return;
       }
       if (signal?.aborted) {

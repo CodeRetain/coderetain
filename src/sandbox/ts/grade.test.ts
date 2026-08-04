@@ -23,7 +23,9 @@ describe("gradeTs — diagnostics", () => {
     expect(d.code).toBe(2322);
     expect(d.line).toBe(1);
     expect(d.col).toBe(7);
-    expect(d.formatted).toBe("narrow.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.");
+    expect(d.formatted).toBe(
+      "narrow.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.",
+    );
   });
 
   it("strict is the default: an implicit any is an error", () => {
@@ -32,13 +34,17 @@ describe("gradeTs — diagnostics", () => {
   });
 
   it("strict can be relaxed per item spec", () => {
-    const r = gradeTs("function f(x) { return x; }\nconsole.log(f(1));", { strict: false });
+    const r = gradeTs("function f(x) { return x; }\nconsole.log(f(1));", {
+      strict: false,
+    });
     expect(r.typesOk).toBe(true);
   });
 
   it("lib follows the spec: es2016 array methods vanish under an es5 target", () => {
     const code = "const has = [1, 2].includes(2);\nconsole.log(has);";
-    expect(gradeTs(code, { target: "es5" }).diagnostics.map((d) => d.code)).toContain(2550);
+    expect(gradeTs(code, { target: "es5" }).diagnostics.map((d) => d.code)).toContain(
+      2550,
+    );
     expect(gradeTs(code, undefined).typesOk).toBe(true);
   });
 
@@ -59,12 +65,17 @@ describe("gradeTs — diagnostic expectations", () => {
   it("present: the expected code passes the check, and execution stays gated", () => {
     const r = gradeTs(bad, { checks: [{ kind: "diagnostic", code: 2322 }] });
     expect(r.checks).toHaveLength(1);
-    expect(r.checks[0]).toMatchObject({ name: "type-check: expects error TS2322", pass: true });
+    expect(r.checks[0]).toMatchObject({
+      name: "type-check: expects error TS2322",
+      pass: true,
+    });
     expect(r.typesOk).toBe(false); // an expected error is still an error to run
   });
 
   it("absent: expecting a code on clean code fails and says the code was clean", () => {
-    const r = gradeTs("const n = 1;\nconsole.log(n);", { checks: [{ kind: "diagnostic", code: 2322 }] });
+    const r = gradeTs("const n = 1;\nconsole.log(n);", {
+      checks: [{ kind: "diagnostic", code: 2322 }],
+    });
     expect(r.checks[0].pass).toBe(false);
     expect(r.checks[0].error).toContain("TS2322");
     expect(r.checks[0].error).toContain("clean");
@@ -98,9 +109,16 @@ describe("gradeTs — inferred-type assertions", () => {
   });
 
   it("functions print as call signatures via the checker's type-to-string", () => {
-    const code = "function pick(a: string, b: number) {\n  return b > 0 ? a : null;\n}\nconsole.log(pick('x', 1));";
+    const code =
+      "function pick(a: string, b: number) {\n  return b > 0 ? a : null;\n}\nconsole.log(pick('x', 1));";
     const r = gradeTs(code, {
-      checks: [{ kind: "inferred-type", decl: "pick", expected: "(a: string, b: number) => string | null" }],
+      checks: [
+        {
+          kind: "inferred-type",
+          decl: "pick",
+          expected: "(a: string, b: number) => string | null",
+        },
+      ],
     });
     expect(r.checks[0].pass).toBe(true);
   });
@@ -127,13 +145,18 @@ describe("gradeTs — emitted-JS characteristics", () => {
   const code = "const f = () => 1;\nconsole.log(f());";
 
   it("target shapes the emit: es5 downlevels arrows", () => {
-    const es5 = gradeTs(code, { target: "es5", checks: [{ kind: "emit", includes: ["function"], excludes: ["=>"] }] });
+    const es5 = gradeTs(code, {
+      target: "es5",
+      checks: [{ kind: "emit", includes: ["function"], excludes: ["=>"] }],
+    });
     expect(es5.checks[0].pass).toBe(true);
     expect(es5.typesOk).toBe(true);
   });
 
   it("es2020 keeps them, and a failed expectation names the substring", () => {
-    const r = gradeTs(code, { checks: [{ kind: "emit", includes: ["=>"], excludes: ["var f"] }] });
+    const r = gradeTs(code, {
+      checks: [{ kind: "emit", includes: ["=>"], excludes: ["var f"] }],
+    });
     expect(r.checks[0].pass).toBe(true);
     const miss = gradeTs(code, { checks: [{ kind: "emit", includes: ["function f"] }] });
     expect(miss.checks[0].pass).toBe(false);

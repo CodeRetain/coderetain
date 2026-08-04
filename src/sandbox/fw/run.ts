@@ -39,13 +39,17 @@ export async function runFramework(payload: FwPayload): Promise<RunResult> {
   try {
     binding = bindingFor(payload.framework);
   } catch (e) {
-    return { fatal: `the ${payload.framework} runtime failed to start: ${e instanceof Error ? e.message : String(e)}` };
+    return {
+      fatal: `the ${payload.framework} runtime failed to start: ${e instanceof Error ? e.message : String(e)}`,
+    };
   }
   try {
     return await runHarness(payload, binding);
   } catch (e) {
     // runHarness contains learner failures itself; reaching here means the
     // harness or the framework broke, which is not a grading outcome
-    return { fatal: `the ${payload.framework} runtime failed: ${e instanceof Error ? e.message : String(e)}` };
+    return {
+      fatal: `the ${payload.framework} runtime failed: ${e instanceof Error ? e.message : String(e)}`,
+    };
   }
 }

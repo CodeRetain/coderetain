@@ -30,7 +30,11 @@ export function ResultsDock({ item }: { item: Item }) {
           : "not it yet"
         : `tests ${passN}/${res.length} passing`;
   } else {
-    head = isPredict ? "output check" : isCompare ? "answer check" : "tests — not run yet";
+    head = isPredict
+      ? "output check"
+      : isCompare
+        ? "answer check"
+        : "tests — not run yet";
     headColor = "#7a848e";
   }
 

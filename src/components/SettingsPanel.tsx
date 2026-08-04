@@ -11,8 +11,11 @@ import ui from "../styles/ui.module.css";
 function fmtSaved(ts: number | null): string {
   if (ts == null) return "not saved yet";
   const d = new Date(ts);
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
-    " " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return (
+    d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
+    " " +
+    d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+  );
 }
 
 const btn = `background:#161c24;border:1px solid #5f6a79;color:#dbe4ee;border-radius:6px;padding:6px 12px;font-size:12.5px;font-family:${MONO}`;
@@ -58,29 +61,37 @@ export function SettingsPanel() {
       )}
     >
       <div style={st("display:flex;align-items:baseline;gap:10px;margin-bottom:12px")}>
-        <h2 id="settings-title" style={st("margin:0;font-size:14px;font-weight:650")}>Your progress</h2>
+        <h2 id="settings-title" style={st("margin:0;font-size:14px;font-weight:650")}>
+          Your progress
+        </h2>
         <span className={ui.flex1} />
         <button
           className="hghost"
           onClick={store.closeSettings}
           aria-label="Close settings"
-          style={st(`background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:2px 9px;font-size:12px;font-family:${MONO}`)}
+          style={st(
+            `background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:2px 9px;font-size:12px;font-family:${MONO}`,
+          )}
         >
           close
         </button>
       </div>
 
       <p style={st("margin:0 0 12px;font-size:12.5px;line-height:1.6;color:#9fb0c0")}>
-        Progress saved locally · {fmtSaved(s.savedAt)}. It lives in this browser only. Clearing site
-        data, using a private window, or switching browsers loses it, so download a backup if it
-        matters to you.
+        Progress saved locally · {fmtSaved(s.savedAt)}. It lives in this browser only.
+        Clearing site data, using a private window, or switching browsers loses it, so
+        download a backup if it matters to you.
       </p>
 
       <div style={st("display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px")}>
         <button className="hbtn" onClick={store.exportProgress} style={st(btn)}>
           Export backup
         </button>
-        <button className="hbtn" onClick={() => fileInput.current?.click()} style={st(btn)}>
+        <button
+          className="hbtn"
+          onClick={() => fileInput.current?.click()}
+          style={st(btn)}
+        >
           Import backup
         </button>
         <input
@@ -100,7 +111,9 @@ export function SettingsPanel() {
       {s.importError && (
         <div
           role="alert"
-          style={st(`font-family:${MONO};font-size:11.5px;color:#f85149;border:1px solid rgba(248,81,73,0.4);border-radius:6px;padding:8px 10px;margin-bottom:12px;line-height:1.6`)}
+          style={st(
+            `font-family:${MONO};font-size:11.5px;color:#f85149;border:1px solid rgba(248,81,73,0.4);border-radius:6px;padding:8px 10px;margin-bottom:12px;line-height:1.6`,
+          )}
         >
           {s.importError}
         </div>
@@ -108,7 +121,9 @@ export function SettingsPanel() {
       {s.importNotice && (
         <div
           role="status"
-          style={st(`font-family:${MONO};font-size:11.5px;color:#8fd8cf;border:1px solid rgba(86,212,200,0.35);border-radius:6px;padding:8px 10px;margin-bottom:12px;line-height:1.6`)}
+          style={st(
+            `font-family:${MONO};font-size:11.5px;color:#8fd8cf;border:1px solid rgba(86,212,200,0.35);border-radius:6px;padding:8px 10px;margin-bottom:12px;line-height:1.6`,
+          )}
         >
           {s.importNotice}
         </div>
@@ -127,15 +142,17 @@ export function SettingsPanel() {
             className={ui.mt3}
           />
           <span>
-            Share anonymous usage stats. Which lessons get opened and whether challenges pass — never
-            your code, your answers, or anything you type.
+            Share anonymous usage stats. Which lessons get opened and whether challenges
+            pass — never your code, your answers, or anything you type.
           </span>
         </label>
         {/* outside the label: an interactive control nested in a label toggles
             the checkbox in some browsers */}
         <button
           onClick={store.openPrivacy}
-          style={st("margin:4px 0 0 26px;background:none;border:none;padding:0;color:var(--ac,#56d4c8);font-size:12.5px;text-decoration:underline;cursor:pointer")}
+          style={st(
+            "margin:4px 0 0 26px;background:none;border:none;padding:0;color:var(--ac,#56d4c8);font-size:12.5px;text-decoration:underline;cursor:pointer",
+          )}
         >
           What's collected
         </button>
@@ -153,8 +170,8 @@ export function SettingsPanel() {
             className={ui.mt3}
           />
           <span>
-            Single-key shortcuts (?, m, 1–3). Turn off if you use speech input or hit them by
-            accident — Esc and ⌘/Ctrl ↩ always work.
+            Single-key shortcuts (?, m, 1–3). Turn off if you use speech input or hit them
+            by accident — Esc and ⌘/Ctrl ↩ always work.
           </span>
         </label>
       </div>

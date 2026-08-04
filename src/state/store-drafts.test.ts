@@ -2,7 +2,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Store } from "./store";
 import { STORAGE_KEY, LOG_KEY } from "./persistence";
 import { DAY } from "../engine/scheduler";
-import { isEditorItem, type Concept, type MemoryState, type ReviewRecord } from "../types";
+import {
+  isEditorItem,
+  type Concept,
+  type MemoryState,
+  type ReviewRecord,
+} from "../types";
 
 // The draft-invalidation rule, end to end: when an item's version bumps, a
 // draft written against the old revision must never load into the rewritten
@@ -28,7 +33,13 @@ function makeStore(): Store {
 function seed(drafts: Record<string, string>, mem: Record<string, unknown> = {}) {
   map.set(
     STORAGE_KEY,
-    JSON.stringify({ v: 2, mem, clockOffset: 0, streak: { count: 0, last: null }, drafts }),
+    JSON.stringify({
+      v: 2,
+      mem,
+      clockOffset: 0,
+      streak: { count: 0, last: null },
+      drafts,
+    }),
   );
 }
 
@@ -37,7 +48,13 @@ function rewriteIntro(c: Concept, version: number): Concept {
   return { ...c, intro: { ...c.intro, version } };
 }
 function rewriteVariant0(c: Concept, version: number): Concept {
-  return { ...c, variants: [{ ...c.variants[0], version }, ...c.variants.slice(1)] as Concept["variants"] };
+  return {
+    ...c,
+    variants: [
+      { ...c.variants[0], version },
+      ...c.variants.slice(1),
+    ] as Concept["variants"],
+  };
 }
 
 beforeEach(() => {
@@ -59,7 +76,8 @@ afterEach(() => {
 
 describe("draft invalidation on item version bumps", () => {
   const editorConcept = (s: Store) => s.concepts.find((c) => c.intro.kind !== "predict")!;
-  const predictVariantConcept = (s: Store) => s.concepts.find((c) => c.variants[0].kind === "predict")!;
+  const predictVariantConcept = (s: Store) =>
+    s.concepts.find((c) => c.variants[0].kind === "predict")!;
 
   it("a version-1 item still loads its saved draft (nothing regressed)", () => {
     const s = makeStore();
@@ -142,7 +160,16 @@ describe("draft invalidation on item version bumps", () => {
     s.concepts = s.concepts.map((x) => (x.id === c.id ? c : x));
     seed(
       {},
-      { [c.id]: { stability: 10, difficulty: 0.3, dueAt: T0 - DAY / 2, reps: 3, lapses: 0, vNext: 0 } },
+      {
+        [c.id]: {
+          stability: 10,
+          difficulty: 0.3,
+          dueAt: T0 - DAY / 2,
+          reps: 3,
+          lapses: 0,
+          vNext: 0,
+        },
+      },
     );
     s.init();
     s.reviewNow(c.id);
@@ -174,8 +201,10 @@ const editorMem = (over: Partial<MemoryState> = {}): MemoryState => ({
 });
 
 describe("a completed item never prefills its own answer", () => {
-  const editorVariant = (s: Store) => s.concepts.find((c) => c.variants[0].kind !== "predict")!;
-  const predictVariant = (s: Store) => s.concepts.find((c) => c.variants[0].kind === "predict")!;
+  const editorVariant = (s: Store) =>
+    s.concepts.find((c) => c.variants[0].kind !== "predict")!;
+  const predictVariant = (s: Store) =>
+    s.concepts.find((c) => c.variants[0].kind === "predict")!;
   const introConcept = (s: Store) => s.concepts.find((c) => c.intro.kind !== "predict")!;
 
   it("a passed editor variant opens from its stub when the rotation comes round", async () => {

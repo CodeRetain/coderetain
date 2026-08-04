@@ -59,7 +59,8 @@ const nodeOps: Vue.RendererOptions<TestNode, TestNode> = {
     else el.props[key] = next;
   },
   parentNode: (n) => n.parent,
-  nextSibling: (n) => (n.parent ? (n.parent.children[n.parent.children.indexOf(n) + 1] ?? null) : null),
+  nextSibling: (n) =>
+    n.parent ? (n.parent.children[n.parent.children.indexOf(n) + 1] ?? null) : null,
 };
 
 const styleText = (v: unknown): string =>
@@ -73,8 +74,18 @@ const styleText = (v: unknown): string =>
  * absent values are skipped, style objects render the way Vue writes them. */
 const attrs = (props: Record<string, unknown>): string =>
   Object.entries(props)
-    .filter(([k, v]) => !k.startsWith("on") && typeof v !== "function" && v !== false && v !== null && v !== undefined)
-    .map(([k, v]) => ` ${k}="${k === "style" && typeof v === "object" ? styleText(v) : String(v)}"`)
+    .filter(
+      ([k, v]) =>
+        !k.startsWith("on") &&
+        typeof v !== "function" &&
+        v !== false &&
+        v !== null &&
+        v !== undefined,
+    )
+    .map(
+      ([k, v]) =>
+        ` ${k}="${k === "style" && typeof v === "object" ? styleText(v) : String(v)}"`,
+    )
     .join("");
 
 const html = (n: TestNode): string => {
@@ -86,7 +97,11 @@ const html = (n: TestNode): string => {
 };
 
 const text = (n: TestNode): string =>
-  n.kind === "text" ? (n.text ?? "") : n.kind === "comment" ? "" : n.children.map(text).join("");
+  n.kind === "text"
+    ? (n.text ?? "")
+    : n.kind === "comment"
+      ? ""
+      : n.children.map(text).join("");
 
 /** One mounted component. `vm` is Vue's own instance proxy: refs returned
  * from setup are readable and writable on it exactly as a template sees
@@ -104,19 +119,57 @@ export interface VueHandle {
 /** The Vue surface a lesson gets by name. Anything not on this list is
  * reachable through the `Vue` namespace global, which is the whole module. */
 const API = [
-  "ref", "shallowRef", "isRef", "unref", "toRef", "toRefs", "toValue", "toRaw", "triggerRef", "customRef",
-  "reactive", "shallowReactive", "readonly", "shallowReadonly", "isReactive", "isReadonly", "isProxy", "markRaw",
-  "computed", "watch", "watchEffect", "watchPostEffect", "watchSyncEffect",
-  "effectScope", "getCurrentScope", "onScopeDispose",
-  "nextTick", "h", "defineComponent", "createTextVNode", "Fragment", "mergeProps", "useAttrs", "useSlots",
-  "onBeforeMount", "onMounted", "onBeforeUpdate", "onUpdated", "onBeforeUnmount", "onUnmounted", "onErrorCaptured",
-  "provide", "inject", "getCurrentInstance",
+  "ref",
+  "shallowRef",
+  "isRef",
+  "unref",
+  "toRef",
+  "toRefs",
+  "toValue",
+  "toRaw",
+  "triggerRef",
+  "customRef",
+  "reactive",
+  "shallowReactive",
+  "readonly",
+  "shallowReadonly",
+  "isReactive",
+  "isReadonly",
+  "isProxy",
+  "markRaw",
+  "computed",
+  "watch",
+  "watchEffect",
+  "watchPostEffect",
+  "watchSyncEffect",
+  "effectScope",
+  "getCurrentScope",
+  "onScopeDispose",
+  "nextTick",
+  "h",
+  "defineComponent",
+  "createTextVNode",
+  "Fragment",
+  "mergeProps",
+  "useAttrs",
+  "useSlots",
+  "onBeforeMount",
+  "onMounted",
+  "onBeforeUpdate",
+  "onUpdated",
+  "onBeforeUnmount",
+  "onUnmounted",
+  "onErrorCaptured",
+  "provide",
+  "inject",
+  "getCurrentInstance",
 ] as const;
 
 /** Names on API that this Vue build does not export. Empty on a healthy
  * build; a test asserts it, so a Vue upgrade that renames one fails loudly
  * instead of handing lessons an undefined global. */
-export const missingApi = (): string[] => API.filter((n) => (Vue as unknown as Globals)[n] === undefined);
+export const missingApi = (): string[] =>
+  API.filter((n) => (Vue as unknown as Globals)[n] === undefined);
 
 let compilerRegistered = false;
 
@@ -126,7 +179,11 @@ export function vueBinding(): FrameworkBinding {
     // full `vue` build wires it — `template:` in a lesson goes through it
     Vue.registerRuntimeCompiler((template: unknown) => {
       const src = typeof template === "string" ? template : String(template);
-      const { code } = compile(src.trim(), { mode: "function", prefixIdentifiers: true, hoistStatic: false });
+      const { code } = compile(src.trim(), {
+        mode: "function",
+        prefixIdentifiers: true,
+        hoistStatic: false,
+      });
       // eslint-disable-next-line @typescript-eslint/no-implied-eval
       return new Function("Vue", code)(Vue);
     });

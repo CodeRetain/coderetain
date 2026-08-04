@@ -17,7 +17,10 @@ const isPlaced = (d: CodeDiagnostic) => d.line >= 1;
  * learner may have typed since the run, and a marker in roughly the right
  * place beats a crash or a silent disappearance.
  */
-export function toEditorDiagnostics(doc: Text, diags: readonly CodeDiagnostic[]): Diagnostic[] {
+export function toEditorDiagnostics(
+  doc: Text,
+  diags: readonly CodeDiagnostic[],
+): Diagnostic[] {
   return diags.filter(isPlaced).map((d) => {
     const line = doc.line(Math.min(d.line, doc.lines));
     const from = Math.min(line.from + Math.max(d.col - 1, 0), line.to);

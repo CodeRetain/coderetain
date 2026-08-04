@@ -3,7 +3,12 @@ import { Again, Easy, Good, Hard } from "./fsrs";
 import { gradeOf, gradeReason, isLapse, type GradeSignals } from "./grade";
 import type { AssistanceLevel } from "../types";
 
-const ASSISTANCE: AssistanceLevel[] = ["none", "conceptual_hint", "code_hint", "solution_revealed"];
+const ASSISTANCE: AssistanceLevel[] = [
+  "none",
+  "conceptual_hint",
+  "code_hint",
+  "solution_revealed",
+];
 
 const sig = (over: Partial<GradeSignals> = {}): GradeSignals => ({
   firstAttemptPass: true,
@@ -47,18 +52,21 @@ describe("the easy rating cannot rescue a session that needed help", () => {
   // allowed to promote Good -> Easy and nothing else; if `easy` ever changes an
   // outcome that involved help or a failure, recall is no longer what is being
   // measured.
-  it.each(ASSISTANCE)("assistance=%s: easy changes nothing unless the pass was clean", (a) => {
-    for (const firstAttemptPass of [true, false]) {
-      const plain = gradeOf(sig({ assistance: a, firstAttemptPass, easy: false }));
-      const rated = gradeOf(sig({ assistance: a, firstAttemptPass, easy: true }));
-      if (a === "none" && firstAttemptPass) {
-        expect(plain).toBe(Good);
-        expect(rated).toBe(Easy);
-      } else {
-        expect(rated).toBe(plain);
+  it.each(ASSISTANCE)(
+    "assistance=%s: easy changes nothing unless the pass was clean",
+    (a) => {
+      for (const firstAttemptPass of [true, false]) {
+        const plain = gradeOf(sig({ assistance: a, firstAttemptPass, easy: false }));
+        const rated = gradeOf(sig({ assistance: a, firstAttemptPass, easy: true }));
+        if (a === "none" && firstAttemptPass) {
+          expect(plain).toBe(Good);
+          expect(rated).toBe(Easy);
+        } else {
+          expect(rated).toBe(plain);
+        }
       }
-    }
-  });
+    },
+  );
 
   it("gaveUp overrides everything, including a rated-easy clean pass", () => {
     expect(gradeOf(sig({ gaveUp: true, easy: true, assistance: "none" }))).toBe(Again);

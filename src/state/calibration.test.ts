@@ -30,7 +30,8 @@ const rec = (over: Partial<ReviewRecord> = {}): ReviewRecord =>
   }) as ReviewRecord;
 
 /** A record from before the integrity fixes: no provenance stamp. */
-const preFix = (over: Partial<ReviewRecord> = {}) => rec({ provenance: undefined, ...over });
+const preFix = (over: Partial<ReviewRecord> = {}) =>
+  rec({ provenance: undefined, ...over });
 
 describe("what calibration is allowed to read", () => {
   it("takes only records written by a build with the integrity fixes", () => {
@@ -42,7 +43,11 @@ describe("what calibration is allowed to read", () => {
     // This is the whole point. The defect wrote records claiming unassisted
     // first-attempt passes, and nothing in the content distinguishes them from
     // real ones — only the missing stamp does.
-    const fabricated = preFix({ firstAttemptResult: "pass", assistanceLevel: "none", attempts: 1 });
+    const fabricated = preFix({
+      firstAttemptResult: "pass",
+      assistanceLevel: "none",
+      attempts: 1,
+    });
     expect(calibrationSet([fabricated])).toHaveLength(0);
   });
 
@@ -112,7 +117,10 @@ describe("per-variant statistics", () => {
   });
 
   it("does not count a hinted pass as clean", () => {
-    const log = [rec({ assistanceLevel: "conceptual_hint" }), rec({ assistanceLevel: "code_hint" })];
+    const log = [
+      rec({ assistanceLevel: "conceptual_hint" }),
+      rec({ assistanceLevel: "code_hint" }),
+    ];
     expect(variantStats(log)[0].cleanRate).toBe(0);
   });
 
@@ -164,7 +172,8 @@ describe("per-variant statistics", () => {
 });
 
 describe("flagging variants an author should look at", () => {
-  const many = (n: number, over: Partial<ReviewRecord>) => Array.from({ length: n }, () => rec(over));
+  const many = (n: number, over: Partial<ReviewRecord>) =>
+    Array.from({ length: n }, () => rec(over));
 
   it("flags a variant almost nobody passes cleanly", () => {
     const log = many(10, { variantId: "brutal", firstAttemptResult: "fail" });

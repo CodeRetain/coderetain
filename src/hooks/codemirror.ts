@@ -14,7 +14,12 @@ import {
   indentOnInput,
   bracketMatching,
 } from "@codemirror/language";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+} from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
 import { lintGutter, setDiagnostics } from "@codemirror/lint";
 import { oneDark } from "@codemirror/theme-one-dark";
@@ -28,7 +33,10 @@ import type { CodeDiagnostic } from "../types";
 const theme = EditorView.theme(
   {
     "&": { backgroundColor: "#0d1117", fontSize: "inherit", height: "100%" },
-    ".cm-scroller": { fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace", lineHeight: "1.6" },
+    ".cm-scroller": {
+      fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace",
+      lineHeight: "1.6",
+    },
     ".cm-gutters": { backgroundColor: "#0d1117", borderRight: "1px solid #1c222b" },
     ".cm-activeLine": { backgroundColor: "rgba(86, 212, 200, 0.05)" },
     ".cm-activeLineGutter": { backgroundColor: "transparent" },
@@ -45,7 +53,13 @@ export interface CreateEditorArgs {
   onChange: (doc: string) => void;
 }
 
-export function createEditor({ parent, doc, typescript, onRun, onChange }: CreateEditorArgs): EditorView {
+export function createEditor({
+  parent,
+  doc,
+  typescript,
+  onRun,
+  onChange,
+}: CreateEditorArgs): EditorView {
   return new EditorView({
     parent,
     state: EditorState.create({
@@ -102,6 +116,11 @@ export function createEditor({ parent, doc, typescript, onRun, onChange }: Creat
  * code the learner keeps typing: they stay put, and stale, until the next run
  * replaces them. An empty list is what clears the previous run.
  */
-export function applyDiagnostics(view: EditorView, diagnostics: readonly CodeDiagnostic[]): void {
-  view.dispatch(setDiagnostics(view.state, toEditorDiagnostics(view.state.doc, diagnostics)));
+export function applyDiagnostics(
+  view: EditorView,
+  diagnostics: readonly CodeDiagnostic[],
+): void {
+  view.dispatch(
+    setDiagnostics(view.state, toEditorDiagnostics(view.state.doc, diagnostics)),
+  );
 }

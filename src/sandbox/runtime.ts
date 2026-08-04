@@ -40,7 +40,8 @@ export const RUNTIME_BUDGET_MS: Record<RuntimeId, number> = {
  * TypeScript lesson snippets are deliberately loose JS that never claimed to.
  * So they stay where they have always run.
  */
-export const snippetRuntime = (id: RuntimeId): RuntimeId => (id === "typescript" ? "worker-js" : id);
+export const snippetRuntime = (id: RuntimeId): RuntimeId =>
+  id === "typescript" ? "worker-js" : id;
 
 /** The wire shape the worker-js sandbox accepts (see runner.ts / worker-src). */
 export type ExecPayload = { mode: "exec"; code: string };

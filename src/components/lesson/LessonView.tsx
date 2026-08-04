@@ -14,7 +14,10 @@ export function LessonView() {
   useWarmEditor();
   const c = store.concept();
   if (!c) return null;
-  const label = memOf(store.state.mem, c.id).reps > 0 ? "Practice the challenge" : "Start the challenge";
+  const label =
+    memOf(store.state.mem, c.id).reps > 0
+      ? "Practice the challenge"
+      : "Start the challenge";
   // an "up" link, not the browser's back button: it names where it goes, so a
   // deep link lands on this concept's track page instead of nowhere
   const back = store.backRoute();
@@ -25,20 +28,34 @@ export function LessonView() {
         <NavLink
           route={back}
           className="hghost"
-          style={st("display:inline-block;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:4px 10px;font-size:12px;text-decoration:none;white-space:nowrap")}
+          style={st(
+            "display:inline-block;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:4px 10px;font-size:12px;text-decoration:none;white-space:nowrap",
+          )}
         >
           ← back to {backLabel(back)}
         </NavLink>
-        <span className={ui.monoMuted11}>{c.num} · {c.title}</span>
+        <span className={ui.monoMuted11}>
+          {c.num} · {c.title}
+        </span>
       </div>
-      <h1 style={st("margin:0 0 18px;font-size:24px;font-weight:700;letter-spacing:-0.4px;line-height:1.25")}>{c.lessonTitle}</h1>
+      <h1
+        style={st(
+          "margin:0 0 18px;font-size:24px;font-weight:700;letter-spacing:-0.4px;line-height:1.25",
+        )}
+      >
+        {c.lessonTitle}
+      </h1>
       {c.lessonBody.map((b, i) => {
         if (b.kind === "code")
           return (
             <pre
               key={i}
-              style={st(`margin:2px 0 16px;padding:11px 15px;background:#0d1117;border:1px solid #232a34;border-radius:8px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:#cdd7e0;overflow-x:auto;tab-size:2`)}
-            >{b.code}</pre>
+              style={st(
+                `margin:2px 0 16px;padding:11px 15px;background:#0d1117;border:1px solid #232a34;border-radius:8px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:#cdd7e0;overflow-x:auto;tab-size:2`,
+              )}
+            >
+              {b.code}
+            </pre>
           );
         if (b.kind === "model") return <ModelLine key={i} b={b} />;
         if (b.kind === "reveal") return <RevealBlock key={i} b={b} />;
@@ -55,10 +72,20 @@ export function LessonView() {
       })}
       <ExampleRunner example={c.example} />
       <div style={st("display:flex;align-items:center;gap:14px;margin-top:26px")}>
-        <button data-testid="start-challenge" autoFocus className="hbright" onClick={store.startChallenge} style={st("display:inline-flex;align-items:center;gap:9px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:8px 18px;font-size:13.5px;font-weight:650")}>
+        <button
+          data-testid="start-challenge"
+          autoFocus
+          className="hbright"
+          onClick={store.startChallenge}
+          style={st(
+            "display:inline-flex;align-items:center;gap:9px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:8px 18px;font-size:13.5px;font-weight:650",
+          )}
+        >
           {label} <span className={ui.kbdAc}>↩</span>
         </button>
-        <span className={ui.monoMuted11}>graded in an isolated Web Worker · 2s execution timeout</span>
+        <span className={ui.monoMuted11}>
+          graded in an isolated Web Worker · 2s execution timeout
+        </span>
       </div>
     </div>
   );

@@ -13,9 +13,15 @@ import { missingApi } from "./vue";
 // unmount, Vue's microtask batching — which is the only reason these
 // runtimes exist.
 
-const adapterFor = (id: FrameworkId, run: (p: FwPayload) => Promise<RunResult> = runFramework) =>
+const adapterFor = (
+  id: FrameworkId,
+  run: (p: FwPayload) => Promise<RunResult> = runFramework,
+) =>
   new FrameworkAdapter(id, {
-    transpile: id === "react" ? (code, fileName) => Promise.resolve(transpileTsx(code, fileName)) : undefined,
+    transpile:
+      id === "react"
+        ? (code, fileName) => Promise.resolve(transpileTsx(code, fileName))
+        : undefined,
     run,
   });
 
@@ -94,9 +100,18 @@ describe("react runtime", () => {
       {
         mode: "tests",
         tests: [
-          { name: "renders the name", code: "assertEqual(render(<Greeting name='ada' />).text(), 'hello ada');" },
-          { name: "is a heading", code: "assertEqual(render(<Greeting name='x' />).json().type, 'h1');" },
-          { name: "fails loudly", code: "assertEqual(render(<Greeting name='ada' />).text(), 'hello grace');" },
+          {
+            name: "renders the name",
+            code: "assertEqual(render(<Greeting name='ada' />).text(), 'hello ada');",
+          },
+          {
+            name: "is a heading",
+            code: "assertEqual(render(<Greeting name='x' />).json().type, 'h1');",
+          },
+          {
+            name: "fails loudly",
+            code: "assertEqual(render(<Greeting name='ada' />).text(), 'hello grace');",
+          },
         ],
       },
     );
@@ -105,14 +120,20 @@ describe("react runtime", () => {
       ["is a heading", true],
       ["fails loudly", false],
     ]);
-    expect(r.results![2]).toMatchObject({ expected: "'hello grace'", actual: "'hello ada'" });
+    expect(r.results![2]).toMatchObject({
+      expected: "'hello grace'",
+      actual: "'hello ada'",
+    });
   });
 
   it("reports a render that throws as a failed row, not as infrastructure", async () => {
-    const r = await adapterFor("react").execute(`function Boom() { throw new Error('render exploded'); }`, {
-      mode: "tests",
-      tests: [{ name: "mounts", code: "render(<Boom />);" }],
-    });
+    const r = await adapterFor("react").execute(
+      `function Boom() { throw new Error('render exploded'); }`,
+      {
+        mode: "tests",
+        tests: [{ name: "mounts", code: "render(<Boom />);" }],
+      },
+    );
     expect(r.fatal).toBeUndefined();
     expect(r.results![0]).toMatchObject({ pass: false });
     expect(r.results![0].error).toContain("render exploded");
@@ -126,7 +147,11 @@ describe("react runtime", () => {
       fileName: "broken.js",
     });
     expect(run).not.toHaveBeenCalled();
-    expect(r.results![0]).toMatchObject({ name: "renders", pass: false, error: NOT_RUN_SYNTAX_ERRORS });
+    expect(r.results![0]).toMatchObject({
+      name: "renders",
+      pass: false,
+      error: NOT_RUN_SYNTAX_ERRORS,
+    });
     expect(r.diagnostics!.length).toBeGreaterThan(0);
     // the label the learner sees, not the .tsx the parser was handed
     expect(r.diagnostics![0].formatted).toContain("broken.js(1,");
@@ -139,10 +164,13 @@ describe("react runtime", () => {
 
   it("surfaces a broken transpiler as fatal rather than as a grading outcome", async () => {
     const a = new FrameworkAdapter("react", {
-      transpile: () => Promise.resolve({ fatal: "compiler gone", code: null, diagnostics: [] }),
+      transpile: () =>
+        Promise.resolve({ fatal: "compiler gone", code: null, diagnostics: [] }),
       run: runFramework,
     });
-    expect(await a.execute("const x = 1;", { mode: "tests", tests: [] })).toEqual({ fatal: "compiler gone" });
+    expect(await a.execute("const x = 1;", { mode: "tests", tests: [] })).toEqual({
+      fatal: "compiler gone",
+    });
   });
 });
 
@@ -169,7 +197,12 @@ describe("vue runtime", () => {
          await nextTick();
          console.log(app.html());`,
       ),
-    ).toEqual(["effect reads: 0", "<p>count: 0</p>", "effect reads: 1", "<p>count: 1</p>"]);
+    ).toEqual([
+      "effect reads: 0",
+      "<p>count: 0</p>",
+      "effect reads: 1",
+      "<p>count: 1</p>",
+    ]);
   });
 
   it("batches writes on the real scheduler instead of flushing each one", async () => {
@@ -238,7 +271,10 @@ describe("vue runtime", () => {
         mode: "tests",
         tests: [
           { name: "starts at zero", code: "assertEqual(mount(Counter).text(), '0');" },
-          { name: "each check mounts fresh", code: "const a = mount(Counter); a.vm.n = 9; assertEqual(mount(Counter).text(), '0');" },
+          {
+            name: "each check mounts fresh",
+            code: "const a = mount(Counter); a.vm.n = 9; assertEqual(mount(Counter).text(), '0');",
+          },
         ],
       },
     );
@@ -251,15 +287,22 @@ describe("framework adapter protocol", () => {
     const run = vi.fn(runFramework);
     const controller = new AbortController();
     controller.abort();
-    const r = await adapterFor("vue", run).execute("console.log('x');", { mode: "exec" }, controller.signal);
+    const r = await adapterFor("vue", run).execute(
+      "console.log('x');",
+      { mode: "exec" },
+      controller.signal,
+    );
     expect(r).toEqual({ aborted: true });
     expect(run).not.toHaveBeenCalled();
   });
 
   it("passes withdrawal through and never returns a result from it", async () => {
-    const r = await adapterFor("vue", () => Promise.resolve({ aborted: true })).execute("console.log('x');", {
-      mode: "exec",
-    });
+    const r = await adapterFor("vue", () => Promise.resolve({ aborted: true })).execute(
+      "console.log('x');",
+      {
+        mode: "exec",
+      },
+    );
     expect(r).toEqual({ aborted: true });
   });
 

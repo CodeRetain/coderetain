@@ -29,7 +29,13 @@ function makeStore(): Store {
 function seed(mem: Record<string, unknown> = {}, drafts: Record<string, string> = {}) {
   map.set(
     STORAGE_KEY,
-    JSON.stringify({ v: 2, mem, clockOffset: 0, streak: { count: 0, last: null }, drafts }),
+    JSON.stringify({
+      v: 2,
+      mem,
+      clockOffset: 0,
+      streak: { count: 0, last: null },
+      drafts,
+    }),
   );
 }
 
@@ -102,7 +108,10 @@ describe("grading a compare item", () => {
     // the retry has to be a retry, not a reading-comprehension exercise
     expect(shown).not.toContain(correctId(it));
     for (const o of it.options) {
-      if (o.correct) expect(shown, `option text leaked: ${o.id}`).not.toContain(o.text.map((p) => p.s).join(""));
+      if (o.correct)
+        expect(shown, `option text leaked: ${o.id}`).not.toContain(
+          o.text.map((p) => p.s).join(""),
+        );
     }
   });
 

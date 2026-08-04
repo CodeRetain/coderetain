@@ -63,7 +63,10 @@ describe("the weights match the reference build", () => {
 
 describe("initial state, every grade", () => {
   it.each(GRADES)("initStability(%i) matches", (g) => {
-    expect(initStability(FSRS6_W, g)).toBeCloseTo(ref.init_stability(REF_GRADES[g - 1]), 9);
+    expect(initStability(FSRS6_W, g)).toBeCloseTo(
+      ref.init_stability(REF_GRADES[g - 1]),
+      9,
+    );
   });
 
   it.each(GRADES)("initDifficulty(%i) matches", (g) => {
@@ -205,7 +208,10 @@ describe("nextState", () => {
       for (let step = 0; step < 40; step++) {
         const g = GRADES[Math.floor(rand() * 4)];
         // review somewhere between early and overdue
-        const t = Math.max(0.5, intervalDays(FSRS6_W, mine.stability) * (0.4 + rand() * 1.6));
+        const t = Math.max(
+          0.5,
+          intervalDays(FSRS6_W, mine.stability) * (0.4 + rand() * 1.6),
+        );
         mine = nextState(FSRS6_W, mine, t, g);
         theirs = ref.next_state(theirs, t, REF_GRADES[g - 1]);
         expect(mine.stability).toBeCloseTo(theirs.stability, 8);
@@ -260,20 +266,26 @@ describe("intervalDays", () => {
 
 describe("input validation", () => {
   it("rejects negative elapsed days", () => {
-    expect(() => nextState(FSRS6_W, { stability: 5, difficulty: 5 }, -1, Good)).toThrow(RangeError);
+    expect(() => nextState(FSRS6_W, { stability: 5, difficulty: 5 }, -1, Good)).toThrow(
+      RangeError,
+    );
   });
 
   it("rejects a grade outside 1-4", () => {
-    expect(() => nextState(FSRS6_W, { stability: 5, difficulty: 5 }, 1, 0 as Grade)).toThrow(
-      RangeError,
-    );
-    expect(() => nextState(FSRS6_W, { stability: 5, difficulty: 5 }, 1, 5 as Grade)).toThrow(
-      RangeError,
-    );
+    expect(() =>
+      nextState(FSRS6_W, { stability: 5, difficulty: 5 }, 1, 0 as Grade),
+    ).toThrow(RangeError);
+    expect(() =>
+      nextState(FSRS6_W, { stability: 5, difficulty: 5 }, 1, 5 as Grade),
+    ).toThrow(RangeError);
   });
 
   it("rejects a corrupt memory state rather than scheduling from it", () => {
-    expect(() => nextState(FSRS6_W, { stability: 5, difficulty: 0 }, 1, Good)).toThrow(RangeError);
-    expect(() => nextState(FSRS6_W, { stability: 0, difficulty: 5 }, 1, Good)).toThrow(RangeError);
+    expect(() => nextState(FSRS6_W, { stability: 5, difficulty: 0 }, 1, Good)).toThrow(
+      RangeError,
+    );
+    expect(() => nextState(FSRS6_W, { stability: 0, difficulty: 5 }, 1, Good)).toThrow(
+      RangeError,
+    );
   });
 });

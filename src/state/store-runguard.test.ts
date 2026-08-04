@@ -63,7 +63,13 @@ function release(r: RunResult = pass()) {
 function seed(mem: Record<string, MemoryState>, drafts: Record<string, string> = {}) {
   map.set(
     STORAGE_KEY,
-    JSON.stringify({ v: 3, mem, clockOffset: 0, streak: { count: 0, last: null }, drafts }),
+    JSON.stringify({
+      v: 3,
+      mem,
+      clockOffset: 0,
+      streak: { count: 0, last: null },
+      drafts,
+    }),
   );
 }
 
@@ -91,8 +97,11 @@ afterEach(() => {
 
 describe("a run that outlives its item", () => {
   const editorConcept = (s: Store) =>
-    s.concepts.find((x) => x.intro.kind !== "predict" && x.variants[0].kind !== "predict")!;
-  const predictVariant = (s: Store) => s.concepts.find((x) => x.variants[0].kind === "predict")!;
+    s.concepts.find(
+      (x) => x.intro.kind !== "predict" && x.variants[0].kind !== "predict",
+    )!;
+  const predictVariant = (s: Store) =>
+    s.concepts.find((x) => x.variants[0].kind === "predict")!;
 
   it("navigating home mid-intro leaves memory, streak and the log untouched", async () => {
     const s = makeStore();

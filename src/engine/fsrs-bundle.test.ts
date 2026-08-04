@@ -37,7 +37,11 @@ describe("ts-fsrs stays out of the bundle", () => {
     const importers: string[] = [];
     for (const file of sourceFiles(SRC)) {
       const text = readFileSync(file, "utf8");
-      if (/from\s+["']ts-fsrs["']|require\(\s*["']ts-fsrs["']\s*\)|import\(\s*["']ts-fsrs["']\s*\)/.test(text)) {
+      if (
+        /from\s+["']ts-fsrs["']|require\(\s*["']ts-fsrs["']\s*\)|import\(\s*["']ts-fsrs["']\s*\)/.test(
+          text,
+        )
+      ) {
         importers.push(file.slice(SRC.length + 1));
       }
     }

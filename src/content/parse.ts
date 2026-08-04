@@ -1,4 +1,11 @@
-import type { CompareOption, Debrief, Hint, LessonBlock, NamedTest, Paragraph } from "../types";
+import type {
+  CompareOption,
+  Debrief,
+  Hint,
+  LessonBlock,
+  NamedTest,
+  Paragraph,
+} from "../types";
 
 // Output normalization for predict grading: trim, collapse runs.
 export const norm = (s: string): string => s.trim().replace(/\s+/g, " ");
@@ -35,9 +42,21 @@ export const L = (blocks: LessonInput[]): LessonBlock[] =>
     if ("model" in b) return { kind: "model", parts: P([b.model])[0] };
     if ("run" in b) return { kind: "run", code: b.run };
     if ("pitfall" in b)
-      return { kind: "callout", tone: "pitfall", title: b.pitfall, paras: P(b.paras), code: b.code || null };
+      return {
+        kind: "callout",
+        tone: "pitfall",
+        title: b.pitfall,
+        paras: P(b.paras),
+        code: b.code || null,
+      };
     if ("deepdive" in b)
-      return { kind: "callout", tone: "deepdive", title: b.deepdive, paras: P(b.paras), code: b.code || null };
+      return {
+        kind: "callout",
+        tone: "deepdive",
+        title: b.deepdive,
+        paras: P(b.paras),
+        code: b.code || null,
+      };
     if (b.expected) return { kind: "reveal", code: b.code, expected: b.expected };
     return { kind: "code", code: b.code };
   });

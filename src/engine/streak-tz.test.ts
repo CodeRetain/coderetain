@@ -9,7 +9,8 @@ import { DAY, localDayNumber, migrateStreakToLocalDays, nextStreak } from "./sch
 const HOUR = 3_600_000;
 
 // the project compiles against DOM types, so reach node's process via a cast
-const proc = (globalThis as { process?: { env: Record<string, string | undefined> } }).process;
+const proc = (globalThis as { process?: { env: Record<string, string | undefined> } })
+  .process;
 
 function withZone<T>(tz: string, fn: () => T): T {
   if (!proc) throw new Error("no process — guarded by tzSwitchWorks");
@@ -36,7 +37,10 @@ describe.runIf(tzSwitchWorks)("streaks across timezones and DST", () => {
       expect(Math.floor(evening / DAY)).toBe(Math.floor(smallHours / DAY));
       expect(localDayNumber(smallHours) - localDayNumber(evening)).toBe(1);
       const s1 = nextStreak({ count: 0, last: null }, evening);
-      expect(nextStreak(s1, smallHours)).toEqual({ count: 2, last: localDayNumber(smallHours) });
+      expect(nextStreak(s1, smallHours)).toEqual({
+        count: 2,
+        last: localDayNumber(smallHours),
+      });
     });
   });
 
@@ -46,7 +50,9 @@ describe.runIf(tzSwitchWorks)("streaks across timezones and DST", () => {
       const sunday = new Date(2026, 2, 8, 23, 30).getTime();
       expect(sunday - saturday).toBe(23 * HOUR); // DST really skipped an hour
       expect(localDayNumber(sunday) - localDayNumber(saturday)).toBe(1);
-      expect(nextStreak({ count: 5, last: localDayNumber(saturday) }, sunday).count).toBe(6);
+      expect(nextStreak({ count: 5, last: localDayNumber(saturday) }, sunday).count).toBe(
+        6,
+      );
       // either side of the skipped 2am hour is still the same local day
       const before = new Date(2026, 2, 8, 1, 30).getTime();
       const after = new Date(2026, 2, 8, 3, 30).getTime();
@@ -60,7 +66,9 @@ describe.runIf(tzSwitchWorks)("streaks across timezones and DST", () => {
       const sunday = new Date(2026, 10, 1, 23, 30).getTime();
       expect(sunday - saturday).toBe(25 * HOUR); // DST really repeated an hour
       expect(localDayNumber(sunday) - localDayNumber(saturday)).toBe(1);
-      expect(nextStreak({ count: 5, last: localDayNumber(saturday) }, sunday).count).toBe(6);
+      expect(nextStreak({ count: 5, last: localDayNumber(saturday) }, sunday).count).toBe(
+        6,
+      );
     });
   });
 

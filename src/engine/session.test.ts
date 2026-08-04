@@ -163,7 +163,9 @@ describe("against the shipped curriculum", () => {
       const next = recommendedNext(CONCEPTS, mem);
       if (!next) break;
       for (const p of next.meta.prerequisites) {
-        expect(mem[p]?.reps ?? 0, `${next.id} recommended before ${p}`).toBeGreaterThan(0);
+        expect(mem[p]?.reps ?? 0, `${next.id} recommended before ${p}`).toBeGreaterThan(
+          0,
+        );
       }
       visited.push(next.id);
       mem[next.id] = seen();

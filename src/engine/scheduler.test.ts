@@ -19,7 +19,10 @@ import type { Concept, Hint, MemoryState } from "../types";
 // noon so day-boundary math never depends on the machine timezone
 const T0 = new Date(2026, 5, 1, 12, 0, 0).getTime();
 
-const mem = (over: Partial<MemoryState> = {}): MemoryState => ({ ...defaultMemory(), ...over });
+const mem = (over: Partial<MemoryState> = {}): MemoryState => ({
+  ...defaultMemory(),
+  ...over,
+});
 
 /**
  * A concept with real FSRS quantities behind it, reviewed `sinceDays` ago.
@@ -29,7 +32,9 @@ const mem = (over: Partial<MemoryState> = {}): MemoryState => ({ ...defaultMemor
  * *review* behaviour has to supply a genuine prior state or it is quietly
  * testing the intro path instead.
  */
-const reviewed = (over: Partial<MemoryState> & { sinceDays?: number } = {}): MemoryState => {
+const reviewed = (
+  over: Partial<MemoryState> & { sinceDays?: number } = {},
+): MemoryState => {
   const { sinceDays = 0, ...rest } = over;
   const stability = rest.stability ?? 10;
   return {
@@ -211,7 +216,10 @@ describe("resolveReview", () => {
     // The exploit this scheduler exists to refuse: read the answer, click easy,
     // buy a month. It is graded Again like any other failure to recall.
     const before = reviewed({ sinceDays: 10 });
-    const gamed = resolveReview(before, sig({ assistance: "solution_revealed", easy: true }));
+    const gamed = resolveReview(
+      before,
+      sig({ assistance: "solution_revealed", easy: true }),
+    );
     const honest = applyReviewPass(before, { easy: true, now: T0 });
     expect(honest.mem.dueAt).toBeGreaterThan(T0 + 20 * DAY);
     expect(gamed.mem.dueAt).toBe(T0 + RELEARN_DAYS * DAY);
@@ -221,7 +229,11 @@ describe("resolveReview", () => {
   });
 
   it("the felt rating cannot move any assisted outcome", () => {
-    for (const assistance of ["conceptual_hint", "code_hint", "solution_revealed"] as const) {
+    for (const assistance of [
+      "conceptual_hint",
+      "code_hint",
+      "solution_revealed",
+    ] as const) {
       const before = reviewed({ sinceDays: 10 });
       const easy = resolveReview(before, sig({ assistance, easy: true }));
       const hard = resolveReview(before, sig({ assistance, easy: false }));
@@ -243,7 +255,10 @@ describe("resolveReview", () => {
 
   it("a conceptual hint grows the interval, but less than unaided recall", () => {
     const before = reviewed({ sinceDays: 10 });
-    const hinted = resolveReview(before, sig({ assistance: "conceptual_hint", easy: true }));
+    const hinted = resolveReview(
+      before,
+      sig({ assistance: "conceptual_hint", easy: true }),
+    );
     const unaided = resolveReview(before, sig({ easy: false }));
     expect(hinted.outcome.kind).toBe("reviewPass");
     expect(hinted.mem.stability).toBeGreaterThan(before.stability);
@@ -263,7 +278,8 @@ describe("resolveReview", () => {
     // of the branches in resolveReview breaks this even if each case still
     // passes on its own.
     const before = reviewed({ sinceDays: 10 });
-    const at = (over: Parameters<typeof sig>[0]) => resolveReview(before, sig(over)).mem.stability;
+    const at = (over: Parameters<typeof sig>[0]) =>
+      resolveReview(before, sig(over)).mem.stability;
     const easyPass = at({ easy: true });
     const goodPass = at({});
     const hinted = at({ assistance: "conceptual_hint" });
@@ -280,7 +296,10 @@ describe("resolveReview", () => {
     expect(lapsed.relearn).toBe(true);
 
     // revealing the solution does not correct anything: still relearning
-    const stillIn = resolveReview(lapsed, sig({ assistance: "solution_revealed", now: T0 + DAY }));
+    const stillIn = resolveReview(
+      lapsed,
+      sig({ assistance: "solution_revealed", now: T0 + DAY }),
+    );
     expect(stillIn.mem.relearn).toBe(true);
     expect(stillIn.mem.dueAt).toBe(T0 + 2 * DAY);
     expect(stillIn.outcome.kind).toBe("relearn");
@@ -306,7 +325,10 @@ describe("resolveReview", () => {
 
   it("a failed attempt during relearning keeps the concept in relearning", () => {
     const lapsed = applyLapse(reviewed({ sinceDays: 10 }), T0).mem;
-    const retried = resolveReview(lapsed, sig({ firstAttemptPass: false, now: T0 + DAY }));
+    const retried = resolveReview(
+      lapsed,
+      sig({ firstAttemptPass: false, now: T0 + DAY }),
+    );
     expect(retried.mem.relearn).toBe(true);
     expect(retried.outcome.kind).toBe("relearn");
   });
@@ -319,7 +341,12 @@ describe("resolveReview", () => {
 
   it("stamps updatedAt on every path", () => {
     const before = reviewed({ sinceDays: 10 });
-    for (const assistance of ["none", "conceptual_hint", "code_hint", "solution_revealed"] as const) {
+    for (const assistance of [
+      "none",
+      "conceptual_hint",
+      "code_hint",
+      "solution_revealed",
+    ] as const) {
       expect(resolveReview(before, sig({ assistance })).mem.updatedAt).toBe(T0);
     }
     expect(applyLapse(before, T0).mem.updatedAt).toBe(T0);
@@ -330,23 +357,29 @@ describe("classifyReview", () => {
   const base = { firstAttemptPass: true, assistance: "none" as const };
   it("maps sessions to fixed outcome enums", () => {
     expect(classifyReview(base, "reviewPass")).toBe("independent");
-    expect(classifyReview({ ...base, firstAttemptPass: false }, "relearned")).toBe("after_errors");
-    expect(classifyReview({ ...base, assistance: "conceptual_hint" }, "reviewPass")).toBe("after_conceptual_hint");
-    expect(classifyReview({ ...base, assistance: "code_hint" }, "relearned")).toBe("after_code_hint");
-    expect(classifyReview({ ...base, assistance: "solution_revealed" }, "relearned")).toBe("solution_revealed");
+    expect(classifyReview({ ...base, firstAttemptPass: false }, "relearned")).toBe(
+      "after_errors",
+    );
+    expect(classifyReview({ ...base, assistance: "conceptual_hint" }, "reviewPass")).toBe(
+      "after_conceptual_hint",
+    );
+    expect(classifyReview({ ...base, assistance: "code_hint" }, "relearned")).toBe(
+      "after_code_hint",
+    );
+    expect(
+      classifyReview({ ...base, assistance: "solution_revealed" }, "relearned"),
+    ).toBe("solution_revealed");
     expect(classifyReview(base, "lapsed")).toBe("gave_up");
     expect(classifyReview(base, "corrective")).toBe("corrective_success");
-    expect(classifyReview({ ...base, assistance: "solution_revealed" }, "relearn")).toBe("relearn_retry");
+    expect(classifyReview({ ...base, assistance: "solution_revealed" }, "relearn")).toBe(
+      "relearn_retry",
+    );
   });
 });
 
 describe("dueList", () => {
   it("returns reps>0 && due, soonest first", () => {
-    const concepts = [
-      { id: "a" },
-      { id: "b" },
-      { id: "c" },
-    ] as unknown as Concept[];
+    const concepts = [{ id: "a" }, { id: "b" }, { id: "c" }] as unknown as Concept[];
     const state = {
       a: mem({ reps: 2, dueAt: T0 + 5 * DAY }),
       b: mem({ reps: 2, dueAt: T0 - DAY }),

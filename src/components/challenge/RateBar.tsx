@@ -16,10 +16,29 @@ import ui from "../../styles/ui.module.css";
 export function RateBar() {
   const capped = store.reviewCapped();
   return (
-    <div data-testid="rate-bar" className={ui.reviewBar} style={st("background:rgba(86,212,200,0.06);border-bottom:1px solid rgba(86,212,200,0.3)")}>
-      <span style={st("font-size:13px;font-weight:600;color:#e6edf3")}>All green. Rate the recall:</span>
-      <button data-testid="rate-hard" autoFocus className={`${ui.ghostBtn} hbtn`} onClick={() => store.rate(false)}>Pass — felt hard</button>
-      <button data-testid="rate-easy" className={`${ui.ghostBtn} hbtn`} onClick={() => store.rate(true)}>
+    <div
+      data-testid="rate-bar"
+      className={ui.reviewBar}
+      style={st(
+        "background:rgba(86,212,200,0.06);border-bottom:1px solid rgba(86,212,200,0.3)",
+      )}
+    >
+      <span style={st("font-size:13px;font-weight:600;color:#e6edf3")}>
+        All green. Rate the recall:
+      </span>
+      <button
+        data-testid="rate-hard"
+        autoFocus
+        className={`${ui.ghostBtn} hbtn`}
+        onClick={() => store.rate(false)}
+      >
+        Pass — felt hard
+      </button>
+      <button
+        data-testid="rate-easy"
+        className={`${ui.ghostBtn} hbtn`}
+        onClick={() => store.rate(true)}
+      >
         Pass — felt easy {!capped && <span style={st("color:#8b949e")}>longer</span>}
       </button>
       <span data-testid="rate-note" className={`${ui.monoMuted105} ${ui.reviewBarNote}`}>

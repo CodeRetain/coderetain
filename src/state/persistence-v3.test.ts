@@ -57,7 +57,13 @@ const v2Mem = (over: Partial<MemoryState> = {}): MemoryState =>
 function seedV2(mem: Record<string, MemoryState>, v = 2) {
   map.set(
     STORAGE_KEY,
-    JSON.stringify({ v, mem, clockOffset: 0, streak: { count: 4, last: null }, drafts: {} }),
+    JSON.stringify({
+      v,
+      mem,
+      clockOffset: 0,
+      streak: { count: 4, last: null },
+      drafts: {},
+    }),
   );
 }
 
@@ -65,7 +71,10 @@ describe("migrating one memory record to FSRS", () => {
   it("rescales difficulty from 0-1 onto FSRS's 1-10", () => {
     expect(migrateMemoryToFsrs(v2Mem({ difficulty: 0 })).difficulty).toBe(1);
     expect(migrateMemoryToFsrs(v2Mem({ difficulty: 1 })).difficulty).toBe(10);
-    expect(migrateMemoryToFsrs(v2Mem({ difficulty: 0.3 })).difficulty).toBeCloseTo(3.7, 6);
+    expect(migrateMemoryToFsrs(v2Mem({ difficulty: 0.3 })).difficulty).toBeCloseTo(
+      3.7,
+      6,
+    );
   });
 
   it("preserves the ordering between concepts, which is what the old scale meant", () => {
@@ -102,7 +111,9 @@ describe("migrating one memory record to FSRS", () => {
 
   it("clamps a corrupt stability into the valid FSRS range", () => {
     expect(migrateMemoryToFsrs(v2Mem({ stability: -5 })).stability).toBeGreaterThan(0);
-    expect(migrateMemoryToFsrs(v2Mem({ stability: 1e9 })).stability).toBeLessThanOrEqual(36_500);
+    expect(migrateMemoryToFsrs(v2Mem({ stability: 1e9 })).stability).toBeLessThanOrEqual(
+      36_500,
+    );
   });
 });
 
@@ -171,7 +182,9 @@ describe("importing a backup", () => {
   });
 
   it("accepts a v3 backup without touching it", () => {
-    const r = parseEnvelope(envelope(3, { a: { ...v2Mem(), difficulty: 7, lastReview: T0 } }));
+    const r = parseEnvelope(
+      envelope(3, { a: { ...v2Mem(), difficulty: 7, lastReview: T0 } }),
+    );
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.state.mem.a.difficulty).toBe(7);
   });
@@ -231,7 +244,9 @@ describe("cross-tab merge with updatedAt", () => {
   it("falls back when only one side is stamped", () => {
     const stamped = { ...v2Mem(), reps: 4, updatedAt: T0 };
     const unstamped = { ...v2Mem(), reps: 12 };
-    expect(mergeSnapshots(snap({ a: stamped }), snap({ a: unstamped })).mem.a.reps).toBe(12);
+    expect(mergeSnapshots(snap({ a: stamped }), snap({ a: unstamped })).mem.a.reps).toBe(
+      12,
+    );
   });
 
   it("still cannot lose a concept only one tab knows about", () => {
@@ -343,7 +358,9 @@ describe("pruning the log", () => {
     const old = Array.from({ length: 20 }, (_, i) =>
       rec({ ts: T0 + i, id: `old${i}`, provenance: undefined }),
     );
-    const good = Array.from({ length: 20 }, (_, i) => rec({ ts: T0 + 100 + i, id: `new${i}` }));
+    const good = Array.from({ length: 20 }, (_, i) =>
+      rec({ ts: T0 + 100 + i, id: `new${i}` }),
+    );
     const { kept } = pruneLog([...old, ...good], 25, 1);
     expect(kept.filter((r) => r.provenance === "verified")).toHaveLength(20);
   });

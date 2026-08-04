@@ -58,7 +58,8 @@ export interface EventProps {
 const OPT_OUT_KEY = "coderetain-analytics-optout";
 
 const KEY = import.meta.env.VITE_POSTHOG_KEY as string | undefined;
-const HOST = (import.meta.env.VITE_POSTHOG_HOST as string | undefined) ?? "https://us.i.posthog.com";
+const HOST =
+  (import.meta.env.VITE_POSTHOG_HOST as string | undefined) ?? "https://us.i.posthog.com";
 
 let started = false;
 /** the live client, once its chunk has landed and init() has run on it */
@@ -73,8 +74,13 @@ const PENDING_MAX = 50;
 function dnt(): boolean {
   if (typeof navigator === "undefined") return false;
   const nav = navigator as Navigator & { msDoNotTrack?: string };
-  const win = typeof window !== "undefined" ? (window as Window & { doNotTrack?: string }) : undefined;
-  return [nav.doNotTrack, nav.msDoNotTrack, win?.doNotTrack].some((v) => v === "1" || v === "yes");
+  const win =
+    typeof window !== "undefined"
+      ? (window as Window & { doNotTrack?: string })
+      : undefined;
+  return [nav.doNotTrack, nav.msDoNotTrack, win?.doNotTrack].some(
+    (v) => v === "1" || v === "yes",
+  );
 }
 
 export function hasOptedOut(): boolean {
@@ -105,7 +111,8 @@ export function setOptOut(optOut: boolean): void {
   // the client may still be in flight, so apply the choice to whatever the
   // load resolves to rather than to a null instance. With no load started
   // there is nothing capturing yet, and load() re-checks isEnabled() anyway.
-  if (loading) void loading.then((p) => (optOut ? p?.opt_out_capturing() : p?.opt_in_capturing()));
+  if (loading)
+    void loading.then((p) => (optOut ? p?.opt_out_capturing() : p?.opt_in_capturing()));
 }
 
 const POSTHOG_OPTIONS = {
@@ -163,7 +170,16 @@ export function track(event: EventName, props: EventProps = {}): void {
   // Belt and braces: only allowlisted keys survive, so a future caller can't
   // widen the payload by accident.
   const safe: Record<string, string> = {};
-  for (const k of ["track", "concept", "mode", "kind", "bucket", "level", "rating", "outcome"] as const) {
+  for (const k of [
+    "track",
+    "concept",
+    "mode",
+    "kind",
+    "bucket",
+    "level",
+    "rating",
+    "outcome",
+  ] as const) {
     const v = props[k];
     if (typeof v === "string") safe[k] = v;
   }
@@ -204,5 +220,6 @@ function bindErrorFlush(): void {
 export function trackError(error: unknown): void {
   if (!started || !isEnabled()) return;
   bindErrorFlush();
-  for (const e of errors.record(error, Date.now())) track("client_error", { bucket: e.bucket });
+  for (const e of errors.record(error, Date.now()))
+    track("client_error", { bucket: e.bucket });
 }

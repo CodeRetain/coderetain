@@ -31,14 +31,21 @@ function inner(v: unknown, d: number): string {
   if (t === "number") return Object.is(v, -0) ? "-0" : String(v);
   if (t === "string") return "'" + (v as string) + "'";
   if (t === "boolean" || t === "bigint" || t === "symbol") return String(v);
-  if (t === "function") return "[Function: " + ((v as { name?: string }).name || "anonymous") + "]";
+  if (t === "function")
+    return "[Function: " + ((v as { name?: string }).name || "anonymous") + "]";
   if (Array.isArray(v)) return "[" + v.map((x) => inner(x, d + 1)).join(", ") + "]";
   if (v instanceof Error) return v.name + ": " + v.message;
   if (t === "object") {
     const o = v as Record<string, unknown>;
     if (typeof (o as { then?: unknown }).then === "function") return "Promise { ... }";
     try {
-      return "{ " + Object.keys(o).map((k) => k + ": " + inner(o[k], d + 1)).join(", ") + " }";
+      return (
+        "{ " +
+        Object.keys(o)
+          .map((k) => k + ": " + inner(o[k], d + 1))
+          .join(", ") +
+        " }"
+      );
     } catch {
       return String(v);
     }
@@ -69,7 +76,9 @@ export function deepEq(a: unknown, b: unknown): boolean {
   const ka = Object.keys(x);
   const kb = Object.keys(y);
   if (ka.length !== kb.length) return false;
-  return ka.every((k) => Object.prototype.hasOwnProperty.call(y, k) && deepEq(x[k], y[k]));
+  return ka.every(
+    (k) => Object.prototype.hasOwnProperty.call(y, k) && deepEq(x[k], y[k]),
+  );
 }
 
 export interface HarnessConsole {
@@ -93,7 +102,8 @@ export function mkConsole(logs: string[]): HarnessConsole {
       return;
     }
     let line = args.map(fmt).join(" ");
-    if (line.length > MAX_LOG_CHARS) line = line.slice(0, MAX_LOG_CHARS) + "... (truncated)";
+    if (line.length > MAX_LOG_CHARS)
+      line = line.slice(0, MAX_LOG_CHARS) + "... (truncated)";
     logs.push(line);
   };
   return { log: push, info: push, warn: push, error: push, debug: push };
@@ -114,7 +124,12 @@ const isAssertFailure = (e: unknown): e is AssertFailure =>
 
 export function makeAsserts() {
   const fail = (actual: unknown, expected: unknown, label?: string): never => {
-    throw { __a: 1, actual: show(actual), expected: show(expected), label: label || null } as AssertFailure;
+    throw {
+      __a: 1,
+      actual: show(actual),
+      expected: show(expected),
+      label: label || null,
+    } as AssertFailure;
   };
   return {
     assertEqual: (actual: unknown, expected: unknown, label?: string) => {
@@ -129,7 +144,9 @@ export function makeAsserts() {
 /** Let queued microtasks and timers land before a run is called finished —
  * effects, watchers and scheduler flushes routinely sit behind one. */
 const flush = (): Promise<void> =>
-  new Promise<void>((r) => setTimeout(r, 30)).then(() => new Promise<void>((r) => setTimeout(r, 0)));
+  new Promise<void>((r) => setTimeout(r, 30)).then(
+    () => new Promise<void>((r) => setTimeout(r, 0)),
+  );
 
 /** Everything a framework contributes to the learner's scope, by name. Each
  * key becomes a parameter of the compiled function, so the names are the
@@ -147,7 +164,12 @@ export interface FrameworkBinding {
   reset(): void;
 }
 
-async function invoke(binding: FrameworkBinding, source: string, console: HarnessConsole, extra: Globals) {
+async function invoke(
+  binding: FrameworkBinding,
+  source: string,
+  console: HarnessConsole,
+  extra: Globals,
+) {
   binding.reset();
   const scope: Globals = { console, ...binding.globals, ...extra };
   const names = Object.keys(scope);
@@ -164,7 +186,10 @@ async function invoke(binding: FrameworkBinding, source: string, console: Harnes
  * never throws — a framework blowing up is a failed row or a failed run, not
  * a rejected promise.
  */
-export async function runHarness(payload: FwPayload, binding: FrameworkBinding): Promise<RunResult> {
+export async function runHarness(
+  payload: FwPayload,
+  binding: FrameworkBinding,
+): Promise<RunResult> {
   if (payload.mode === "exec") {
     const logs: string[] = [];
     try {

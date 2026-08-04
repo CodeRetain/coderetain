@@ -309,7 +309,9 @@ export class Store {
   constructor(
     private makeSandbox: () => SandboxLike = () => new Sandbox(),
     private makeTsRuntime: (runJs: TsJsRunner) => Promise<RuntimeAdapter> = loadTsRuntime,
-    private makeFrameworkRuntime: (id: FrameworkId) => Promise<RuntimeAdapter> = loadFrameworkRuntime,
+    private makeFrameworkRuntime: (
+      id: FrameworkId,
+    ) => Promise<RuntimeAdapter> = loadFrameworkRuntime,
   ) {}
 
   subscribe = (cb: () => void) => {
@@ -1376,10 +1378,15 @@ export class Store {
       r = await (await this.runtimeFor(runtime)).execute(code, { mode: "exec" });
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
-      return [{ text: `the ${runtime} runtime failed to load (${why})`, color: "#f85149" }];
+      return [
+        { text: `the ${runtime} runtime failed to load (${why})`, color: "#f85149" },
+      ];
     }
     if (r.fatal) return [{ text: r.fatal, color: "#f85149" }];
-    if (r.timeout) return [{ text: `terminated at ${RUNTIME_BUDGET_MS[runtime] / 1000}s`, color: "#f85149" }];
+    if (r.timeout)
+      return [
+        { text: `terminated at ${RUNTIME_BUDGET_MS[runtime] / 1000}s`, color: "#f85149" },
+      ];
     const rows = (r.logs || []).map((t) => ({ text: t, color: "#9fb0c0" }));
     if (r.ok === false && r.error) rows.push({ text: r.error, color: "#f85149" });
     return rows;

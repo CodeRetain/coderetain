@@ -37,7 +37,9 @@ test("the expert solution stays sealed until the item is passed", async ({ page 
   await expect(page.getByTestId("debrief")).toHaveCount(0);
 });
 
-test("passing opens the expert solution, with the expert's code in it", async ({ page }) => {
+test("passing opens the expert solution, with the expert's code in it", async ({
+  page,
+}) => {
   const item = editorItemByKey(ITEM);
   const debrief = item.debrief!;
 
@@ -53,7 +55,12 @@ test("passing opens the expert solution, with the expert's code in it", async ({
   const panel = page.getByTestId("debrief");
   await expect(panel).toBeVisible();
   await expect(panel).toContainText("compare with an expert solution");
-  await expect(panel).toContainText(debrief.paras[0].map((p) => p.s).join("").slice(0, 40));
+  await expect(panel).toContainText(
+    debrief.paras[0]
+      .map((p) => p.s)
+      .join("")
+      .slice(0, 40),
+  );
 
   // the expert's alternative is shown, and it is not the solution just written
   const shown = (await panel.innerText()).replace(/\s+/g, " ");

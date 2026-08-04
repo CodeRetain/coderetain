@@ -81,7 +81,9 @@ test("a wrong claim fails without revealing the right one, and the debrief stays
   // and nothing the failure rendered may name the right claim. The option list
   // itself still shows every claim, so this checks the results dock's own text
   // rather than the page: the assertion is that the grader stayed quiet.
-  const dockText = await page.locator("[data-testid='results-head'] ~ *, [data-testid='results-head']").allInnerTexts();
+  const dockText = await page
+    .locator("[data-testid='results-head'] ~ *, [data-testid='results-head']")
+    .allInnerTexts();
   expect(dockText.join(" ")).not.toContain(optionLabel(right.text));
   expect(dockText.join(" ")).not.toContain(right.id);
 
@@ -104,7 +106,12 @@ test("the correct claim passes and opens the expert read", async ({ page }) => {
   );
   const debrief = page.getByTestId("debrief");
   await expect(debrief).toBeVisible();
-  await expect(debrief).toContainText(item.explain.paras[0].map((p) => p.s).join("").slice(0, 40));
+  await expect(debrief).toContainText(
+    item.explain.paras[0]
+      .map((p) => p.s)
+      .join("")
+      .slice(0, 40),
+  );
 
   // the options lock once it is answered, so the panel can't be re-earned
   await expect(page.getByRole("radio").first()).toBeDisabled();

@@ -34,7 +34,9 @@ function mkScope(postMessage: (r: unknown) => void): Scope {
   };
 }
 
-function runWorker(code: string): Promise<{ ok?: boolean; logs?: string[]; error?: string }> {
+function runWorker(
+  code: string,
+): Promise<{ ok?: boolean; logs?: string[]; error?: string }> {
   return new Promise((resolve) => {
     const scope = mkScope(resolve as (r: unknown) => void);
     // eslint-disable-next-line @typescript-eslint/no-implied-eval
@@ -47,7 +49,13 @@ describe("sandbox hardening", () => {
   // Note: challenge code can't be used to probe these under node, because a
   // `new Function` body resolves `self` to node's global rather than to our
   // stand-in scope. Asserting on the scope object is the equivalent check.
-  for (const g of ["fetch", "XMLHttpRequest", "WebSocket", "importScripts", "indexedDB"] as const) {
+  for (const g of [
+    "fetch",
+    "XMLHttpRequest",
+    "WebSocket",
+    "importScripts",
+    "indexedDB",
+  ] as const) {
     it(`shadows ${g} on the worker scope`, () => {
       const scope = mkScope(() => {});
       expect(scope[g]).toBeDefined();
@@ -64,7 +72,10 @@ describe("sandbox hardening", () => {
   it("shadows getter-only globals inherited from the prototype chain", () => {
     const proto = {};
     for (const name of ["indexedDB", "caches"]) {
-      Object.defineProperty(proto, name, { get: () => ({ real: true }), configurable: false });
+      Object.defineProperty(proto, name, {
+        get: () => ({ real: true }),
+        configurable: false,
+      });
     }
     const scope = Object.create(proto) as Scope & Record<string, unknown>;
     scope.onmessage = null;

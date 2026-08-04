@@ -33,8 +33,8 @@ export const Easy: Grade = 4;
  * function here takes `w` rather than closing over this array.
  */
 export const FSRS6_W: readonly number[] = Object.freeze([
-  0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796, 1.4835,
-  0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542,
+  0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796,
+  1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542,
 ]);
 
 /** Stability floor. Below this the forgetting curve stops being meaningful. */
@@ -169,7 +169,10 @@ export function nextForgetStability(
 ): number {
   return roundTo(
     clamp(
-      w[11] * Math.pow(d, -w[12]) * (Math.pow(s + 1, w[13]) - 1) * Math.exp((1 - r) * w[14]),
+      w[11] *
+        Math.pow(d, -w[12]) *
+        (Math.pow(s + 1, w[13]) - 1) *
+        Math.exp((1 - r) * w[14]),
       S_MIN,
       S_MAX,
     ),
@@ -179,7 +182,11 @@ export function nextForgetStability(
 
 /** Stability for a same-day repeat. Passing again an hour later is worth
  * something, but far less than passing at the scheduled interval. */
-export function nextShortTermStability(w: readonly number[], s: number, g: Grade): number {
+export function nextShortTermStability(
+  w: readonly number[],
+  s: number,
+  g: Grade,
+): number {
   const sinc = Math.pow(s, -w[19]) * Math.exp(w[17] * (g - 3 + w[18]));
   const masked = g >= Hard ? Math.max(sinc, 1) : sinc;
   return roundTo(clamp(s * masked, S_MIN, S_MAX), 8);
@@ -203,7 +210,8 @@ export function nextState(
   t: number,
   g: Grade,
 ): FsrsState {
-  if (!Number.isFinite(t) || t < 0) throw new RangeError(`elapsed days must be >= 0, got ${t}`);
+  if (!Number.isFinite(t) || t < 0)
+    throw new RangeError(`elapsed days must be >= 0, got ${t}`);
   if (g < 1 || g > 4) throw new RangeError(`grade must be 1-4, got ${g}`);
 
   if (prev === null) {

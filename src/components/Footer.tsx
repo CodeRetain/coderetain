@@ -21,10 +21,28 @@ function DemoTools() {
       <span className={ui.monoMuted11Nowrap}>
         demo clock — {clockLabel} ({offsetLabel})
       </span>
-      <button className="hclock" onClick={() => store.advance(1)} style={st(mono5)}>+1 day</button>
-      <button className="hclock" onClick={() => store.advance(7)} style={st(mono5)}>+1 week</button>
-      <button className="hresetclock" onClick={store.resetClock} style={st(`background:transparent;border:1px solid #5f6a79;color:#7a848e;border-radius:5px;padding:2px 9px;font-size:11px;font-family:${MONO}`)}>reset</button>
-      <button className="hwipe" onClick={store.wipe} style={st(`background:transparent;border:1px solid #5f6a79;color:#7a848e;border-radius:5px;padding:2px 9px;font-size:10.5px;font-family:${MONO}`)}>
+      <button className="hclock" onClick={() => store.advance(1)} style={st(mono5)}>
+        +1 day
+      </button>
+      <button className="hclock" onClick={() => store.advance(7)} style={st(mono5)}>
+        +1 week
+      </button>
+      <button
+        className="hresetclock"
+        onClick={store.resetClock}
+        style={st(
+          `background:transparent;border:1px solid #5f6a79;color:#7a848e;border-radius:5px;padding:2px 9px;font-size:11px;font-family:${MONO}`,
+        )}
+      >
+        reset
+      </button>
+      <button
+        className="hwipe"
+        onClick={store.wipe}
+        style={st(
+          `background:transparent;border:1px solid #5f6a79;color:#7a848e;border-radius:5px;padding:2px 9px;font-size:10.5px;font-family:${MONO}`,
+        )}
+      >
         {s.wipeArmed ? "sure? click again" : "wipe demo data"}
       </button>
       <span style={st("flex:none;width:1px;height:16px;background:#232a34")} />
@@ -36,19 +54,36 @@ export function Footer() {
   const s = useStore();
 
   return (
-    <footer style={st("flex:none;display:flex;align-items:center;gap:12px;height:40px;padding:0 20px;border-top:1px solid #1c222b;background:#0d1117;overflow-x:auto")}>
+    <footer
+      style={st(
+        "flex:none;display:flex;align-items:center;gap:12px;height:40px;padding:0 20px;border-top:1px solid #1c222b;background:#0d1117;overflow-x:auto",
+      )}
+    >
       {s.demoTools && <DemoTools />}
 
-      <button className="hbtn" onClick={store.toggleSettings} aria-expanded={s.settingsOpen} style={st(mono5)}>
+      <button
+        className="hbtn"
+        onClick={store.toggleSettings}
+        aria-expanded={s.settingsOpen}
+        style={st(mono5)}
+      >
         Progress &amp; privacy
       </button>
       {s.storageError ? (
-        <span role="alert" style={st(`display:inline-flex;align-items:center;gap:8px;font-family:${MONO};font-size:10.5px;color:#f85149;white-space:nowrap`)}>
-          saving failed — storage is full or blocked, so recent progress may not survive a reload · export a backup
+        <span
+          role="alert"
+          style={st(
+            `display:inline-flex;align-items:center;gap:8px;font-family:${MONO};font-size:10.5px;color:#f85149;white-space:nowrap`,
+          )}
+        >
+          saving failed — storage is full or blocked, so recent progress may not survive a
+          reload · export a backup
           <button
             className="hghost"
             onClick={store.dismissStorageError}
-            style={st("background:transparent;border:1px solid rgba(248,81,73,0.4);color:#f85149;border-radius:5px;padding:1px 8px;font-size:10.5px")}
+            style={st(
+              "background:transparent;border:1px solid rgba(248,81,73,0.4);color:#f85149;border-radius:5px;padding:1px 8px;font-size:10.5px",
+            )}
           >
             dismiss
           </button>
@@ -63,9 +98,16 @@ export function Footer() {
 
       <span className={ui.flex1} />
 
-      <button onClick={store.openPrivacy} style={st(link)}>privacy</button>
+      <button onClick={store.openPrivacy} style={st(link)}>
+        privacy
+      </button>
       {REPO_URL && (
-        <a href={REPO_URL} target="_blank" rel="noreferrer noopener" className={ui.monoMuted105}>
+        <a
+          href={REPO_URL}
+          target="_blank"
+          rel="noreferrer noopener"
+          className={ui.monoMuted105}
+        >
           source
         </a>
       )}

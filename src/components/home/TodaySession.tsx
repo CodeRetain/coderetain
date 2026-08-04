@@ -21,12 +21,15 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 function copyFor(plan: DailySession, conceptCount: number, allDurable: boolean): Copy {
   const back = plan.nextDueAt === null ? "" : ` · next review ${fdate(plan.nextDueAt)}`;
-  const learn = plan.newConcept ? `Start session: learn ${plan.newConcept.title}` : "Start session";
+  const learn = plan.newConcept
+    ? `Start session: learn ${plan.newConcept.title}`
+    : "Start session";
   switch (plan.kind) {
     case "first-run":
       return {
         headline: "Start here",
-        detail: "nothing scheduled yet — passing the first challenge books its review for tomorrow",
+        detail:
+          "nothing scheduled yet — passing the first challenge books its review for tomorrow",
         cta: "Start session",
         ctaLabel: learn,
       };
@@ -98,7 +101,9 @@ export function TodaySession() {
           <h2 id="today-title" className={ui.sessionTitle}>
             Today&rsquo;s session
           </h2>
-          <div style={st("font-size:17px;font-weight:650;margin-top:3px")}>{headline}</div>
+          <div style={st("font-size:17px;font-weight:650;margin-top:3px")}>
+            {headline}
+          </div>
         </div>
         {cta ? (
           <button
@@ -106,12 +111,18 @@ export function TodaySession() {
             className="hbright"
             onClick={store.startSession}
             aria-label={ctaLabel}
-            style={st("display:inline-flex;align-items:center;gap:9px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:8px 16px;font-size:13px;font-weight:650")}
+            style={st(
+              "display:inline-flex;align-items:center;gap:9px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:8px 16px;font-size:13px;font-weight:650",
+            )}
           >
             {cta} <span className={ui.kbdAc}>↩</span>
           </button>
         ) : (
-          <button data-testid="open-map" className={`hbtn ${ui.ghostBtn}`} onClick={store.toggleMap}>
+          <button
+            data-testid="open-map"
+            className={`hbtn ${ui.ghostBtn}`}
+            onClick={store.toggleMap}
+          >
             Open the skill map
           </button>
         )}
@@ -131,7 +142,9 @@ export function TodaySession() {
         </ol>
       )}
 
-      <div style={st(`font-family:${MONO};font-size:11.5px;color:#8b949e;line-height:1.6`)}>
+      <div
+        style={st(`font-family:${MONO};font-size:11.5px;color:#8b949e;line-height:1.6`)}
+      >
         {detail}
       </div>
     </section>

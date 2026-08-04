@@ -20,7 +20,13 @@ export type LessonBlock =
   | { kind: "model"; parts: Paragraph }
   | { kind: "reveal"; code: string; expected: string[] }
   | { kind: "run"; code: string }
-  | { kind: "callout"; tone: "pitfall" | "deepdive"; title: string; paras: Paragraph[]; code: string | null };
+  | {
+      kind: "callout";
+      tone: "pitfall" | "deepdive";
+      title: string;
+      paras: Paragraph[];
+      code: string | null;
+    };
 
 export interface Hint {
   label: string;
@@ -158,7 +164,16 @@ export type TsCheck =
  * item. Absent fields take the defaults: target es2020, lib [target],
  * strict true, checks [{ kind: 'no-errors' }]. */
 export interface TsSpec {
-  target?: "es5" | "es2015" | "es2016" | "es2017" | "es2018" | "es2019" | "es2020" | "es2021" | "es2022";
+  target?:
+    | "es5"
+    | "es2015"
+    | "es2016"
+    | "es2017"
+    | "es2018"
+    | "es2019"
+    | "es2020"
+    | "es2021"
+    | "es2022";
   lib?: string[];
   strict?: boolean;
   checks?: TsCheck[];
@@ -229,7 +244,8 @@ export interface MemoryState {
 
 /** How much help the hint ladder gave before an item was completed, derived
  * from which tiers were revealed — never self-reported. */
-export type AssistanceLevel = "none" | "conceptual_hint" | "code_hint" | "solution_revealed";
+export type AssistanceLevel =
+  "none" | "conceptual_hint" | "code_hint" | "solution_revealed";
 
 /**
  * One line in the append-only review log. Records are immutable once written —

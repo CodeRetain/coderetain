@@ -47,13 +47,30 @@ export default function App() {
   return (
     // 100dvh, not 100vh: on mobile Safari/Chrome the URL bar makes 100vh taller
     // than the visible area, which pushes the footer off screen.
-    <div style={st(`height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:#0d1117;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px`)}>
-      <a href="#main" className="skipLink">Skip to content</a>
+    <div
+      style={st(
+        `height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:#0d1117;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px`,
+      )}
+    >
+      <a href="#main" className="skipLink">
+        Skip to content
+      </a>
       <Header />
       <div style={st("flex:1;min-height:0;position:relative;display:flex")}>
-        <main id="main" tabIndex={-1} ref={content} style={st("flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;outline:none")}>
+        <main
+          id="main"
+          tabIndex={-1}
+          ref={content}
+          style={st("flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;outline:none")}
+        >
           {!ready && (
-            <div style={st(`padding:80px 32px;text-align:center;font-family:${MONO};font-size:12px;color:#7a848e`)}>loading concepts…</div>
+            <div
+              style={st(
+                `padding:80px 32px;text-align:center;font-family:${MONO};font-size:12px;color:#7a848e`,
+              )}
+            >
+              loading concepts…
+            </div>
           )}
           {ready && s.view === "home" && <HomeView />}
           {ready && s.view === "track" && <TrackView />}

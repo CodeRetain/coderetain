@@ -114,7 +114,10 @@ export function load(): Snapshot | null {
 export function save(data: Snapshot): number | null {
   const savedAt = Date.now();
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: SCHEMA_VERSION, ...data, savedAt }));
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ v: SCHEMA_VERSION, ...data, savedAt }),
+    );
     return savedAt;
   } catch {
     // quota / private mode: in-memory only — the caller surfaces this
@@ -268,7 +271,10 @@ export function loadLog(): ReviewRecord[] {
 
 function writeLog(epoch: string | undefined, records: ReviewRecord[]): boolean {
   try {
-    localStorage.setItem(LOG_KEY, JSON.stringify({ v: LOG_SCHEMA_VERSION, epoch, records }));
+    localStorage.setItem(
+      LOG_KEY,
+      JSON.stringify({ v: LOG_SCHEMA_VERSION, epoch, records }),
+    );
     return true;
   } catch {
     return false;
@@ -297,7 +303,10 @@ function identity(r: ReviewRecord): string {
  * either copy will do. Nothing is sorted — `ts` is the ordering key for
  * anything that cares, and rewriting positions would edit a log whose whole
  * value is that it is never edited. */
-export function mergeLogs(a: readonly ReviewRecord[], b: readonly ReviewRecord[]): ReviewRecord[] {
+export function mergeLogs(
+  a: readonly ReviewRecord[],
+  b: readonly ReviewRecord[],
+): ReviewRecord[] {
   const seen = new Set(a.map(identity));
   const out = a.slice();
   for (const r of b) {
@@ -341,7 +350,11 @@ export function appendReview(rec: ReviewRecord): boolean {
   // without it, and a future caller cannot forget. Its meaning is entirely
   // negative — records lacking it were written by a build whose grading could
   // fabricate unassisted passes. See ReviewRecord in types.ts.
-  const stamped: ReviewRecord = { ...rec, id: rec.id ?? newRecordId(), provenance: "verified" };
+  const stamped: ReviewRecord = {
+    ...rec,
+    id: rec.id ?? newRecordId(),
+    provenance: "verified",
+  };
   const disk = readLog();
   historyChanged(disk);
   written.push(stamped);
@@ -415,7 +428,9 @@ export function pruneLog(
 
   // Newest-first per concept, so the first `keepPerConcept` seen are protected
   // and the very first is the concept's most recent review.
-  const byTsDesc = records.map((r, i) => ({ r, i })).sort((a, b) => b.r.ts - a.r.ts || b.i - a.i);
+  const byTsDesc = records
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) => b.r.ts - a.r.ts || b.i - a.i);
   const seen = new Map<string, number>();
   /** 0 unprotected · 1 inside the floor · 2 the concept's newest review. */
   const tier = new Map<number, 0 | 1 | 2>();
@@ -472,7 +487,11 @@ export function clearLog(): void {
 
 // ---- export / import ----
 
-export function toEnvelope(state: Snapshot, exportedAt: number, log: ReviewRecord[] = []): ExportEnvelope {
+export function toEnvelope(
+  state: Snapshot,
+  exportedAt: number,
+  log: ReviewRecord[] = [],
+): ExportEnvelope {
   return {
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date(exportedAt).toISOString(),
@@ -500,8 +519,7 @@ function isMemoryState(v: unknown): v is MemoryState {
 }
 
 export type ParseResult =
-  | { ok: true; state: Snapshot; log: ReviewRecord[] }
-  | { ok: false; error: string };
+  { ok: true; state: Snapshot; log: ReviewRecord[] } | { ok: false; error: string };
 
 /**
  * Validate a backup file before it goes anywhere near live state. Better to
@@ -528,7 +546,12 @@ export function parseEnvelope(raw: string): ParseResult {
     };
   }
   const state = env.state;
-  if (!state || typeof state !== "object" || typeof state.mem !== "object" || state.mem === null) {
+  if (
+    !state ||
+    typeof state !== "object" ||
+    typeof state.mem !== "object" ||
+    state.mem === null
+  ) {
     return { ok: false, error: "Backup is missing its progress records." };
   }
   for (const [id, rec] of Object.entries(state.mem)) {
@@ -545,7 +568,10 @@ export function parseEnvelope(raw: string): ParseResult {
   const rawStreak = state.streak;
   let streak: Streak =
     rawStreak && typeof rawStreak.count === "number"
-      ? { count: rawStreak.count, last: typeof rawStreak.last === "number" ? rawStreak.last : null }
+      ? {
+          count: rawStreak.count,
+          last: typeof rawStreak.last === "number" ? rawStreak.last : null,
+        }
       : { count: 0, last: null };
   if (version === 1) streak = migrateStreakToLocalDays(streak);
   return {

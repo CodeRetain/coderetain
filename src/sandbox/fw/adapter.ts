@@ -1,4 +1,9 @@
-import { RUNTIME_BUDGET_MS, type RunResult, type RunSpec, type RuntimeAdapter } from "../runtime";
+import {
+  RUNTIME_BUDGET_MS,
+  type RunResult,
+  type RunSpec,
+  type RuntimeAdapter,
+} from "../runtime";
 import type { TsTranspileReply } from "../ts/grade";
 import type { FrameworkId, FwPayload } from "./protocol";
 
@@ -78,13 +83,22 @@ export class FrameworkAdapter implements RuntimeAdapter {
       // as the submission's fault. Selftest is where this gets caught.
       const brokenAt = checks.findIndex((c) => c.code === null);
       if (brokenAt >= 0) {
-        const why = checks[brokenAt].fatal ?? checks[brokenAt].diagnostics.map((d) => d.formatted).join("\n");
-        return { fatal: `the check "${tests[brokenAt].name}" could not be compiled: ${why}` };
+        const why =
+          checks[brokenAt].fatal ??
+          checks[brokenAt].diagnostics.map((d) => d.formatted).join("\n");
+        return {
+          fatal: `the check "${tests[brokenAt].name}" could not be compiled: ${why}`,
+        };
       }
       tests = tests.map((t, i) => ({ name: t.name, code: checks[i].code as string }));
     }
 
-    const payload: FwPayload = { mode: spec.mode, framework: this.id, code: source, tests };
+    const payload: FwPayload = {
+      mode: spec.mode,
+      framework: this.id,
+      code: source,
+      tests,
+    };
     const run = await this.deps.run(payload, signal);
     if (run.aborted) return ABORTED;
     return diagnostics ? { ...run, diagnostics } : run;
@@ -99,7 +113,11 @@ export class FrameworkAdapter implements RuntimeAdapter {
     if (spec.mode === "exec") return { ok: false, logs: [], error, diagnostics };
     return {
       diagnostics,
-      results: (spec.tests ?? []).map((t) => ({ name: t.name, pass: false, error: NOT_RUN_SYNTAX_ERRORS })),
+      results: (spec.tests ?? []).map((t) => ({
+        name: t.name,
+        pass: false,
+        error: NOT_RUN_SYNTAX_ERRORS,
+      })),
     };
   }
 
@@ -116,7 +134,9 @@ export class FrameworkAdapter implements RuntimeAdapter {
 function runInFreshWorker(payload: FwPayload, signal?: AbortSignal): Promise<RunResult> {
   return new Promise((resolve) => {
     if (typeof Worker === "undefined") {
-      resolve({ fatal: `the ${payload.framework} runtime is unavailable — Web Workers are blocked in this browser` });
+      resolve({
+        fatal: `the ${payload.framework} runtime is unavailable — Web Workers are blocked in this browser`,
+      });
       return;
     }
     if (signal?.aborted) {
@@ -145,12 +165,20 @@ function runInFreshWorker(payload: FwPayload, signal?: AbortSignal): Promise<Run
     try {
       w = new Worker(new URL("./fw-worker.ts", import.meta.url), { type: "module" });
     } catch (e) {
-      finish({ fatal: `the ${payload.framework} runtime failed to start: ${(e as Error).message}` });
+      finish({
+        fatal: `the ${payload.framework} runtime failed to start: ${(e as Error).message}`,
+      });
       return;
     }
-    to = setTimeout(() => finish({ timeout: true }), RUNTIME_BUDGET_MS[payload.framework]);
+    to = setTimeout(
+      () => finish({ timeout: true }),
+      RUNTIME_BUDGET_MS[payload.framework],
+    );
     w.onmessage = (ev) => finish(ev.data as RunResult);
-    w.onerror = (ev) => finish({ fatal: `${payload.framework} worker error: ${ev.message || "failed to load"}` });
+    w.onerror = (ev) =>
+      finish({
+        fatal: `${payload.framework} worker error: ${ev.message || "failed to load"}`,
+      });
     try {
       w.postMessage(payload);
     } catch (e) {
@@ -169,14 +197,18 @@ export function makeBrowserFrameworkRuntime(id: FrameworkId): RuntimeAdapter {
   if (id !== "react") {
     return new FrameworkAdapter(id, {
       run: runInFreshWorker,
-      warm: () => runInFreshWorker({ mode: "exec", framework: id, code: "", tests: [] }).then(() => undefined),
+      warm: () =>
+        runInFreshWorker({ mode: "exec", framework: id, code: "", tests: [] }).then(
+          () => undefined,
+        ),
     });
   }
 
   // the compiler chunk is loaded lazily and shared with the typescript
   // runtime; a react lesson pays for it only if it is the first to ask
   let client: Promise<import("../ts/adapter").TsClient> | null = null;
-  const tsClient = () => (client ??= import("../ts/adapter").then((m) => m.acquireTsClient()));
+  const tsClient = () =>
+    (client ??= import("../ts/adapter").then((m) => m.acquireTsClient()));
 
   return new FrameworkAdapter(id, {
     transpile: (code, fileName) => tsClient().then((c) => c.transpile(code, fileName)),

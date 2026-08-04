@@ -16,10 +16,22 @@ import type { FwPayload } from "./protocol";
 // able to reach it even if a response header goes missing.
 
 (function shadow() {
-  const blocked = ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "indexedDB", "caches"];
+  const blocked = [
+    "fetch",
+    "XMLHttpRequest",
+    "WebSocket",
+    "EventSource",
+    "importScripts",
+    "indexedDB",
+    "caches",
+  ];
   for (const name of blocked) {
     try {
-      Object.defineProperty(self, name, { value: undefined, writable: true, configurable: true });
+      Object.defineProperty(self, name, {
+        value: undefined,
+        writable: true,
+        configurable: true,
+      });
     } catch {
       try {
         (self as unknown as Record<string, unknown>)[name] = undefined;

@@ -8,11 +8,7 @@ import { isCompleted, unmetPrerequisites } from "./prereqs";
 // prerequisite graph. Nothing here invents a target count or a daily quota.
 
 export type SessionKind =
-  | "first-run"
-  | "reviews-and-new"
-  | "reviews-only"
-  | "new-only"
-  | "caught-up";
+  "first-run" | "reviews-and-new" | "reviews-only" | "new-only" | "caught-up";
 
 export interface DailySession {
   kind: SessionKind;

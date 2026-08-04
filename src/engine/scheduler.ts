@@ -1,4 +1,11 @@
-import type { AssistanceLevel, Concept, Hint, MemoryState, Status, Streak } from "../types";
+import type {
+  AssistanceLevel,
+  Concept,
+  Hint,
+  MemoryState,
+  Status,
+  Streak,
+} from "../types";
 import {
   Again,
   FSRS6_W,
@@ -107,7 +114,20 @@ export const memOf = (mem: Record<string, MemoryState>, id: string): MemoryState
 const f1 = (x: number) => String(Math.round(x * 10) / 10);
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 export function fdate(ts: number): string {
   const d = new Date(ts);
   return `${DAYS[d.getDay()]} ${MONTHS[d.getMonth()]} ${d.getDate()}`;
@@ -126,7 +146,10 @@ export function fdate(ts: number): string {
 export function statusOf(m: MemoryState | undefined, now: number): Status {
   if (!m || m.reps === 0) return "new";
   const state = fsrsStateOf(m);
-  if (state && retrievability(FSRS6_W, elapsedDays(m, now), state.stability) < FRAGILE_BELOW) {
+  if (
+    state &&
+    retrievability(FSRS6_W, elapsedDays(m, now), state.stability) < FRAGILE_BELOW
+  ) {
     return "fragile";
   }
   if (m.reps >= 4 && m.stability >= 21) return "durable";
@@ -210,7 +233,10 @@ export function practiceOutcome(m: MemoryState): Outcome {
 /** A clean pass, graded Good or Easy. Kept as its own export because the intro
  * and practice paths need to schedule a pass without assembling a full
  * ReviewSignals. */
-export function applyReviewPass(m: MemoryState, opts: { easy: boolean; now: number }): Applied {
+export function applyReviewPass(
+  m: MemoryState,
+  opts: { easy: boolean; now: number },
+): Applied {
   const before = m.stability;
   const mem = advance({ ...m, vNext: m.vNext + 1 }, opts.easy ? 4 : 3, opts.now);
   return {

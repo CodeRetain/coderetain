@@ -30,7 +30,9 @@ let queue: boolean[];
 
 function makeStore(): Store {
   return new Store(() => ({
-    run: async () => ({ results: [{ name: "t", pass: queue.length ? queue.shift()! : true }] }),
+    run: async () => ({
+      results: [{ name: "t", pass: queue.length ? queue.shift()! : true }],
+    }),
     probe: async () => true,
   }));
 }
@@ -38,7 +40,13 @@ function makeStore(): Store {
 function seed(id: string, m: MemoryState) {
   map.set(
     STORAGE_KEY,
-    JSON.stringify({ v: 3, mem: { [id]: m }, clockOffset: 0, streak: { count: 0, last: null }, drafts: {} }),
+    JSON.stringify({
+      v: 3,
+      mem: { [id]: m },
+      clockOffset: 0,
+      streak: { count: 0, last: null },
+      drafts: {},
+    }),
   );
 }
 
@@ -71,7 +79,9 @@ describe("assistance-aware review scheduling", () => {
   // a concept whose first two variants are editor items, so the fake sandbox's
   // generic pass/fail results grade them
   const conceptOf = (s: Store) =>
-    s.concepts.find((x) => x.variants[0].kind !== "predict" && x.variants[1].kind !== "predict")!;
+    s.concepts.find(
+      (x) => x.variants[0].kind !== "predict" && x.variants[1].kind !== "predict",
+    )!;
 
   it("fail, reveal everything, paste, pass, 'felt easy' still gets the short relearn interval", async () => {
     const s = makeStore();
@@ -217,8 +227,16 @@ describe("assistance-aware review scheduling", () => {
 
     const rec = logRecords();
     expect(rec).toHaveLength(2);
-    expect(rec[0]).toMatchObject({ firstAttemptResult: "fail", attempts: 1, rating: null });
-    expect(rec[1]).toMatchObject({ firstAttemptResult: "pass", attempts: 1, rating: null });
+    expect(rec[0]).toMatchObject({
+      firstAttemptResult: "fail",
+      attempts: 1,
+      rating: null,
+    });
+    expect(rec[1]).toMatchObject({
+      firstAttemptResult: "pass",
+      attempts: 1,
+      rating: null,
+    });
     expect(rec[1].variantId).toBe(c.variants[1].key); // lapse rotated the variant
   });
 
@@ -252,7 +270,9 @@ describe("draft persistence", () => {
     vi.advanceTimersByTime(999);
     expect(map.get(STORAGE_KEY)).toBeUndefined(); // still pending
     vi.advanceTimersByTime(1);
-    expect(JSON.parse(map.get(STORAGE_KEY)!).drafts["closures.intro"]).toBe("const a = 12;");
+    expect(JSON.parse(map.get(STORAGE_KEY)!).drafts["closures.intro"]).toBe(
+      "const a = 12;",
+    );
   });
 
   it("flushPendingSaves writes immediately (the pagehide path)", () => {

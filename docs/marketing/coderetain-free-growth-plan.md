@@ -1,5 +1,6 @@
 # CodeRetain — Free Advertising & Credits Plan
-*Goal: maximum initial adoption at $0 spend → email list + traction signals + stacked free credits that fund the Part B backend (Neon / Vercel-Fly / Stripe / Resend / Sentry).*
+
+_Goal: maximum initial adoption at $0 spend → email list + traction signals + stacked free credits that fund the Part B backend (Neon / Vercel-Fly / Stripe / Resend / Sentry)._
 
 ---
 
@@ -33,18 +34,18 @@ The app is local-only with no public URL. Nothing can be promoted until this exi
 
 Apply in this order. Most accept unincorporated solo founders; Stripe entity only matters at Part B.
 
-| Program | Amount | Bootstrapped-eligible? | Notes |
-|---|---|---|---|
-| **Neon Startup** | up to $1,000 | ✅ (<$1M raised, MVP stage) | Directly funds your planned Postgres. 12-mo validity — **apply ~1 month before Part B build, not now**, so credits don't burn while idle |
-| **PostHog for Startups** | $50,000 / 1 yr | ✅ (<2 yrs old, <$5M) | Apply now — replaces free-tier limits immediately |
-| **Microsoft Founders Hub** | $1k → up to $150k Azure (tiered) | ✅ no funding required | Includes Azure OpenAI credits → covers Tier 3 AI layer even if you never host on Azure |
-| **AWS Activate Founders** | $1k (up to $5k) | ✅ | Needs AWS account on paid-tier plan. Backup compute runway |
-| **Google Cloud (pre-funded tier)** | ~$2k | ✅ | Third cloud backup; Cloud Run could replace Fly if credits matter more than DX |
-| **Sentry for Startups** | discounted/credited plans | ✅ apply | Free dev tier may suffice for v1 anyway; OSS projects get Sentry free |
-| **Anthropic startup program** | ~$25k API credits | ⚠️ usually needs partner VC/accelerator affiliation | Park until Tier 3 (AI assist). Same for OpenAI's program |
-| **Vercel for Startups** | up to $30k | ❌ requires partner-VC backing | Hobby tier is free and covers Part A + early Part B serverless. Revisit if you ever take money; Vercel AI Accelerator is an application-based alternative |
-| **GitHub Accelerator** | $20k (OSS) | Only if open-source | Long shot, zero cost to apply when cycles open |
-| **Stripe / Resend** | — | — | No programs needed: Stripe is pay-per-txn, Resend free tier (~3k emails/mo) covers v1 |
+| Program                            | Amount                           | Bootstrapped-eligible?                              | Notes                                                                                                                                                     |
+| ---------------------------------- | -------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Neon Startup**                   | up to $1,000                     | ✅ (<$1M raised, MVP stage)                         | Directly funds your planned Postgres. 12-mo validity — **apply ~1 month before Part B build, not now**, so credits don't burn while idle                  |
+| **PostHog for Startups**           | $50,000 / 1 yr                   | ✅ (<2 yrs old, <$5M)                               | Apply now — replaces free-tier limits immediately                                                                                                         |
+| **Microsoft Founders Hub**         | $1k → up to $150k Azure (tiered) | ✅ no funding required                              | Includes Azure OpenAI credits → covers Tier 3 AI layer even if you never host on Azure                                                                    |
+| **AWS Activate Founders**          | $1k (up to $5k)                  | ✅                                                  | Needs AWS account on paid-tier plan. Backup compute runway                                                                                                |
+| **Google Cloud (pre-funded tier)** | ~$2k                             | ✅                                                  | Third cloud backup; Cloud Run could replace Fly if credits matter more than DX                                                                            |
+| **Sentry for Startups**            | discounted/credited plans        | ✅ apply                                            | Free dev tier may suffice for v1 anyway; OSS projects get Sentry free                                                                                     |
+| **Anthropic startup program**      | ~$25k API credits                | ⚠️ usually needs partner VC/accelerator affiliation | Park until Tier 3 (AI assist). Same for OpenAI's program                                                                                                  |
+| **Vercel for Startups**            | up to $30k                       | ❌ requires partner-VC backing                      | Hobby tier is free and covers Part A + early Part B serverless. Revisit if you ever take money; Vercel AI Accelerator is an application-based alternative |
+| **GitHub Accelerator**             | $20k (OSS)                       | Only if open-source                                 | Long shot, zero cost to apply when cycles open                                                                                                            |
+| **Stripe / Resend**                | —                                | —                                                   | No programs needed: Stripe is pay-per-txn, Resend free tier (~3k emails/mo) covers v1                                                                     |
 
 **Reality check — budget $0 until approvals land:** treat every credit as conditional; nothing in the launch depends on any application being accepted. Your realistic near-term haul ≈ $1k Neon + $50k PostHog + $1k–5k AWS + $2k GCP + Azure tiers. Combined with the free tiers (Vercel Hobby + Neon Free + Resend + Sentry dev), **Part B v1 can run at ~$0/mo until real scale** — credits are headroom, not a prerequisite. Don't let credit-farming delay launch week.
 
@@ -67,7 +68,7 @@ The product content **is** the marketing. Each lesson doubles as a distribution 
 - **Weekly (20 min): build-in-public update** (X + IndieHackers): users, lessons shipped, what broke. Compounds into an audience for the Part B launch.
 - **Daily-ish (10 min): be useful** in r/learnjavascript, Reactiflux Discord, HN threads about learning/interviews. Link only when directly relevant; app in profile.
 - **Monthly: mini-relaunch.** New lesson pack → Uneed/directory relaunch, newsletter re-pitch, "v1.x" posts. PH again only at a major milestone (Part B launch).
-- **Per track deepening: a fresh launch moment.** All four tracks launched together, so the big-bang splash is spent in launch week — the ongoing news calendar comes from *deepening*: "the React track just tripled" earns a fresh r/reactjs post, a React Status re-pitch, a Reactiflux mention, and an email to that track's voter segment. Your existing course outlines (38-lesson Vue course, the Wave 3 catalog) are the deepening pipeline: each expansion converted into CodeRetain format is a legitimate re-launch in that track's own channels. The waitlist vote decides the order.
+- **Per track deepening: a fresh launch moment.** All four tracks launched together, so the big-bang splash is spent in launch week — the ongoing news calendar comes from _deepening_: "the React track just tripled" earns a fresh r/reactjs post, a React Status re-pitch, a Reactiflux mention, and an email to that track's voter segment. Your existing course outlines (38-lesson Vue course, the Wave 3 catalog) are the deepening pipeline: each expansion converted into CodeRetain format is a legitimate re-launch in that track's own channels. The waitlist vote decides the order.
 - **SEO (background):** interview-prep pages — "JavaScript closures interview questions (interactive)", "Promise execution-order quiz." High-intent queries, weak interactive competition.
 
 ## Metrics & the Part B trigger
@@ -76,13 +77,13 @@ Track in PostHog + a simple sheet: unique visitors, challenge-start rate, challe
 
 **Part B triggers, one per feature.** A single "build the backend" threshold bundles five unrelated decisions into one bet. Each piece gets its own gate, and each stays unbuilt until its own gate opens:
 
-| Feature | Build it when |
-|---|---|
-| Accounts + sync | people ask to continue on a second device — unprompted, repeatedly |
-| Email review reminders | people complete sessions but miss their review dates, and the data shows it |
-| Deeper coursework in a track | the free modules in that track get *completed*, and requests come in for more |
-| Server-executed exercises | something genuinely can't run in the browser — not "it'd be tidier on a server" |
-| Payments | there's a defined package and people have said yes to buying it |
+| Feature                      | Build it when                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------- |
+| Accounts + sync              | people ask to continue on a second device — unprompted, repeatedly              |
+| Email review reminders       | people complete sessions but miss their review dates, and the data shows it     |
+| Deeper coursework in a track | the free modules in that track get _completed_, and requests come in for more   |
+| Server-executed exercises    | something genuinely can't run in the browser — not "it'd be tidier on a server" |
+| Payments                     | there's a defined package and people have said yes to buying it                 |
 
 A reasonable composite gate for starting the backend at all: **50 users reviewing across 3 separate weeks, 20 sync/backup requests, and 10 founding-plan yeses.** Reviewing across separate weeks is the load-bearing part — it's the only number that shows the scheduler is doing its job rather than measuring a launch spike.
 
@@ -90,11 +91,11 @@ When a gate opens: activate Neon credits, execute the Part B external-setup chec
 
 ## Weekly cadence card (~4 hrs)
 
-| Day | 15–90 min |
-|---|---|
-| Mon | Quiz post (X/LinkedIn) |
-| Tue | Write weekly article |
-| Wed | Cross-post article; quiz post |
-| Thu | Community answers (Reddit/Discord) |
+| Day | 15–90 min                             |
+| --- | ------------------------------------- |
+| Mon | Quiz post (X/LinkedIn)                |
+| Tue | Write weekly article                  |
+| Wed | Cross-post article; quiz post         |
+| Thu | Community answers (Reddit/Discord)    |
 | Fri | Build-in-public update; metrics check |
-| Sat | Showoff-Saturday post when relevant |
+| Sat | Showoff-Saturday post when relevant   |

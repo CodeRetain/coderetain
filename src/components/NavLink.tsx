@@ -19,13 +19,26 @@ export function NavLink({
 }) {
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
     // modified or non-primary clicks keep native behaviour (new tab, etc.)
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+    if (
+      e.defaultPrevented ||
+      e.button !== 0 ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.shiftKey ||
+      e.altKey
+    )
       return;
     e.preventDefault();
     store.navigateTo(route);
   };
   return (
-    <a href={pathFor(route)} onClick={onClick} className={className} style={style} aria-label={ariaLabel}>
+    <a
+      href={pathFor(route)}
+      onClick={onClick}
+      className={className}
+      style={style}
+      aria-label={ariaLabel}
+    >
       {children}
     </a>
   );

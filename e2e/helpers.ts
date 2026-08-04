@@ -4,7 +4,13 @@ import { CONCEPTS } from "../src/content/concepts";
 import { recommendedNext } from "../src/engine/session";
 import { conceptRoute, pathFor } from "../src/router/routes";
 import { isEditorItem } from "../src/types";
-import type { CompareItem, Concept, EditorItem, MemoryState, PredictItem } from "../src/types";
+import type {
+  CompareItem,
+  Concept,
+  EditorItem,
+  MemoryState,
+  PredictItem,
+} from "../src/types";
 
 /** The one localStorage key the whole app persists its snapshot under. */
 export const STORAGE_KEY = "coderetain-v1";
@@ -235,7 +241,9 @@ export async function storedMemory(page: Page, conceptId: string): Promise<Memor
  */
 function builtWorkerPath(prefix: string): string {
   const pattern = new RegExp(`^${prefix}-[^/]+\\.js$`);
-  const built = readdirSync(new URL("../dist", import.meta.url)).filter((f) => pattern.test(f));
+  const built = readdirSync(new URL("../dist", import.meta.url)).filter((f) =>
+    pattern.test(f),
+  );
   if (built.length !== 1) {
     throw new Error(
       `expected exactly one dist/${prefix}-*.js, found ${built.length}: ${built.join(", ")}`,

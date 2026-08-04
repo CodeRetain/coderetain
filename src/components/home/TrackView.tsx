@@ -21,7 +21,9 @@ export function TrackView() {
         <NavLink
           route={HOME}
           className="hghost"
-          style={st("border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:4px 10px;font-size:12px;text-decoration:none")}
+          style={st(
+            "border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:4px 10px;font-size:12px;text-decoration:none",
+          )}
         >
           ← all tracks
         </NavLink>
@@ -29,11 +31,21 @@ export function TrackView() {
           {list.length} concept{list.length === 1 ? "" : "s"}
         </span>
       </div>
-      <h1 style={st("margin:0;font-size:26px;font-weight:700;letter-spacing:-0.5px")}>{t.label}</h1>
-      <p style={st("max-width:660px;margin:10px 0 26px;font-size:14px;line-height:1.6;color:#9fb0c0;text-wrap:pretty")}>
+      <h1 style={st("margin:0;font-size:26px;font-weight:700;letter-spacing:-0.5px")}>
+        {t.label}
+      </h1>
+      <p
+        style={st(
+          "max-width:660px;margin:10px 0 26px;font-size:14px;line-height:1.6;color:#9fb0c0;text-wrap:pretty",
+        )}
+      >
         {t.blurb}
       </p>
-      <div style={st("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px")}>
+      <div
+        style={st(
+          "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px",
+        )}
+      >
         {list.map((c) => (
           <ConceptCard key={c.id} concept={c} isDue={due.some((d) => d.id === c.id)} />
         ))}

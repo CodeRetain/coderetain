@@ -27,7 +27,12 @@ const done = (over: Partial<MemoryState> = {}): MemoryState => ({
 });
 
 // a → b → c, plus an unrelated root
-const CHAIN = [concept("a", []), concept("b", ["a"]), concept("c", ["b"]), concept("z", [])];
+const CHAIN = [
+  concept("a", []),
+  concept("b", ["a"]),
+  concept("c", ["b"]),
+  concept("z", []),
+];
 
 describe("isCompleted", () => {
   it("only a pass counts — no record and a zero-rep record both read as not done", () => {
@@ -66,7 +71,11 @@ describe("unmetPrerequisites", () => {
 
   it("terminates on a cyclic graph — content forbids one, the reader survives it", () => {
     const cycle = [concept("p", ["q"]), concept("q", ["p"])];
-    expect(unmetPrerequisites(cycle, cycle[0], {}).map((c) => c.id).sort()).toEqual(["p", "q"]);
+    expect(
+      unmetPrerequisites(cycle, cycle[0], {})
+        .map((c) => c.id)
+        .sort(),
+    ).toEqual(["p", "q"]);
   });
 });
 

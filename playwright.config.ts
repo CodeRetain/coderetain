@@ -34,7 +34,8 @@ export default defineConfig({
     // Always the production artifact: build first, then preview it. Set
     // reuseExistingServer to skip the rebuild by starting `npm run preview`
     // yourself while iterating.
-    command: "npm run build && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort",
+    command:
+      "npm run build && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort",
     url: "http://127.0.0.1:4173",
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,

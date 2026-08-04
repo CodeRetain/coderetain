@@ -1,5 +1,10 @@
 import React from "react";
-import TestRenderer, { act, type ReactTestInstance, type ReactTestRenderer, type ReactTestRendererJSON } from "react-test-renderer";
+import TestRenderer, {
+  act,
+  type ReactTestInstance,
+  type ReactTestRenderer,
+  type ReactTestRendererJSON,
+} from "react-test-renderer";
 import type { FrameworkBinding, Globals } from "./harness";
 
 // The 'react' runtime's binding: the real React package, reconciled by the
@@ -21,7 +26,9 @@ const asElement = (what: Renderable, props?: Record<string, unknown>): Element =
 const textOf = (node: ReactTestRendererJSON | string | null | undefined): string => {
   if (node == null) return "";
   if (typeof node === "string") return node;
-  return (node.children ?? []).map((c) => textOf(c as ReactTestRendererJSON | string)).join("");
+  return (node.children ?? [])
+    .map((c) => textOf(c as ReactTestRendererJSON | string))
+    .join("");
 };
 
 /** One mounted component under test. Deliberately close to
@@ -71,7 +78,8 @@ export function reactBinding(): FrameworkBinding {
       },
       json: () => renderer.toJSON(),
       act: runAct,
-      update: (next, nextProps) => runAct(() => renderer.update(asElement(next, nextProps))),
+      update: (next, nextProps) =>
+        runAct(() => renderer.update(asElement(next, nextProps))),
       unmount: () => runAct(() => renderer.unmount()),
       find: (type) => renderer.root.findByType(type as React.ElementType),
       findAll: (type) => renderer.root.findAllByType(type as React.ElementType),
@@ -88,7 +96,9 @@ export function reactBinding(): FrameworkBinding {
     reset() {
       // React 18 refuses to run act() outside a declared test environment,
       // and every run is one
-      (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      (
+        globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }
+      ).IS_REACT_ACT_ENVIRONMENT = true;
       for (const r of live) {
         try {
           act(() => r.unmount());

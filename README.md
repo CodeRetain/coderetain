@@ -3,7 +3,7 @@
 Retention practice for frontend developers who have learned the concepts
 before. You read a two-minute refresher on one concept, solve a real challenge
 that's graded by tests in your browser, and then the app brings the concept
-back as *review variants* — different code, same idea — on a schedule that
+back as _review variants_ — different code, same idea — on a schedule that
 stretches as your recall holds up.
 
 The idea: most "I know this" knowledge is fragile. You read about the microtask
@@ -31,12 +31,12 @@ the content registry (`npm run generate:counts` →
 `src/content/counts.generated.ts` and `docs/counts.generated.md`); a test fails
 if this section drifts from the registry.
 
-| Track | Concepts | Items | What it covers |
-| --- | --- | --- | --- |
-| JavaScript | 6 | 26 | six mechanics treated in depth — closures, array-method contracts, promises & microtasks, `this`, coercion, hoisting/TDZ |
-| React | 6 | 26 | starter set: hooks, renders, and the closure problem in a new outfit |
-| Vue | 6 | 26 | starter set: refs, reactivity, and where it silently disconnects |
-| TypeScript | 5 | 24 | starter set: what the types actually do at runtime, graded by the real compiler |
+| Track      | Concepts | Items | What it covers                                                                                                           |
+| ---------- | -------- | ----- | ------------------------------------------------------------------------------------------------------------------------ |
+| JavaScript | 6        | 26    | six mechanics treated in depth — closures, array-method contracts, promises & microtasks, `this`, coercion, hoisting/TDZ |
+| React      | 6        | 26    | starter set: hooks, renders, and the closure problem in a new outfit                                                     |
+| Vue        | 6        | 26    | starter set: refs, reactivity, and where it silently disconnects                                                         |
+| TypeScript | 5        | 24    | starter set: what the types actually do at runtime, graded by the real compiler                                          |
 
 Each concept is a lesson, one intro challenge, and 3–5 review variants; 53 of
 the 102 items are predict-the-output. CSS, HTML, and accessibility tracks exist
@@ -61,12 +61,12 @@ are separate chunks fetched on demand — see `docs/decisions.md`.
 
 Optional environment variables, all off by default:
 
-| Variable | Effect when unset |
-| --- | --- |
-| `VITE_POSTHOG_KEY` | analytics is a complete no-op |
-| `VITE_POSTHOG_HOST` | defaults to `https://us.i.posthog.com` |
-| `VITE_TALLY_FORM_URL` | the email prompt never renders |
-| `VITE_REPO_URL` | the footer's source link is hidden |
+| Variable              | Effect when unset                      |
+| --------------------- | -------------------------------------- |
+| `VITE_POSTHOG_KEY`    | analytics is a complete no-op          |
+| `VITE_POSTHOG_HOST`   | defaults to `https://us.i.posthog.com` |
+| `VITE_TALLY_FORM_URL` | the email prompt never renders         |
+| `VITE_REPO_URL`       | the footer's source link is hidden     |
 
 Append `?demo=1` to get the time-travel clock and the wipe button, which are
 useful for recording the loop but aren't part of the shipped UI.

@@ -22,7 +22,9 @@ export function PredictPane({ item }: { item: PredictItem }) {
     <>
       <div className={ui.paneShell}>
         <div className={ui.paneHead}>
-          <span className={ui.monoMuted11}>{item.fileLabel} · do not run it in your head twice — commit</span>
+          <span className={ui.monoMuted11}>
+            {item.fileLabel} · do not run it in your head twice — commit
+          </span>
         </div>
         <div style={st("flex:1;min-height:0;overflow:auto;padding:12px 0")}>
           {lines.map((line, i) => (
@@ -33,12 +35,27 @@ export function PredictPane({ item }: { item: PredictItem }) {
           ))}
         </div>
       </div>
-      <div style={st("flex:none;border:1px solid #232a34;border-radius:9px;overflow:hidden;background:#0d1117")}>
-        <div style={st("display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid #1c222b;background:#11161d")}>
-          <span className={ui.monoMuted11}>your prediction · one line per console.log</span>
+      <div
+        style={st(
+          "flex:none;border:1px solid #232a34;border-radius:9px;overflow:hidden;background:#0d1117",
+        )}
+      >
+        <div
+          style={st(
+            "display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid #1c222b;background:#11161d",
+          )}
+        >
+          <span className={ui.monoMuted11}>
+            your prediction · one line per console.log
+          </span>
           <span className={ui.flex1} />
-          <button className={`${ui.accentBtn} hbright`} onClick={() => void store.runTests()} disabled={s.running}>
-            {s.running ? "running…" : "Check output"} <span className={ui.kbdAc}>⌘/Ctrl ↩</span>
+          <button
+            className={`${ui.accentBtn} hbright`}
+            onClick={() => void store.runTests()}
+            disabled={s.running}
+          >
+            {s.running ? "running…" : "Check output"}{" "}
+            <span className={ui.kbdAc}>⌘/Ctrl ↩</span>
           </button>
         </div>
         <textarea
@@ -47,7 +64,9 @@ export function PredictPane({ item }: { item: PredictItem }) {
           aria-label="Your predicted console output"
           placeholder="first line printed goes on the first line"
           onChange={(e) => setDraft(item, e.target.value)}
-          style={st(`display:block;width:100%;height:104px;resize:none;border:none;outline:none;background:#0d1117;color:#e6edf3;font-family:${MONO};font-size:var(--efs,13px);line-height:1.7;padding:10px 14px`)}
+          style={st(
+            `display:block;width:100%;height:104px;resize:none;border:none;outline:none;background:#0d1117;color:#e6edf3;font-family:${MONO};font-size:var(--efs,13px);line-height:1.7;padding:10px 14px`,
+          )}
         />
       </div>
     </>

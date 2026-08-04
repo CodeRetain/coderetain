@@ -1,7 +1,7 @@
 # What the sandbox actually does
 
 Challenge code you write runs in your own browser, in a Web Worker, graded by a
-test harness. It is *isolated*, not *sandboxed* in the security-boundary sense —
+test harness. It is _isolated_, not _sandboxed_ in the security-boundary sense —
 the word "sandboxed" only shows up in copy once the claims below stay tested.
 Here is exactly what's enforced, and where.
 
@@ -13,12 +13,12 @@ Grading goes through one protocol — `RuntimeAdapter` in
 console output, error, timeout, fatal — it never rejects). The store never
 talks to a worker directly; a concept's `meta.runtime` names its adapter.
 
-| Runtime | What runs | Where |
-| --- | --- | --- |
-| `worker-js` | The learner's JS, tests appended | `/sandbox-worker.js` — everything below applies verbatim |
-| `typescript` | The real TypeScript compiler type-checks the submission first (strict by default; target/lib per item); only when it is clean does the **emitted** JS execute through the ordinary worker-js sandbox | compiler in `/ts-worker-<hash>.js`, execution in `/sandbox-worker.js` |
-| `react` | The learner's JSX, transpiled by that same compiler, then mounted and driven through the **real React package** — real reconciler, real hooks, real effect ordering | transpile in `/ts-worker-<hash>.js`, execution in `/fw-worker-<hash>.js` |
-| `vue` | The learner's code against **real Vue** — real `@vue/reactivity`, the real scheduler, and `template:` compiled by the real `@vue/compiler-dom` | `/fw-worker-<hash>.js` |
+| Runtime      | What runs                                                                                                                                                                                            | Where                                                                    |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `worker-js`  | The learner's JS, tests appended                                                                                                                                                                     | `/sandbox-worker.js` — everything below applies verbatim                 |
+| `typescript` | The real TypeScript compiler type-checks the submission first (strict by default; target/lib per item); only when it is clean does the **emitted** JS execute through the ordinary worker-js sandbox | compiler in `/ts-worker-<hash>.js`, execution in `/sandbox-worker.js`    |
+| `react`      | The learner's JSX, transpiled by that same compiler, then mounted and driven through the **real React package** — real reconciler, real hooks, real effect ordering                                  | transpile in `/ts-worker-<hash>.js`, execution in `/fw-worker-<hash>.js` |
+| `vue`        | The learner's code against **real Vue** — real `@vue/reactivity`, the real scheduler, and `template:` compiled by the real `@vue/compiler-dom`                                                       | `/fw-worker-<hash>.js`                                                   |
 
 The typescript runtime grades type-level outcomes — expected diagnostic codes
 (or none), inferred types of named declarations via the checker's
@@ -53,7 +53,7 @@ The framework runtimes exist so React and Vue lessons stop being graded
 against a model of the framework. What runs is the published package: hooks,
 batching, cleanup ordering, Vue's microtask flush and `nextTick` are the
 frameworks' own behavior, and an item that asserts on them is asserting on the
-real thing. What is *not* there is a document. React is reconciled through
+real thing. What is _not_ there is a document. React is reconciled through
 `react-test-renderer`'s host config and Vue through `createRenderer` — both
 frameworks' own documented seams for targeting something other than the DOM —
 so assertions read rendered text, props and handlers rather than querying
@@ -84,14 +84,14 @@ with the last concept that uses one, not before.
 
 ## Enforced
 
-| Claim | How | Verified by |
-| --- | --- | --- |
-| An infinite loop can't hang the page | Host sets a timer at the runtime's budget and calls `worker.terminate()`; the UI reports "execution terminated at 2s" (4s on the framework runtimes) | `src/sandbox/runner.ts` `run()` and `runInFreshWorker` in `src/sandbox/fw/adapter.ts`; manual: submit `while(true){}`, or a `setCount` with no dep array |
-| No state leaks between submissions | A fresh `new Worker(url)` per run, terminated on every exit path — in the framework worker too, where the framework itself is re-booted with it | `src/sandbox/runner.ts` and `src/sandbox/fw/adapter.ts` — `finish()` always terminates |
-| Challenge code can't reach the network | `self.fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `indexedDB`, `caches` are set to `undefined` before user code runs, **and** the worker's own deploy CSP is `default-src 'none'` — no `connect-src` at all inside the sandbox scope. All three workers do this | `src/sandbox/hardening.test.ts`; `public/_headers` |
-| A logging loop can't freeze the UI | `mkConsole` caps output at 500 lines and 2000 chars per line, then says it truncated | `src/sandbox/hardening.test.ts` |
-| The framework harness grades identically to the JS one | The framework worker's harness is a TypeScript port of `WORKER_SRC`, not a reuse — the same submissions go through both and every log line, assertion row and error string must match | `src/sandbox/fw/harness.test.ts` |
-| Content stays calibrated | Every one of the 131 graded items is executed on each test run: stub must fail, solution must pass, predict output must match (the count itself is generated — see `docs/counts.generated.md`) | `src/sandbox/selftest.test.ts` |
+| Claim                                                  | How                                                                                                                                                                                                                                                                                        | Verified by                                                                                                                                              |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An infinite loop can't hang the page                   | Host sets a timer at the runtime's budget and calls `worker.terminate()`; the UI reports "execution terminated at 2s" (4s on the framework runtimes)                                                                                                                                       | `src/sandbox/runner.ts` `run()` and `runInFreshWorker` in `src/sandbox/fw/adapter.ts`; manual: submit `while(true){}`, or a `setCount` with no dep array |
+| No state leaks between submissions                     | A fresh `new Worker(url)` per run, terminated on every exit path — in the framework worker too, where the framework itself is re-booted with it                                                                                                                                            | `src/sandbox/runner.ts` and `src/sandbox/fw/adapter.ts` — `finish()` always terminates                                                                   |
+| Challenge code can't reach the network                 | `self.fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `indexedDB`, `caches` are set to `undefined` before user code runs, **and** the worker's own deploy CSP is `default-src 'none'` — no `connect-src` at all inside the sandbox scope. All three workers do this | `src/sandbox/hardening.test.ts`; `public/_headers`                                                                                                       |
+| A logging loop can't freeze the UI                     | `mkConsole` caps output at 500 lines and 2000 chars per line, then says it truncated                                                                                                                                                                                                       | `src/sandbox/hardening.test.ts`                                                                                                                          |
+| The framework harness grades identically to the JS one | The framework worker's harness is a TypeScript port of `WORKER_SRC`, not a reuse — the same submissions go through both and every log line, assertion row and error string must match                                                                                                      | `src/sandbox/fw/harness.test.ts`                                                                                                                         |
+| Content stays calibrated                               | Every one of the 131 graded items is executed on each test run: stub must fail, solution must pass, predict output must match (the count itself is generated — see `docs/counts.generated.md`)                                                                                             | `src/sandbox/selftest.test.ts`                                                                                                                           |
 
 ## The two layers, and why both
 
@@ -110,7 +110,7 @@ Grading runs challenge code through `new Function`, which CSP treats as eval.
 The document policy bans eval (`script-src 'self'`), and a Blob-URL worker
 inherits the document policy — deployed that way, every submission died with
 an `EvalError` (found live, 2026-07-21). A worker loaded from its own
-same-origin URL takes its CSP from its *own* response headers instead. So the
+same-origin URL takes its CSP from its _own_ response headers instead. So the
 worker ships as `/sandbox-worker.js` (emitted from `WORKER_SRC` by the
 `sandboxWorkerFile` plugin in `vite.config.ts`) and only that path is served
 with `script-src 'unsafe-eval'` — plus `default-src 'none'`, which is stricter
@@ -123,7 +123,7 @@ This is not a security boundary against hostile code, because it doesn't need to
 be: the only code that runs is code you typed into your own browser. A worker
 shares a process with the page in some browsers, and `new Function` in the worker
 is deliberate — it's how challenges are graded. If CodeRetain ever executes code
-somebody *else* wrote, this design gets replaced, not patched.
+somebody _else_ wrote, this design gets replaced, not patched.
 
 ## Checking it after a deploy
 
@@ -144,7 +144,7 @@ somebody *else* wrote, this design gets replaced, not patched.
    `/ts-worker-<hash>.js` to be fetched only now, served with
    `content-security-policy: default-src 'none'` and a one-year immutable
    `cache-control`; and submitting `const n: number = 'no';` to show
-   `error TS2322` with a line/column in the dock *and* a red squiggle under
+   `error TS2322` with a line/column in the dock _and_ a red squiggle under
    `n` in the editor — not an `EvalError`, and not a passing run.
 7. With Network open, start the React "Stale closures in effects" challenge.
    Expect `/fw-worker-<hash>.js` (plus the compiler chunk, for the JSX) to be

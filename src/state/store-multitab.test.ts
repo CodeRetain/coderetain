@@ -78,7 +78,10 @@ describe("a second tab writing the snapshot", () => {
     s.init(); // boots with nothing: mem is empty in memory
     expect(s.state.mem).toEqual({});
 
-    otherTabSaves({ mem: { closures: mem({ reps: 7 }) }, streak: { count: 4, last: 20_000 } });
+    otherTabSaves({
+      mem: { closures: mem({ reps: 7 }) },
+      streak: { count: 4, last: 20_000 },
+    });
     s.applyExternalWrite(STORAGE_KEY);
     expect(s.state.mem.closures.reps).toBe(7);
     expect(s.state.streak).toEqual({ count: 4, last: 20_000 });
@@ -107,7 +110,11 @@ describe("a second tab writing the snapshot", () => {
 
     // the other tab reviewed closures twice more and started a new concept
     otherTabSaves({
-      mem: { closures: mem({ reps: 7 }), arrays: mem({ reps: 1 }), "r-memo": mem({ reps: 1 }) },
+      mem: {
+        closures: mem({ reps: 7 }),
+        arrays: mem({ reps: 1 }),
+        "r-memo": mem({ reps: 1 }),
+      },
       streak: { count: 2, last: 11 },
     });
     s.applyExternalWrite(STORAGE_KEY);
@@ -192,7 +199,9 @@ describe("a second tab writing the snapshot", () => {
 
 describe("a second tab writing the review log", () => {
   const conceptOf = (s: Store) =>
-    s.concepts.find((x) => x.variants[0].kind !== "predict" && x.variants[1].kind !== "predict")!;
+    s.concepts.find(
+      (x) => x.variants[0].kind !== "predict" && x.variants[1].kind !== "predict",
+    )!;
 
   async function reviewOnce(s: Store, id: string) {
     s.reviewNow(id);
@@ -205,7 +214,13 @@ describe("a second tab writing the review log", () => {
     const c = conceptOf(s);
     map.set(
       STORAGE_KEY,
-      JSON.stringify({ v: 3, mem: { [c.id]: mem() }, clockOffset: 0, streak: { count: 0, last: null }, drafts: {} }),
+      JSON.stringify({
+        v: 3,
+        mem: { [c.id]: mem() },
+        clockOffset: 0,
+        streak: { count: 0, last: null },
+        drafts: {},
+      }),
     );
     s.init();
     await reviewOnce(s, c.id);
@@ -224,7 +239,13 @@ describe("a second tab writing the review log", () => {
     const c = conceptOf(s);
     map.set(
       STORAGE_KEY,
-      JSON.stringify({ v: 3, mem: { [c.id]: mem() }, clockOffset: 0, streak: { count: 0, last: null }, drafts: {} }),
+      JSON.stringify({
+        v: 3,
+        mem: { [c.id]: mem() },
+        clockOffset: 0,
+        streak: { count: 0, last: null },
+        drafts: {},
+      }),
     );
     s.init();
     await reviewOnce(s, c.id);
@@ -249,7 +270,9 @@ describe("two tabs grading the same item", () => {
   // answer is already in the buffer and presses run.
 
   const conceptOf = (s: Store) =>
-    s.concepts.find((x) => x.variants[0].kind !== "predict" && x.intro.kind !== "predict")!;
+    s.concepts.find(
+      (x) => x.variants[0].kind !== "predict" && x.intro.kind !== "predict",
+    )!;
 
   function seed(id: string) {
     map.set(
@@ -267,7 +290,9 @@ describe("two tabs grading the same item", () => {
   /** The other tab finishes its own review of `id`, landing on disk. */
   function otherTabGrades(id: string, over: Partial<MemoryState> = {}) {
     otherTabSaves({
-      mem: { [id]: mem({ reps: 4, vNext: 1, stability: 27, dueAt: T0 + 27 * DAY, ...over }) },
+      mem: {
+        [id]: mem({ reps: 4, vNext: 1, stability: 27, dueAt: T0 + 27 * DAY, ...over }),
+      },
     });
   }
 
@@ -387,7 +412,9 @@ describe("saving merges instead of overwriting", () => {
   // and on foreground. Both are notifications, and a notification can be
   // missed. Merging at the point of writing turns the repair into a guarantee.
   const conceptOf = (s: Store) =>
-    s.concepts.find((x) => x.variants[0].kind !== "predict" && x.intro.kind !== "predict")!;
+    s.concepts.find(
+      (x) => x.variants[0].kind !== "predict" && x.intro.kind !== "predict",
+    )!;
 
   it("does not flatten another tab's review that arrived without an event", async () => {
     const s = makeStore();
@@ -421,6 +448,8 @@ describe("saving merges instead of overwriting", () => {
     s.rate(true);
     s.flushPendingSaves();
 
-    expect(JSON.parse(map.get(STORAGE_KEY)!).drafts[s.draftKeyOf(c.variants[0])]).toBeUndefined();
+    expect(
+      JSON.parse(map.get(STORAGE_KEY)!).drafts[s.draftKeyOf(c.variants[0])],
+    ).toBeUndefined();
   });
 });

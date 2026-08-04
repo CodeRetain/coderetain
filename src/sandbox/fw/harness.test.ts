@@ -29,27 +29,44 @@ function runWorker(payload: Payload): Promise<RunResult> {
 const runFw = (payload: Payload): Promise<RunResult> =>
   payload.mode === "exec"
     ? runFramework({ mode: "exec", framework: "vue", code: payload.code, tests: [] })
-    : runFramework({ mode: "tests", framework: "vue", code: payload.code, tests: payload.tests });
+    : runFramework({
+        mode: "tests",
+        framework: "vue",
+        code: payload.code,
+        tests: payload.tests,
+      });
 
 const SAMPLES: Array<[string, string]> = [
   ["primitives", "console.log('s', 1, true, false, null, undefined)"],
   ["negative zero and NaN", "console.log(-0, 0 / 0, Infinity)"],
   ["bigint and symbol", "console.log(10n, Symbol('tag'))"],
   ["arrays nest and quote their strings", "console.log([1, 'a', [2, 'b'], null])"],
-  ["objects print their own keys", "console.log({ a: 1, b: 'x', c: [1, 2], d: undefined })"],
-  ["functions print by name", "console.log(function named() {}, function () {}, (x) => x)"],
+  [
+    "objects print their own keys",
+    "console.log({ a: 1, b: 'x', c: [1, 2], d: undefined })",
+  ],
+  [
+    "functions print by name",
+    "console.log(function named() {}, function () {}, (x) => x)",
+  ],
   ["errors print name and message", "console.log(new TypeError('bad shape'))"],
   ["promises are not awaited", "console.log(Promise.resolve(1))"],
   ["depth is capped at four", "console.log({ a: { b: { c: { d: { e: { f: 1 } } } } } })"],
   ["a thrown error ends the run", "console.log('before'); null.x;"],
   ["a thrown non-error still ends it", "throw { code: 7 };"],
-  ["strings pass through bare, values do not", "console.log('a b'); console.log(['a b']);"],
+  [
+    "strings pass through bare, values do not",
+    "console.log('a b'); console.log(['a b']);",
+  ],
 ];
 
 describe("framework harness matches the worker-js harness", () => {
   for (const [name, code] of SAMPLES) {
     it(`exec: ${name}`, async () => {
-      const [js, fw] = await Promise.all([runWorker({ mode: "exec", code }), runFw({ mode: "exec", code })]);
+      const [js, fw] = await Promise.all([
+        runWorker({ mode: "exec", code }),
+        runFw({ mode: "exec", code }),
+      ]);
       expect(fw.logs).toEqual(js.logs);
       expect(fw.ok).toBe(js.ok);
       expect(fw.error).toEqual(js.error);
@@ -64,7 +81,10 @@ describe("framework harness matches the worker-js harness", () => {
       { name: "deep passes", code: "assertDeepEqual(got, { a: 1 });" },
       { name: "deep fails", code: "assertDeepEqual(got, { a: 2 });" },
       { name: "throwing fails", code: "missing();" },
-      { name: "logs are captured per row", code: "console.log('inside', n); assertEqual(n, 2);" },
+      {
+        name: "logs are captured per row",
+        code: "console.log('inside', n); assertEqual(n, 2);",
+      },
     ];
     const [js, fw] = await Promise.all([
       runWorker({ mode: "tests", code, tests }),
@@ -75,15 +95,22 @@ describe("framework harness matches the worker-js harness", () => {
 
   it("caps output at the same line count and line length", async () => {
     const code = `for (let i = 0; i < ${MAX_LOGS + 10}; i++) console.log('x');\nconsole.log('y'.repeat(${MAX_LOG_CHARS + 100}));`;
-    const [js, fw] = await Promise.all([runWorker({ mode: "exec", code }), runFw({ mode: "exec", code })]);
+    const [js, fw] = await Promise.all([
+      runWorker({ mode: "exec", code }),
+      runFw({ mode: "exec", code }),
+    ]);
     expect(fw.logs).toHaveLength(MAX_LOGS + 1);
     expect(fw.logs).toEqual(js.logs);
     expect(fw.logs!.at(-1)).toBe(`... output truncated at ${MAX_LOGS} lines`);
   });
 
   it("awaits async submissions and settles pending timers before reporting", async () => {
-    const code = "await new Promise((r) => setTimeout(r, 1));\nsetTimeout(() => console.log('late'), 0);\nconsole.log('first');";
-    const [js, fw] = await Promise.all([runWorker({ mode: "exec", code }), runFw({ mode: "exec", code })]);
+    const code =
+      "await new Promise((r) => setTimeout(r, 1));\nsetTimeout(() => console.log('late'), 0);\nconsole.log('first');";
+    const [js, fw] = await Promise.all([
+      runWorker({ mode: "exec", code }),
+      runFw({ mode: "exec", code }),
+    ]);
     expect(fw.logs).toEqual(["first", "late"]);
     expect(fw.logs).toEqual(js.logs);
   });
