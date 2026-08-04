@@ -80,7 +80,7 @@ this table's discipline don't change.
 Migration is per concept, not per track, and `meta.runtime` is the roster. The
 React track is done: all six concepts are graded by the real React, and the
 mini-React model they were authored against has been deleted. On the Vue side
-only `v-ref` has moved so far; the other six Vue concepts still ship the
+`v-ref` and `v-destructure` have moved so far; the other five Vue concepts still ship the
 mini-reactivity model, which is retired with the last concept that uses it,
 not before.
 

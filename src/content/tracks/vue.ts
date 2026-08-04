@@ -48,17 +48,6 @@ const V_SHALLOW = `function shallowRef(v) {
   return cell;
 }`;
 
-const V_REACTIVE = `const proxies = new WeakMap();
-function reactive(obj) {
-  if (proxies.has(obj)) return proxies.get(obj);
-  const p = new Proxy(obj, {
-    get(t, k, r) { track(t, k); const v = Reflect.get(t, k, r); return v && typeof v === 'object' ? reactive(v) : v; },
-    set(t, k, v, r) { const old = t[k], ok = Reflect.set(t, k, v, r); if (old !== v) trigger(t, k); return ok; },
-  });
-  proxies.set(obj, p);
-  return p;
-}`;
-
 const V_EFFECT = `function watchEffect(fn) {
   const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
   run();
@@ -126,10 +115,24 @@ function watchEffect(fn) {
 }`;
 
 const H_MIXED = [V_CORE, V_REF, V_COMPUTED, V_QUEUE, V_END].join('\n');
-const H_REACTIVE = [V_CORE, V_REACTIVE, V_EFFECT, V_END].join('\n');
 const H_WATCH = [V_CORE, V_REF, V_WATCH, V_END].join('\n');
 const H_SHALLOW = [V_CORE, V_SHALLOW, V_EFFECT, V_END].join('\n');
 const H_BATCHED = [V_BATCHED, V_END].join('\n');
+
+// Doubles the 'vue'-runtime items ship inside the learner's file, as "do not
+// edit" blocks — a store whose state is real `reactive`, so the item's
+// question is about what the learner does with it rather than about how it
+// notifies.
+const INBOX_STORE = `// The store. Do not edit.
+function createInbox() {
+  const state = reactive({ unread: 2, user: 'ada' });
+  return {
+    state,
+    receive: () => { state.unread += 1; },
+    readAll: () => { state.unread = 0; },
+    switchUser: (name) => { state.user = name; },
+  };
+}`;
 
 export const VUE_CONCEPTS: Concept[] = [
   // ── 13 · ref & .value ─────────────────────────────────────────
@@ -464,7 +467,7 @@ count = ref(next);    // a new box; the old one keeps its watchers`),
         "State where Vue 3.5 makes destructured defineProps reactive — and where it doesn't",
       ],
       difficulty: 'intermediate',
-      runtime: 'worker-js',
+      runtime: 'vue',
       tags: ['vue', 'reactive', 'destructuring'],
     },
     lessonTitle: 'Destructuring reads once — and the wire is cut',
@@ -483,7 +486,7 @@ console.log('gets after mutation    ->', gets);`,
         expected: ['gets after destructure -> 1', 'local count            -> 0', 'gets after mutation    -> 1'] },
       "One get, at the `=` — and never again. That is all Vue's tracking has to work with, so nothing done to `count` afterward involves the proxy. Spreading is destructuring in bulk: `{ ...state }` reads every property once and builds a dead plain object.",
       { pitfall: "The dead computed gives no warning", paras: [
-        "A `computed` over destructured primitives evaluates once, registers zero dependencies, and is frozen forever — verified against real Vue: `computed(() => count * 10)` after destructuring serves its first value for good. No warning; it just never updates again.",
+        "A `computed` over destructured primitives evaluates once, registers zero dependencies, and is frozen forever. `computed(() => count * 10)` after destructuring serves its first value for good — the concept example runs that against the live version side by side, on this page's real Vue. No warning; it just never updates again.",
       ] },
       "`toRefs(state)` is the escape hatch: it mints one ref per key whose `.value` reads and writes go through the proxy. Those refs you can destructure, return from composables, and pass around freely — they stay wired both directions. The alternative is just as good: keep the proxy and read `state.count` inside the computed or effect, where the get is live.",
       { deepdive: "What `toRefs` actually mints", paras: [
@@ -493,24 +496,7 @@ console.log('gets after mutation    ->', gets);`,
       "One carve-out, and it is the compiler's doing, not the proxy's: since Vue 3.5, props destructured from `defineProps` stay reactive inside the same `<script setup>` block. `const { count } = defineProps(...)` looks like the dead pattern above, but the compiler rewrites every later use of `count` into `props.count` — the get moves to use time, so the wire holds. The scope is exactly that: destructured props, used in that block. Step outside it and the exception ends. Pass such a binding into a `watch` source or a plain function and you are handing over a value again — wrap it in a getter, `() => count`. And destructuring your own `reactive()` state still cuts the wire exactly as above.",
       "Decision rule: a reactive property may only cross a boundary as a proxy or as a ref — never as a primitive. If you want destructuring syntax, destructure `toRefs(state)`, not `state`; destructured `defineProps` is the one compiler-kept exception, and only inside its own `<script setup>`.",
     ]),
-    example: `// -- mini reactivity (Vue semantics) -- do not edit --
-let AE = null; const depMap = new WeakMap();
-function track(t, k) { if (!AE) return; let d = depMap.get(t); if (!d) depMap.set(t, (d = new Map())); let s = d.get(k); if (!s) d.set(k, (s = new Set())); s.add(AE); }
-function trigger(t, k) { const d = depMap.get(t), s = d && d.get(k); if (s) Array.from(s).forEach((f) => f()); }
-function reactive(o) {
-  return new Proxy(o, {
-    get(t, k, r) { track(t, k); return Reflect.get(t, k, r); },
-    set(t, k, v, r) { const old = t[k], ok = Reflect.set(t, k, v, r); if (old !== v) trigger(t, k); return ok; },
-  });
-}
-function toRefs(state) {
-  const out = {};
-  Object.keys(state).forEach((k) => { out[k] = { get value() { return state[k]; }, set value(v) { state[k] = v; } }; });
-  return out;
-}
-// -- end harness --
-
-const state = reactive({ count: 0 });
+    example: `const state = reactive({ count: 0 });
 const { count } = state; // one tracked read, then a dead number
 const wired = toRefs(state);
 
@@ -518,131 +504,29 @@ state.count = 5;
 console.log('proxy:', state.count, '| destructured:', count, '| toRef:', wired.count.value);
 
 wired.count.value = 9; // writes go back through the proxy
-console.log('after a ref write, the proxy sees', state.count);`,
+console.log('after a ref write, the proxy sees', state.count);
+
+const frozen = computed(() => count * 10); // tracks nothing at all
+const livewire = computed(() => state.count * 10);
+console.log('computed over the copy:', frozen.value, '| over the proxy:', livewire.value);
+state.count = 1;
+console.log('after another write:  ', frozen.value, '| over the proxy:', livewire.value);`,
     intro: {
       key: 'v-destructure.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the dead badge', fileLabel: 'use-badge.js',
+      version: 2,
       paras: P([
         "`useBadge(inbox)` renders a label like `ada: 2 unread`. It renders once and never again: the composable destructures `inbox.state`, so `unread` and `user` are plain copies taken at setup. The `computed` over them evaluates once, tracks nothing, and freezes.",
         "Fix `useBadge` so the label stays live. `toRefs` keeps the destructuring syntax; reading `inbox.state.unread` directly inside the computed also passes. `createInbox` is the store and stays as is.",
+        "This runs on real Vue, so the effect in the last test is batched the way Vue batches: it re-runs on the microtask, which is what the `await nextTick()` between writes is for.",
       ]),
-      stub: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-const proxies = new WeakMap();
-function reactive(obj) {
-  if (proxies.has(obj)) return proxies.get(obj);
-  const p = new Proxy(obj, {
-    get(t, k, r) { track(t, k); const v = Reflect.get(t, k, r); return v && typeof v === 'object' ? reactive(v) : v; },
-    set(t, k, v, r) { const old = t[k], ok = Reflect.set(t, k, v, r); if (old !== v) trigger(t, k); return ok; },
-  });
-  proxies.set(obj, p);
-  return p;
-}
-function computed(getter) {
-  let dirty = true, cache;
-  const invalidate = () => { if (!dirty) { dirty = true; trigger(c, 'value'); } };
-  const c = {
-    get value() {
-      track(c, 'value');
-      if (dirty) { const prev = activeEffect; activeEffect = invalidate; try { cache = getter(); } finally { activeEffect = prev; } dirty = false; }
-      return cache;
-    },
-  };
-  return c;
-}
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}
-function toRefs(state) {
-  const out = {};
-  Object.keys(state).forEach((k) => { out[k] = { get value() { return state[k]; }, set value(v) { state[k] = v; } }; });
-  return out;
-}
-// -- end harness --
-
-// The store. Do not edit.
-function createInbox() {
-  const state = reactive({ unread: 2, user: 'ada' });
-  return {
-    state,
-    receive: () => { state.unread += 1; },
-    readAll: () => { state.unread = 0; },
-    switchUser: (name) => { state.user = name; },
-  };
-}
+      stub: INBOX_STORE + `
 
 function useBadge(inbox) {
   const { unread, user } = inbox.state;
   const label = computed(() => user + ': ' + unread + ' unread');
   return { label };
 }`,
-      solution: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-const proxies = new WeakMap();
-function reactive(obj) {
-  if (proxies.has(obj)) return proxies.get(obj);
-  const p = new Proxy(obj, {
-    get(t, k, r) { track(t, k); const v = Reflect.get(t, k, r); return v && typeof v === 'object' ? reactive(v) : v; },
-    set(t, k, v, r) { const old = t[k], ok = Reflect.set(t, k, v, r); if (old !== v) trigger(t, k); return ok; },
-  });
-  proxies.set(obj, p);
-  return p;
-}
-function computed(getter) {
-  let dirty = true, cache;
-  const invalidate = () => { if (!dirty) { dirty = true; trigger(c, 'value'); } };
-  const c = {
-    get value() {
-      track(c, 'value');
-      if (dirty) { const prev = activeEffect; activeEffect = invalidate; try { cache = getter(); } finally { activeEffect = prev; } dirty = false; }
-      return cache;
-    },
-  };
-  return c;
-}
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}
-function toRefs(state) {
-  const out = {};
-  Object.keys(state).forEach((k) => { out[k] = { get value() { return state[k]; }, set value(v) { state[k] = v; } }; });
-  return out;
-}
-// -- end harness --
-
-// The store. Do not edit.
-function createInbox() {
-  const state = reactive({ unread: 2, user: 'ada' });
-  return {
-    state,
-    receive: () => { state.unread += 1; },
-    readAll: () => { state.unread = 0; },
-    switchUser: (name) => { state.user = name; },
-  };
-}
+      solution: INBOX_STORE + `
 
 function useBadge(inbox) {
   const { unread, user } = toRefs(inbox.state);
@@ -654,7 +538,7 @@ function useBadge(inbox) {
         T('new mail updates the label', "const inbox = createInbox(); const b = useBadge(inbox); assertEqual(b.label.value, 'ada: 2 unread', 'before'); inbox.receive(); assertEqual(b.label.value, 'ada: 3 unread', 'after receive');"),
         T('readAll() drops it to zero', "const inbox = createInbox(); const b = useBadge(inbox); b.label.value; inbox.readAll(); assertEqual(b.label.value, 'ada: 0 unread');"),
         T('a user switch shows up', "const inbox = createInbox(); const b = useBadge(inbox); b.label.value; inbox.switchUser('grace'); assertEqual(b.label.value, 'grace: 2 unread');"),
-        T('subscribers of the label re-run on change', "const inbox = createInbox(); const b = useBadge(inbox); const seen = []; watchEffect(() => seen.push(b.label.value)); inbox.receive(); inbox.receive(); assertEqual(seen.join('|'), 'ada: 2 unread|ada: 3 unread|ada: 4 unread');"),
+        T('subscribers of the label re-run on change', "const inbox = createInbox(); const b = useBadge(inbox); const seen = []; watchEffect(() => seen.push(b.label.value)); inbox.receive(); await nextTick(); inbox.receive(); await nextTick(); assertEqual(seen.join('|'), 'ada: 2 unread|ada: 3 unread|ada: 4 unread');"),
       ],
       hints: [
         H('Nudge', ["After `const { unread } = inbox.state`, what is `unread` — a proxy, a ref, or just the number `2`? What can the computed possibly track through it?"]),
@@ -673,26 +557,10 @@ function useBadge(inbox) {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "Track each name to its source: a get through the proxy, or a copy taken at one moment.",
+          "This is real Vue. Track each name to its source: a get through the proxy, or a copy taken at one moment.",
         ]),
-        code: `// -- mini reactivity (Vue semantics) -- do not edit --
-let AE = null; const depMap = new WeakMap();
-function track(t, k) { if (!AE) return; let d = depMap.get(t); if (!d) depMap.set(t, (d = new Map())); let s = d.get(k); if (!s) d.set(k, (s = new Set())); s.add(AE); }
-function trigger(t, k) { const d = depMap.get(t), s = d && d.get(k); if (s) Array.from(s).forEach((f) => f()); }
-function reactive(o) {
-  return new Proxy(o, {
-    get(t, k, r) { track(t, k); return Reflect.get(t, k, r); },
-    set(t, k, v, r) { const old = t[k], ok = Reflect.set(t, k, v, r); if (old !== v) trigger(t, k); return ok; },
-  });
-}
-function toRefs(state) {
-  const out = {};
-  Object.keys(state).forEach((k) => { out[k] = { get value() { return state[k]; }, set value(v) { state[k] = v; } }; });
-  return out;
-}
-// -- end harness --
-
-const stats = reactive({ hits: 0, tag: 'v1' });
+        version: 2,
+        code: `const stats = reactive({ hits: 0, tag: 'v1' });
 const { hits } = stats;
 const copy = { ...stats };
 const live = toRefs(stats);
@@ -702,15 +570,14 @@ console.log('proxy:', stats.hits);
 console.log('destructured:', hits);
 console.log('spread copy:', copy.hits);
 console.log('toRef:', live.hits.value);
-
 live.tag.value = 'v2';
 console.log('written back:', stats.tag);`,
         expected: ['proxy: 7', 'destructured: 0', 'spread copy: 0', 'toRef: 7', 'written back: v2'],
         tests: [],
         hints: [
-          H('Nudge', ["For each of `hits`, `copy.hits`, and `live.hits.value`: when does the read through the proxy happen — at line 2-4, or at the `console.log`?"]),
-          H('Approach', ["Destructure and spread both read once, before the write to `7` — they hold `0` forever. A toRef defers the read: `live.hits.value` gets through the proxy at log time. Its setter writes through too."]),
-          H('Solution', ["Only the proxy and the toRef see `7`; the two copies stay at `0`. The ref write lands back on the proxy, so `stats.tag` is `v2`."],
+          H('Nudge', ["Three of these names were built before the write and one is built on every read. Which is which?"]),
+          H('Approach', ["`stats.hits` is a live proxy get. `hits` and `copy.hits` were both taken at their creation moment — destructuring and spreading are the same read, one key or all of them. `live.hits` is a forwarding ref, so its `.value` performs the get now; writing `live.tag.value` performs the matching set on the proxy."]),
+          H('Solution', ["Only the proxy and the refs made from it can see the write; the two copies are stranded at 0."],
             `proxy: 7
 destructured: 0
 spread copy: 0
@@ -720,100 +587,19 @@ written back: v2`),
       },
       {
         key: 'v-destructure.v2', kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: useProfile with toRefs', fileLabel: 'use-profile.js',
+        version: 2,
         paras: P([
-          "`useProfile(state)` exposes `user` and `plan` as live refs plus a `summary` computed — `'ada on free'` style. The two lines that keep it reactive are blanked out as numbered comments.",
-          "Replace line (1) with the destructure that stays wired, and line (2) with the derived string. Plain `const { user, plan } = state` is exactly the bug this concept is about — the tests will catch it.",
+          "`useProfile(state)` should hand back `user` and `plan` as live refs plus a `summary` that stays in step with them. Both blanks currently read once and freeze.",
+          "Fill (1) so the two names stay wired to the proxy, and (2) so the summary re-derives when either moves. This runs on real Vue: `toRefs` and `computed` are in scope.",
         ]),
-        stub: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-const proxies = new WeakMap();
-function reactive(obj) {
-  if (proxies.has(obj)) return proxies.get(obj);
-  const p = new Proxy(obj, {
-    get(t, k, r) { track(t, k); const v = Reflect.get(t, k, r); return v && typeof v === 'object' ? reactive(v) : v; },
-    set(t, k, v, r) { const old = t[k], ok = Reflect.set(t, k, v, r); if (old !== v) trigger(t, k); return ok; },
-  });
-  proxies.set(obj, p);
-  return p;
-}
-function computed(getter) {
-  let dirty = true, cache;
-  const invalidate = () => { if (!dirty) { dirty = true; trigger(c, 'value'); } };
-  const c = {
-    get value() {
-      track(c, 'value');
-      if (dirty) { const prev = activeEffect; activeEffect = invalidate; try { cache = getter(); } finally { activeEffect = prev; } dirty = false; }
-      return cache;
-    },
-  };
-  return c;
-}
-function toRefs(state) {
-  const out = {};
-  Object.keys(state).forEach((k) => { out[k] = { get value() { return state[k]; }, set value(v) { state[k] = v; } }; });
-  return out;
-}
-// -- end harness --
-
-function useProfile(state) {
+        stub: `function useProfile(state) {
   /* (1) pull user and plan off the reactive state as LIVE refs */
-  /* (2) summary: a computed joining them -- 'ada on free' */
+  const { user, plan } = state;
+  /* (2) derive a summary that stays in step with them */
+  const summary = { value: user + ' on ' + plan };
   return { user, plan, summary };
 }`,
-        solution: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-const proxies = new WeakMap();
-function reactive(obj) {
-  if (proxies.has(obj)) return proxies.get(obj);
-  const p = new Proxy(obj, {
-    get(t, k, r) { track(t, k); const v = Reflect.get(t, k, r); return v && typeof v === 'object' ? reactive(v) : v; },
-    set(t, k, v, r) { const old = t[k], ok = Reflect.set(t, k, v, r); if (old !== v) trigger(t, k); return ok; },
-  });
-  proxies.set(obj, p);
-  return p;
-}
-function computed(getter) {
-  let dirty = true, cache;
-  const invalidate = () => { if (!dirty) { dirty = true; trigger(c, 'value'); } };
-  const c = {
-    get value() {
-      track(c, 'value');
-      if (dirty) { const prev = activeEffect; activeEffect = invalidate; try { cache = getter(); } finally { activeEffect = prev; } dirty = false; }
-      return cache;
-    },
-  };
-  return c;
-}
-function toRefs(state) {
-  const out = {};
-  Object.keys(state).forEach((k) => { out[k] = { get value() { return state[k]; }, set value(v) { state[k] = v; } }; });
-  return out;
-}
-// -- end harness --
-
-function useProfile(state) {
+        solution: `function useProfile(state) {
   const { user, plan } = toRefs(state);
   const summary = computed(() => user.value + ' on ' + plan.value);
   return { user, plan, summary };
@@ -825,7 +611,7 @@ function useProfile(state) {
           T('ref writes go back through the proxy', "const state = reactive({ user: 'ada', plan: 'free' }); const p = useProfile(state); p.summary.value; p.user.value = 'grace'; assertEqual(state.user, 'grace', 'state'); assertEqual(p.summary.value, 'grace on free', 'summary');"),
         ],
         hints: [
-          H('Nudge', ["Line (1) must hand back things with a `.value` that reads the proxy at call time. What in the harness does that per key?"]),
+          H('Nudge', ["Line (1) must hand back things with a `.value` that reads the proxy at call time. What in Vue's API does that per key?"]),
           H('Approach', ["`const { user, plan } = toRefs(state);` for line (1). Line (2) derives inside a tracking context: `computed(() => user.value + ' on ' + plan.value)`."]),
           H('Solution', ["toRefs keeps the destructure wired both directions; the computed tracks through the refs into the proxy."],
             `const { user, plan } = toRefs(state);
@@ -849,31 +635,31 @@ state.count = 5;
 console.log('state:', state.count, '| destructured:', count);`,
         },
         b: {
-          label: 'version B — toRefs, a getter per key',
+          label: 'version B — refsOf, a getter per key',
           code: `const state = { count: 0 };
 
-const toRefs = (o) => {
+const refsOf = (o) => {
   const out = {};
   Object.keys(o).forEach((k) => {
     out[k] = { get value() { return o[k]; }, set value(v) { o[k] = v; } };
   });
   return out;
 };
-const { count } = toRefs(state); // a box that reads o[k] on demand
+const { count } = refsOf(state); // a box that reads o[k] on demand
 
 state.count = 5;
 
-console.log('state:', state.count, '| via toRefs:', count.value);`,
+console.log('state:', state.count, '| via refsOf:', count.value);`,
         },
         options: [
           O('a-frozen', "A prints `0` for the destructured name and B prints `5`. A copied the number at destructure time; B handed back an object whose getter performs the read when you ask for it.", true),
           O('same', "Both print `5`. `count` refers to `state`'s property in each version, so a later write to `state.count` is visible through either name."),
-          O('b-frozen', "B prints `0` and A prints `5`. `toRefs` snapshots each key into its own box when it runs, while a plain destructure keeps a live link to the property."),
+          O('b-frozen', "B prints `0` and A prints `5`. `refsOf` snapshots each key into its own box when it runs, while a plain destructure keeps a live link to the property."),
           O('a-proxy', "Both print `0`. Neither name is a proxy, so neither can observe a write made after it was created."),
         ],
         explain: D([
           "Destructuring is assignment. `const { count } = state` evaluates `state.count` once, right there, and binds the resulting number to a new name. Nothing about that name is connected to `state` afterwards — there is no property to read, because a number is not a property.",
-          "`toRefs` fixes it by giving you back something that still has a property to read. Each key becomes a small object with a `value` getter that performs `o[k]` at the moment you access it, so the read is deferred rather than done up front. That deferral is the entire mechanism: reactivity in Vue is a *tracked property read*, and a value copied into a local has no read left to track.",
+          "`refsOf` — which is Vue's `toRefs`, written out — fixes it by giving you back something that still has a property to read. Each key becomes a small object with a `value` getter that performs `o[k]` at the moment you access it, so the read is deferred rather than done up front. That deferral is the entire mechanism: reactivity in Vue is a *tracked property read*, and a value copied into a local has no read left to track.",
           "The `a-proxy` option is worth sitting with, because in real Vue `state` would be a proxy and it still would not save A. The proxy intercepts reads and writes on the object; once the number is out, it is out. A proxy makes reads trackable — it cannot make a primitive that already left the building come back.",
           "The rule: keep the property access at the point of use. Read `state.count` where you need it, or convert with `toRefs`/`toRef` if you want standalone names — and remember it is only primitives that get stranded. Destructure a nested object and both names point at the same object, so mutations through either are visible through both, which is why this bug looks inconsistent until you know what it is.",
         ], `const { count } = state;          // a number, disconnected
@@ -887,24 +673,21 @@ state.count;                      // or just read it where you use it`),
         ],
       },
       {
-        key: 'v-destructure.v4', kind: 'write', kindLabel: 'implement', title: 'Write: toRefs, from spec', fileLabel: 'to-refs.js',
+        key: 'v-destructure.v4', kind: 'write', kindLabel: 'implement', title: 'Write: toRefs, from spec', fileLabel: 'refs-of.js',
+        version: 2,
         paras: P([
-          "Implement `toRefs(state)`, where `state` is a reactive object. Return a plain object with the same keys, each holding a ref-shaped box: reading `.value` reads the live property, and writing `.value` writes through to the property.",
+          "Implement `refsOf(state)` — Vue's `toRefs`, written out. `state` is a reactive object; return a plain object with the same keys, each holding a ref-shaped box: reading `.value` reads the live property, and writing `.value` writes through to the property.",
           "The boxes must stay wired. Reading `.value` inside a `watchEffect` has to register the same dependency a direct `state.key` read would, so a later write to `state` re-runs that effect.",
-          "The returned container itself is plain — only the values are boxes. Do not copy anything out at conversion time.",
+          "This runs on real Vue, so `reactive` and `watchEffect` are Vue's own — and so is the batching: the tests await `nextTick()` after each write, because a pre-flush effect re-runs on the microtask. The returned container itself is plain — only the values are boxes. Do not copy anything out at conversion time, and do not call `toRefs`.",
         ]),
-        stub: H_REACTIVE + `
-
-function toRefs(state) {
+        stub: `function refsOf(state) {
   const out = {};
   Object.keys(state).forEach((k) => {
     out[k] = { value: state[k] }; // read now -- which is the bug
   });
   return out;
 }`,
-        solution: H_REACTIVE + `
-
-function toRefs(state) {
+        solution: `function refsOf(state) {
   const out = {};
   Object.keys(state).forEach((k) => {
     out[k] = {
@@ -915,16 +698,16 @@ function toRefs(state) {
   return out;
 }`,
         tests: [
-          T('every key comes back', "const s = reactive({ a: 1, b: 2 }); assertDeepEqual(Object.keys(toRefs(s)).sort(), ['a', 'b']);"),
-          T('reading a box reads the current value', "const s = reactive({ a: 1 }); const { a } = toRefs(s); assertEqual(a.value, 1, 'before'); s.a = 7; assertEqual(a.value, 7, 'after');"),
-          T('writing a box writes through to the state', "const s = reactive({ a: 1 }); const { a } = toRefs(s); a.value = 9; assertEqual(s.a, 9, 'state'); assertEqual(a.value, 9, 'box');"),
-          T('a watcher on a box re-runs when the state moves', "const s = reactive({ a: 1 }); const { a } = toRefs(s); const seen = []; watchEffect(() => seen.push(a.value)); s.a = 2; s.a = 3; assertDeepEqual(seen, [1, 2, 3]);"),
-          T('a watcher re-runs when the box is written', "const s = reactive({ a: 1 }); const { a } = toRefs(s); const seen = []; watchEffect(() => seen.push(a.value)); a.value = 5; assertDeepEqual(seen, [1, 5]);"),
-          T('keys are independent', "const s = reactive({ a: 1, b: 1 }); const r = toRefs(s); const seen = []; watchEffect(() => seen.push(r.a.value)); s.b = 99; assertDeepEqual(seen, [1], 'unrelated key'); s.a = 2; assertDeepEqual(seen, [1, 2], 'own key');"),
+          T('every key comes back', "const s = reactive({ a: 1, b: 2 }); assertDeepEqual(Object.keys(refsOf(s)).sort(), ['a', 'b']);"),
+          T('reading a box reads the current value', "const s = reactive({ a: 1 }); const { a } = refsOf(s); assertEqual(a.value, 1, 'before'); s.a = 7; assertEqual(a.value, 7, 'after');"),
+          T('writing a box writes through to the state', "const s = reactive({ a: 1 }); const { a } = refsOf(s); a.value = 9; assertEqual(s.a, 9, 'state'); assertEqual(a.value, 9, 'box');"),
+          T('a watcher on a box re-runs when the state moves', "const s = reactive({ a: 1 }); const { a } = refsOf(s); const seen = []; watchEffect(() => seen.push(a.value)); s.a = 2; await nextTick(); s.a = 3; await nextTick(); assertDeepEqual(seen, [1, 2, 3]);"),
+          T('a watcher re-runs when the box is written', "const s = reactive({ a: 1 }); const { a } = refsOf(s); const seen = []; watchEffect(() => seen.push(a.value)); a.value = 5; await nextTick(); assertDeepEqual(seen, [1, 5]);"),
+          T('keys are independent', "const s = reactive({ a: 1, b: 1 }); const r = refsOf(s); const seen = []; watchEffect(() => seen.push(r.a.value)); s.b = 99; await nextTick(); assertDeepEqual(seen, [1], 'unrelated key'); s.a = 2; await nextTick(); assertDeepEqual(seen, [1, 2], 'own key');"),
         ],
         hints: [
-          H('Nudge', ["`{ value: state[k] }` performs the read while `toRefs` is running. You need an object where the read happens later — when someone asks."]),
-          H('Approach', ["Give each box a getter and a setter over the property: `get value() { return state[k]; }` and `set value(v) { state[k] = v; }`. Because the getter runs inside whatever effect is active at access time, the proxy's `track` sees it and the dependency is registered exactly as a direct read would be."]),
+          H('Nudge', ["`{ value: state[k] }` performs the read while `refsOf` is running. You need an object where the read happens later — when someone asks."]),
+          H('Approach', ["Give each box a getter and a setter over the property: `get value() { return state[k]; }` and `set value(v) { state[k] = v; }`. Because the getter runs inside whatever effect is active at access time, Vue's tracking sees it and the dependency is registered exactly as a direct read would be."]),
           H('Solution', ["The accessor pair is the whole implementation. `k` is captured per iteration by the arrow's parameter, so each box is bound to its own key."],
             `out[k] = {
   get value() { return state[k]; },
@@ -934,10 +717,8 @@ function toRefs(state) {
         debrief: D([
           "`Object.fromEntries` over the keys says the same thing as an expression rather than a loop with a mutable accumulator, and it makes the per-key independence structural — each entry is built in its own callback invocation, so there is no shared `out` to get wrong.",
           "The trade-off is small and mostly taste, but there is one real difference: the loop version can be stepped through and logged per key, and the expression version cannot without being taken apart first. On code this short that rarely matters; on a conversion with edge cases per key it does.",
-          "The thing worth internalising from either shape is why the getter is not optional. A ref is not a container that holds a copy — it is a deferred read. Vue's real `toRefs` produces `ObjectRefImpl` objects that do exactly this, holding the source and the key and performing `source[key]` on every access. Once you see refs as deferred reads rather than boxes-with-values, the whole family — `toRef`, `computed`, template unwrap — stops needing separate explanations.",
-        ], H_REACTIVE + `
-
-function toRefs(state) {
+          "The thing worth internalising from either shape is why the getter is not optional. A ref is not a container that holds a copy — it is a deferred read. Vue's real `toRefs`, the one in scope on this page, produces `ObjectRefImpl` objects that do exactly this: holding the source and the key and performing `source[key]` on every access. Once you see refs as deferred reads rather than boxes-with-values, the whole family — `toRef`, `computed`, template unwrap — stops needing separate explanations.",
+        ], `function refsOf(state) {
   return Object.fromEntries(
     Object.keys(state).map((k) => [
       k,
