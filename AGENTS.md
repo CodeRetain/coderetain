@@ -19,21 +19,30 @@ npm run format:check                                     # prettier, in the gate
 
 ## Branching (mandatory)
 
-Never commit code changes directly to `main`. `main` is the deployable branch and the production
-host builds from it.
+Never commit to `main` and never push it. `main` is the deployable branch, the production host
+builds from it, and it moves only through a merged pull request.
 
-1. Branch from up-to-date `main` before touching code:
+1. Branch from up-to-date `main` before touching anything:
    - `feat/<short-name>` new features or behavior changes
    - `fix/<short-name>` bug fixes
    - `content/<short-name>` track/lesson/variant authoring in `src/content/`
    - `chore/<short-name>` tooling, config, docs
 2. Keep branches short-lived and single-purpose. One task, one branch. Parallel agent work on
    separate concerns gets separate branches (or worktrees), never a shared catch-all branch.
-3. The full gate above must be green on the branch before merging.
-4. Merge to `main` only after the gate passes (fast-forward is fine), then delete the branch.
-   Push `main` after merging.
-5. Allowed directly on `main`: TODO.md checkbox ticks and pure-docs edits (README, `docs/`,
-   this file). Anything under `src/` always goes through a branch.
+3. The full gate above must be green on the branch before you push it.
+4. Push the branch and open a pull request. Do **not** merge locally, do **not** fast-forward
+   `main` yourself, and do **not** push `main` — not for source, not for docs, not for a
+   one-line TODO tick. There is no carve-out and no "this one is too small to bother." A change
+   too small for a pull request is small enough to wait for one.
+5. The pull request merges once its checks pass and it has been reviewed. Delete the branch
+   after it lands, then pull `main`.
+
+An agent finishing work leaves a pushed branch and an open pull request. That is the deliverable;
+merging is not its call.
+
+This is enforced rather than merely documented: `.githooks/pre-push` rejects any push that would
+update `main`. `npm install` points git at it (`prepare` in package.json); if you skipped that,
+run `git config core.hooksPath .githooks` once per clone.
 
 ## Commit and code style
 
