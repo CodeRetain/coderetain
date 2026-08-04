@@ -744,139 +744,65 @@ state.count;                      // or just read it where you use it`),
         'Replace recompute-on-every-read with a cached computed',
       ],
       difficulty: 'foundational',
-      runtime: 'worker-js',
+      runtime: 'vue',
       tags: ['vue', 'computed', 'caching'],
     },
     lessonTitle: 'computed evaluates when read, not when written',
     lessonBody: L([
       { model: "A computed is lazy, then cached: the getter runs at the first read, a dependency write only marks it dirty, and the recompute waits for the next read." },
-      "`computed(getter)` does nothing at creation. The getter runs on the first `.value` read; while it runs, every reactive read inside is tracked as a dependency, and the result is cached. Further reads serve the cache. That is the whole contract — here it is with a run counter, verified against real Vue:",
+      "`computed(getter)` does nothing at creation. The getter runs on the first `.value` read; while it runs, every reactive read inside is tracked as a dependency, and the result is cached. Further reads serve the cache. That is the whole contract — predict the four numbers, then reveal:",
       { code: `let runs = 0;
 const n = ref(2);
 const sq = computed(() => { runs++; return n.value * n.value; });
-// runs is 0 -- creation ran nothing
+console.log('created                  ->', runs);
 sq.value; sq.value; sq.value;
-// runs is 1 -- first read computed, two reads served the cache
+console.log('after three reads        ->', runs);
 n.value = 5;
-// runs is still 1 -- the write only marked it dirty
-sq.value; // → 25, and runs is 2 -- the recompute happened here` },
+console.log('after a dependency write ->', runs);
+console.log('the next read            ->', sq.value, '| runs', runs);`,
+        expected: ['created                  -> 0', 'after three reads        -> 1', 'after a dependency write -> 1', 'the next read            -> 25 | runs 2'] },
       "This is why a computed you never read costs nothing, and why an expensive getter behind three reads runs once, not three times. A method call, by contrast, recomputes on every call, every render.",
       { pitfall: "The invisible dependency", paras: [
         "The cache only invalidates on *tracked* reads. A getter that reads a plain module variable — `let discount = 0.1` — captures whatever it holds at evaluation time and never hears about reassignment. The computed is not broken; the dependency is invisible. Every input to a getter must be reactive: a `ref`, a `reactive` property, or another computed.",
       ] },
       { deepdive: "The cache also absorbs no-op changes", paras: [
-        "Since Vue 3.4 a computed compares its recomputed result to the cached one, and when they match its own subscribers are not notified — a dependency can churn while everything downstream stays quiet. Flip `n` from 5 to -5 and `n * n` stands at 25: the getter re-runs, the value holds, and effects reading the computed never fire (verified against vue 3.5.40).",
+        "Since Vue 3.4 a computed compares its recomputed result to the cached one, and when they match its own subscribers are not notified — a dependency can churn while everything downstream stays quiet. Flip `n` from 4 to -4 and `n * n` stands at 16: the getter re-runs, the value holds, and effects reading the computed never fire. The concept example does exactly that and prints what the subscriber saw.",
         "That makes a computed a filter as well as a cache — derive `count > 0` and a stream of writes collapses into the two transitions downstream code cares about. It also hardens the purity rule: the getter now runs on a schedule your code must not care about, so a side effect in there fires on no schedule you chose.",
       ] },
       "Decision rule: derived value → `computed`, always — never a method, never an effect writing a ref. And audit the getter's reads: anything plain in there is a staleness bug waiting for its first repro.",
     ]),
-    example: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
-let AE = null; const DEPS = new Map(); let IDS = 0;
-const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
-function ref(v) {
-  const id = IDS++;
-  return { get value() { if (AE) dep(id).add(AE); return v; },
-           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
-}
-function computed(getter) {
-  let dirty = true, cached; const id = IDS++;
-  const invalidate = () => { if (!dirty) { dirty = true; Array.from(dep(id)).forEach((f) => f()); } };
-  return { get value() { if (AE) dep(id).add(AE); if (dirty) { const p = AE; AE = invalidate; try { cached = getter(); } finally { AE = p; } dirty = false; } return cached; } };
-}
-// -- end harness --
-
-const n = ref(3);
+    example: `const n = ref(3);
 let runs = 0;
 const squared = computed(() => { runs += 1; return n.value * n.value; });
 console.log('created, runs =', runs);
 console.log('read:', squared.value, '| runs =', runs);
-console.log('read again:', squared.value, '| runs =', runs);
-n.value = 5;
-console.log('after write, runs =', runs);
-console.log('read:', squared.value, '| runs =', runs);`,
+console.log('read again:', squared.value, '| runs =', runs); // served from the cache
+n.value = 4;
+console.log('after a write, runs =', runs); // still 1: marked dirty, not run
+console.log('read:', squared.value, '| runs =', runs);
+
+// and the filter: the getter re-runs, the value holds, nobody downstream hears
+const seen = [];
+watchEffect(() => seen.push(squared.value));
+n.value = -4;
+await nextTick();
+console.log('n flipped to -4: runs =', runs, '| the subscriber saw', JSON.stringify(seen));`,
     intro: {
       key: 'v-computed.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the recomputing total', fileLabel: 'use-invoice.js',
+      version: 2,
       paras: P([
-        "`useInvoice()` derives `total` from two refs. As written, `total` is a getter that calls a method — correct answers, wrong cost: every single read re-multiplies, and `evalCount()` proves it. Real invoices derive a dozen of these; methods turn every render into a full recompute pass.",
+        "`useInvoice()` derives `total` from two refs. As written, `total` is a hand-rolled box whose getter recomputes on every read — correct answers, wrong cost, and `evalCount()` proves it. Real invoices derive a dozen of these; recompute-per-read turns every render into a full derivation pass.",
         "Fix it with `computed`. The contract the tests enforce: nothing evaluates until the first read, repeated reads evaluate once, a dependency write invalidates without recomputing, and the next read recomputes exactly once. Keep the returned shape — `{ qty, price, total, evalCount }` — and keep counting evaluations inside the getter.",
+        "This runs on real Vue, so the laziness and the cache are Vue's own, not a harness's.",
       ]),
-      stub: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function computed(getter) {
-  let dirty = true, cached;
-  const cell = {
-    get value() {
-      track(cell, 'value');
-      if (dirty) { const prev = activeEffect; activeEffect = invalidate; try { cached = getter(); } finally { activeEffect = prev; } dirty = false; }
-      return cached;
-    },
-  };
-  function invalidate() { if (!dirty) { dirty = true; trigger(cell, 'value'); } }
-  return cell;
-}
-// -- end harness --
-
-function useInvoice() {
+      stub: `function useInvoice() {
   const qty = ref(2);
   const price = ref(10);
   let evals = 0;
-  function compute() { evals += 1; return qty.value * price.value; }
-  const total = { get value() { return compute(); } }; // recomputes on every read
+  const total = { get value() { evals += 1; return qty.value * price.value; } };
   return { qty, price, total, evalCount: () => evals };
 }`,
-      solution: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function computed(getter) {
-  let dirty = true, cached;
-  const cell = {
-    get value() {
-      track(cell, 'value');
-      if (dirty) { const prev = activeEffect; activeEffect = invalidate; try { cached = getter(); } finally { activeEffect = prev; } dirty = false; }
-      return cached;
-    },
-  };
-  function invalidate() { if (!dirty) { dirty = true; trigger(cell, 'value'); } }
-  return cell;
-}
-// -- end harness --
-
-function useInvoice() {
+      solution: `function useInvoice() {
   const qty = ref(2);
   const price = ref(10);
   let evals = 0;
@@ -892,8 +818,8 @@ function useInvoice() {
       ],
       hints: [
         H('Nudge', ["Run the eval math for the stub: three reads cost three multiplications. What should they cost, and what decides when the cached answer expires?"]),
-        H('Approach', ["Wrap the derivation in `computed(() => ...)` with the `evals += 1` inside the getter. The harness handles the rest: first read evaluates and tracks `qty`/`price`, writes mark it dirty, the next read recomputes once."]),
-        H('Solution', ["One line changes: the method becomes a computed. Lazy at setup, cached between writes, exactly one recompute per invalidation."],
+        H('Approach', ["Wrap the derivation in `computed(() => ...)` with the `evals += 1` inside the getter. Vue handles the rest: the first read evaluates and tracks `qty`/`price`, writes mark it dirty, the next read recomputes once."]),
+        H('Solution', ["One line changes: the hand-rolled box becomes a computed. Lazy at setup, cached between writes, exactly one recompute per invalidation."],
           `function useInvoice() {
   const qty = ref(2);
   const price = ref(10);
@@ -909,24 +835,10 @@ function useInvoice() {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare.",
-          "Track one thing: the exact moments the getter runs. Creation, reads, and writes are three different events.",
+          "This is real Vue. Track one thing: the exact moments the getter runs. Creation, reads, and writes are three different events.",
         ]),
-        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
-let AE = null; const DEPS = new Map(); let IDS = 0;
-const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
-function ref(v) {
-  const id = IDS++;
-  return { get value() { if (AE) dep(id).add(AE); return v; },
-           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
-}
-function computed(getter) {
-  let dirty = true, cached; const id = IDS++;
-  const invalidate = () => { if (!dirty) { dirty = true; Array.from(dep(id)).forEach((f) => f()); } };
-  return { get value() { if (AE) dep(id).add(AE); if (dirty) { const p = AE; AE = invalidate; try { cached = getter(); } finally { AE = p; } dirty = false; } return cached; } };
-}
-// -- end harness --
-
-const n = ref(2);
+        version: 2,
+        code: `const n = ref(2);
 let runs = 0;
 const double = computed(() => { runs += 1; return n.value * 2; });
 console.log('created, runs =', runs);
@@ -956,94 +868,20 @@ read: 10 | runs = 2`),
       },
       {
         key: 'v-computed.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the discount nobody sees', fileLabel: 'use-pricing.js',
+        version: 2,
         paras: P([
           "`usePricing()` derives a final price. Price changes work; discount changes do not — `setDiscount` runs, the number is right there in the closure, and `final` keeps serving the old answer.",
           "The computed is not broken. One of its inputs is invisible to tracking. Find it and make it reactive; keep the returned shape `{ price, final, setDiscount }`.",
+          "This runs on real Vue. The subscriber test awaits `nextTick()` because a `watchEffect` re-runs on the microtask, not on the write.",
         ]),
-        stub: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function computed(getter) {
-  let dirty = true, cached;
-  const cell = {
-    get value() {
-      track(cell, 'value');
-      if (dirty) { const prev = activeEffect; activeEffect = invalidate; try { cached = getter(); } finally { activeEffect = prev; } dirty = false; }
-      return cached;
-    },
-  };
-  function invalidate() { if (!dirty) { dirty = true; trigger(cell, 'value'); } }
-  return cell;
-}
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}
-// -- end harness --
-
-function usePricing() {
+        stub: `function usePricing() {
   const price = ref(100);
-  let discount = 0.1; // a plain number: tracking cannot see it
+  let discount = 0.1;
   const final = computed(() => Math.round(price.value * (1 - discount)));
   function setDiscount(d) { discount = d; }
   return { price, final, setDiscount };
 }`,
-        solution: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function computed(getter) {
-  let dirty = true, cached;
-  const cell = {
-    get value() {
-      track(cell, 'value');
-      if (dirty) { const prev = activeEffect; activeEffect = invalidate; try { cached = getter(); } finally { activeEffect = prev; } dirty = false; }
-      return cached;
-    },
-  };
-  function invalidate() { if (!dirty) { dirty = true; trigger(cell, 'value'); } }
-  return cell;
-}
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}
-// -- end harness --
-
-function usePricing() {
+        solution: `function usePricing() {
   const price = ref(100);
   const discount = ref(0.1); // reactive: the getter can track it now
   const final = computed(() => Math.round(price.value * (1 - discount.value)));
@@ -1053,12 +891,12 @@ function usePricing() {
         tests: [
           T('initial price is discounted', "const p = usePricing(); assertEqual(p.final.value, 90);"),
           T('a discount change reaches the computed', "const p = usePricing(); p.final.value; p.setDiscount(0.5); assertEqual(p.final.value, 50);"),
-          T('a discount change notifies subscribers', "const p = usePricing(); const seen = []; watchEffect(() => seen.push(p.final.value)); p.setDiscount(0.2); assertEqual(seen.join('|'), '90|80');"),
+          T('a discount change notifies subscribers', "const p = usePricing(); const seen = []; watchEffect(() => seen.push(p.final.value)); p.setDiscount(0.2); await nextTick(); assertEqual(seen.join('|'), '90|80');"),
           T('price stays tracked too', "const p = usePricing(); assertEqual(p.final.value, 90); p.price.value = 200; assertEqual(p.final.value, 180);"),
           T('sequential discounts each land', "const p = usePricing(); p.setDiscount(0.5); assertEqual(p.final.value, 50, 'first'); p.setDiscount(0.25); assertEqual(p.final.value, 75, 'second');"),
         ],
         hints: [
-          H('Nudge', ["List the getter's reads: `price.value` and `discount`. Which of those two does the tracking system ever hear about?"]),
+          H('Nudge', ["List the getter's reads: `price.value` and `discount`. Which of those two does Vue's tracking ever hear about?"]),
           H('Approach', ["`discount` is a plain closure variable — reassigning it invalidates nothing, so the computed stays clean and cached. Make it a `ref`, read `discount.value` in the getter, write it in `setDiscount`."]),
           H('Solution', ["Every input a getter reads must be reactive. The plain `let` becomes `ref(0.1)`; the getter reads `.value`; the setter writes `.value` — now writes mark the computed dirty like any tracked dependency."],
             `function usePricing() {
@@ -1075,24 +913,10 @@ function usePricing() {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare.",
-          "`double` gets read three times. `triple` shares the same dependency but is never read at all.",
+          "This is real Vue. `double` gets read three times. `triple` shares the same dependency but is never read at all.",
         ]),
-        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
-let AE = null; const DEPS = new Map(); let IDS = 0;
-const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
-function ref(v) {
-  const id = IDS++;
-  return { get value() { if (AE) dep(id).add(AE); return v; },
-           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
-}
-function computed(getter) {
-  let dirty = true, cached; const id = IDS++;
-  const invalidate = () => { if (!dirty) { dirty = true; Array.from(dep(id)).forEach((f) => f()); } };
-  return { get value() { if (AE) dep(id).add(AE); if (dirty) { const p = AE; AE = invalidate; try { cached = getter(); } finally { AE = p; } dirty = false; } return cached; } };
-}
-// -- end harness --
-
-const price = ref(4);
+        version: 2,
+        code: `const price = ref(4);
 let evalsA = 0, evalsB = 0;
 const double = computed(() => { evalsA += 1; return price.value * 2; });
 const triple = computed(() => { evalsB += 1; return price.value * 3; }); // never read
