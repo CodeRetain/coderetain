@@ -459,3 +459,32 @@ serializing avoids merge friction; C consumes B.
 
 (Record here and stop rather than improvising: what was specified, what
 reality said, smallest honest deviation taken or proposed.)
+
+**Step 0 was already done (2026-08-04).** §1 describes the prettier sweep as
+uncommitted. It had already landed in `b8f7aa4`, `a074a04` and `f4c8b7c`; the
+working tree was clean apart from this file, which was untracked. Landed this
+file as a docs commit on `main` and went straight to Phase A. Nothing else
+deviated.
+
+**The gate in §0 is one step short.** `f4c8b7c` added `npm run format:check`
+to the gate in AGENTS.md and CI after this plan was drafted, so §0's command
+would pass a branch that AGENTS.md would fail. Ran the AGENTS.md gate — §0's
+five steps plus `format:check` — on every branch. §0 should be read as
+pointing at AGENTS.md rather than as its own copy of the list.
+
+**§2.1.8 understates the shadowing hazard.** It treats shadowing an injected
+global as a readability problem. On the framework runtimes it is a hard error:
+globals arrive as parameters of the compiled async function, so a top-level
+`const toRefs = …` in an item is `SyntaxError: Identifier 'toRefs' has already
+been declared` and the whole side fails to run. Caught by the selftest on
+`v-destructure.v3`, which declared its own `toRefs`. Renamed it and the write
+item's `toRefs` to `refsOf`; per §0 that is a rename, so neither version
+bumped. Worth scanning the remaining Vue concepts for `ref`, `computed`,
+`watch`, `watchEffect`, `toRefs`, `h`, `mount` as local declarations _before_
+flipping a runtime — the list of injected names is `API` in
+`src/sandbox/fw/vue.ts`, and it is long.
+
+**`ReactHandle` has no `rerender()`.** Three migrated predicts drove the model
+with `r.rerender()`. The real binding's equivalent is `r.update(<X />)` — a
+parent-driven re-render of the same instance, so hooks survive it — and the
+render counts came out identical. No deviation, just the name to use.
