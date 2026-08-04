@@ -1,7 +1,5 @@
-import { useState } from "react";
 import { st } from "../lib/style";
 import {
-  loadAppearance,
   setAppearance,
   CODE_FONTS,
   EDITOR_SIZE,
@@ -9,15 +7,17 @@ import {
   type ThemePref,
   type Accent,
 } from "../lib/theme";
+import { useAppearance } from "../hooks/useAppearance";
+import { SunIcon, MoonIcon, MonitorIcon, type ThemeGlyph } from "./ThemeIcons";
 
 // Quick switcher (design option 3b) — drop into SettingsPanel between the data
 // section and the checkboxes: <AppearanceSection />. Token-driven, so it renders
 // correctly in both themes.
 
-const THEMES: { id: ThemePref; label: string }[] = [
-  { id: "light", label: "Light" },
-  { id: "dark", label: "Dark" },
-  { id: "system", label: "System" },
+const THEMES: { id: ThemePref; label: string; Icon: ThemeGlyph }[] = [
+  { id: "light", label: "Light", Icon: SunIcon },
+  { id: "dark", label: "Dark", Icon: MoonIcon },
+  { id: "system", label: "System", Icon: MonitorIcon },
 ];
 
 const SWATCHES: { id: Accent; color: string }[] = [
@@ -33,8 +33,10 @@ const stepBtn =
   "width:24px;height:24px;border:1px solid var(--line-strong);background:transparent;border-radius:7px;display:flex;align-items:center;justify-content:center;color:var(--body);font-size:13px;cursor:pointer";
 
 export function AppearanceSection() {
-  const [a, setA] = useState<Appearance>(loadAppearance);
-  const set = (patch: Partial<Appearance>) => setA(setAppearance(patch));
+  // shared with the header toggle, so changing the theme in either place moves
+  // both
+  const a = useAppearance();
+  const set = (patch: Partial<Appearance>) => setAppearance(patch);
 
   return (
     <div
@@ -55,12 +57,13 @@ export function AppearanceSection() {
             aria-checked={a.theme === t.id}
             onClick={() => set({ theme: t.id })}
             style={st(
-              "flex:1;border:none;cursor:pointer;padding:6px 0;font-size:12.5px;font-weight:600;border-radius:6px;" +
+              "flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:none;cursor:pointer;padding:6px 0;font-size:12.5px;font-weight:600;border-radius:6px;" +
                 (a.theme === t.id
                   ? "background:var(--cta);color:var(--cta-ink)"
                   : "background:transparent;color:var(--muted)"),
             )}
           >
+            <t.Icon />
             {t.label}
           </button>
         ))}

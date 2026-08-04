@@ -1,11 +1,18 @@
 import { store, useStore } from "../state/store";
 import { localDayNumber } from "../engine/scheduler";
 import { st, MONO } from "../lib/style";
+import { setAppearance, resolvedTheme } from "../lib/theme";
+import { useAppearance } from "../hooks/useAppearance";
+import { SunIcon, MoonIcon } from "./ThemeIcons";
 import ui from "../styles/ui.module.css";
 
 export function Header() {
   const s = useStore();
   const due = store.dueList();
+  // The toggle is the one-click path between the two themes; "system" stays a
+  // settings choice. Flipping from whatever is on screen means a click does
+  // what it looks like it will do even while following the OS.
+  const dark = resolvedTheme(useAppearance()) === "dark";
   // local calendar days, same as the streak itself — a 11pm review still
   // counts for today here
   const today = localDayNumber(store.now());
@@ -75,6 +82,19 @@ export function Header() {
           )}
         >
           Skill map <span className={ui.kbdGh}>m</span>
+        </button>
+        <button
+          className="hicon"
+          data-testid="theme-toggle"
+          onClick={() => setAppearance({ theme: dark ? "light" : "dark" })}
+          aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
+          title={dark ? "Switch to light theme" : "Switch to dark theme"}
+          style={st(
+            "width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;background:var(--surface-2);border:1px solid var(--line-strong);color:var(--muted);border-radius:6px",
+          )}
+        >
+          {/* the destination, not the current state — it pairs with the label */}
+          {dark ? <SunIcon /> : <MoonIcon />}
         </button>
         <button
           className="hicon"

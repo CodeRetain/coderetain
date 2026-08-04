@@ -84,6 +84,37 @@ function systemDark(): boolean {
   );
 }
 
+/** What "system" actually resolves to right now. The DOM only ever carries
+ * light or dark, and this is the same decision applyAppearance makes. */
+export function resolvedTheme(a: Appearance = currentAppearance()): "light" | "dark" {
+  if (a.theme === "system") return systemDark() ? "dark" : "light";
+  return a.theme;
+}
+
+// Two places show the theme now — the header toggle and the settings panel —
+// so neither can own the state. They read this cached snapshot and re-render
+// when it's invalidated. loadAppearance builds a fresh object every call, which
+// useSyncExternalStore would treat as a change on every render, hence the cache.
+let cached: Appearance | null = null;
+const listeners = new Set<() => void>();
+
+export function currentAppearance(): Appearance {
+  cached ??= loadAppearance();
+  return cached;
+}
+
+export function subscribeAppearance(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+}
+
+function notify(): void {
+  cached = null;
+  for (const fn of listeners) fn();
+}
+
 export function applyAppearance(a: Appearance = loadAppearance()): void {
   const el = document.documentElement;
   const dark = a.theme === "dark" || (a.theme === "system" && systemDark());
@@ -97,10 +128,11 @@ export function applyAppearance(a: Appearance = loadAppearance()): void {
 
 /** Merge, persist, apply. Returns the resolved value for UI state. */
 export function setAppearance(patch: Partial<Appearance>): Appearance {
+  const prev = currentAppearance();
   const next = {
-    ...loadAppearance(),
+    ...prev,
     ...patch,
-    editorSize: clampSize(patch.editorSize ?? loadAppearance().editorSize),
+    editorSize: clampSize(patch.editorSize ?? prev.editorSize),
   };
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
@@ -108,6 +140,8 @@ export function setAppearance(patch: Partial<Appearance>): Appearance {
     /* private mode: applies for this session only */
   }
   applyAppearance(next);
+  cached = next;
+  for (const fn of listeners) fn();
   return next;
 }
 
@@ -118,10 +152,17 @@ export function initAppearance(): void {
   if (typeof matchMedia === "function") {
     const mq = matchMedia("(prefers-color-scheme: dark)");
     mq.addEventListener?.("change", () => {
-      if (loadAppearance().theme === "system") applyAppearance();
+      // the stored preference didn't move, but what it resolves to did, so the
+      // toggle has to repaint
+      if (currentAppearance().theme === "system") {
+        applyAppearance();
+        notify();
+      }
     });
   }
   window.addEventListener("storage", (e) => {
-    if (e.key === KEY) applyAppearance();
+    if (e.key !== KEY) return;
+    notify();
+    applyAppearance(currentAppearance());
   });
 }
