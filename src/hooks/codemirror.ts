@@ -32,13 +32,16 @@ import type { CodeDiagnostic } from "../types";
 
 const theme = EditorView.theme(
   {
-    "&": { backgroundColor: "#0d1117", fontSize: "inherit", height: "100%" },
+    "&": { backgroundColor: "var(--ed-bg)", fontSize: "inherit", height: "100%" },
     ".cm-scroller": {
       fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace",
       lineHeight: "1.6",
     },
-    ".cm-gutters": { backgroundColor: "#0d1117", borderRight: "1px solid #1c222b" },
-    ".cm-activeLine": { backgroundColor: "rgba(86, 212, 200, 0.05)" },
+    ".cm-gutters": {
+      backgroundColor: "var(--ed-bg)",
+      borderRight: "1px solid var(--line-soft)",
+    },
+    ".cm-activeLine": { backgroundColor: "var(--ac-wash)" },
     ".cm-activeLineGutter": { backgroundColor: "transparent" },
   },
   { dark: true },

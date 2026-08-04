@@ -29,7 +29,7 @@ export function LessonView() {
           route={back}
           className="hghost"
           style={st(
-            "display:inline-block;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:4px 10px;font-size:12px;text-decoration:none;white-space:nowrap",
+            "display:inline-block;border:1px solid var(--line-strong);color:var(--muted);border-radius:6px;padding:4px 10px;font-size:12px;text-decoration:none;white-space:nowrap",
           )}
         >
           ← back to {backLabel(back)}
@@ -51,7 +51,7 @@ export function LessonView() {
             <pre
               key={i}
               style={st(
-                `margin:2px 0 16px;padding:11px 15px;background:#0d1117;border:1px solid #232a34;border-radius:8px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:#cdd7e0;overflow-x:auto;tab-size:2`,
+                `margin:2px 0 16px;padding:11px 15px;background:var(--ed-bg);border:1px solid var(--line);border-radius:8px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:var(--ed-ink);overflow-x:auto;tab-size:2`,
               )}
             >
               {b.code}
@@ -65,8 +65,8 @@ export function LessonView() {
           <RichText
             key={i}
             paras={[b.parts]}
-            paraStyle="margin:0 0 12px;font-size:15px;line-height:1.7;color:#cdd7e0;text-wrap:pretty"
-            codeStyle={`font-family:${MONO};font-size:12.5px;background:#161c24;border:1px solid #232a34;border-radius:4px;padding:1px 5px;color:#8fd8cf;white-space:nowrap`}
+            paraStyle="margin:0 0 12px;font-size:15px;line-height:1.7;color:var(--body);text-wrap:pretty"
+            codeStyle={`font-family:${MONO};font-size:12.5px;background:var(--code-chip-bg);border:1px solid var(--code-chip-border);border-radius:4px;padding:1px 5px;color:var(--code-chip-ink);white-space:nowrap`}
           />
         );
       })}
@@ -78,7 +78,7 @@ export function LessonView() {
           className="hbright"
           onClick={store.startChallenge}
           style={st(
-            "display:inline-flex;align-items:center;gap:9px;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:7px;padding:8px 18px;font-size:13.5px;font-weight:650",
+            "display:inline-flex;align-items:center;gap:9px;background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:7px;padding:8px 18px;font-size:13.5px;font-weight:650",
           )}
         >
           {label} <span className={ui.kbdAc}>↩</span>

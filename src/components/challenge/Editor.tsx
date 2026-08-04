@@ -35,7 +35,7 @@ export function Editor({ item, typescript }: { item: EditorItem; typescript?: bo
           className="hghost"
           onClick={store.resetCode}
           style={st(
-            "background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:3px 10px;font-size:11.5px",
+            "background:transparent;border:1px solid var(--line-strong);color:var(--muted);border-radius:6px;padding:3px 10px;font-size:11.5px",
           )}
         >
           Reset to stub
@@ -58,7 +58,7 @@ export function Editor({ item, typescript }: { item: EditorItem; typescript?: bo
           defaultValue={doc}
           onChange={(e) => store.setDraft(store.draftKeyOf(item), e.target.value)}
           style={st(
-            `flex:1;min-height:0;width:100%;resize:none;border:none;outline:none;background:#0d1117;color:#e6edf3;font-family:${MONO};font-size:var(--efs,13px);line-height:1.6;padding:12px 14px;tab-size:2`,
+            `flex:1;min-height:0;width:100%;resize:none;border:none;outline:none;background:var(--ed-bg);color:var(--ed-ink);font-family:${MONO};font-size:var(--efs,13px);line-height:1.6;padding:12px 14px;tab-size:2`,
           )}
         />
       ) : (

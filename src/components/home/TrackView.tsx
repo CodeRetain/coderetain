@@ -22,7 +22,7 @@ export function TrackView() {
           route={HOME}
           className="hghost"
           style={st(
-            "border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:4px 10px;font-size:12px;text-decoration:none",
+            "border:1px solid var(--line-strong);color:var(--muted);border-radius:6px;padding:4px 10px;font-size:12px;text-decoration:none",
           )}
         >
           ← all tracks
@@ -36,7 +36,7 @@ export function TrackView() {
       </h1>
       <p
         style={st(
-          "max-width:660px;margin:10px 0 26px;font-size:14px;line-height:1.6;color:#9fb0c0;text-wrap:pretty",
+          "max-width:660px;margin:10px 0 26px;font-size:14px;line-height:1.6;color:var(--body);text-wrap:pretty",
         )}
       >
         {t.blurb}

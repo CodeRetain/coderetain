@@ -40,13 +40,13 @@ export function HelpModal() {
       aria-modal="true"
       aria-labelledby="help-title"
       style={st(
-        "position:fixed;inset:0;background:rgba(1,4,9,0.72);z-index:60;display:flex;align-items:center;justify-content:center",
+        "position:fixed;inset:0;background:var(--scrim);z-index:60;display:flex;align-items:center;justify-content:center",
       )}
     >
       <div
         onClick={(e) => e.stopPropagation()}
         style={st(
-          "width:480px;max-width:calc(100vw - 48px);background:#11161d;border:1px solid #2c3440;border-radius:12px;padding:22px 24px;box-shadow:0 24px 64px rgba(0,0,0,0.55)",
+          "width:480px;max-width:calc(100vw - 48px);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:22px 24px;box-shadow:var(--shadow-modal)",
         )}
       >
         <div style={st("display:flex;align-items:center;gap:10px;margin-bottom:14px")}>
@@ -68,12 +68,12 @@ export function HelpModal() {
             <div key={i} style={st("display:flex;align-items:baseline;gap:14px")}>
               <span
                 style={st(
-                  `flex:none;min-width:86px;font-family:${MONO};font-size:11px;color:var(--ac,#56d4c8);border:1px solid #2c3440;border-radius:5px;padding:2px 8px;text-align:center;background:#0d1117`,
+                  `flex:none;min-width:86px;font-family:${MONO};font-size:11px;color:var(--ac-ink);border:1px solid var(--line);border-radius:5px;padding:2px 8px;text-align:center;background:var(--surface-2)`,
                 )}
               >
                 {row.keys}
               </span>
-              <span style={st("font-size:12.5px;color:#b6c2cd;line-height:1.5")}>
+              <span style={st("font-size:12.5px;color:var(--body);line-height:1.5")}>
                 {row.desc}
               </span>
             </div>
@@ -81,7 +81,7 @@ export function HelpModal() {
         </div>
         <div
           style={st(
-            `margin-top:14px;font-family:${MONO};font-size:10.5px;color:#7a848e;line-height:1.6`,
+            `margin-top:14px;font-family:${MONO};font-size:10.5px;color:var(--muted);line-height:1.6`,
           )}
         >
           while typing in the editor only ⌘/Ctrl ↩ and esc apply · single-key shortcuts

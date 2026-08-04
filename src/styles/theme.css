@@ -1,0 +1,135 @@
+/* CodeRetain — user-facing appearance options on the 1c tokens.
+   New file: src/styles/theme.css. Import in main.tsx AFTER tokens.css.
+   src/lib/theme.ts sets these attributes on <html>:
+     data-theme="light" | "dark"        ("system" is resolved in JS, never in DOM)
+     data-accent="teal" | "violet" | "rose"   (absent = amber default from tokens.css)
+     data-codefont="fira" | "plex" | "source" (absent = JetBrains Mono)
+   Editor size is the --efs inline style, also set by theme.ts. */
+
+:root {
+  color-scheme: light;
+}
+
+/* ---------- dark theme ---------- */
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0f171f;
+  --surface: #17222c;
+  --surface-2: #1c2833;
+  --ink: #ecf2f7;
+  --body: #aab8c2;
+  /* same correction as the light tiers, in the other direction: lightened
+     until each clears its threshold on the surfaces it sits on */
+  --muted: #8897a3;
+  --faint: #81909b;
+  --line: #263340;
+  --line-soft: #202c38;
+  --line-strong: #627381;
+
+  --ac: oklch(0.72 0.13 80);
+  --ac-ink: oklch(0.8 0.1 80);
+  --ac-wash: oklch(0.72 0.13 80 / 0.16);
+  --ac-wash-strong: oklch(0.72 0.13 80 / 0.28);
+  --ac-border: oklch(0.72 0.13 80 / 0.5);
+
+  /* primary action flips to paper-on-navy */
+  --cta: #ecf2f7;
+  --cta-ink: #0f171f;
+
+  --track-js: oklch(0.72 0.13 80);
+  --track-js-ink: oklch(0.8 0.1 80);
+  --track-react: oklch(0.7 0.12 230);
+  --track-react-ink: oklch(0.78 0.1 230);
+  --track-vue: oklch(0.7 0.12 155);
+  --track-vue-ink: oklch(0.78 0.1 155);
+  --track-ts: oklch(0.7 0.11 280);
+  --track-ts-ink: oklch(0.78 0.09 280);
+
+  --st-fragile: oklch(0.7 0.13 255);
+  --st-fragile-ink: oklch(0.78 0.1 255);
+  --st-learning: oklch(0.72 0.13 80);
+  --st-learning-ink: oklch(0.8 0.1 80);
+  --st-durable: oklch(0.7 0.12 155);
+  --st-durable-ink: oklch(0.78 0.1 155);
+  --st-new: var(--muted);
+
+  --pass: oklch(0.7 0.12 155);
+  --pass-wash: oklch(0.7 0.12 155 / 0.12);
+  --pass-border: oklch(0.7 0.12 155 / 0.45);
+  --fail: oklch(0.68 0.15 30);
+  --fail-wash: oklch(0.68 0.15 30 / 0.12);
+  --fail-border: oklch(0.68 0.15 30 / 0.45);
+  --overdue: oklch(0.72 0.14 45);
+  --overdue-wash: oklch(0.72 0.14 45 / 0.16);
+  --overdue-border: oklch(0.72 0.14 45 / 0.45);
+
+  --ed-bg: #121c26;
+  --ed-ink: #cfdae3;
+  --ed-gutter: #768692;
+  --ed-kw: oklch(0.74 0.13 265);
+  --ed-fn: oklch(0.78 0.11 75);
+  --ed-lit: oklch(0.74 0.12 155);
+  --ed-comment: #778591;
+  --ed-punct: #7b8a95;
+  --ed-bugline: oklch(0.72 0.14 45 / 0.13);
+  --code-chip-bg: oklch(0.72 0.13 80 / 0.14);
+  --code-chip-border: oklch(0.72 0.13 80 / 0.4);
+  --code-chip-ink: oklch(0.8 0.1 80);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-hover: 0 6px 18px rgba(0, 0, 0, 0.45);
+  --scrim: rgba(1, 4, 9, 0.72);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --shadow-drawer: -18px 0 36px rgba(0, 0, 0, 0.4);
+}
+
+/* ---------- highlight accent ----------
+   Swaps --ac* and the accent-tinted code chips only; track hues, memory-status
+   and outcome colors keep their own meaning. data-accent is only present for
+   non-default accents, so amber needs no block. */
+html[data-accent] {
+  --ac: oklch(0.6 var(--ac-c) var(--ac-h));
+  --ac-ink: oklch(0.45 var(--ac-c) var(--ac-h));
+  --ac-wash: oklch(0.6 var(--ac-c) var(--ac-h) / 0.14);
+  --ac-wash-strong: oklch(0.6 var(--ac-c) var(--ac-h) / 0.24);
+  --ac-border: oklch(0.6 var(--ac-c) var(--ac-h) / 0.4);
+  --code-chip-bg: oklch(0.6 var(--ac-c) var(--ac-h) / 0.1);
+  --code-chip-border: oklch(0.6 var(--ac-c) var(--ac-h) / 0.3);
+  --code-chip-ink: oklch(0.45 var(--ac-c) var(--ac-h));
+}
+html[data-theme="dark"][data-accent] {
+  --ac: oklch(0.7 var(--ac-c) var(--ac-h));
+  --ac-ink: oklch(0.78 calc(var(--ac-c) - 0.03) var(--ac-h));
+  --ac-wash: oklch(0.7 var(--ac-c) var(--ac-h) / 0.16);
+  --ac-wash-strong: oklch(0.7 var(--ac-c) var(--ac-h) / 0.28);
+  --ac-border: oklch(0.7 var(--ac-c) var(--ac-h) / 0.5);
+  --code-chip-bg: oklch(0.7 var(--ac-c) var(--ac-h) / 0.14);
+  --code-chip-border: oklch(0.7 var(--ac-c) var(--ac-h) / 0.4);
+  --code-chip-ink: oklch(0.78 calc(var(--ac-c) - 0.03) var(--ac-h));
+}
+html[data-accent="teal"] {
+  --ac-h: 190;
+  --ac-c: 0.11;
+}
+html[data-accent="violet"] {
+  --ac-h: 300;
+  --ac-c: 0.13;
+}
+html[data-accent="rose"] {
+  --ac-h: 15;
+  --ac-c: 0.13;
+}
+
+/* ---------- code font ----------
+   @font-face only downloads on use, so importing all four @fontsource families
+   costs a few KB of CSS; the woff2 of unselected fonts never loads. */
+html[data-codefont="fira"] {
+  --mono: "Fira Code", ui-monospace, monospace;
+}
+html[data-codefont="plex"] {
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+html[data-codefont="source"] {
+  --mono: "Source Code Pro", ui-monospace, monospace;
+}

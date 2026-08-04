@@ -37,7 +37,7 @@ export function ChallengeView() {
           className="hghost"
           onClick={store.goHome}
           style={st(
-            "background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:3px 10px;font-size:12px",
+            "background:transparent;border:1px solid var(--line-strong);color:var(--muted);border-radius:6px;padding:3px 10px;font-size:12px",
           )}
         >
           ← esc
@@ -51,14 +51,14 @@ export function ChallengeView() {
         <span
           data-testid="challenge-mode"
           style={st(
-            `font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:var(--ac,#56d4c8);border:1px solid rgba(86,212,200,0.4);border-radius:4px;padding:1px 7px;white-space:nowrap`,
+            `font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:var(--ac-ink);border:1px solid var(--ac-border);border-radius:4px;padding:1px 7px;white-space:nowrap`,
           )}
         >
           {MODE_LABEL[s.mode]}
         </span>
         <span
           style={st(
-            `font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:#8b949e;border:1px solid #2c3440;border-radius:4px;padding:1px 7px;white-space:nowrap`,
+            `font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:1px 7px;white-space:nowrap`,
           )}
         >
           {it.kindLabel}
@@ -80,8 +80,8 @@ export function ChallengeView() {
           </h2>
           <RichText
             paras={it.paras}
-            paraStyle="margin:0 0 12px;font-size:13.5px;line-height:1.65;color:#b6c2cd;text-wrap:pretty"
-            codeStyle={`font-family:${MONO};font-size:11.5px;background:#161c24;border:1px solid #232a34;border-radius:4px;padding:1px 5px;color:#8fd8cf;white-space:nowrap`}
+            paraStyle="margin:0 0 12px;font-size:13.5px;line-height:1.65;color:var(--body);text-wrap:pretty"
+            codeStyle={`font-family:${MONO};font-size:11.5px;background:var(--code-chip-bg);border:1px solid var(--code-chip-border);border-radius:4px;padding:1px 5px;color:var(--code-chip-ink);white-space:nowrap`}
           />
           <HintLadder hints={it.hints} />
           {isEditorItem(it) && it.debrief && s.passed && (
@@ -90,19 +90,19 @@ export function ChallengeView() {
           {staleDraft !== null && (
             <details
               style={st(
-                "margin-top:14px;border:1px dashed #2c3440;border-radius:8px;padding:8px 12px",
+                "margin-top:14px;border:1px dashed var(--line);border-radius:8px;padding:8px 12px",
               )}
             >
               <summary
                 style={st(
-                  `cursor:pointer;font-family:${MONO};font-size:11px;color:#8b949e`,
+                  `cursor:pointer;font-family:${MONO};font-size:11px;color:var(--muted)`,
                 )}
               >
                 your old draft (this challenge has been rewritten since)
               </summary>
               <div
                 style={st(
-                  `margin-top:6px;font-family:${MONO};font-size:10.5px;color:#7a848e;line-height:1.6`,
+                  `margin-top:6px;font-family:${MONO};font-size:10.5px;color:var(--muted);line-height:1.6`,
                 )}
               >
                 Kept as text for you to copy from — it was written against the previous
@@ -110,7 +110,7 @@ export function ChallengeView() {
               </div>
               <pre
                 style={st(
-                  `margin:8px 0 2px;max-height:180px;overflow:auto;font-family:${MONO};font-size:11px;line-height:1.55;color:#9fb0c0;background:#0d1117;border:1px solid #1c222b;border-radius:6px;padding:8px 10px;white-space:pre-wrap`,
+                  `margin:8px 0 2px;max-height:180px;overflow:auto;font-family:${MONO};font-size:11px;line-height:1.55;color:var(--body);background:var(--ed-bg);border:1px solid var(--line-soft);border-radius:6px;padding:8px 10px;white-space:pre-wrap`,
                 )}
               >
                 {staleDraft}
@@ -120,20 +120,22 @@ export function ChallengeView() {
           <div className={ui.flex1} />
           {giveUpVisible && (
             <div
-              style={st("margin-top:18px;border-top:1px solid #1c222b;padding-top:12px")}
+              style={st(
+                "margin-top:18px;border-top:1px solid var(--line-soft);padding-top:12px",
+              )}
             >
               <button
                 className="hgiveup"
                 onClick={store.giveUp}
                 style={st(
-                  "background:rgba(248,81,73,0.06);border:1px solid rgba(248,81,73,0.4);color:#f85149;border-radius:6px;padding:6px 12px;font-size:12px;font-weight:500",
+                  "background:var(--fail-wash);border:1px solid var(--fail-border);color:var(--fail);border-radius:6px;padding:6px 12px;font-size:12px;font-weight:500",
                 )}
               >
                 Mark lapsed — reschedule
               </button>
               <div
                 style={st(
-                  `margin-top:6px;font-family:${MONO};font-size:10.5px;color:#7a848e;line-height:1.6`,
+                  `margin-top:6px;font-family:${MONO};font-size:10.5px;color:var(--muted);line-height:1.6`,
                 )}
               >
                 counts as a failed review: stability shortens in proportion to how
@@ -153,7 +155,7 @@ export function ChallengeView() {
             {!s.sandboxOk && (
               <div
                 style={st(
-                  `flex:none;font-family:${MONO};font-size:11.5px;color:#d29922;border:1px solid rgba(210,153,34,0.4);border-radius:6px;padding:8px 12px`,
+                  `flex:none;font-family:${MONO};font-size:11.5px;color:var(--overdue);border:1px solid var(--overdue-border);border-radius:6px;padding:8px 12px`,
                 )}
               >
                 code runner unavailable — this browser blocked Web Workers, so nothing can

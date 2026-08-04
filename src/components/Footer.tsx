@@ -6,8 +6,8 @@ import ui from "../styles/ui.module.css";
 const APP_VERSION = __APP_VERSION__;
 const REPO_URL = import.meta.env.VITE_REPO_URL as string | undefined;
 
-const mono5 = `background:#161c24;border:1px solid #5f6a79;color:#adb8c2;border-radius:5px;padding:2px 9px;font-size:11px;font-family:${MONO}`;
-const link = `background:none;border:none;padding:0;font-family:${MONO};font-size:10.5px;color:#7a848e;text-decoration:underline;cursor:pointer`;
+const mono5 = `background:var(--surface-2);border:1px solid var(--line-strong);color:var(--body);border-radius:5px;padding:2px 9px;font-size:11px;font-family:${MONO}`;
+const link = `background:none;border:none;padding:0;font-family:${MONO};font-size:10.5px;color:var(--muted);text-decoration:underline;cursor:pointer`;
 
 // Time travel and one-click wipe are prototype tooling, not launch UI. They're
 // still useful for recording the demo GIF, so they live behind ?demo=1.
@@ -31,7 +31,7 @@ function DemoTools() {
         className="hresetclock"
         onClick={store.resetClock}
         style={st(
-          `background:transparent;border:1px solid #5f6a79;color:#7a848e;border-radius:5px;padding:2px 9px;font-size:11px;font-family:${MONO}`,
+          `background:transparent;border:1px solid var(--line-strong);color:var(--muted);border-radius:5px;padding:2px 9px;font-size:11px;font-family:${MONO}`,
         )}
       >
         reset
@@ -40,12 +40,12 @@ function DemoTools() {
         className="hwipe"
         onClick={store.wipe}
         style={st(
-          `background:transparent;border:1px solid #5f6a79;color:#7a848e;border-radius:5px;padding:2px 9px;font-size:10.5px;font-family:${MONO}`,
+          `background:transparent;border:1px solid var(--line-strong);color:var(--muted);border-radius:5px;padding:2px 9px;font-size:10.5px;font-family:${MONO}`,
         )}
       >
         {s.wipeArmed ? "sure? click again" : "wipe demo data"}
       </button>
-      <span style={st("flex:none;width:1px;height:16px;background:#232a34")} />
+      <span style={st("flex:none;width:1px;height:16px;background:var(--line)")} />
     </>
   );
 }
@@ -56,7 +56,7 @@ export function Footer() {
   return (
     <footer
       style={st(
-        "flex:none;display:flex;align-items:center;gap:12px;height:40px;padding:0 20px;border-top:1px solid #1c222b;background:#0d1117;overflow-x:auto",
+        "flex:none;display:flex;align-items:center;gap:12px;height:40px;padding:0 20px;border-top:1px solid var(--line-soft);background:var(--surface);overflow-x:auto",
       )}
     >
       {s.demoTools && <DemoTools />}
@@ -73,7 +73,7 @@ export function Footer() {
         <span
           role="alert"
           style={st(
-            `display:inline-flex;align-items:center;gap:8px;font-family:${MONO};font-size:10.5px;color:#f85149;white-space:nowrap`,
+            `display:inline-flex;align-items:center;gap:8px;font-family:${MONO};font-size:10.5px;color:var(--fail);white-space:nowrap`,
           )}
         >
           saving failed — storage is full or blocked, so recent progress may not survive a
@@ -82,7 +82,7 @@ export function Footer() {
             className="hghost"
             onClick={store.dismissStorageError}
             style={st(
-              "background:transparent;border:1px solid rgba(248,81,73,0.4);color:#f85149;border-radius:5px;padding:1px 8px;font-size:10.5px",
+              "background:transparent;border:1px solid var(--fail-border);color:var(--fail);border-radius:5px;padding:1px 8px;font-size:10.5px",
             )}
           >
             dismiss

@@ -35,7 +35,7 @@ function Hero() {
       </h1>
       <p
         style={st(
-          "max-width:660px;margin:12px 0 0;font-size:15px;line-height:1.6;color:#9fb0c0;text-wrap:pretty",
+          "max-width:660px;margin:12px 0 0;font-size:15px;line-height:1.6;color:var(--body);text-wrap:pretty",
         )}
       >
         Retention practice for frontend developers who have learned this material before —
@@ -55,13 +55,15 @@ function Hero() {
           <li
             key={label}
             style={st(
-              "flex:1 1 180px;min-width:170px;border:1px solid #1c222b;border-radius:8px;padding:10px 12px",
+              "flex:1 1 180px;min-width:170px;border:1px solid var(--line-soft);border-radius:8px;padding:10px 12px",
             )}
           >
             <div className={ui.monoMuted105}>{i + 1}</div>
             <div style={st("font-size:13px;font-weight:600;margin-top:2px")}>{label}</div>
             <div
-              style={st("font-size:12px;line-height:1.5;color:#8b949e;margin-top:3px")}
+              style={st(
+                "font-size:12px;line-height:1.5;color:var(--muted);margin-top:3px",
+              )}
             >
               {detail}
             </div>
@@ -71,7 +73,7 @@ function Hero() {
 
       <div
         style={st(
-          `margin-top:16px;font-family:${MONO};font-size:11px;color:#7a848e;line-height:1.8`,
+          `margin-top:16px;font-family:${MONO};font-size:11px;color:var(--muted);line-height:1.8`,
         )}
       >
         <div>
@@ -87,7 +89,7 @@ function Hero() {
 
       <p
         style={st(
-          "max-width:660px;margin:14px 0 0;font-size:12.5px;line-height:1.6;color:#7a848e",
+          "max-width:660px;margin:14px 0 0;font-size:12.5px;line-height:1.6;color:var(--muted)",
         )}
       >
         Early experiment; the scheduler is SM-2-inspired and will evolve with real
@@ -129,7 +131,7 @@ export function HomeView() {
                   route={{ kind: "track", trackId: t.id }}
                   className="hcardtitle"
                   ariaLabel={`${t.label} track`}
-                  style={st("color:#e6edf3;text-decoration:none")}
+                  style={st("color:var(--ink);text-decoration:none")}
                 >
                   {t.label}
                 </NavLink>

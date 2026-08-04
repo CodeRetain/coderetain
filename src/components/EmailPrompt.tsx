@@ -40,7 +40,7 @@ export function EmailPrompt() {
   return (
     <div
       style={st(
-        "flex:none;border-top:1px solid #1c222b;background:#0f141b;padding:14px 20px;display:flex;flex-direction:column;gap:10px",
+        "flex:none;border-top:1px solid var(--line-soft);background:var(--surface);padding:14px 20px;display:flex;flex-direction:column;gap:10px",
       )}
     >
       <div style={st("display:flex;align-items:flex-start;gap:14px")}>
@@ -49,7 +49,9 @@ export function EmailPrompt() {
             Nice — that one's scheduled now.
           </div>
           <div
-            style={st("font-size:12.5px;line-height:1.6;color:#9fb0c0;max-width:60ch")}
+            style={st(
+              "font-size:12.5px;line-height:1.6;color:var(--body);max-width:60ch",
+            )}
           >
             Want new lessons as they land, plus early access to sync and review reminders?
             Leave an email. Nothing here is locked behind it, and I'll ask one question
@@ -62,7 +64,7 @@ export function EmailPrompt() {
             className="hbright"
             onClick={() => setOpen(true)}
             style={st(
-              "flex:none;background:var(--ac,#56d4c8);border:1px solid var(--ac,#56d4c8);color:#0b1016;border-radius:6px;padding:6px 14px;font-size:12.5px;font-weight:650",
+              "flex:none;background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:6px;padding:6px 14px;font-size:12.5px;font-weight:650",
             )}
           >
             Sure
@@ -72,7 +74,7 @@ export function EmailPrompt() {
           className="hghost"
           onClick={store.dismissEmailPrompt}
           style={st(
-            `flex:none;background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:6px 12px;font-size:12.5px;font-family:${MONO}`,
+            `flex:none;background:transparent;border:1px solid var(--line-strong);color:var(--muted);border-radius:6px;padding:6px 12px;font-size:12.5px;font-family:${MONO}`,
           )}
         >
           No thanks
@@ -84,7 +86,7 @@ export function EmailPrompt() {
           title="Get new lessons by email"
           loading="lazy"
           style={st(
-            "width:100%;height:280px;border:1px solid #2c3440;border-radius:8px;background:#0d1117",
+            "width:100%;height:280px;border:1px solid var(--line);border-radius:8px;background:var(--ed-bg)",
           )}
         />
       )}

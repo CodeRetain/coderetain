@@ -11,25 +11,25 @@ export function DebriefPanel({ title, d }: { title: string; d: Debrief }) {
     <div
       data-testid="debrief"
       style={st(
-        "margin-top:14px;border:1px solid rgba(86,212,200,0.35);border-radius:9px;background:rgba(86,212,200,0.05);padding:10px 14px",
+        "margin-top:14px;border:1px solid var(--ac-border);border-radius:9px;background:var(--ac-wash);padding:10px 14px",
       )}
     >
       <div
         style={st(
-          `font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:var(--ac,#56d4c8);margin-bottom:8px`,
+          `font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:var(--ac-ink);margin-bottom:8px`,
         )}
       >
         {title}
       </div>
       <RichText
         paras={d.paras}
-        paraStyle="margin:0 0 10px;font-size:13px;line-height:1.65;color:#b6c2cd;text-wrap:pretty"
-        codeStyle={`font-family:${MONO};font-size:11px;background:#161c24;border:1px solid #232a34;border-radius:4px;padding:1px 5px;color:#8fd8cf;white-space:nowrap`}
+        paraStyle="margin:0 0 10px;font-size:13px;line-height:1.65;color:var(--body);text-wrap:pretty"
+        codeStyle={`font-family:${MONO};font-size:11px;background:var(--code-chip-bg);border:1px solid var(--code-chip-border);border-radius:4px;padding:1px 5px;color:var(--code-chip-ink);white-space:nowrap`}
       />
       {d.code && (
         <pre
           style={st(
-            `margin:2px 0 4px;overflow:auto;font-family:${MONO};font-size:11.5px;line-height:1.6;color:#9fb0c0;background:#0d1117;border:1px solid #1c222b;border-radius:6px;padding:10px 12px`,
+            `margin:2px 0 4px;overflow:auto;font-family:${MONO};font-size:11.5px;line-height:1.6;color:var(--body);background:var(--ed-bg);border:1px solid var(--line-soft);border-radius:6px;padding:10px 12px`,
           )}
         >
           {d.code}

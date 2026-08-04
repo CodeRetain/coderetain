@@ -37,12 +37,12 @@ export function PredictPane({ item }: { item: PredictItem }) {
       </div>
       <div
         style={st(
-          "flex:none;border:1px solid #232a34;border-radius:9px;overflow:hidden;background:#0d1117",
+          "flex:none;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--ed-bg)",
         )}
       >
         <div
           style={st(
-            "display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid #1c222b;background:#11161d",
+            "display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--line-soft);background:var(--surface-2)",
           )}
         >
           <span className={ui.monoMuted11}>
@@ -65,7 +65,7 @@ export function PredictPane({ item }: { item: PredictItem }) {
           placeholder="first line printed goes on the first line"
           onChange={(e) => setDraft(item, e.target.value)}
           style={st(
-            `display:block;width:100%;height:104px;resize:none;border:none;outline:none;background:#0d1117;color:#e6edf3;font-family:${MONO};font-size:var(--efs,13px);line-height:1.7;padding:10px 14px`,
+            `display:block;width:100%;height:104px;resize:none;border:none;outline:none;background:var(--ed-bg);color:var(--ed-ink);font-family:${MONO};font-size:var(--efs,13px);line-height:1.7;padding:10px 14px`,
           )}
         />
       </div>

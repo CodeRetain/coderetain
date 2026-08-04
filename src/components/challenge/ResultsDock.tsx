@@ -15,11 +15,11 @@ export function ResultsDock({ item }: { item: Item }) {
   let headColor: string;
   if (s.timedOut) {
     head = "terminated at 2s — infinite loop suspected";
-    headColor = "#f85149";
+    headColor = "var(--fail)";
   } else if (res) {
     const passN = res.filter((r) => r.pass).length;
     const all = passN === res.length;
-    headColor = all ? "#3fb950" : "#f85149";
+    headColor = all ? "var(--pass)" : "var(--fail)";
     head = isPredict
       ? all
         ? `output matches · ${passN}/${res.length} lines`
@@ -35,7 +35,7 @@ export function ResultsDock({ item }: { item: Item }) {
       : isCompare
         ? "answer check"
         : "tests — not run yet";
-    headColor = "#7a848e";
+    headColor = "var(--muted)";
   }
 
   const showRate = s.passed && s.mode === "review" && !s.sessionDone && !s.outcome;
@@ -58,12 +58,12 @@ export function ResultsDock({ item }: { item: Item }) {
   return (
     <div
       style={st(
-        "flex:none;height:252px;display:flex;flex-direction:column;border-top:1px solid #1c222b;background:#0b0f14",
+        "flex:none;height:252px;display:flex;flex-direction:column;border-top:1px solid var(--line-soft);background:var(--surface-2)",
       )}
     >
       <div
         style={st(
-          "flex:none;display:flex;align-items:center;gap:12px;padding:8px 16px;border-bottom:1px solid #161c24",
+          "flex:none;display:flex;align-items:center;gap:12px;padding:8px 16px;border-bottom:1px solid var(--line-soft)",
         )}
       >
         <span
@@ -91,7 +91,7 @@ export function ResultsDock({ item }: { item: Item }) {
         {noRun && (
           <div
             style={st(
-              `padding:14px 16px;font-family:${MONO};font-size:11.5px;color:#7a848e;line-height:1.7`,
+              `padding:14px 16px;font-family:${MONO};font-size:11.5px;color:var(--muted);line-height:1.7`,
             )}
           >
             {noRunText}
@@ -101,7 +101,7 @@ export function ResultsDock({ item }: { item: Item }) {
           <div
             role="alert"
             style={st(
-              `padding:14px 16px;font-family:${MONO};font-size:12px;color:#f85149`,
+              `padding:14px 16px;font-family:${MONO};font-size:12px;color:var(--fail)`,
             )}
           >
             {s.fatal}
@@ -111,7 +111,7 @@ export function ResultsDock({ item }: { item: Item }) {
           <div
             role="alert"
             style={st(
-              `padding:10px 16px;font-family:${MONO};font-size:11.5px;color:#f85149;border-bottom:1px solid #161c24`,
+              `padding:10px 16px;font-family:${MONO};font-size:11.5px;color:var(--fail);border-bottom:1px solid var(--line-soft)`,
             )}
           >
             the worker was terminated at 2s and the app is fine — check for a loop that
@@ -122,20 +122,27 @@ export function ResultsDock({ item }: { item: Item }) {
           const name = r.name + (!r.pass && r.label ? ` · ${r.label}` : "");
           const hasDiff = !r.pass && r.expected !== undefined;
           return (
-            <div key={i} style={st("padding:7px 16px;border-bottom:1px solid #10151c")}>
+            <div
+              key={i}
+              style={st("padding:7px 16px;border-bottom:1px solid var(--line-soft)")}
+            >
               <div style={st("display:flex;align-items:baseline;gap:10px")}>
                 <span
                   style={st(
-                    `flex:none;font-family:${MONO};font-size:12px;font-weight:700;color:${r.pass ? "#3fb950" : "#f85149"}`,
+                    `flex:none;font-family:${MONO};font-size:12px;font-weight:700;color:${r.pass ? "var(--pass)" : "var(--fail)"}`,
                   )}
                 >
                   {r.pass ? "✓" : "✕"}
                 </span>
-                <span style={st(`font-family:${MONO};font-size:12px;color:#cdd7e0`)}>
+                <span
+                  style={st(`font-family:${MONO};font-size:12px;color:var(--ed-ink)`)}
+                >
                   {name}
                 </span>
                 {r.pass && r.predict && (
-                  <span style={st(`font-family:${MONO};font-size:11.5px;color:#7a848e`)}>
+                  <span
+                    style={st(`font-family:${MONO};font-size:11.5px;color:var(--muted)`)}
+                  >
                     {r.expected}
                   </span>
                 )}
@@ -150,7 +157,7 @@ export function ResultsDock({ item }: { item: Item }) {
                     <span className={ui.resultKey}>
                       {r.predict ? "actual output" : "expected"}
                     </span>{" "}
-                    <span style={st("color:#3fb950;white-space:pre-wrap")}>
+                    <span style={st("color:var(--pass);white-space:pre-wrap")}>
                       {r.expected}
                     </span>
                   </div>
@@ -158,7 +165,7 @@ export function ResultsDock({ item }: { item: Item }) {
                     <span className={ui.resultKey}>
                       {r.predict ? "you predicted" : "received"}
                     </span>{" "}
-                    <span style={st("color:#f85149;white-space:pre-wrap")}>
+                    <span style={st("color:var(--fail);white-space:pre-wrap")}>
                       {r.actual}
                     </span>
                   </div>
@@ -167,7 +174,7 @@ export function ResultsDock({ item }: { item: Item }) {
               {!r.pass && r.error && (
                 <div
                   style={st(
-                    `margin:5px 0 2px 22px;font-family:${MONO};font-size:11.5px;color:#f85149;white-space:pre-wrap`,
+                    `margin:5px 0 2px 22px;font-family:${MONO};font-size:11.5px;color:var(--fail);white-space:pre-wrap`,
                   )}
                 >
                   {r.error}
@@ -176,7 +183,7 @@ export function ResultsDock({ item }: { item: Item }) {
               {r.logs && r.logs.length > 0 && (
                 <div
                   style={st(
-                    `margin:4px 0 2px 22px;font-family:${MONO};font-size:11px;color:#7a848e;white-space:pre-wrap`,
+                    `margin:4px 0 2px 22px;font-family:${MONO};font-size:11px;color:var(--muted);white-space:pre-wrap`,
                   )}
                 >
                   console: {r.logs.join(" · ")}

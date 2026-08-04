@@ -9,7 +9,7 @@ import ui from "../styles/ui.module.css";
 
 const H = "margin:26px 0 8px;font-size:14px;font-weight:650";
 const P =
-  "margin:0 0 10px;font-size:13.5px;line-height:1.7;color:#b6c2cd;max-width:64ch;text-wrap:pretty";
+  "margin:0 0 10px;font-size:13.5px;line-height:1.7;color:var(--body);max-width:64ch;text-wrap:pretty";
 
 export function PrivacyView() {
   const [optedOut, setOptedOut] = useState(hasOptedOut);
@@ -20,7 +20,7 @@ export function PrivacyView() {
         className="hghost"
         onClick={store.goHome}
         style={st(
-          `background:transparent;border:1px solid #5f6a79;color:#8b949e;border-radius:6px;padding:3px 10px;font-size:12px;font-family:${MONO}`,
+          `background:transparent;border:1px solid var(--line-strong);color:var(--muted);border-radius:6px;padding:3px 10px;font-size:12px;font-family:${MONO}`,
         )}
       >
         ← back
@@ -47,12 +47,12 @@ export function PrivacyView() {
         Everything you write. Challenge code runs in a Web Worker in your own browser and
         is graded there. Your drafts, review schedule, streak, and ratings are stored in
         localStorage under the key{" "}
-        <code style={st(`font-family:${MONO};font-size:12px;color:#8fd8cf`)}>
+        <code style={st(`font-family:${MONO};font-size:12px;color:var(--code-chip-ink)`)}>
           coderetain-v1
         </code>
         , and your review history (when you reviewed what, how many tries, which hint tier
         you reached) under{" "}
-        <code style={st(`font-family:${MONO};font-size:12px;color:#8fd8cf`)}>
+        <code style={st(`font-family:${MONO};font-size:12px;color:var(--code-chip-ink)`)}>
           coderetain-log-v1
         </code>
         . Neither is uploaded. Nothing you type in the editor leaves the page.
@@ -69,7 +69,7 @@ export function PrivacyView() {
       </p>
       <ul
         style={st(
-          `margin:0 0 10px;padding-left:20px;font-family:${MONO};font-size:12px;color:#9fb0c0;line-height:1.9`,
+          `margin:0 0 10px;padding-left:20px;font-family:${MONO};font-size:12px;color:var(--body);line-height:1.9`,
         )}
       >
         {EVENTS.map((e) => (
@@ -78,7 +78,7 @@ export function PrivacyView() {
       </ul>
       <p style={st(P)}>
         If the app itself crashes, a{" "}
-        <code style={st(`font-family:${MONO};font-size:12px;color:#8fd8cf`)}>
+        <code style={st(`font-family:${MONO};font-size:12px;color:var(--code-chip-ink)`)}>
           client_error
         </code>{" "}
         event records that it happened, with a coarse repeat count so a crash that loops
@@ -118,7 +118,7 @@ export function PrivacyView() {
       </p>
       <label
         style={st(
-          "display:inline-flex;align-items:center;gap:9px;font-size:13.5px;color:#b6c2cd;cursor:pointer;border:1px solid #5f6a79;border-radius:8px;padding:10px 14px",
+          "display:inline-flex;align-items:center;gap:9px;font-size:13.5px;color:var(--body);cursor:pointer;border:1px solid var(--line-strong);border-radius:8px;padding:10px 14px",
         )}
       >
         <input
