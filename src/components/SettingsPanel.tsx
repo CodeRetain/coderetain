@@ -58,7 +58,10 @@ export function SettingsPanel() {
       role="dialog"
       aria-labelledby="settings-title"
       style={st(
-        "position:absolute;right:16px;bottom:52px;z-index:40;width:min(420px,calc(100vw - 32px));background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;box-shadow:var(--shadow-modal)",
+        // The panel is anchored to the footer and grows upward, so on a short
+        // viewport its top — and the controls up there — used to end up above
+        // the fold with no way to reach them. It scrolls itself instead.
+        "position:absolute;right:16px;bottom:52px;z-index:40;width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 76px);overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:16px;box-shadow:var(--shadow-modal)",
       )}
     >
       <div style={st("display:flex;align-items:baseline;gap:10px;margin-bottom:12px")}>
