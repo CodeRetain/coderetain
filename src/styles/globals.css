@@ -195,7 +195,7 @@ button {
 }
 .hbtn:hover {
   background: var(--surface-2, #f8fafb) !important;
-  border-color: #c3cdd6 !important;
+  border-color: var(--ink, #131f29) !important;
 }
 .hicon:hover {
   background: var(--line-soft, #eef1f5) !important;

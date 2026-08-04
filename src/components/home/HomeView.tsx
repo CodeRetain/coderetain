@@ -1,7 +1,7 @@
 import { store, useStore } from "../../state/store";
 import { TRACKS } from "../../content/concepts";
 import { CONTENT_COUNTS } from "../../content/counts.generated";
-import { st, MONO } from "../../lib/style";
+import { st, MONO, trackVars } from "../../lib/style";
 import { NavLink } from "../NavLink";
 import { ConceptCard } from "./ConceptCard";
 import { TodaySession } from "./TodaySession";
@@ -118,10 +118,11 @@ export function HomeView() {
         const list = concepts.filter((c) => c.track === t.id);
         if (list.length === 0) return null;
         return (
-          <div key={t.id} style={st("margin-bottom:34px")}>
+          <div key={t.id} style={{ ...st("margin-bottom:34px"), ...trackVars(t.id) }}>
             <div
               style={st("display:flex;align-items:baseline;gap:12px;margin-bottom:14px")}
             >
+              <span className={ui.trackRule} aria-hidden="true" />
               <h2
                 style={st(
                   "margin:0;font-size:17px;font-weight:700;letter-spacing:-0.2px",

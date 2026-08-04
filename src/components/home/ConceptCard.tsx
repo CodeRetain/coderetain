@@ -3,7 +3,7 @@ import { store, useStore } from "../../state/store";
 import { DAY, fdate } from "../../engine/scheduler";
 import type { Concept } from "../../types";
 import { useWarmEditor } from "../../hooks/useCodeMirror";
-import { st, MONO } from "../../lib/style";
+import { st, MONO, trackVars } from "../../lib/style";
 import ui from "../../styles/ui.module.css";
 
 const STATUS_COLOR = {
@@ -46,12 +46,16 @@ export function ConceptCard({ concept, isDue }: { concept: Concept; isDue: boole
 
   return (
     <div
-      style={st(
-        "display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px 18px 16px;min-height:172px",
-      )}
+      className="hcard"
+      style={{
+        ...st(
+          "display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:18px 18px 16px;min-height:172px;box-shadow:var(--shadow-card);transition:box-shadow 120ms ease",
+        ),
+        ...trackVars(concept.track),
+      }}
     >
       <div className={ui.rowGap10}>
-        <span className={ui.monoMuted11}>{concept.num}</span>
+        <span className={ui.trackBadge}>{concept.num}</span>
         <span className={ui.flex1} />
         <span className={ui.statusDot} style={{ ["--dot"]: color } as CSSProperties} />
         <span className={ui.statusLabel} style={{ ["--fg"]: color } as CSSProperties}>

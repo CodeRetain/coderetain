@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import type { TrackId } from "../types";
 
 // The prototype used string inline styles everywhere. The repeated token
 // blocks now live in src/styles/ui.module.css; `st` remains for the one-off
@@ -24,3 +25,14 @@ export function st(s: string): CSSProperties {
 
 // Mirror of the --mono CSS token (src/styles/tokens.css). Used by style blocks still inline.
 export const MONO = "'JetBrains Mono',ui-monospace,monospace";
+
+// Each track gets a hue. Set the pair once on a section or a card and
+// everything inside — badges, rules, progress fills — reads --track without
+// knowing which track it is in. The values themselves live in tokens.css so a
+// theme can re-point them.
+export function trackVars(track: TrackId): CSSProperties {
+  return {
+    ["--track"]: `var(--track-${track})`,
+    ["--track-ink"]: `var(--track-${track}-ink)`,
+  } as CSSProperties;
+}

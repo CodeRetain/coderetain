@@ -3,6 +3,7 @@ import { store, useStore } from "../state/store";
 import { hasOptedOut, setOptOut } from "../lib/analytics";
 import { shortcutsEnabled, setShortcutsEnabled } from "../lib/prefs";
 import { st, MONO } from "../lib/style";
+import { AppearanceSection } from "./AppearanceSection";
 import ui from "../styles/ui.module.css";
 
 // Data safety lives here: download a backup, restore one, or reset. Every
@@ -128,6 +129,8 @@ export function SettingsPanel() {
           {s.importNotice}
         </div>
       )}
+
+      <AppearanceSection />
 
       <div style={st("border-top:1px solid var(--line-soft);padding-top:12px")}>
         <label className={ui.checkRow}>
