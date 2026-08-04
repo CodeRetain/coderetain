@@ -99,8 +99,6 @@ const mini = (o: { fx?: boolean; ref?: boolean; memo?: boolean; un?: boolean }):
 
 const MINI_SE = mini({ fx: true });
 const MINI_SEU = mini({ fx: true, un: true });
-const MINI_SR = mini({ ref: true });
-const MINI_SER = mini({ fx: true, ref: true });
 const MINI_SERU = mini({ fx: true, ref: true, un: true });
 const MINI_SM = mini({ memo: true });
 const MINI_SME = mini({ fx: true, memo: true });
@@ -191,11 +189,12 @@ const mountWatcher = (log) => {
   };
 };`;
 
-// Batching is a claim about how many renders an event costs, so its double is
-// a counter the component bumps from its own body — the only place that sees
-// every render — paired with a helper that fires several buttons inside one
-// act(), which is what "one event" means once the queue is React's own.
-const BATCH_HARNESS = `// Render counter and a click helper. Do not edit.
+// Two concepts make claims about how many renders something costs — batching,
+// and the state/ref split — so they share one double: a counter the component
+// bumps from its own body, the only place that sees every render, paired with
+// a helper that fires several buttons inside one act(), which is what "one
+// event" means once the queue is React's own.
+const RENDER_METER = `// Render counter and a click helper. Do not edit.
 function makeStats() {
   let renders = 0;
   return { mark: () => { renders += 1; }, renders: () => renders };
@@ -206,6 +205,23 @@ const clicks = (r, ...names) =>
   r.act(() => {
     for (const name of names) r.root.findByProps({ name: name }).props.onClick();
   });`;
+
+const TRACKER_MOUNT =
+  RENDER_METER +
+  `
+
+// Mounter. Do not edit.
+const mountTracker = (stats) => {
+  let props = { stats, n: 0 };
+  const r = render(Tracker, props);
+  return {
+    r,
+    send(patch) {
+      props = { ...props, ...patch };
+      return r.update(Tracker, props);
+    },
+  };
+};`;
 
 export const REACT_CONCEPTS: Concept[] = [
   // ── 07 · Stale closures in effects ────────────────────────────
@@ -937,7 +953,7 @@ console.log('one render later, count =', r.text());`,
         "Rewrite the updates as updaters so each builds on the last. The tests mix `addThree` and `addOne` inside one event — every update that derives from previous state must compose — and one event must still cost exactly one render.",
         "This runs on real React, so the batching is React's own. `clicks(r, 'three', 'one')` fires both buttons inside a single `act()` — one event — and `stats.mark()` is how the tests count the renders it cost.",
       ]),
-      stub: BATCH_HARNESS + `
+      stub: RENDER_METER + `
 
 function makeStepper(stats) {
   return function Stepper() {
@@ -958,7 +974,7 @@ function makeStepper(stats) {
     );
   };
 }`,
-      solution: BATCH_HARNESS + `
+      solution: RENDER_METER + `
 
 function makeStepper(stats) {
   return function Stepper() {
@@ -1065,7 +1081,7 @@ replace then transform: n = 11`),
           "Implement the component returned by `makeTally(stats)`: state `count` starting at 0, rendered as `count: N`, with an `add(n)` each button hands its own amount to. Keep the `stats.mark()` call at the top of the body — the tests meter renders per event.",
           "The contract with teeth: several buttons clicked inside one event must all land — `clicks(r, '2', '3')` ends at 5 — and one event pays exactly one render. Queue transforms, not replacements.",
         ]),
-        stub: BATCH_HARNESS + `
+        stub: RENDER_METER + `
 
 function makeTally(stats) {
   return function Tally() {
@@ -1085,7 +1101,7 @@ function makeTally(stats) {
     );
   };
 }`,
-        solution: BATCH_HARNESS + `
+        solution: RENDER_METER + `
 
 function makeTally(stats) {
   return function Tally() {
@@ -1242,7 +1258,7 @@ setCount((c) => c + 1); // computed during the fold, from the running value`),
         'Explain why a plain local resets on every render',
       ],
       difficulty: 'foundational',
-      runtime: 'worker-js',
+      runtime: 'react',
       tags: ['react', 'useRef', 'useState'],
     },
     lessonTitle: 'Three kinds of box',
@@ -1264,54 +1280,77 @@ setCount(count + 1);         // queued -- and causes the next render` },
       ] },
       "So choose by reader. Rendered by the component: state, no exceptions. Read only by effects, callbacks, or bookkeeping — previous values, timer ids, has-this-run flags: a ref. Recomputed fresh from other values each render: a plain local; it never needed to survive.",
     ]),
-    example: `// The three boxes, outside React: a local, a ref, and state.
-const ref = { current: 0 };
-let state = 0;
-function renderComponent() {
-  let local = 0;
-  local += 1; ref.current += 1;
-  console.log('local =', local, '| ref.current =', ref.current, '| state =', state);
+    example: `// The three boxes, in one real component.
+let poke, bump;
+
+function Boxes() {
+  const ref = React.useRef(0); // survives renders, silent when written
+  const [state, setState] = React.useState(0);
+  let local = 0; // rebuilt from scratch every render
+  ref.current += 1;
+  local += 1;
+  poke = () => { ref.current += 10; };
+  bump = () => setState((s) => s + 1);
+  console.log('render: local =', local, '| ref.current =', ref.current, '| state =', state);
+  return <p>state = {state}</p>;
 }
-renderComponent();
-renderComponent(); // the ref remembered; the local started over
-ref.current = 99; // silent: no render happens
-console.log('mutated the ref; nothing re-rendered');
-state = 7; // in React only setState may do this -- and it re-renders:
-renderComponent();`,
+
+const r = render(<Boxes />);
+await r.update(<Boxes />); // a plain re-render: the ref remembers, the local starts over
+poke();
+console.log('poked the ref; nothing re-rendered');
+await r.act(() => bump()); // the only write that schedules a render`,
     intro: {
-      key: 'r-ref.intro', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the silent click counter', fileLabel: 'clicks.js',
+      key: 'r-ref.intro', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the silent click counter', fileLabel: 'clicks.jsx',
+      version: 2,
       paras: P([
         "`Clicks` counts clicks and renders the count. The number genuinely moves — log `count.current` and watch — but the label is stuck at `clicks: 0` through every test.",
-        "The arithmetic is fine. Ask which box the count lives in, and what that box refuses to do. Fix the storage; keep the `{ label, click }` shape.",
+        "The arithmetic is fine. Ask which box the count lives in, and what that box refuses to do. Fix the storage; leave the markup alone.",
+        "This runs on real React. `clicks(r, 'count')` fires the button inside an `act()`, and `r.text()` is what the component rendered.",
       ]),
-      stub: MINI_SR + `
+      stub: RENDER_METER + `
 
 function Clicks() {
-  const count = useRef(0);
+  const count = React.useRef(0);
   const click = () => { count.current += 1; };
-  return { label: 'clicks: ' + count.current, click: click };
+  return (
+    <p>
+      clicks: {count.current}
+      <button name="count" onClick={click} />
+    </p>
+  );
 }`,
-      solution: MINI_SR + `
+      solution: RENDER_METER + `
 
 function Clicks() {
-  const [count, setCount] = useState(0);
+  const [count, setCount] = React.useState(0);
   const click = () => setCount((c) => c + 1);
-  return { label: 'clicks: ' + count, click: click };
+  return (
+    <p>
+      clicks: {count}
+      <button name="count" onClick={click} />
+    </p>
+  );
 }`,
       tests: [
-        T('starts at zero', "const r = render(Clicks); assertEqual(r.output().label, 'clicks: 0');"),
-        T('one click shows one', "const r = render(Clicks); r.act(() => r.output().click()); assertEqual(r.output().label, 'clicks: 1');"),
-        T('clicks accumulate', "const r = render(Clicks); r.act(() => r.output().click()); r.act(() => r.output().click()); r.act(() => r.output().click()); assertEqual(r.output().label, 'clicks: 3');"),
-        T('two instances count separately', "const a = render(Clicks); const b = render(Clicks); a.act(() => a.output().click()); assertEqual(a.output().label, 'clicks: 1', 'clicked instance'); assertEqual(b.output().label, 'clicks: 0', 'untouched instance');"),
+        T('starts at zero', "const r = render(<Clicks />); assertEqual(r.text(), 'clicks: 0');"),
+        T('one click shows one', "const r = render(<Clicks />); await clicks(r, 'count'); assertEqual(r.text(), 'clicks: 1');"),
+        T('clicks accumulate', "const r = render(<Clicks />); await clicks(r, 'count'); await clicks(r, 'count'); await clicks(r, 'count'); assertEqual(r.text(), 'clicks: 3');"),
+        T('two instances count separately', "const a = render(<Clicks />); const b = render(<Clicks />); await clicks(a, 'count'); assertEqual(a.text(), 'clicks: 1', 'clicked instance'); assertEqual(b.text(), 'clicks: 0', 'untouched instance');"),
       ],
       hints: [
         H('Nudge', ["Add `console.log(count.current)` inside `click`. It prints 1, 2, 3 — so what never happens after those writes?"]),
-        H('Approach', ["A ref is the silent box: writing `current` schedules nothing, so the body never re-runs and the label is never rebuilt. Rendered values live in state — swap the ref for `useState` and go through the setter."]),
-        H('Solution', ["State makes the write loud: the setter queues a render, the body re-runs, the label rebuilds from the new value."],
+        H('Approach', ["A ref is the silent box: writing `current` schedules nothing, so the body never re-runs and the markup is never rebuilt. Rendered values live in state — swap the ref for `useState` and go through the setter."]),
+        H('Solution', ["State makes the write loud: the setter queues a render, the body re-runs, and the number in the output is rebuilt from the new value."],
           `function Clicks() {
-  const [count, setCount] = useState(0);
+  const [count, setCount] = React.useState(0);
   const click = () => setCount((c) => c + 1);
-  return { label: 'clicks: ' + count, click: click };
+  return (
+    <p>
+      clicks: {count}
+      <button name="count" onClick={click} />
+    </p>
+  );
 }`),
       ],
     },
@@ -1321,31 +1360,37 @@ function Clicks() {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
-          "`useRef` hands back the same `{ current }` box every render; `rerender()` re-runs the body with nothing changed. Watch which numbers survive, and which writes cause a render at all.",
+          "This is real React. `useRef` hands back the same `{ current }` box every render, and `r.update(<Widget />)` is a parent-driven re-render with nothing changed — the same component instance, so its hooks survive. Watch which numbers survive, and which writes cause a render at all.",
         ]),
-        code: MINI_SR + `
-
-function Widget() {
-  const renders = useRef(0);
+        version: 2,
+        code: `function Widget() {
+  const renders = React.useRef(0);
   renders.current += 1;
   let local = 0;
   local += 1;
-  const [v, setV] = useState('a');
+  const [v, setV] = React.useState('a');
   console.log('render ' + renders.current + ': local =', local, 'v =', v);
-  return { setV: setV, bumpRef: () => { renders.current += 100; } };
+  return (
+    <p>
+      v = {v}
+      <button name="bumpRef" onClick={() => { renders.current += 100; }} />
+      <button name="setV" onClick={() => setV('b')} />
+    </p>
+  );
 }
 
-const r = render(Widget);
-r.act(() => r.output().bumpRef());
+const r = render(<Widget />);
+const click = (name) => r.act(() => r.root.findByProps({ name: name }).props.onClick());
+await click('bumpRef');
 console.log('after bumpRef: nothing re-rendered');
-r.act(() => r.output().setV('b'));
-r.rerender();`,
+await click('setV');
+await r.update(<Widget />);`,
         expected: ['render 1: local = 1 v = a', 'after bumpRef: nothing re-rendered', 'render 102: local = 1 v = b', 'render 103: local = 1 v = b'],
         tests: [],
         hints: [
           H('Nudge', ["Three boxes: `renders` (a ref), `local`, and `v` (state). Which write in the script is the only one that does not cause a render?"]),
-          H('Approach', ["`bumpRef` writes the ref: silent, no render line — but the `+100` is not lost. `setV` renders: the ref shows 1 + 100 + 1 = 102 and the local rebuilds to 1. `rerender()` runs the body once more: 103."]),
-          H('Solution', ["The ref accumulates across renders (1, 102, 103), and mutating it never triggers a render on its own; the local is 1 every single time; only `setV` and `rerender()` run the body."],
+          H('Approach', ["`bumpRef` writes the ref: silent, no render line — but the `+100` is not lost. `setV` renders: the ref shows 1 + 100 + 1 = 102 and the local rebuilds to 1. `update` renders the same instance once more: 103."]),
+          H('Solution', ["The ref accumulates across renders (1, 102, 103), and mutating it never triggers a render on its own; the local is 1 every single time; only `setV` and the `update` run the body."],
             `render 1: local = 1 v = a
 after bumpRef: nothing re-rendered
 render 102: local = 1 v = b
@@ -1353,57 +1398,50 @@ render 103: local = 1 v = b`),
         ],
       },
       {
-        key: 'r-ref.v2', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the amnesiac tracker', fileLabel: 'tracker.js',
+        key: 'r-ref.v2', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the amnesiac tracker', fileLabel: 'tracker.jsx',
+        version: 2,
         paras: P([
-          "`Tracker` should show the value and the one before it: set `1` from `0` and the label reads `n=1 prev=0`. It always reads `prev=null` — the previous value is kept in a plain local, and locals are rebuilt from scratch on every render.",
-          "The effect already runs at the right moments: after the commit, only when `n` changed. Give it a box that survives renders without causing one. State is the wrong box here — recording in state pays an extra render that overwrites the very value being shown, and the render meter will catch it.",
+          "`Tracker` should show the value and the one before it: hand it `n = 1` after `0` and it should read `n=1 prev=0`. It always reads `prev=null` — the previous value is kept in a plain local, and locals are rebuilt from scratch on every render.",
+          "The effect already runs at the right moments: after the commit, only when `n` changed. Give it a box that survives renders without causing one. State is the wrong box here — recording in state schedules another render that publishes the value it just recorded, so the label reports the current `n` twice and the render meter counts double.",
+          "This runs on real React. `mountTracker(stats)` renders it and hands back `send`, so `await t.send({ n: 1 })` re-renders it with that prop patched.",
         ]),
-        stub: MINI_SER + `
+        stub: TRACKER_MOUNT + `
 
-function makeTracker(stats) {
-  return function Tracker() {
-    stats.renders += 1;
-    const [n, setN] = useState(0);
-    let prev = null; // rebuilt as null on every render
-    useEffect(() => {
-      prev = n; // records into a box that dies with this render
-    }, [n]);
-    return { label: 'n=' + n + ' prev=' + prev, set: setN };
-  };
+function Tracker({ stats, n }) {
+  stats.mark();
+  let prev = null; // rebuilt as null on every render
+  React.useEffect(() => {
+    prev = n; // records into a box that dies with this render
+  }, [n]);
+  return <p>{'n=' + n + ' prev=' + prev}</p>;
 }`,
-        solution: MINI_SER + `
+        solution: TRACKER_MOUNT + `
 
-function makeTracker(stats) {
-  return function Tracker() {
-    stats.renders += 1;
-    const [n, setN] = useState(0);
-    const prev = useRef(null); // survives renders, never causes one
-    useEffect(() => {
-      prev.current = n; // records after the render committed
-    }, [n]);
-    return { label: 'n=' + n + ' prev=' + prev.current, set: setN };
-  };
+function Tracker({ stats, n }) {
+  stats.mark();
+  const prev = React.useRef(null); // survives renders, never causes one
+  React.useEffect(() => {
+    prev.current = n; // records after the render committed
+  }, [n]);
+  return <p>{'n=' + n + ' prev=' + prev.current}</p>;
 }`,
         tests: [
-          T('first render has no previous', "const s = { renders: 0 }; const r = render(makeTracker(s)); assertEqual(r.output().label, 'n=0 prev=null');"),
-          T('one change shows the old value', "const s = { renders: 0 }; const r = render(makeTracker(s)); r.act(() => r.output().set(1)); assertEqual(r.output().label, 'n=1 prev=0');"),
-          T('tracks across changes', "const s = { renders: 0 }; const r = render(makeTracker(s)); r.act(() => r.output().set(1)); r.act(() => r.output().set(5)); assertEqual(r.output().label, 'n=5 prev=1');"),
-          T('recording costs no extra renders', "const s = { renders: 0 }; const r = render(makeTracker(s)); r.act(() => r.output().set(1)); assertEqual(s.renders, 2, 'mount plus one change');"),
+          T('first render has no previous', "const s = makeStats(); const t = mountTracker(s); assertEqual(t.r.text(), 'n=0 prev=null');"),
+          T('one change shows the old value', "const s = makeStats(); const t = mountTracker(s); await t.send({ n: 1 }); assertEqual(t.r.text(), 'n=1 prev=0');"),
+          T('tracks across changes', "const s = makeStats(); const t = mountTracker(s); await t.send({ n: 1 }); await t.send({ n: 5 }); assertEqual(t.r.text(), 'n=5 prev=1');"),
+          T('recording costs no extra renders', "const s = makeStats(); const t = mountTracker(s); await t.send({ n: 1 }); assertEqual(s.renders(), 2, 'mount plus one change');"),
         ],
         hints: [
           H('Nudge', ["How many times does `let prev = null` execute? Once per what?"]),
-          H('Approach', ["`useRef(null)` is the box that survives without re-rendering: write `prev.current` in the effect, read `prev.current` in the label. The label shows the old value because the render reads the ref before the effect overwrites it."]),
-          H('Solution', ["Storing `prev` in state 'works' too — and the meter reads 3 renders, because the effect's set pays for an extra pass that immediately overwrites the displayed value with the current one."],
-            `function makeTracker(stats) {
-  return function Tracker() {
-    stats.renders += 1;
-    const [n, setN] = useState(0);
-    const prev = useRef(null); // survives renders, never causes one
-    useEffect(() => {
-      prev.current = n; // records after the render committed
-    }, [n]);
-    return { label: 'n=' + n + ' prev=' + prev.current, set: setN };
-  };
+          H('Approach', ["`useRef(null)` is the box that survives without re-rendering: write `prev.current` in the effect, read `prev.current` in the output. The rendered value is the old one because the render reads the ref before the effect overwrites it."]),
+          H('Solution', ["Storing `prev` in state does not merely cost renders, it destroys the item: `setPrev(n)` schedules a pass that renders `prev` equal to `n`, so the output reads `n=1 prev=1` and the meter reads 4 instead of 2. The ref works precisely because writing it is invisible."],
+            `function Tracker({ stats, n }) {
+  stats.mark();
+  const prev = React.useRef(null); // survives renders, never causes one
+  React.useEffect(() => {
+    prev.current = n; // records after the render committed
+  }, [n]);
+  return <p>{'n=' + n + ' prev=' + prev.current}</p>;
 }`),
         ],
       },
@@ -1412,116 +1450,119 @@ function makeTracker(stats) {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
-          "`Panel` logs its own render every time its body runs. `poke` mutates the ref directly; `bump` goes through `setState`. Watch which one adds a new render line.",
+          "This is real React. `Panel` logs its own render every time its body runs, and publishes its ref and its two handlers so the script can reach them. `poke` mutates the ref directly; `bump` goes through `setState`. Watch which one adds a new render line — and what `r.text()`, the rendered output, says in the meantime.",
         ]),
-        code: MINI_SR + `
+        version: 2,
+        code: `let box, poke, bump;
 
 function Panel() {
-  const [state, setState] = useState(0);
-  const ref = useRef(0);
-  console.log('render: ref =', ref.current, 'state =', state);
-  return {
-    ref: ref,
-    state: state,
-    poke: () => { ref.current += 1; },
-    bump: () => setState((s) => s + 1),
-  };
+  const [state, setState] = React.useState(0);
+  box = React.useRef(0);
+  poke = () => { box.current += 1; };
+  bump = () => setState((s) => s + 1);
+  console.log('render: ref =', box.current, 'state =', state);
+  return <p>state = {state}</p>;
 }
 
-const r = render(Panel);
-r.output().poke();
-r.output().poke();
-console.log('after two pokes:', 'ref =', r.output().ref.current, 'state =', r.output().state);
-r.act(() => r.output().bump());
-console.log('after one bump:', 'ref =', r.output().ref.current, 'state =', r.output().state);`,
-        expected: ['render: ref = 0 state = 0', 'after two pokes: ref = 2 state = 0', 'render: ref = 2 state = 1', 'after one bump: ref = 2 state = 1'],
+const r = render(<Panel />);
+poke();
+poke();
+console.log('after two pokes: ref =', box.current, '| rendered:', r.text());
+await r.act(() => bump());
+console.log('after one bump: ref =', box.current, '| rendered:', r.text());`,
+        expected: ['render: ref = 0 state = 0', 'after two pokes: ref = 2 | rendered: state = 0', 'render: ref = 2 state = 1', 'after one bump: ref = 2 | rendered: state = 1'],
         tests: [],
         hints: [
-          H('Nudge', ["Count the `render:` lines — one per body run, not one per write. `poke` writes `ref.current` twice. Does either write get one?"]),
-          H('Approach', ["`ref` is the same object every render, so reading `r.output().ref.current` after a poke sees the mutation immediately — no render required. But nothing about that write is loud: no new `render:` line. `bump` goes through `setState`, which does schedule one, and the body re-runs and re-logs."]),
-          H('Solution', ["Two pokes move the ref with zero renders; one bump moves the state with exactly one."],
+          H('Nudge', ["Count the `render:` lines — one per body run, not one per write. `poke` writes `box.current` twice. Does either write get one?"]),
+          H('Approach', ["`box` is the same object every render, so reading `box.current` after a poke sees the mutation immediately — no render required. But nothing about that write is loud: no new `render:` line, and the rendered output cannot have moved either. `bump` goes through `setState`, which does schedule a render, and the body re-runs and re-logs."]),
+          H('Solution', ["Two pokes move the ref with zero renders; one bump moves the state with exactly one. The ref's new value only reaches the log because the script reads the box directly — the render never carried it."],
             `render: ref = 0 state = 0
-after two pokes: ref = 2 state = 0
+after two pokes: ref = 2 | rendered: state = 0
 render: ref = 2 state = 1
-after one bump: ref = 2 state = 1`),
+after one bump: ref = 2 | rendered: state = 1`),
         ],
       },
       {
-        key: 'r-ref.v4', kind: 'write', kindLabel: 'implement', title: 'Write: two tallies, one loud and one silent', fileLabel: 'tallies.js',
+        key: 'r-ref.v4', kind: 'write', kindLabel: 'implement', title: 'Write: two tallies, one loud and one silent', fileLabel: 'tallies.jsx',
+        version: 2,
         paras: P([
-          "Implement the component returned by `makeTallies(stats)`. It returns `{ shown, silent, bump, note }`. `bump()` increases the `shown` tally and must cause a render; `note()` increases the `silent` tally and must cause **no** render at all.",
-          "`shown` is the current shown tally. `silent` is the silent tally as of the render that produced this output — because nothing re-rendered to publish a newer one, that is the only honest thing it could be.",
-          "Keep the `stats.renders` bump at the top of the body; the tests meter renders and will catch a silent tally that isn't silent.",
+          "Implement the component returned by `makeTallies(stats)`. It renders `shown: N silent: N` and carries two buttons: `bump` increases the shown tally and must cause a render; `note` increases the silent tally and must cause **no** render at all.",
+          "The silent tally therefore appears in the output as of the render that produced it — because nothing re-rendered to publish a newer one, that is the only honest thing it could show.",
+          "Keep the `stats.mark()` call at the top of the body; the tests meter renders and will catch a silent tally that isn't silent.",
         ]),
-        stub: MINI_SR + `
+        stub: RENDER_METER + `
 
 function makeTallies(stats) {
   return function Tallies() {
-    stats.renders += 1;
-    const [shown, setShown] = useState(0);
-    const [silent, setSilent] = useState(0); // wrong box: writing this renders
-    return {
-      shown: shown,
-      silent: silent,
-      bump: () => setShown((n) => n + 1),
-      note: () => setSilent((n) => n + 1),
-    };
+    stats.mark();
+    const [shown, setShown] = React.useState(0);
+    const [silent, setSilent] = React.useState(0); // wrong box: writing this renders
+    return (
+      <p>
+        shown: {shown} silent: {silent}
+        <button name="bump" onClick={() => setShown((n) => n + 1)} />
+        <button name="note" onClick={() => setSilent((n) => n + 1)} />
+      </p>
+    );
   };
 }`,
-        solution: MINI_SR + `
+        solution: RENDER_METER + `
 
 function makeTallies(stats) {
   return function Tallies() {
-    stats.renders += 1;
-    const [shown, setShown] = useState(0);
-    const silent = useRef(0); // survives renders, never causes one
-    return {
-      shown: shown,
-      silent: silent.current,
-      bump: () => setShown((n) => n + 1),
-      note: () => { silent.current += 1; },
-    };
+    stats.mark();
+    const [shown, setShown] = React.useState(0);
+    const silent = React.useRef(0); // survives renders, never causes one
+    return (
+      <p>
+        shown: {shown} silent: {silent.current}
+        <button name="bump" onClick={() => setShown((n) => n + 1)} />
+        <button name="note" onClick={() => { silent.current += 1; }} />
+      </p>
+    );
   };
 }`,
         tests: [
-          T('both tallies start at zero', "const s = { renders: 0 }; const r = render(makeTallies(s)); assertEqual(r.output().shown, 0, 'shown'); assertEqual(r.output().silent, 0, 'silent');"),
-          T('bump raises the shown tally', "const s = { renders: 0 }; const r = render(makeTallies(s)); r.act(() => r.output().bump()); assertEqual(r.output().shown, 1);"),
-          T('bump costs exactly one render', "const s = { renders: 0 }; const r = render(makeTallies(s)); const before = s.renders; r.act(() => r.output().bump()); assertEqual(s.renders - before, 1);"),
-          T('note costs no render at all', "const s = { renders: 0 }; const r = render(makeTallies(s)); const before = s.renders; r.act(() => { r.output().note(); r.output().note(); }); assertEqual(s.renders - before, 0);"),
-          T('the silent tally is published by the next render', "const s = { renders: 0 }; const r = render(makeTallies(s)); r.act(() => { r.output().note(); r.output().note(); r.output().note(); }); r.act(() => r.output().bump()); assertEqual(r.output().silent, 3, 'silent'); assertEqual(r.output().shown, 1, 'shown');"),
-          T('the two tallies do not interfere', "const s = { renders: 0 }; const r = render(makeTallies(s)); r.act(() => r.output().note()); r.act(() => r.output().bump()); r.act(() => r.output().bump()); assertEqual(r.output().shown, 2, 'shown'); assertEqual(r.output().silent, 1, 'silent');"),
-          T('two components keep separate boxes', "const a = { renders: 0 }, b = { renders: 0 }; const ra = render(makeTallies(a)); const rb = render(makeTallies(b)); ra.act(() => { ra.output().note(); ra.output().bump(); }); rb.act(() => rb.output().bump()); assertEqual(ra.output().silent, 1, 'a silent'); assertEqual(rb.output().silent, 0, 'b silent');"),
+          T('both tallies start at zero', "const s = makeStats(); const r = render(makeTallies(s)); assertEqual(r.text(), 'shown: 0 silent: 0');"),
+          T('bump raises the shown tally', "const s = makeStats(); const r = render(makeTallies(s)); await clicks(r, 'bump'); assertEqual(r.text(), 'shown: 1 silent: 0');"),
+          T('bump costs exactly one render', "const s = makeStats(); const r = render(makeTallies(s)); const before = s.renders(); await clicks(r, 'bump'); assertEqual(s.renders() - before, 1);"),
+          T('note costs no render at all', "const s = makeStats(); const r = render(makeTallies(s)); const before = s.renders(); await clicks(r, 'note', 'note'); assertEqual(s.renders() - before, 0);"),
+          T('the silent tally is published by the next render', "const s = makeStats(); const r = render(makeTallies(s)); await clicks(r, 'note', 'note', 'note'); await clicks(r, 'bump'); assertEqual(r.text(), 'shown: 1 silent: 3');"),
+          T('the two tallies do not interfere', "const s = makeStats(); const r = render(makeTallies(s)); await clicks(r, 'note'); await clicks(r, 'bump'); await clicks(r, 'bump'); assertEqual(r.text(), 'shown: 2 silent: 1');"),
+          T('two components keep separate boxes', "const a = makeStats(), b = makeStats(); const ra = render(makeTallies(a)); const rb = render(makeTallies(b)); await clicks(ra, 'note', 'bump'); await clicks(rb, 'bump'); assertEqual(ra.text(), 'shown: 1 silent: 1', 'a'); assertEqual(rb.text(), 'shown: 1 silent: 0', 'b');"),
         ],
         hints: [
           H('Nudge', ["Two questions sort the boxes: does it survive the next render, and does writing it cause one? Write down the answers you need for each tally, then pick."]),
           H('Approach', ["`shown` needs survive-yes / render-yes — that is `useState`. `silent` needs survive-yes / render-no, which only `useRef` gives you. A plain local would be silent but would reset every render, so it fails the accumulation test."]),
-          H('Solution', ["`useRef(0)` for the silent tally, mutated directly in `note`. Publish `silent.current` — a number — rather than the ref object, so the output stays a snapshot of that render."],
-            `const silent = useRef(0);
-return {
-  shown: shown,
-  silent: silent.current,
-  bump: () => setShown((n) => n + 1),
-  note: () => { silent.current += 1; },
-};`),
+          H('Solution', ["`useRef(0)` for the silent tally, mutated directly in `note`. Render `silent.current` — a number — rather than the ref object, so the output stays a snapshot of that render."],
+            `const silent = React.useRef(0);
+return (
+  <p>
+    shown: {shown} silent: {silent.current}
+    <button name="bump" onClick={() => setShown((n) => n + 1)} />
+    <button name="note" onClick={() => { silent.current += 1; }} />
+  </p>
+);`),
         ],
         debrief: D([
           "The same silence can be bought with `useState` — by never calling the setter. A lazy initializer creates one mutable box on mount and hands back the *same object* on every render; mutating a field on it changes nothing React is watching, so no render is scheduled. It passes this suite exactly like the ref version.",
           "This is worth writing once and then never again, because it shows what a ref actually is: a state slot with the setter amputated. That is also the argument against it. `useRef` announces \"this value is deliberately outside the render cycle\" in its name; `const [silent] = useState(() => ({ n: 0 }))` announces the opposite and relies on every future reader noticing the missing setter. Same behaviour, worse signal.",
-          "Whichever box you pick, publish the value and not the container — `silent.current`, `silent.n` — so the output stays a snapshot of that render. Handing out the live object lets a child read a number React never scheduled a render for, and nothing in the dependency system will ever tell you the screen has drifted from it.",
-        ], MINI_SR + `
+          "Whichever box you pick, render the value and not the container — `silent.current`, `silent.n` — so the output stays a snapshot of that render. Handing the live object to a child lets it read a number React never scheduled a render for, and nothing in the dependency system will ever tell you the screen has drifted from it.",
+        ], RENDER_METER + `
 
 function makeTallies(stats) {
   return function Tallies() {
-    stats.renders += 1;
-    const [shown, setShown] = useState(0);
+    stats.mark();
+    const [shown, setShown] = React.useState(0);
     // one mutable box, created on mount; the setter is deliberately unused
-    const [silent] = useState(() => ({ n: 0 }));
-    return {
-      shown: shown,
-      silent: silent.n,
-      bump: () => setShown((n) => n + 1),
-      note: () => { silent.n += 1; },
-    };
+    const [silent] = React.useState(() => ({ n: 0 }));
+    return (
+      <p>
+        shown: {shown} silent: {silent.n}
+        <button name="bump" onClick={() => setShown((n) => n + 1)} />
+        <button name="note" onClick={() => { silent.n += 1; }} />
+      </p>
+    );
   };
 }`),
       },
