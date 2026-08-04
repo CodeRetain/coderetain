@@ -1,106 +1,19 @@
 // React starter track. Same calibration rules as tracks/js.ts: every stub
 // fails its suite, every solution passes, every predict matches real output.
 //
-// Concepts on the 'react' runtime execute against the real React package —
-// real reconciler, real hooks, real effect ordering — in the framework worker,
+// Every concept here executes against the real React package — real
+// reconciler, real hooks, real effect ordering — in the framework worker,
 // with JSX transpiled on the way in. They are written the way React is
 // written: components return JSX, `render` mounts, `act` flushes.
 //
-// The concepts still on 'worker-js' predate that runtime and embed the
-// mini-React harness below (a "do not edit" block, like fakeFetch in the js
-// track), driving plain function components through a model of the hook
-// semantics. Migrating them is a per-concept content pass — see TODO.md —
-// and the model is retired with the last of them, not before.
+// This track was authored against a mini-React model and migrated off it one
+// concept at a time; the model was deleted with the last item that used it.
+// Nothing below asserts on a rule React does not enforce itself, and the
+// selftest proves that by grading every item through the real package.
 import type { Concept } from '../../types';
 import { D, H, L, O, P, T } from '../parse';
 
-// One mini-React harness, reused and trimmed per item (each stub embeds only
-// the hooks its scenario touches). Faithful to React for everything the items
-// test: hooks live in per-instance slots by call order; setState queues
-// (values replace, updater functions transform) and act() folds the queue
-// into one batched re-render; effects run after the render that scheduled
-// them when a dep slot fails Object.is (no array: every render; []: mount
-// only); cleanup runs before that effect's next run and at unmount, all due
-// cleanups before any setup, in hook order; refs and memo caches persist
-// across renders. Not modeled (no item depends on them): the same-value
-// setState bail-out, StrictMode double-render, concurrent features.
-const mini = (o: { fx?: boolean; ref?: boolean; memo?: boolean; un?: boolean }): string =>
-  [
-    '// -- Mini React (do not edit): real hook semantics, no DOM. --------',
-    'let _i = null;',
-    'function _slot(make) {',
-    '  const h = _i.hooks, k = _i.n++;',
-    '  return h[k] || (h[k] = make());',
-    '}',
-    ...(o.fx || o.memo
-      ? [
-          'const _same = (a, b) => !!a && !!b && a.length === b.length &&',
-          '  a.every((x, k) => Object.is(x, b[k]));',
-        ]
-      : []),
-    'function useState(init) {',
-    "  const inst = _i, s = _slot(() => ({ v: typeof init === 'function' ? init() : init, q: [] }));",
-    "  s.q.forEach((u) => { s.v = typeof u === 'function' ? u(s.v) : u; });",
-    '  s.q = [];',
-    o.un
-      ? '  return [s.v, (u) => { if (inst.dead) return; s.q.push(u); inst.dirty = true; }];'
-      : '  return [s.v, (u) => { s.q.push(u); inst.dirty = true; }];',
-    '}',
-    ...(o.fx
-      ? [
-          'function useEffect(fn, deps) {',
-          '  const s = _slot(() => ({ eff: true, cleanup: null, first: true }));',
-          '  s.run = s.first || !deps || !_same(deps, s.deps);',
-          '  s.first = false; s.fn = fn; s.deps = deps;',
-          '}',
-        ]
-      : []),
-    ...(o.ref ? ['function useRef(init) { return _slot(() => ({ current: init })); }'] : []),
-    ...(o.memo
-      ? [
-          'function useMemo(fn, deps) {',
-          '  const s = _slot(() => ({ has: false }));',
-          '  if (!s.has || !deps || !_same(deps, s.deps)) { s.val = fn(); s.deps = deps; s.has = true; }',
-          '  return s.val;',
-          '}',
-        ]
-      : []),
-    'function render(Component) {',
-    o.un
-      ? '  const inst = { hooks: [], n: 0, dirty: false, dead: false, out: undefined };'
-      : '  const inst = { hooks: [], n: 0, dirty: false, out: undefined };',
-    '  function pass() {',
-    '    inst.n = 0; inst.dirty = false; _i = inst;',
-    '    inst.out = Component();',
-    '    _i = null;',
-    ...(o.fx
-      ? [
-          '    const due = inst.hooks.filter((s) => s && s.eff && s.run);',
-          '    due.forEach((s) => { if (s.cleanup) { s.cleanup(); s.cleanup = null; } });',
-          "    due.forEach((s) => { s.run = false; const c = s.fn(); s.cleanup = typeof c === 'function' ? c : null; });",
-        ]
-      : []),
-    '  }',
-    "  function flush() { let g = 0; do { if (g++ > 25) throw new Error('render loop'); pass(); } while (inst.dirty); }",
-    '  flush();',
-    '  return {',
-    '    output: () => inst.out,',
-    '    act: (fn) => { fn(); if (inst.dirty) flush(); },',
-    '    rerender: () => flush(),',
-    ...(o.un
-      ? [
-          '    unmount: () => { inst.dead = true; inst.hooks.forEach((s) => { if (s && s.eff && s.cleanup) s.cleanup(); }); },',
-        ]
-      : []),
-    '  };',
-    '}',
-    '// ------------------------------------------------------------------',
-  ].join('\n');
-
-const MINI_SE = mini({ fx: true });
-const MINI_SEU = mini({ fx: true, un: true });
-
-// Test doubles the 'react'-runtime items ship inside the learner's file, as
+// Test doubles the items ship inside the learner's file, as
 // "do not edit" blocks. They exist so the item can assert on something the
 // component talks to — a subscription's live count, the last callback a
 // registry was handed — without the assertion having to reach into React.
@@ -360,6 +273,58 @@ const mountSearch = (stats) => {
     poke() {
       props = { ...props, tick: props.tick + 1 };
       return update();
+    },
+  };
+};`;
+
+// The checkpoint's doubles are deliberately the same shapes the four concepts
+// before it established — a resource with a live list, a prop-driven mounter,
+// a metered API — because the difficulty it adds is working out which rule is
+// biting, not learning a new harness.
+const POLLER_BUS = `// Delivery bus (do not edit): deliver() calls every live handler once.
+function createBus() {
+  const live = [];
+  return {
+    live: live,
+    subscribe(topic, fn) { live.push({ topic: topic, fn: fn }); },
+    unsubscribe(fn) { const i = live.findIndex((s) => s.fn === fn); if (i >= 0) live.splice(i, 1); },
+    deliver() { live.slice().forEach((s) => s.fn()); },
+  };
+}
+
+// Mounter. Do not edit.
+const mountPoller = (bus) => {
+  let props = { bus, topic: 'a' };
+  const r = render(Poller, props);
+  return {
+    r,
+    send(patch) {
+      props = { ...props, ...patch };
+      return r.update(Poller, props);
+    },
+  };
+};`;
+
+const SEARCH_BOX_API = `// Search API (do not edit): fetch() records the call synchronously.
+function createApi() {
+  const calls = [];
+  return { calls: calls, fetch(q, p) { calls.push(q + '/' + p); } };
+}
+
+// Mounter. Do not edit. next(n) clicks the page button n times in one event.
+const mountBox = (api) => {
+  let props = { api, query: '' };
+  const r = render(SearchBox, props);
+  return {
+    r,
+    send(patch) {
+      props = { ...props, ...patch };
+      return r.update(SearchBox, props);
+    },
+    next(times) {
+      return r.act(() => {
+        for (let i = 0; i < times; i++) r.find('button').props.onClick();
+      });
     },
   };
 };`;
@@ -2277,7 +2242,7 @@ useMemo(() => rows.filter(f), [[...rows]]); // never matches, never caches`),
         'Hold capture, identity, queueing, and teardown in mind at once',
       ],
       difficulty: 'advanced',
-      runtime: 'worker-js',
+      runtime: 'react',
       tags: ['checkpoint', 'react', 'useEffect', 'useState'],
     },
     lessonTitle: 'A checkpoint, not a new hook',
@@ -2285,102 +2250,80 @@ useMemo(() => rows.filter(f), [[...rows]]); // never matches, never caches`),
       { model: "Four rules you already know, arriving without labels. Deciding which one is biting is the skill this measures." },
       "Nothing new here. Every item crosses at least two of the rules this track has already covered — what a render captures, what a dep slot compares, when a queue folds, when a cleanup runs — because in real components those rules never arrive one at a time.",
       "Practising a lesson's variants back to back is blocked practice: it feels fluent, and the fluency belongs to the page rather than to you, because the hardest step — working out which rule applies — was already taken by the heading. Mixed practice puts that step back. Expect these to be harder than the items they are built from.",
-      "One warm-up, spanning capture and queueing at once. Both handlers are written in the same render and both run in the same event:",
-      { code: `let count = 0;
-const queue = [];
-const setCount = (u) => queue.push(u);
+      "One warm-up, spanning capture and queueing at once. Both handlers are written in the same render and all four calls run in the same event:",
+      { code: `let bump;
 
-const addValue = () => setCount(count + 1);
-const addUpdater = () => setCount((c) => c + 1);
+function Counter() {
+  const [count, setCount] = React.useState(0);
+  const addValue = () => setCount(count + 1);
+  const addUpdater = () => setCount((c) => c + 1);
+  bump = () => { addValue(); addValue(); addUpdater(); addUpdater(); };
+  return <p>count = {count}</p>;
+}
 
-addValue(); addValue();
-addUpdater(); addUpdater();
-
-queue.forEach((u) => { count = typeof u === 'function' ? u(count) : u; });
-console.log('count =', count);`,
+const r = render(<Counter />);
+await r.act(() => bump()); // four calls, one event, one fold
+console.log(r.text());`,
         expected: ['count = 3'] },
       "Four calls, one fold, and the answer is `3` rather than `4`: the two value updates both queued `1` and replaced each other, then the two updaters each added one on top. Two rules, and neither one alone predicts the number.",
     ]),
     example: `const bus = { live: [], sub(t) { this.live.push(t); }, unsub(t) { this.live.splice(this.live.indexOf(t), 1); } };
 
-const renders = [{ topic: 'a' }, { topic: 'b' }];
-let previousCleanup = null;
-renders.forEach((r) => {
-  if (previousCleanup) previousCleanup();
-  bus.sub(r.topic);
-  previousCleanup = () => bus.unsub(r.topic);
-  console.log('after render', r.topic, '-> live:', bus.live.join(','));
-});
-previousCleanup();
+function Room({ topic }) {
+  React.useEffect(() => {
+    bus.sub(topic);
+    console.log('after render', topic, '-> live:', bus.live.join(','));
+    return () => bus.unsub(topic);
+  }, [topic]);
+  return <p>{topic}</p>;
+}
+
+const r = render(Room, { topic: 'a' });
+await r.update(Room, { topic: 'b' });
+await r.unmount();
 console.log('after unmount -> live:', bus.live.length);`,
     intro: {
-      key: 'react-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the poller that leaks and freezes', fileLabel: 'poller.js',
+      key: 'react-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the poller that leaks and freezes', fileLabel: 'poller.jsx',
+      version: 2,
       paras: P([
-        "`makePoller(bus)` should keep exactly one subscription open on the current `topic`, and count every delivery it receives. Two things are wrong, from two different lessons, and each fails its own tests.",
-        "Find both. Keep the returned shape — `{ topic, hits, setTopic }` — and leave the bus alone: it is a harness, and `deliver` invokes each live handler once.",
+        "`Poller` should keep exactly one subscription open on the current `topic`, and count every delivery it receives. Two things are wrong, from two different lessons, and each fails its own tests.",
+        "Find both. Leave the bus and the mounter alone: they are a harness, and `deliver` invokes each live handler once.",
+        "This runs on real React. `mountPoller(bus)` renders it and hands back `send`, so `await p.send({ topic: 'b' })` is a parent switching topics.",
       ]),
-      stub: MINI_SEU + `
+      stub: POLLER_BUS + `
 
-// Delivery bus (do not edit): deliver() calls every live handler once.
-function createBus() {
-  const live = [];
-  return {
-    live: live,
-    subscribe(topic, fn) { live.push({ topic: topic, fn: fn }); },
-    unsubscribe(fn) { const i = live.findIndex((s) => s.fn === fn); if (i >= 0) live.splice(i, 1); },
-    deliver() { live.slice().forEach((s) => s.fn()); },
-  };
-}
-
-function makePoller(bus) {
-  return function Poller() {
-    const [topic, setTopic] = useState('a');
-    const [hits, setHits] = useState(0);
-    useEffect(() => {
-      const handler = () => setHits(hits + 1);
-      bus.subscribe(topic, handler);
-    }, [topic]);
-    return { topic: topic, hits: hits, setTopic: setTopic };
-  };
+function Poller({ bus, topic }) {
+  const [hits, setHits] = React.useState(0);
+  React.useEffect(() => {
+    const handler = () => setHits(hits + 1);
+    bus.subscribe(topic, handler);
+  }, [topic]);
+  return <p>{topic + ' / hits ' + hits}</p>;
 }`,
-      solution: MINI_SEU + `
+      solution: POLLER_BUS + `
 
-// Delivery bus (do not edit): deliver() calls every live handler once.
-function createBus() {
-  const live = [];
-  return {
-    live: live,
-    subscribe(topic, fn) { live.push({ topic: topic, fn: fn }); },
-    unsubscribe(fn) { const i = live.findIndex((s) => s.fn === fn); if (i >= 0) live.splice(i, 1); },
-    deliver() { live.slice().forEach((s) => s.fn()); },
-  };
-}
-
-function makePoller(bus) {
-  return function Poller() {
-    const [topic, setTopic] = useState('a');
-    const [hits, setHits] = useState(0);
-    useEffect(() => {
-      const handler = () => setHits((n) => n + 1);
-      bus.subscribe(topic, handler);
-      return () => bus.unsubscribe(handler);
-    }, [topic]);
-    return { topic: topic, hits: hits, setTopic: setTopic };
-  };
+function Poller({ bus, topic }) {
+  const [hits, setHits] = React.useState(0);
+  React.useEffect(() => {
+    const handler = () => setHits((n) => n + 1);
+    bus.subscribe(topic, handler);
+    return () => bus.unsubscribe(handler);
+  }, [topic]);
+  return <p>{topic + ' / hits ' + hits}</p>;
 }`,
       tests: [
-        T('mount opens exactly one subscription', "const bus = createBus(); const r = render(makePoller(bus)); assertEqual(bus.live.length, 1, 'live'); assertEqual(bus.live[0].topic, 'a', 'topic');"),
-        T('one delivery is one hit', "const bus = createBus(); const r = render(makePoller(bus)); r.act(() => bus.deliver()); assertEqual(r.output().hits, 1);"),
-        T('changing topic leaves one subscription, on the new topic', "const bus = createBus(); const r = render(makePoller(bus)); r.act(() => r.output().setTopic('b')); assertEqual(bus.live.length, 1, 'live'); assertEqual(bus.live[0].topic, 'b', 'topic');"),
-        T('hits keep counting across separate deliveries', "const bus = createBus(); const r = render(makePoller(bus)); r.act(() => bus.deliver()); r.act(() => bus.deliver()); r.act(() => bus.deliver()); assertEqual(r.output().hits, 3);"),
-        T('two deliveries in one event both count', "const bus = createBus(); const r = render(makePoller(bus)); r.act(() => { bus.deliver(); bus.deliver(); }); assertEqual(r.output().hits, 2);"),
-        T('unmount closes the subscription', "const bus = createBus(); const r = render(makePoller(bus)); r.unmount(); assertEqual(bus.live.length, 0);"),
+        T('mount opens exactly one subscription', "const bus = createBus(); mountPoller(bus); assertEqual(bus.live.length, 1, 'live'); assertEqual(bus.live[0].topic, 'a', 'topic');"),
+        T('one delivery is one hit', "const bus = createBus(); const p = mountPoller(bus); await p.r.act(() => bus.deliver()); assertEqual(p.r.text(), 'a / hits 1');"),
+        T('changing topic leaves one subscription, on the new topic', "const bus = createBus(); const p = mountPoller(bus); await p.send({ topic: 'b' }); assertEqual(bus.live.length, 1, 'live'); assertEqual(bus.live[0].topic, 'b', 'topic');"),
+        T('hits keep counting across separate deliveries', "const bus = createBus(); const p = mountPoller(bus); await p.r.act(() => bus.deliver()); await p.r.act(() => bus.deliver()); await p.r.act(() => bus.deliver()); assertEqual(p.r.text(), 'a / hits 3');"),
+        T('two deliveries in one event both count', "const bus = createBus(); const p = mountPoller(bus); await p.r.act(() => { bus.deliver(); bus.deliver(); }); assertEqual(p.r.text(), 'a / hits 2');"),
+        T('unmount closes the subscription', "const bus = createBus(); const p = mountPoller(bus); await p.r.unmount(); assertEqual(bus.live.length, 0);"),
       ],
       hints: [
         H('Nudge', ["Run the suite and read the two failures separately. One is about how many things are in `bus.live`; the other is about a number that stops climbing."]),
         H('Approach', ["Bug one: the effect acquires a subscription and never returns a release, so a topic change stacks a second one and unmount leaves the first alive. Bug two: `setHits(hits + 1)` reads `hits` out of the render that created the handler — that handler is reused for every delivery until the topic changes, so it keeps queueing the same number."]),
         H('Solution', ["Return the cleanup that unsubscribes the exact handler this run registered, and queue a transform instead of a value. Neither fix touches the other's tests."],
-          `useEffect(() => {
+          `React.useEffect(() => {
   const handler = () => setHits((n) => n + 1);
   bus.subscribe(topic, handler);
   return () => bus.unsubscribe(handler);
@@ -2390,98 +2333,71 @@ function makePoller(bus) {
         "Worth noticing what the two bugs have in common: both are about a callback outliving the render that made it. The handler is registered once per topic and then invoked an unbounded number of times, so anything it captured — the `hits` number, the identity it must be unregistered by — has to be chosen with that lifetime in mind. The updater fixes the value question; the returned cleanup fixes the identity question.",
         "The version below shows the cleanup pairing written out rather than relying on the closure, which is the habit to build when the setup produces a handle the teardown needs. It is the same fix; it just refuses to make you check that `handler` in the cleanup is the same `handler` that was subscribed.",
         "One thing neither version does is depend on `hits`. It is tempting — the effect body mentions it in the buggy code — but adding it to the deps would resubscribe the bus on every single delivery, turning a counter into a subscription churn. When a dependency array and an updater can both silence the same lint warning, the updater is nearly always the one that costs nothing.",
-      ], MINI_SEU + `
+      ], POLLER_BUS + `
 
-// Delivery bus (do not edit): deliver() calls every live handler once.
-function createBus() {
-  const live = [];
-  return {
-    live: live,
-    subscribe(topic, fn) { live.push({ topic: topic, fn: fn }); },
-    unsubscribe(fn) { const i = live.findIndex((s) => s.fn === fn); if (i >= 0) live.splice(i, 1); },
-    deliver() { live.slice().forEach((s) => s.fn()); },
-  };
-}
-
-function makePoller(bus) {
-  return function Poller() {
-    const [topic, setTopic] = useState('a');
-    const [hits, setHits] = useState(0);
-    useEffect(() => {
-      const registered = () => setHits((n) => n + 1); // what this run created
-      bus.subscribe(topic, registered);
-      return () => bus.unsubscribe(registered);      // exactly that, removed
-    }, [topic]);
-    return { topic: topic, hits: hits, setTopic: setTopic };
-  };
+function Poller({ bus, topic }) {
+  const [hits, setHits] = React.useState(0);
+  React.useEffect(() => {
+    const registered = () => setHits((n) => n + 1); // what this run created
+    bus.subscribe(topic, registered);
+    return () => bus.unsubscribe(registered); // exactly that, removed
+  }, [topic]);
+  return <p>{topic + ' / hits ' + hits}</p>;
 }`),
     },
     variants: [
       {
-        key: 'react-checkpoint.v1', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: a search box that refetches only when it should', fileLabel: 'search.js',
+        key: 'react-checkpoint.v1', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: a search box that refetches only when it should', fileLabel: 'search.jsx',
+        version: 2,
         paras: P([
-          "Implement the component returned by `makeSearch(api)`. It holds a `query` starting at `''` and a `page` starting at 1, and returns `{ query, page, results, setQuery, nextPage }`.",
-          "An effect must call `api.fetch(query, page)` on mount and whenever either value changes — and never otherwise. `results` is the count of completed fetches, which several `nextPage()` calls in one event must all contribute to.",
-          "`api.calls` records every fetch as `'<query>/<page>'`. Depending on an object you build in the render body will fire the effect every render, and the tests check for it.",
+          "Implement `SearchBox`. Its parent hands down a `query` starting at `''`; the box owns its own `page`, starting at 1, and a `results` count. The button advances the page.",
+          "An effect must call `api.fetch(query, page)` on mount and whenever either value changes — and never otherwise. `results` is the count of completed fetches, which several clicks in one event must all contribute to.",
+          "`api.calls` records every fetch as `'<query>/<page>'`. Depending on an object you build in the render body will fire the effect every render, and the tests check for it. The output line is already written — leave it as it is.",
         ]),
-        stub: MINI_SE + `
+        stub: SEARCH_BOX_API + `
 
-// Search API (do not edit): fetch() records the call synchronously.
-function createApi() {
-  const calls = [];
-  return { calls: calls, fetch(q, p) { calls.push(q + '/' + p); } };
-}
-
-function makeSearch(api) {
-  return function Search() {
-    const [query, setQuery] = useState('');
-    const [page, setPage] = useState(1);
-    const [results, setResults] = useState(0);
-    // fetch on mount and whenever query or page changes -- never otherwise.
-    // nextPage() must compose when called several times in one event.
-    return { query: query, page: page, results: results, setQuery: setQuery, nextPage: () => {} };
-  };
+function SearchBox({ api, query }) {
+  const [page, setPage] = React.useState(1);
+  const [results, setResults] = React.useState(0);
+  // fetch on mount and whenever query or page changes -- never otherwise.
+  // the page button must compose when clicked several times in one event.
+  return (
+    <p>
+      {query + ' / page ' + page + ' / results ' + results}
+      <button name="next" onClick={() => {}} />
+    </p>
+  );
 }`,
-        solution: MINI_SE + `
+        solution: SEARCH_BOX_API + `
 
-// Search API (do not edit): fetch() records the call synchronously.
-function createApi() {
-  const calls = [];
-  return { calls: calls, fetch(q, p) { calls.push(q + '/' + p); } };
-}
-
-function makeSearch(api) {
-  return function Search() {
-    const [query, setQuery] = useState('');
-    const [page, setPage] = useState(1);
-    const [results, setResults] = useState(0);
-    useEffect(() => {
-      api.fetch(query, page);
-      setResults((n) => n + 1);
-    }, [query, page]);
-    return {
-      query: query,
-      page: page,
-      results: results,
-      setQuery: setQuery,
-      nextPage: () => setPage((p) => p + 1),
-    };
-  };
+function SearchBox({ api, query }) {
+  const [page, setPage] = React.useState(1);
+  const [results, setResults] = React.useState(0);
+  React.useEffect(() => {
+    api.fetch(query, page);
+    setResults((n) => n + 1);
+  }, [query, page]);
+  return (
+    <p>
+      {query + ' / page ' + page + ' / results ' + results}
+      <button name="next" onClick={() => setPage((p) => p + 1)} />
+    </p>
+  );
 }`,
         tests: [
-          T('mount fetches once', "const api = createApi(); const r = render(makeSearch(api)); assertDeepEqual(api.calls, ['/1']);"),
-          T('a new query refetches', "const api = createApi(); const r = render(makeSearch(api)); r.act(() => r.output().setQuery('cat')); assertDeepEqual(api.calls, ['/1', 'cat/1']);"),
-          T('a new page refetches', "const api = createApi(); const r = render(makeSearch(api)); r.act(() => r.output().nextPage()); assertDeepEqual(api.calls, ['/1', '/2']);"),
-          T('setting the same query does not refetch', "const api = createApi(); const r = render(makeSearch(api)); r.act(() => r.output().setQuery('')); assertDeepEqual(api.calls, ['/1']);"),
-          T('two nextPage calls in one event advance two pages, one fetch', "const api = createApi(); const r = render(makeSearch(api)); r.act(() => { const o = r.output(); o.nextPage(); o.nextPage(); }); assertEqual(r.output().page, 3, 'page'); assertDeepEqual(api.calls, ['/1', '/3'], 'calls');"),
-          T('results counts completed fetches', "const api = createApi(); const r = render(makeSearch(api)); r.act(() => r.output().setQuery('dog')); r.act(() => r.output().nextPage()); assertEqual(r.output().results, 3);"),
-          T('two searches keep separate state', "const a = createApi(), b = createApi(); const ra = render(makeSearch(a)); const rb = render(makeSearch(b)); ra.act(() => ra.output().setQuery('x')); assertDeepEqual(a.calls, ['/1', 'x/1'], 'a'); assertDeepEqual(b.calls, ['/1'], 'b');"),
+          T('mount fetches once', "const api = createApi(); mountBox(api); assertDeepEqual(api.calls, ['/1']);"),
+          T('a new query refetches', "const api = createApi(); const b = mountBox(api); await b.send({ query: 'cat' }); assertDeepEqual(api.calls, ['/1', 'cat/1']);"),
+          T('a new page refetches', "const api = createApi(); const b = mountBox(api); await b.next(1); assertDeepEqual(api.calls, ['/1', '/2']);"),
+          T('setting the same query does not refetch', "const api = createApi(); const b = mountBox(api); await b.send({ query: '' }); assertDeepEqual(api.calls, ['/1']);"),
+          T('two clicks in one event advance two pages, one fetch', "const api = createApi(); const b = mountBox(api); await b.next(2); assertEqual(b.r.text(), ' / page 3 / results 2', 'output'); assertDeepEqual(api.calls, ['/1', '/3'], 'calls');"),
+          T('results counts completed fetches', "const api = createApi(); const b = mountBox(api); await b.send({ query: 'dog' }); await b.next(1); assertEqual(b.r.text(), 'dog / page 2 / results 3');"),
+          T('two boxes keep separate state', "const a = createApi(), c = createApi(); const ba = mountBox(a); const bc = mountBox(c); await ba.send({ query: 'x' }); assertDeepEqual(a.calls, ['/1', 'x/1'], 'a'); assertDeepEqual(c.calls, ['/1'], 'c');"),
         ],
         hints: [
-          H('Nudge', ["Three lessons meet here: what goes in the deps array, how `nextPage` must queue its update, and how the effect can raise a count without depending on it."]),
-          H('Approach', ["Depend on the two primitives — `[query, page]` — not on an object you assemble in the body. `nextPage` has to queue a transform, `setPage((p) => p + 1)`, so two calls in one event reach page 3. And `setResults((n) => n + 1)` inside the effect avoids putting `results` in the deps, which would make the effect retrigger itself forever."]),
-          H('Solution', ["The effect is three lines and its deps are two strings. Every state write in this component is an updater, and none of them reads the value it is updating."],
-            `useEffect(() => {
+          H('Nudge', ["Three lessons meet here: what goes in the deps array, how the button must queue its update, and how the effect can raise a count without depending on it."]),
+          H('Approach', ["Depend on the two primitives — `[query, page]` — not on an object you assemble in the body. The click has to queue a transform, `setPage((p) => p + 1)`, so two clicks in one event reach page 3. And `setResults((n) => n + 1)` inside the effect avoids putting `results` in the deps, which would make the effect retrigger itself forever."]),
+          H('Solution', ["The effect is three lines and its deps are two values. Every state write in this component is an updater, and none of them reads the value it is updating."],
+            `React.useEffect(() => {
   api.fetch(query, page);
   setResults((n) => n + 1);
 }, [query, page]);`),
@@ -2490,30 +2406,20 @@ function makeSearch(api) {
           "The detail that carries the most weight here is the one that isn't written down: `results` never appears in the deps array. The effect writes it, so a reader who has internalised \"list everything the body touches\" will want to add it — and that is an infinite loop, because the effect's own write would retrigger the effect. `setResults((n) => n + 1)` is what makes the omission correct rather than an oversight: the effect never *reads* `results`, so it does not depend on it.",
           "That is the general shape. A dependency array lists what the effect reads, not what it touches. An updater is the tool that converts a read into a non-read, which is why it shows up wherever an effect needs to advance a counter it isn't otherwise interested in.",
           "The version below folds the page and the fetch counter into one state object. It passes, and it is what you would reach for if the two values had to move together atomically — but note what it costs: every update now has to spread the previous object, and forgetting one field silently drops it. Two independent numbers are usually two `useState` calls, and the composition problem the updater solves is per-slot anyway.",
-        ], MINI_SE + `
+        ], SEARCH_BOX_API + `
 
-// Search API (do not edit): fetch() records the call synchronously.
-function createApi() {
-  const calls = [];
-  return { calls: calls, fetch(q, p) { calls.push(q + '/' + p); } };
-}
-
-function makeSearch(api) {
-  return function Search() {
-    const [query, setQuery] = useState('');
-    const [state, setState] = useState({ page: 1, results: 0 });
-    useEffect(() => {
-      api.fetch(query, state.page);
-      setState((s) => ({ ...s, results: s.results + 1 }));
-    }, [query, state.page]); // a primitive read out of the object
-    return {
-      query: query,
-      page: state.page,
-      results: state.results,
-      setQuery: setQuery,
-      nextPage: () => setState((s) => ({ ...s, page: s.page + 1 })),
-    };
-  };
+function SearchBox({ api, query }) {
+  const [state, setState] = React.useState({ page: 1, results: 0 });
+  React.useEffect(() => {
+    api.fetch(query, state.page);
+    setState((s) => ({ ...s, results: s.results + 1 }));
+  }, [query, state.page]); // a primitive read out of the object
+  return (
+    <p>
+      {query + ' / page ' + state.page + ' / results ' + state.results}
+      <button name="next" onClick={() => setState((s) => ({ ...s, page: s.page + 1 }))} />
+    </p>
+  );
 }`),
       },
       {
@@ -2521,27 +2427,26 @@ function makeSearch(api) {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
-          "Three rules at once. One handler queues two updates of different kinds; one effect depends on the result and logs both its setup and its cleanup, each closing over its own render.",
+          "This is real React. Three rules at once: one handler queues two updates of different kinds, and one effect depends on the result and logs both its setup and its cleanup, each closing over its own render.",
         ]),
-        code: MINI_SEU + `
+        version: 2,
+        code: `let bump;
 
 function Panel() {
-  const [n, setN] = useState(0);
-  useEffect(() => {
+  const [n, setN] = React.useState(0);
+  bump = () => { setN(n + 1); setN((x) => x + 1); };
+  React.useEffect(() => {
     console.log('setup n =', n);
     return () => console.log('cleanup n =', n);
   }, [n]);
-  return {
-    n: n,
-    bump: () => { setN(n + 1); setN((x) => x + 1); },
-  };
+  return <p>n = {n}</p>;
 }
 
-const r = render(Panel);
+const r = render(<Panel />);
 console.log('-- bump --');
-r.act(() => r.output().bump());
+await r.act(() => bump());
 console.log('-- unmount --');
-r.unmount();`,
+await r.unmount();`,
         expected: ['setup n = 0', '-- bump --', 'cleanup n = 0', 'setup n = 2', '-- unmount --', 'cleanup n = 2'],
         tests: [],
         hints: [

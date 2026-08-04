@@ -77,11 +77,12 @@ a11y exercises — the one thing a worker genuinely cannot provide. It arrives
 as another `RuntimeId` value and one adapter; the protocol, the store, and
 this table's discipline don't change.
 
-Migration is per concept, not per track, and `meta.runtime` is the roster:
-every React concept but the checkpoint is graded by the real React and
-`v-ref` by the real Vue, while the concepts that have not moved yet still ship the
-mini-React and mini-reactivity models they were authored against. Both models
-are retired with the last concept that uses one, not before.
+Migration is per concept, not per track, and `meta.runtime` is the roster. The
+React track is done: all six concepts are graded by the real React, and the
+mini-React model they were authored against has been deleted. On the Vue side
+only `v-ref` has moved so far; the other six Vue concepts still ship the
+mini-reactivity model, which is retired with the last concept that uses it,
+not before.
 
 ## Enforced
 
