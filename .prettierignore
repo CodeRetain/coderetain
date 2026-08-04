@@ -4,3 +4,20 @@ dist
 # The head between the sentinels is generated (scripts/head-lib.ts) and
 # compared byte for byte by a test; prettier would rewrap the meta tags.
 index.html
+
+# Same reason, one layer down: both of these are rendered by
+# scripts/generate-counts.ts and asserted byte for byte against it by
+# counts.generated.test.ts. Formatting them fails that test and the next
+# `npm run generate:counts` undoes the formatting anyway.
+src/content/counts.generated.ts
+docs/counts.generated.md
+
+# Authored content, not source. The curriculum is written in single quotes
+# and one dense line per item — a shape that makes a track file readable as
+# a list of items rather than as 2,000 lines of object literal. Prettier at
+# printWidth 90 rewrites nearly every line of it (2,253 of 2,396 in
+# tracks/react.ts) to no one's benefit. If that convention ever changes it
+# should change deliberately, in a content pass, not because someone ran
+# `npm run format`.
+src/content/tracks/
+src/content/concepts.ts
