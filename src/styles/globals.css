@@ -1,10 +1,13 @@
+/* CodeRetain — "Track & field" theme (1c). Drop-in replacement for
+   src/styles/globals.css. Same selectors/structure; light palette. */
 html,
 body {
   margin: 0;
   padding: 0;
   height: 100%;
-  background: #0d1117;
-  color: #e6edf3;
+  background: var(--bg, #f2f4f7);
+  color: var(--ink, #131f29);
+  font-family: var(--font-body, "Instrument Sans", system-ui, sans-serif);
   -webkit-font-smoothing: antialiased;
 }
 *,
@@ -12,17 +15,22 @@ body {
 *::after {
   box-sizing: border-box;
 }
+h1,
+h2,
+h3 {
+  font-family: var(--font-display, "Bricolage Grotesque", system-ui, sans-serif);
+}
 a {
-  color: var(--ac, #56d4c8);
+  color: var(--ac-ink, oklch(0.45 0.12 80));
 }
 a:hover {
-  color: #8ce6dc;
+  color: var(--ink, #131f29);
 }
 ::selection {
-  background: rgba(86, 212, 200, 0.28);
+  background: oklch(0.62 0.13 80 / 0.3);
 }
 :focus-visible {
-  outline: 2px solid var(--ac, #56d4c8);
+  outline: 2px solid var(--ac, oklch(0.62 0.13 80));
   outline-offset: 1px;
   border-radius: 4px;
 }
@@ -39,9 +47,9 @@ button {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #2a313c;
+  background: #c9d2da;
   border-radius: 6px;
-  border: 2px solid #0d1117;
+  border: 2px solid var(--bg, #f2f4f7);
 }
 .cm-editor {
   height: 100%;
@@ -50,14 +58,13 @@ button {
 .cm-editor.cm-focused {
   outline: none;
 }
-/* Skip link: first tabbable element, invisible until focused. */
 .skipLink {
   position: absolute;
   left: 8px;
   top: -48px;
   z-index: 100;
-  background: var(--ac, #56d4c8);
-  color: #0b1016;
+  background: var(--cta, #131f29);
+  color: var(--cta-ink, #fff);
   font-weight: 650;
   font-size: 13px;
   padding: 8px 14px;
@@ -67,8 +74,6 @@ button {
 .skipLink:focus {
   top: 0;
 }
-
-/* Standard screen-reader-only utility. */
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -80,8 +85,6 @@ button {
   white-space: nowrap;
   border: 0;
 }
-
-/* Honour reduced-motion for the float/spin animations and the ring fill. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -91,7 +94,6 @@ button {
     transition-duration: 0.01ms !important;
   }
 }
-
 @keyframes crFloat {
   0% {
     opacity: 0;
@@ -114,8 +116,7 @@ button {
   }
 }
 
-/* The challenge layout lives here rather than inline because it needs a media
-   query: two columns on desktop, stacked prose-over-editor on a phone. */
+/* challenge layout — unchanged structure, light borders */
 .crChallengeGrid {
   flex: 1;
   min-height: 0;
@@ -124,12 +125,13 @@ button {
   grid-template-rows: minmax(0, 1fr);
 }
 .crChallengeBrief {
-  border-right: 1px solid #1c222b;
+  border-right: 1px solid var(--line, #e2e8ee);
   overflow-y: auto;
   padding: 22px 22px 28px;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  background: var(--surface, #fff);
 }
 @media (max-width: 700px) {
   .crChallengeGrid {
@@ -139,22 +141,11 @@ button {
   }
   .crChallengeBrief {
     border-right: none;
-    border-bottom: 1px solid #1c222b;
+    border-bottom: 1px solid var(--line, #e2e8ee);
     overflow-y: visible;
     padding: 18px 16px 22px;
   }
 }
-
-/* The app header and the challenge's top bar. Here rather than inline for the
-   same reason as the grid above: they need a media query.
-
-   Both rows are wider than a 320px viewport and the shell is overflow:hidden,
-   so the tail didn't scroll — it was simply gone. The header lost about 70px,
-   which took the help button with it; the challenge bar lost 12-26px of the
-   queue count. Wrapping is the fix, but only where it's needed: the fixed
-   height becomes a floor so a second row can exist, and flex-wrap turns on
-   under 360px. Every width a current phone reports is 360 or wider, so this
-   changes nothing on any of them. */
 .crHeader {
   flex: none;
   display: flex;
@@ -162,8 +153,8 @@ button {
   gap: 14px;
   min-height: 52px;
   padding: 0 20px;
-  border-bottom: 1px solid #1c222b;
-  background: #0d1117;
+  border-bottom: 1px solid var(--line, #e2e8ee);
+  background: var(--surface, #fff);
 }
 .crChallengeBar {
   flex: none;
@@ -172,8 +163,8 @@ button {
   gap: 12px;
   min-height: 42px;
   padding: 0 20px;
-  border-bottom: 1px solid #1c222b;
-  background: #0d1117;
+  border-bottom: 1px solid var(--line, #e2e8ee);
+  background: var(--surface, #fff);
 }
 @media (max-width: 359px) {
   .crHeader {
@@ -181,12 +172,9 @@ button {
     gap: 6px 12px;
     padding: 7px 12px;
   }
-  /* the actions are a row in their own right and overflow on their own too, so
-     wrapping the header alone would move the clip down a line, not remove it */
   .crHeaderActions {
     flex-wrap: wrap;
   }
-  /* a vertical rule at the head of a wrapped row separates nothing */
   .crHeaderRule {
     display: none;
   }
@@ -197,57 +185,60 @@ button {
   }
 }
 
-/* hover states ported from the prototype's style-hover attributes. !important so
-   they win over the inline base styles the components still carry. */
+/* hover states — same class names, light-theme values */
 .hbright:hover {
-  filter: brightness(1.08) !important;
+  filter: brightness(1.25) !important; /* navy CTAs need more lift than 1.08 */
 }
 .hghost:hover {
-  color: #dbe4ee !important;
-  border-color: #3a4452 !important;
+  color: var(--ink, #131f29) !important;
+  border-color: var(--ink, #131f29) !important;
 }
 .hbtn:hover {
-  background: #1d2530 !important;
-  border-color: #3a4452 !important;
+  background: var(--surface-2, #f8fafb) !important;
+  border-color: #c3cdd6 !important;
 }
 .hicon:hover {
-  background: #1d2530 !important;
-  color: #dbe4ee !important;
+  background: var(--line-soft, #eef1f5) !important;
+  color: var(--ink, #131f29) !important;
 }
 .hpillghost:hover {
-  border-color: #3a4452 !important;
-  color: #adb8c2 !important;
+  border-color: #c3cdd6 !important;
+  color: var(--body, #46555f) !important;
 }
 .hpractice:hover {
-  border-color: #3a4452 !important;
-  background: #161c24 !important;
+  border-color: var(--ink, #131f29) !important;
+  background: var(--surface, #fff) !important;
 }
 .hlearn:hover {
-  background: rgba(86, 212, 200, 0.16) !important;
+  background: var(--ac-wash-strong, oklch(0.62 0.13 80 / 0.24)) !important;
 }
 .hreveal:hover {
-  border-color: var(--ac, #56d4c8) !important;
-  color: var(--ac, #56d4c8) !important;
+  border-color: var(--ac, oklch(0.62 0.13 80)) !important;
+  color: var(--ac-ink, oklch(0.45 0.12 80)) !important;
 }
 .hgiveup:hover {
-  background: rgba(248, 81, 73, 0.12) !important;
+  background: oklch(0.58 0.16 30 / 0.16) !important;
 }
 .hclock:hover {
-  border-color: var(--ac, #56d4c8) !important;
-  color: var(--ac, #56d4c8) !important;
+  border-color: var(--ac, oklch(0.62 0.13 80)) !important;
+  color: var(--ac-ink, oklch(0.45 0.12 80)) !important;
 }
 .hresetclock:hover {
-  color: #adb8c2 !important;
-  border-color: #2c3440 !important;
+  color: var(--body, #46555f) !important;
+  border-color: var(--line-strong, #d5dde4) !important;
 }
 .hwipe:hover {
-  color: #f85149 !important;
-  border-color: rgba(248, 81, 73, 0.4) !important;
+  color: var(--fail, oklch(0.55 0.16 30)) !important;
+  border-color: var(--fail-border, oklch(0.58 0.16 30 / 0.4)) !important;
 }
 .hcardtitle:hover {
-  color: var(--ac, #56d4c8) !important;
+  color: var(--ac-ink, oklch(0.45 0.12 80)) !important;
 }
 .hmapnode:hover {
-  background: #11161d !important;
-  border-color: #232a34 !important;
+  background: var(--surface-2, #f8fafb) !important;
+  border-color: var(--line, #e2e8ee) !important;
+}
+/* card lift used across home/track cards */
+.hcard:hover {
+  box-shadow: var(--shadow-hover, 0 4px 14px rgba(19, 31, 41, 0.1)) !important;
 }
