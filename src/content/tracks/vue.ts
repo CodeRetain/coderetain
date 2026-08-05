@@ -40,15 +40,7 @@ const V_REF = `function ref(v) {
   return cell;
 }`;
 
-const V_SHALLOW = `function shallowRef(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}`;
-
-const V_EFFECT = `function watchEffect(fn) {
+const V_EFFECT =`function watchEffect(fn) {
   const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
   run();
 }`;
@@ -106,7 +98,6 @@ function watchEffect(fn) {
 }`;
 
 const H_MIXED = [V_CORE, V_REF, V_COMPUTED, V_QUEUE, V_END].join('\n');
-const H_SHALLOW = [V_CORE, V_SHALLOW, V_EFFECT, V_END].join('\n');
 const H_BATCHED = [V_BATCHED, V_END].join('\n');
 
 // Doubles the 'vue'-runtime items ship inside the learner's file, as "do not
@@ -1312,7 +1303,7 @@ watchEffect(() => { use(state.a, state.b); }); // eager, tracks both reads`),
         'Use replace-the-object when shallow state must notify',
       ],
       difficulty: 'intermediate',
-      runtime: 'worker-js',
+      runtime: 'vue',
       tags: ['vue', 'reactivity', 'shallow'],
     },
     lessonTitle: 'How deep does the tracking go?',
@@ -1351,20 +1342,12 @@ stats.value = { views: 2 }; // replaced the reference -- effect saw 2` },
       ] },
       "Decision rule: default to `ref`/`reactive` and mutate freely. Reach for `shallowRef` only when the object is big or foreign — and from that moment, every write is a whole-value replacement.",
     ]),
-    example: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
-let AE = null; const depMap = new WeakMap(); const CELLS = new Map(); let IDS = 0;
-function track(t, k) { if (!AE) return; let d = depMap.get(t) || (depMap.set(t, new Map()), depMap.get(t)); let s = d.get(k) || (d.set(k, new Set()), d.get(k)); s.add(AE); }
-function trigger(t, k) { const d = depMap.get(t), s = d && d.get(k); if (s) Array.from(s).forEach((f) => f()); }
-function reactive(o) { return new Proxy(o, { get(t, k) { track(t, k); const v = t[k]; return v && typeof v === 'object' ? reactive(v) : v; }, set(t, k, v) { const old = t[k]; t[k] = v; if (old !== v) trigger(t, k); return true; } }); }
-function shallowRef(v) { const c = { get value() { track(c, 'value'); return v; }, set value(n) { if (n !== v) { v = n; trigger(c, 'value'); } } }; return c; }
-function ref(v) { const wrap = (x) => (x && typeof x === 'object' ? reactive(x) : x); let val = wrap(v); const c = { get value() { track(c, 'value'); return val; }, set value(n) { const w = wrap(n); if (w !== val) { val = w; trigger(c, 'value'); } } }; return c; }
-function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
-// -- end harness --
-
+    example: `// watchSyncEffect so each write shows its own consequence; default
+// batching is concept 18's story
 const deep = ref({ n: 1 });
 const shallow = shallowRef({ n: 1 });
-watchEffect(() => console.log('deep effect:', deep.value.n));
-watchEffect(() => console.log('shallow effect:', shallow.value.n));
+watchSyncEffect(() => console.log('deep effect:', deep.value.n));
+watchSyncEffect(() => console.log('shallow effect:', shallow.value.n));
 
 deep.value.n = 2;    // nested write: tracked, notifies
 shallow.value.n = 2; // nested write: legal, silent
@@ -1372,70 +1355,20 @@ console.log('shallow data is', shallow.value.n, 'but nobody was told');
 shallow.value = { n: 3 }; // replacement: the one visible write`,
     intro: {
       key: 'v-deep.intro', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the dashboard that stopped counting', fileLabel: 'use-stats.js',
+      version: 2,
       paras: P([
         "`useStats()` keeps page metrics in a `shallowRef` — the team picked it for performance. The data is correct: `record('views')` really does increment. But every effect wired to the stats renders once and never again; the dashboard shows zeros while the numbers climb underneath.",
         "One line writes in a way the shallow ref cannot see. Find it and switch that write to the discipline shallow state demands. Keep the shape `{ stats, record }` and keep the `shallowRef`.",
+        "This runs on real Vue, so the subscriber tests await `nextTick()`: an effect re-runs on the microtask, not on the write. Records in the same tick collapse into one re-run, which is why the counting test leaves a tick between them.",
       ]),
-      stub: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-function shallowRef(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}
-// -- end harness --
-
-function useStats() {
+      stub: `function useStats() {
   const stats = shallowRef({ views: 0, clicks: 0 });
   function record(kind) {
     stats.value[kind] += 1; // mutates in place: the shallow ref never hears it
   }
   return { stats, record };
 }`,
-      solution: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-function shallowRef(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}
-// -- end harness --
-
-function useStats() {
+      solution: `function useStats() {
   const stats = shallowRef({ views: 0, clicks: 0 });
   function record(kind) {
     const next = Object.assign({}, stats.value);
@@ -1446,8 +1379,9 @@ function useStats() {
 }`,
       tests: [
         T('record updates the data', "const s = useStats(); s.record('views'); s.record('views'); assertEqual(s.stats.value.views, 2);"),
-        T('subscribers hear about records', "const s = useStats(); const seen = []; watchEffect(() => seen.push(s.stats.value.views)); s.record('views'); assertDeepEqual(seen, [0, 1]);"),
-        T('every record notifies', "const s = useStats(); const seen = []; watchEffect(() => seen.push(s.stats.value.views)); s.record('views'); s.record('views'); s.record('views'); assertEqual(seen.join('|'), '0|1|2|3');"),
+        T('subscribers hear about records', "const s = useStats(); const seen = []; watchEffect(() => seen.push(s.stats.value.views)); s.record('views'); await nextTick(); assertDeepEqual(seen, [0, 1]);"),
+        T('every record notifies', "const s = useStats(); const seen = []; watchEffect(() => seen.push(s.stats.value.views)); s.record('views'); await nextTick(); s.record('views'); await nextTick(); s.record('views'); await nextTick(); assertEqual(seen.join('|'), '0|1|2|3');"),
+        T('records in one tick collapse to one re-run', "const s = useStats(); const seen = []; watchEffect(() => seen.push(s.stats.value.views)); s.record('views'); s.record('views'); s.record('views'); await nextTick(); assertEqual(seen.join('|'), '0|3', 'three records, one notification, final count');"),
         T('untouched keys stay put', "const s = useStats(); s.record('views'); assertEqual(s.stats.value.clicks, 0, 'clicks unchanged'); assertEqual(s.stats.value.views, 1, 'views counted');"),
       ],
       hints: [
@@ -1464,25 +1398,16 @@ function useStats() {
     variants: [
       {
         key: 'v-deep.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: which writes notify?', fileLabel: 'read-only',
+        version: 2,
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "One simplification: this harness re-runs effects synchronously on each write (Vue's `flush: 'sync'`). Default Vue batches them to the microtask — that story is concept 18.",
+          "Both effects are `watchSyncEffect`, so each one runs on the write itself and every line sits next to the write that caused it. Default Vue batches effects to the microtask instead, which is concept 18's story. What is being asked here is which writes are visible at all, not when.",
         ]),
-        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
-let AE = null; const depMap = new WeakMap();
-function track(t, k) { if (!AE) return; let d = depMap.get(t); if (!d) depMap.set(t, (d = new Map())); let s = d.get(k); if (!s) d.set(k, (s = new Set())); s.add(AE); }
-function trigger(t, k) { const d = depMap.get(t), s = d && d.get(k); if (s) Array.from(s).forEach((f) => f()); }
-function reactive(o) { return new Proxy(o, { get(t, k) { track(t, k); const v = t[k]; return v && typeof v === 'object' ? reactive(v) : v; }, set(t, k, v) { const old = t[k]; t[k] = v; if (old !== v) trigger(t, k); return true; } }); }
-function ref(v) { const wrap = (x) => (x && typeof x === 'object' ? reactive(x) : x); let val = wrap(v); const c = { get value() { track(c, 'value'); return val; }, set value(n) { const w = wrap(n); if (w !== val) { val = w; trigger(c, 'value'); } } }; return c; }
-function shallowRef(v) { const c = { get value() { track(c, 'value'); return v; }, set value(n) { if (n !== v) { v = n; trigger(c, 'value'); } } }; return c; }
-function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
-// -- end harness --
-
-const deep = ref({ n: 1 });
+        code: `const deep = ref({ n: 1 });
 const shallow = shallowRef({ n: 1 });
-watchEffect(() => console.log('deep effect:', deep.value.n));
-watchEffect(() => console.log('shallow effect:', shallow.value.n));
+watchSyncEffect(() => console.log('deep effect:', deep.value.n));
+watchSyncEffect(() => console.log('shallow effect:', shallow.value.n));
 
 deep.value.n = 2;
 shallow.value.n = 2;
@@ -1512,70 +1437,20 @@ done`),
       },
       {
         key: 'v-deep.v2', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the settings panel', fileLabel: 'use-settings.js',
+        version: 2,
         paras: P([
           "`useSettings()` holds a preferences object in a `shallowRef` and updates it by key. Same disease as the dashboard, plus a subtlety: consumers hold snapshots of `settings.value`, so the fix must *replace* the object — mutating the old one in place would corrupt every snapshot already handed out.",
           "The contract: `set(key, value)` updates the setting, notifies subscribers, leaves previously-taken snapshots untouched, and preserves the other keys. Keep the `shallowRef` and the `{ settings, set }` shape.",
+          "This runs on real Vue, so the subscriber test awaits `nextTick()` after the write. The rest assert on data, which needs no waiting.",
         ]),
-        stub: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-function shallowRef(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}
-// -- end harness --
-
-function useSettings() {
+        stub: `function useSettings() {
   const settings = shallowRef({ theme: 'dark', fontSize: 14 });
   function set(key, value) {
     settings.value[key] = value; // in place: silent, and it corrupts snapshots
   }
   return { settings, set };
 }`,
-        solution: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-function shallowRef(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}
-// -- end harness --
-
-function useSettings() {
+        solution: `function useSettings() {
   const settings = shallowRef({ theme: 'dark', fontSize: 14 });
   function set(key, value) {
     const next = Object.assign({}, settings.value);
@@ -1586,7 +1461,7 @@ function useSettings() {
 }`,
         tests: [
           T('set updates the setting', "const s = useSettings(); s.set('theme', 'light'); assertEqual(s.settings.value.theme, 'light');"),
-          T('subscribers re-run on set', "const s = useSettings(); const seen = []; watchEffect(() => seen.push(s.settings.value.theme)); s.set('theme', 'light'); assertEqual(seen.join('|'), 'dark|light');"),
+          T('subscribers re-run on set', "const s = useSettings(); const seen = []; watchEffect(() => seen.push(s.settings.value.theme)); s.set('theme', 'light'); await nextTick(); assertEqual(seen.join('|'), 'dark|light');"),
           T('snapshots taken earlier stay intact', "const s = useSettings(); const before = s.settings.value; s.set('fontSize', 16); assertEqual(before.fontSize, 14, 'old snapshot untouched'); assertEqual(s.settings.value.fontSize, 16, 'new value live');"),
           T('other keys survive a set', "const s = useSettings(); s.set('theme', 'light'); assertEqual(s.settings.value.fontSize, 14);"),
           T('consecutive sets accumulate', "const s = useSettings(); s.set('theme', 'light'); s.set('fontSize', 18); assertDeepEqual(s.settings.value, { theme: 'light', fontSize: 18 });"),
@@ -1604,26 +1479,17 @@ function useSettings() {
       },
       {
         key: 'v-deep.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: mutating an array vs swapping it out', fileLabel: 'read-only',
+        version: 2,
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "One simplification: this harness re-runs effects synchronously on each write (Vue's `flush: 'sync'`). Default Vue batches them to the microtask — that story is concept 18. Three writes happen here: an element write inside a deep array, the same kind of write inside a shallow ref's array, and a whole-array replace on the shallow ref.",
+          "Both effects are `watchSyncEffect`, so a re-run lands before the line that reports it — default Vue would batch them to the microtask, which is concept 18's story. Three writes happen here: an element write inside a deep array, the same kind of write inside a shallow ref's array, and a whole-array replace on the shallow ref.",
         ]),
-        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
-let AE = null; const depMap = new WeakMap();
-function track(t, k) { if (!AE) return; let d = depMap.get(t) || (depMap.set(t, new Map()), depMap.get(t)); let s = d.get(k) || (d.set(k, new Set()), d.get(k)); s.add(AE); }
-function trigger(t, k) { const d = depMap.get(t), s = d && d.get(k); if (s) Array.from(s).forEach((f) => f()); }
-function reactive(o) { return new Proxy(o, { get(t, k) { track(t, k); const v = t[k]; return v && typeof v === 'object' ? reactive(v) : v; }, set(t, k, v) { const old = t[k]; t[k] = v; if (old !== v) trigger(t, k); return true; } }); }
-function shallowRef(v) { const c = { get value() { track(c, 'value'); return v; }, set value(n) { if (n !== v) { v = n; trigger(c, 'value'); } } }; return c; }
-function ref(v) { const wrap = (x) => (x && typeof x === 'object' ? reactive(x) : x); let val = wrap(v); const c = { get value() { track(c, 'value'); return val; }, set value(n) { const w = wrap(n); if (w !== val) { val = w; trigger(c, 'value'); } } }; return c; }
-function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
-// -- end harness --
-
-const deep = ref([1, 2]);
+        code: `const deep = ref([1, 2]);
 const shallow = shallowRef([1, 2]);
 let deepRuns = 0, shallowRuns = 0;
-watchEffect(() => { deep.value[0]; deepRuns += 1; });
-watchEffect(() => { shallow.value[0]; shallowRuns += 1; });
+watchSyncEffect(() => { deep.value[0]; deepRuns += 1; });
+watchSyncEffect(() => { shallow.value[0]; shallowRuns += 1; });
 
 const before1 = deepRuns;
 deep.value[0] = 9; // element write inside a deep array
@@ -1660,10 +1526,9 @@ shallow replace triggered: true`),
           "Implement `makeStore(initial)` over a `shallowRef`. It returns `{ state, read, replace, update }`: `state` is the shallow ref, `read()` hands back the current object, `replace(next)` swaps in a whole new one, and `update(patch)` applies a partial change.",
           "A `shallowRef` only tracks writes to `.value` — the object inside it is raw, with no proxy on it. So `update` cannot mutate in place and expect anyone to hear about it; it has to produce a new object and assign that.",
           "`update` must not lose the fields the patch does not mention, and must not mutate the object a previous `read()` handed out.",
+          "This runs on real Vue, so the tests that count effect runs await `nextTick()` before reading the count.",
         ]),
-        stub: H_SHALLOW + `
-
-function makeStore(initial) {
+        stub: `function makeStore(initial) {
   const state = shallowRef(initial);
   return {
     state: state,
@@ -1672,9 +1537,7 @@ function makeStore(initial) {
     update(patch) { Object.assign(state.value, patch); }, // silent: no .value write
   };
 }`,
-        solution: H_SHALLOW + `
-
-function makeStore(initial) {
+        solution: `function makeStore(initial) {
   const state = shallowRef(initial);
   return {
     state: state,
@@ -1685,11 +1548,11 @@ function makeStore(initial) {
 }`,
         tests: [
           T('read hands back the current object', "const s = makeStore({ a: 1 }); assertDeepEqual(s.read(), { a: 1 });"),
-          T('replace swaps the object and notifies', "const s = makeStore({ a: 1 }); let runs = 0; watchEffect(() => { s.state.value; runs += 1; }); const before = runs; s.replace({ a: 2 }); assertEqual(runs - before, 1, 'runs'); assertDeepEqual(s.read(), { a: 2 }, 'value');"),
-          T('update notifies too', "const s = makeStore({ a: 1 }); let runs = 0; watchEffect(() => { s.state.value; runs += 1; }); const before = runs; s.update({ a: 2 }); assertEqual(runs - before, 1);"),
+          T('replace swaps the object and notifies', "const s = makeStore({ a: 1 }); let runs = 0; watchEffect(() => { s.state.value; runs += 1; }); await nextTick(); const before = runs; s.replace({ a: 2 }); await nextTick(); assertEqual(runs - before, 1, 'runs'); assertDeepEqual(s.read(), { a: 2 }, 'value');"),
+          T('update notifies too', "const s = makeStore({ a: 1 }); let runs = 0; watchEffect(() => { s.state.value; runs += 1; }); await nextTick(); const before = runs; s.update({ a: 2 }); await nextTick(); assertEqual(runs - before, 1);"),
           T('update keeps the fields it was not given', "const s = makeStore({ a: 1, b: 'keep' }); s.update({ a: 2 }); assertDeepEqual(s.read(), { a: 2, b: 'keep' });"),
           T('update does not mutate the object already handed out', "const s = makeStore({ a: 1 }); const held = s.read(); s.update({ a: 2 }); assertDeepEqual(held, { a: 1 }, 'the old object'); assertDeepEqual(s.read(), { a: 2 }, 'the new one');"),
-          T('a raw mutation stays silent, as a shallow ref promises', "const s = makeStore({ a: 1 }); let runs = 0; watchEffect(() => { s.state.value; runs += 1; }); const before = runs; s.read().a = 99; assertEqual(runs - before, 0);"),
+          T('a raw mutation stays silent, as a shallow ref promises', "const s = makeStore({ a: 1 }); let runs = 0; watchEffect(() => { s.state.value; runs += 1; }); await nextTick(); const before = runs; s.read().a = 99; await nextTick(); assertEqual(runs - before, 0);"),
           T('two stores are independent', "const a = makeStore({ n: 0 }), b = makeStore({ n: 0 }); a.update({ n: 1 }); assertDeepEqual(a.read(), { n: 1 }, 'a'); assertDeepEqual(b.read(), { n: 0 }, 'b');"),
         ],
         hints: [
@@ -1702,9 +1565,7 @@ function makeStore(initial) {
           "The last test is the one to sit with: mutating the object from `read()` changes real data and notifies nobody, and that is a `shallowRef` working correctly. Shallow means the box is tracked and the contents are not — so a store built on one has to treat its value as immutable by convention, because nothing in the system will enforce it.",
           "That convention is worth the trade when the value is large or comes from outside. A deep `ref` proxies every nested object on first access, which costs traversal on big payloads and — more awkwardly — hands back proxies rather than the objects you put in, so identity checks against the original fail. A `shallowRef` keeps the exact object you were given and charges you one replacement per update instead.",
           "The version below makes the immutability explicit by accepting a function rather than a patch object. It is the same mechanism with the contract written into the signature: you are handed the current value and asked to return the next one, which leaves no obvious place to reach for in-place mutation. Worth preferring once the updates get more interesting than a field-level merge.",
-        ], H_SHALLOW + `
-
-function makeStore(initial) {
+        ], `function makeStore(initial) {
   const state = shallowRef(initial);
   const commit = (next) => { state.value = next; };
   return {
