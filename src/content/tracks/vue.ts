@@ -45,33 +45,11 @@ const V_EFFECT =`function watchEffect(fn) {
   run();
 }`;
 
-const V_BATCHED =`// Mini @vue/reactivity harness (real Vue batching: microtask flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-let queue = new Set(); let flushing = null;
-function queueJob(job) {
-  queue.add(job);
-  if (!flushing) flushing = Promise.resolve().then(() => { const jobs = Array.from(queue); queue.clear(); flushing = null; jobs.forEach((j) => j()); });
-}
-function nextTick() { return flushing || Promise.resolve(); }
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach(queueJob);
-}
-${V_REF}
-${V_EFFECT}`;
-
 const V_END = '// -- end harness --';
 
-// Faithful on both counts, which the two simpler harnesses above are not when
-// combined: computed invalidation is synchronous (a computed is not a job),
-// while effects are batched onto one microtask and nextTick awaits that flush.
+// Faithful on both counts: computed invalidation is synchronous (a computed is
+// not a job), while effects are batched onto one microtask and nextTick awaits
+// that flush.
 const V_COMPUTED = `function computed(getter) {
   let dirty = true, cache;
   const invalidate = () => { if (!dirty) { dirty = true; trigger(c, 'value'); } };
@@ -98,7 +76,6 @@ function watchEffect(fn) {
 }`;
 
 const H_MIXED = [V_CORE, V_REF, V_COMPUTED, V_QUEUE, V_END].join('\n');
-const H_BATCHED = [V_BATCHED, V_END].join('\n');
 
 // Doubles the 'vue'-runtime items ship inside the learner's file, as "do not
 // edit" blocks — a store whose state is real `reactive`, so the item's
@@ -1594,7 +1571,7 @@ shallow replace triggered: true`),
         'Await nextTick before asserting on the rendered frame',
       ],
       difficulty: 'advanced',
-      runtime: 'worker-js',
+      runtime: 'vue',
       tags: ['vue', 'scheduler', 'nextTick'],
     },
     lessonTitle: 'Writes are sync; reactions are batched',
@@ -1620,24 +1597,7 @@ console.log('three writes queued, still sync');`,
         "The dedup in the model is real too: a component's render job sits in the queue once however many of its dependencies wrote, and a job queued during the flush joins the same round — the queue drains exhaustively, like the microtask drain it rides on.",
       ] },
     ]),
-    example: `// -- mini reactivity (real Vue batching: microtask flush) -- do not edit --
-let AE = null; const DEPS = new Map(); let IDS = 0;
-const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
-let queue = new Set(); let flushing = null;
-function queueJob(job) {
-  queue.add(job);
-  if (!flushing) flushing = Promise.resolve().then(() => { const jobs = Array.from(queue); queue.clear(); flushing = null; jobs.forEach((j) => j()); });
-}
-function nextTick() { return flushing || Promise.resolve(); }
-function ref(v) {
-  const id = IDS++;
-  return { get value() { if (AE) dep(id).add(AE); return v; },
-           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach(queueJob); } } };
-}
-function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
-// -- end harness --
-
-const n = ref(0);
+    example: `const n = ref(0);
 watchEffect(() => console.log('render:', n.value));
 n.value = 1;
 n.value = 2;
@@ -1648,9 +1608,10 @@ console.log('two writes queued, nothing re-rendered yet');
 })();`,
     intro: {
       key: 'v-flush.intro', kind: 'fix', kindLabel: 'fix the bug', title: "Fix the test that reads too soon", fileLabel: 'increment-twice.js',
+      version: 2,
       paras: P([
-        "`mountCounter()` renders a counter through a watch effect with real Vue batching: writes queue the re-render for the microtask flush. `incrementTwice(app)` bumps the counter twice and returns what is on screen — and returns `'count: 0'`, because it reads synchronously, before the flush has happened.",
-        "Fix `incrementTwice` only: it must return the post-flush view. The app exposes the fence you need. `mountCounter` and the harness stay as they are.",
+        "`mountCounter()` renders a counter through a watch effect on real Vue, so the batching here is Vue's own: writes queue the re-render for the microtask flush. `incrementTwice(app)` bumps the counter twice and returns what is on screen — and returns `'count: 0'`, because it reads synchronously, before the flush has happened.",
+        "Fix `incrementTwice` only: it must return the post-flush view. The app exposes the fence you need. `mountCounter` and the scaffold stay as they are.",
       ]),
       stub: `// Mini @vue/reactivity harness (real Vue batching: microtask flush). Do not edit.
 let activeEffect = null;
@@ -1702,37 +1663,7 @@ function incrementTwice(app) {
   app.inc();
   return app.view(); // reads before the batched effect has flushed
 }`,
-      solution: `// Mini @vue/reactivity harness (real Vue batching: microtask flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-let queue = new Set(); let flushing = null;
-function queueJob(job) {
-  queue.add(job);
-  if (!flushing) flushing = Promise.resolve().then(() => { const jobs = Array.from(queue); queue.clear(); flushing = null; jobs.forEach((j) => j()); });
-}
-function nextTick() { return flushing || Promise.resolve(); }
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach(queueJob);
-}
-function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}
-
+      solution: `// The mount scaffold below is a test double. Do not edit.
 function mountCounter() {
   const count = ref(0);
   let rendered = '';
@@ -1774,29 +1705,13 @@ async function incrementTwice(app) {
     variants: [
       {
         key: 'v-flush.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: writes now, renders later', fileLabel: 'read-only',
+        version: 2,
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Work it like the microtask lesson: all synchronous output first, then the microtask drain — the flush and the awaited resumption are both in there, in a definite order.",
         ]),
-        code: `// -- mini reactivity (real Vue batching: microtask flush) -- do not edit --
-let AE = null; const DEPS = new Map(); let IDS = 0;
-const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
-let queue = new Set(); let flushing = null;
-function queueJob(job) {
-  queue.add(job);
-  if (!flushing) flushing = Promise.resolve().then(() => { const jobs = Array.from(queue); queue.clear(); flushing = null; jobs.forEach((j) => j()); });
-}
-function nextTick() { return flushing || Promise.resolve(); }
-function ref(v) {
-  const id = IDS++;
-  return { get value() { if (AE) dep(id).add(AE); return v; },
-           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach(queueJob); } } };
-}
-function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
-// -- end harness --
-
-const n = ref(0);
+        code: `const n = ref(0);
 watchEffect(() => console.log('render:', n.value));
 n.value = 1;
 n.value = 2;
@@ -1827,41 +1742,12 @@ after nextTick`),
       },
       {
         key: 'v-flush.v2', kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: the async test helper', fileLabel: 'set-and-read.js',
+        version: 2,
         paras: P([
           "`setAndRead(app, text)` is a test helper: set the badge text, then report what is actually on screen. Two lines are blanked out as numbered comments — the fence and the read.",
           "Replace line (1) with the wait for the batched effect, and line (2) with the line that hands back the rendered view. Leave everything else untouched.",
         ]),
-        stub: `// Mini @vue/reactivity harness (real Vue batching: microtask flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-let queue = new Set(); let flushing = null;
-function queueJob(job) {
-  queue.add(job);
-  if (!flushing) flushing = Promise.resolve().then(() => { const jobs = Array.from(queue); queue.clear(); flushing = null; jobs.forEach((j) => j()); });
-}
-function nextTick() { return flushing || Promise.resolve(); }
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach(queueJob);
-}
-function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}
-
+        stub: `// The mount scaffold below is a test double. Do not edit.
 function mountBadge() {
   const label = ref('new');
   let rendered = '';
@@ -1876,37 +1762,7 @@ async function setAndRead(app, text) {
   /* (1) wait for the batched effect to flush */
   /* (2) hand back what is on screen now */
 }`,
-        solution: `// Mini @vue/reactivity harness (real Vue batching: microtask flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-let queue = new Set(); let flushing = null;
-function queueJob(job) {
-  queue.add(job);
-  if (!flushing) flushing = Promise.resolve().then(() => { const jobs = Array.from(queue); queue.clear(); flushing = null; jobs.forEach((j) => j()); });
-}
-function nextTick() { return flushing || Promise.resolve(); }
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach(queueJob);
-}
-function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}
-
+        solution: `// The mount scaffold below is a test double. Do not edit.
 function mountBadge() {
   const label = ref('new');
   let rendered = '';
@@ -2002,14 +1858,13 @@ el.textContent;        // now it is caught up`),
       },
       {
         key: 'v-flush.v4', kind: 'write', kindLabel: 'implement', title: 'Write: applyAll, one flush for many writes', fileLabel: 'apply-all.js',
+        version: 2,
         paras: P([
           "Implement `async function applyAll(app, texts)`: apply every string in `texts` to the app in order, wait for the batched effect to flush, and resolve to what is on screen afterwards.",
           "`app.set(t)` writes the state, `app.view()` reads the rendered output, `app.renders()` counts how many times the render effect has run, and `app.nextTick()` resolves after the pending flush. The app is a scaffold and stays as is.",
           "Several writes in a row must cost exactly one render — so apply them all before waiting, not one at a time. An empty list still has to resolve to the current view.",
         ]),
-        stub: H_BATCHED + `
-
-// App scaffold (do not edit): one batched render effect over one ref.
+        stub: `// App scaffold (do not edit): one batched render effect over one ref.
 function mountBadge() {
   const label = ref('new');
   let rendered = '';
@@ -2027,9 +1882,7 @@ function mountBadge() {
 async function applyAll(app, texts) {
   // apply every text, wait for the one flush, then hand back the view
 }`,
-        solution: H_BATCHED + `
-
-// App scaffold (do not edit): one batched render effect over one ref.
+        solution: `// App scaffold (do not edit): one batched render effect over one ref.
 function mountBadge() {
   const label = ref('new');
   let rendered = '';
@@ -2072,9 +1925,7 @@ async function applyAll(app, texts) {
           "The empty-list case is the one that quietly proves you understand `nextTick`. With no writes there is no pending flush, so `nextTick()` falls back to an already-resolved promise and the `await` costs one microtask hop and nothing else — no render is scheduled, and the count test confirms it. A `nextTick` that always forced a render would make the batching pointless.",
           "The version below awaits inside the loop, and it is here as a counter-example: it passes the first two tests and fails the render count, because each `await` lets the queue drain before the next write. That is the shape people reach for when a sequence \"feels\" like it should be sequential, and it turns one frame into N. If you genuinely need a frame between two writes — to measure a layout, say — that is the tool; otherwise it is a per-item render you are paying for by accident.",
           "The general rule: writes are synchronous, reactions are batched onto one microtask, and `nextTick` is your appointment after it. Batch the writes, await once, read once.",
-        ], H_BATCHED + `
-
-// App scaffold (do not edit): one batched render effect over one ref.
+        ], `// App scaffold (do not edit): one batched render effect over one ref.
 function mountBadge() {
   const label = ref('new');
   let rendered = '';
