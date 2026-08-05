@@ -1,81 +1,22 @@
 // Vue starter track. Same calibration rules as tracks/js.ts: every stub
 // fails its suite, every solution passes, every predict matches real output.
 //
-// Concepts on the 'vue' runtime execute against the real Vue — real
+// Every concept here runs on the 'vue' runtime, against the real Vue — real
 // @vue/reactivity, the real scheduler, the real template compiler — in the
 // framework worker. Where an item wants an effect to re-run on the write
-// itself it says so with Vue's own `{ flush: 'sync' }` rather than with a
-// harness that only knows how to be synchronous; default batching is concept
-// 18's story, and now it is one option away rather than one rewrite away.
+// itself it says so with Vue's own `{ flush: 'sync' }` or `watchSyncEffect`
+// rather than with a harness that only knows how to be synchronous; default
+// batching is concept 18's story, and it is one option away rather than one
+// rewrite away.
 //
-// The concepts still on 'worker-js' predate that runtime and ship a compact
-// "do not edit" model of @vue/reactivity (ref/reactive via Proxy with deep
-// tracking, lazy cached computed, auto-tracking watchEffect, watch, toRefs,
-// shallowRef) that flushes synchronously and says so wherever timing is
-// visible. Migrating them is a per-concept content pass — see TODO.md.
+// The track used to ship a compact "do not edit" model of @vue/reactivity
+// inside the items that predated that runtime. Those are gone: an item that
+// needs a double now ships a scaffold built on the real API, and anything an
+// item asserts about timing is the scheduler's own answer rather than a
+// model's. Tests that observe an effect await `nextTick()`, and several say so
+// in their prose, because writes in one tick collapse into a single re-run.
 import type { Concept } from '../../types';
 import { D, H, L, O, P, T } from '../parse';
-
-// The harness the items above ship inline, factored into the pieces an item
-// actually needs. Same code, same semantics — assembled rather than retyped.
-const V_CORE = `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}`;
-
-const V_REF = `function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}`;
-
-const V_EFFECT =`function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}`;
-
-const V_END = '// -- end harness --';
-
-// Faithful on both counts: computed invalidation is synchronous (a computed is
-// not a job), while effects are batched onto one microtask and nextTick awaits
-// that flush.
-const V_COMPUTED = `function computed(getter) {
-  let dirty = true, cache;
-  const invalidate = () => { if (!dirty) { dirty = true; trigger(c, 'value'); } };
-  const c = {
-    get value() {
-      track(c, 'value');
-      if (dirty) { const prev = activeEffect; activeEffect = invalidate; try { cache = getter(); } finally { activeEffect = prev; } dirty = false; }
-      return cache;
-    },
-  };
-  return c;
-}`;
-
-const V_QUEUE = `let queue = new Set(); let flushing = null;
-function queueJob(job) {
-  queue.add(job);
-  if (!flushing) flushing = Promise.resolve().then(() => { const jobs = Array.from(queue); queue.clear(); flushing = null; jobs.forEach((j) => j()); });
-}
-function nextTick() { return flushing || Promise.resolve(); }
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = scheduled; try { fn(); } finally { activeEffect = prev; } };
-  const scheduled = () => queueJob(run); // subscribers get this: it defers
-  run();
-}`;
-
-const H_MIXED = [V_CORE, V_REF, V_COMPUTED, V_QUEUE, V_END].join('\n');
 
 // Doubles the 'vue'-runtime items ship inside the learner's file, as "do not
 // edit" blocks — a store whose state is real `reactive`, so the item's
@@ -1613,37 +1554,7 @@ console.log('two writes queued, nothing re-rendered yet');
         "`mountCounter()` renders a counter through a watch effect on real Vue, so the batching here is Vue's own: writes queue the re-render for the microtask flush. `incrementTwice(app)` bumps the counter twice and returns what is on screen — and returns `'count: 0'`, because it reads synchronously, before the flush has happened.",
         "Fix `incrementTwice` only: it must return the post-flush view. The app exposes the fence you need. `mountCounter` and the scaffold stay as they are.",
       ]),
-      stub: `// Mini @vue/reactivity harness (real Vue batching: microtask flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-let queue = new Set(); let flushing = null;
-function queueJob(job) {
-  queue.add(job);
-  if (!flushing) flushing = Promise.resolve().then(() => { const jobs = Array.from(queue); queue.clear(); flushing = null; jobs.forEach((j) => j()); });
-}
-function nextTick() { return flushing || Promise.resolve(); }
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach(queueJob);
-}
-function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}
-
+      stub: `// The mount scaffold below is a test double. Do not edit.
 function mountCounter() {
   const count = ref(0);
   let rendered = '';
@@ -1965,7 +1876,7 @@ async function applyAll(app, texts) {
         'Hold tracking, derivation, and flush timing in mind at once',
       ],
       difficulty: 'advanced',
-      runtime: 'worker-js',
+      runtime: 'vue',
       tags: ['checkpoint', 'vue', 'reactivity', 'ref'],
     },
     lessonTitle: 'A checkpoint, not a new API',
@@ -2000,24 +1911,12 @@ write(9);
 console.log('copy:', copied, '| live:', box.value);`,
     intro: {
       key: 'vue-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the composable that goes dead twice', fileLabel: 'use-cart.js',
+      version: 2,
       paras: P([
         "`useCart()` should expose a live `items` ref, a `total` that tracks it, and an `add` that updates both. Two links in the chain are broken, from two different lessons, and each fails its own tests.",
         "Find both. Keep the returned shape — `{ items, total, add, count }` — and leave the harness alone.",
       ]),
-      stub: [V_CORE, V_REF, `function computed(getter) {
-  let dirty = true, cache;
-  const invalidate = () => { if (!dirty) { dirty = true; trigger(c, 'value'); } };
-  const c = {
-    get value() {
-      track(c, 'value');
-      if (dirty) { const prev = activeEffect; activeEffect = invalidate; try { cache = getter(); } finally { activeEffect = prev; } dirty = false; }
-      return cache;
-    },
-  };
-  return c;
-}`, V_EFFECT, V_END].join('\n') + `
-
-function useCart() {
+      stub: `function useCart() {
   const items = ref([]);
   const snapshot = items.value; // taken once at setup
   const total = computed(() => snapshot.reduce((n, i) => n + i.price, 0));
@@ -2028,20 +1927,7 @@ function useCart() {
     add(item) { items.value = items.value.concat(item); },
   };
 }`,
-      solution: [V_CORE, V_REF, `function computed(getter) {
-  let dirty = true, cache;
-  const invalidate = () => { if (!dirty) { dirty = true; trigger(c, 'value'); } };
-  const c = {
-    get value() {
-      track(c, 'value');
-      if (dirty) { const prev = activeEffect; activeEffect = invalidate; try { cache = getter(); } finally { activeEffect = prev; } dirty = false; }
-      return cache;
-    },
-  };
-  return c;
-}`, V_EFFECT, V_END].join('\n') + `
-
-function useCart() {
+      solution: `function useCart() {
   const items = ref([]);
   const total = computed(() => items.value.reduce((n, i) => n + i.price, 0));
   const count = computed(() => items.value.length);
@@ -2057,7 +1943,8 @@ function useCart() {
         T('adding an item updates the total', "const c = useCart(); c.add({ price: 5 }); assertEqual(c.total.value, 5);"),
         T('totals accumulate', "const c = useCart(); c.add({ price: 5 }); c.add({ price: 3 }); assertEqual(c.total.value, 8);"),
         T('count tracks the items too', "const c = useCart(); assertEqual(c.count.value, 0, 'empty'); c.add({ price: 1 }); assertEqual(c.count.value, 1, 'one'); c.add({ price: 1 }); assertEqual(c.count.value, 2, 'two');"),
-        T('a watcher on total re-runs when items change', "const c = useCart(); const seen = []; watchEffect(() => seen.push(c.total.value)); c.add({ price: 2 }); c.add({ price: 4 }); assertDeepEqual(seen, [0, 2, 6]);"),
+        T('a watcher on total re-runs when items change', "const c = useCart(); const seen = []; watchEffect(() => seen.push(c.total.value)); c.add({ price: 2 }); await nextTick(); c.add({ price: 4 }); await nextTick(); assertDeepEqual(seen, [0, 2, 6]);"),
+        T('two adds in one tick cost one re-run', "const c = useCart(); const seen = []; watchEffect(() => seen.push(c.total.value)); c.add({ price: 2 }); c.add({ price: 4 }); await nextTick(); assertDeepEqual(seen, [0, 6], 'one flush, the final total');"),
         T('two carts are independent', "const a = useCart(), b = useCart(); a.add({ price: 7 }); assertEqual(a.total.value, 7, 'a'); assertEqual(b.total.value, 0, 'b');"),
       ],
       hints: [
@@ -2071,20 +1958,7 @@ const count = computed(() => items.value.length);`),
         "Both bugs are the same mistake at different depths: a read performed too early. `snapshot` moved the array out of the box before anyone was watching; `count` moved the length out before anyone could subscribe. Reactivity is a deferred read — anything you evaluate during setup and hand over as a value is, by construction, un-trackable.",
         "That is why the fix for both is the same shape: put the read back inside something that runs later. A `computed` getter runs on demand and re-registers its dependencies every time it recomputes, which is what makes it invalidatable. A plain property does neither.",
         "The version below swaps `concat` for a spread and derives `count` from `total`'s own source rather than re-reading the ref — worth comparing on one axis only: how many tracked reads each version performs per recompute. Fewer is not automatically better here, and the readable form usually wins, but it is the right thing to be able to see when a computed that should be cheap turns out not to be.",
-      ], [V_CORE, V_REF, `function computed(getter) {
-  let dirty = true, cache;
-  const invalidate = () => { if (!dirty) { dirty = true; trigger(c, 'value'); } };
-  const c = {
-    get value() {
-      track(c, 'value');
-      if (dirty) { const prev = activeEffect; activeEffect = invalidate; try { cache = getter(); } finally { activeEffect = prev; } dirty = false; }
-      return cache;
-    },
-  };
-  return c;
-}`, V_EFFECT, V_END].join('\n') + `
-
-function useCart() {
+      ], `function useCart() {
   const items = ref([]);
   const lines = computed(() => items.value);       // one tracked read
   const total = computed(() => lines.value.reduce((n, i) => n + i.price, 0));
@@ -2100,22 +1974,19 @@ function useCart() {
     variants: [
       {
         key: 'vue-checkpoint.v1', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: useSearch, tracked and batched', fileLabel: 'use-search.js',
+        version: 2,
         paras: P([
           "Implement `useSearch(rows)`, where `rows` is a ref holding an array of strings. It returns `{ query, matches, count, commit }`.",
           "`query` is a ref starting at `''`. `matches` is a computed of the rows containing the query, and `count` is a computed of how many there are. `commit(text)` sets the query and resolves — after the pending flush — to the new count.",
           "Several writes before a `commit` must cost one flush, and the computed must not recompute until something reads it.",
         ]),
-        stub: H_MIXED + `
-
-function useSearch(rows) {
+        stub: `function useSearch(rows) {
   const query = ref('');
   // matches: the rows containing query. count: how many.
   // commit(text): set the query, wait for the flush, resolve to the new count.
   return { query: query, matches: null, count: null, commit: null };
 }`,
-        solution: H_MIXED + `
-
-function useSearch(rows) {
+        solution: `function useSearch(rows) {
   const query = ref('');
   const matches = computed(() => rows.value.filter((r) => r.includes(query.value)));
   const count = computed(() => matches.value.length);
@@ -2155,9 +2026,7 @@ async commit(text) {
           "The laziness test is the one that catches a plausible wrong answer. Reaching for `watchEffect` to keep `matches` up to date would pass every other test in this suite and fail that one: an effect is eager, so it recomputes on every write whether or not anyone is looking. Three keystrokes would run the filter three times and throw two of the results away.",
           "Chaining `count` off `matches` rather than re-filtering is the second thing worth noticing. A computed reading another computed is an ordinary tracked read, so the dependency graph handles it — and it means the filter runs once per invalidation no matter how many derived values hang off it. Re-deriving from `rows` in each one would double the work for no gain.",
           "The version below is the same shape with the filter extracted, which is the form to reach for once the predicate grows past a line or needs testing on its own. Note that pulling it out of the getter is safe precisely because it takes its inputs as arguments — the moment a helper closes over `query` instead, the tracked read moves outside the getter and the whole chain goes dead in the way this concept's intro walks through.",
-        ], H_MIXED + `
-
-// pure, and takes its inputs as arguments -- no captured reads
+        ], `// pure, and takes its inputs as arguments -- no captured reads
 const filterRows = (list, needle) => list.filter((r) => r.includes(needle));
 
 function useSearch(rows) {
@@ -2178,29 +2047,13 @@ function useSearch(rows) {
       },
       {
         key: 'vue-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: a copy, a computed, and a flush', fileLabel: 'read-only',
+        version: 2,
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Three rules at once: a value copied out of its box, a computed that is lazy and cached, and an effect that only runs on the microtask flush. Work out each independently before combining them.",
         ]),
-        code: `// -- mini reactivity (real Vue batching: microtask flush) -- do not edit --
-let AE = null; const DEPS = new Map(); let IDS = 0;
-const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
-let queue = new Set(); let flushing = null;
-function queueJob(job) {
-  queue.add(job);
-  if (!flushing) flushing = Promise.resolve().then(() => { const jobs = Array.from(queue); queue.clear(); flushing = null; jobs.forEach((j) => j()); });
-}
-function nextTick() { return flushing || Promise.resolve(); }
-function ref(v) {
-  const id = IDS++;
-  return { get value() { if (AE) dep(id).add(AE); return v; },
-           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach(queueJob); } } };
-}
-function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
-// -- end harness --
-
-const n = ref(1);
+        code: `const n = ref(1);
 const copied = n.value;
 
 let runs = 0;

@@ -77,13 +77,19 @@ a11y exercises — the one thing a worker genuinely cannot provide. It arrives
 as another `RuntimeId` value and one adapter; the protocol, the store, and
 this table's discipline don't change.
 
-Migration is per concept, not per track, and `meta.runtime` is the roster. The
-React track is done: all six concepts are graded by the real React, and the
-mini-React model they were authored against has been deleted. On the Vue side
-`v-ref`, `v-destructure` and `v-computed` have moved so far; the other four Vue
-concepts still ship the
-mini-reactivity model, which is retired with the last concept that uses it,
-not before.
+Migration ran per concept rather than per track, and `meta.runtime` is the
+roster. Both framework tracks are done. Every React concept is graded by the
+real React and every Vue concept by the real Vue, and the mini-React and
+mini-reactivity models they were authored against have been deleted — each one
+with the last concept that used it, not before.
+
+What the Vue move cost was mostly timing. The models flushed synchronously, so
+several tests asserted things that were true of a model and not of the
+scheduler: writes in one tick collapse into a single re-run, and a test that
+observes an effect has to `await nextTick()` first. Items that wanted a write
+and its consequence side by side now say `{ flush: 'sync' }` or
+`watchSyncEffect` in the content itself, which is Vue's own option rather than
+a property of the harness.
 
 ## Enforced
 
