@@ -53,16 +53,7 @@ const V_EFFECT = `function watchEffect(fn) {
   run();
 }`;
 
-const V_WATCH = `function watch(source, cb, opts) {
-  const getter = typeof source === 'function' ? source : () => source.value;
-  let oldVal;
-  const job = () => { const newVal = read(); if (newVal !== oldVal) { const prev = oldVal; oldVal = newVal; cb(newVal, prev); } };
-  function read() { const p = activeEffect; activeEffect = job; try { return getter(); } finally { activeEffect = p; } }
-  oldVal = read();
-  if (opts && opts.immediate) cb(oldVal, undefined);
-}`;
-
-const V_BATCHED = `// Mini @vue/reactivity harness (real Vue batching: microtask flush). Do not edit.
+const V_BATCHED =`// Mini @vue/reactivity harness (real Vue batching: microtask flush). Do not edit.
 let activeEffect = null;
 const depMap = new WeakMap();
 function track(t, k) {
@@ -115,7 +106,6 @@ function watchEffect(fn) {
 }`;
 
 const H_MIXED = [V_CORE, V_REF, V_COMPUTED, V_QUEUE, V_END].join('\n');
-const H_WATCH = [V_CORE, V_REF, V_WATCH, V_END].join('\n');
 const H_SHALLOW = [V_CORE, V_SHALLOW, V_EFFECT, V_END].join('\n');
 const H_BATCHED = [V_BATCHED, V_END].join('\n');
 
@@ -1018,7 +1008,7 @@ const total = () => rows.value.reduce(sum, 0);          // per call`),
         "Keep an async effect's tracked reads before the first await",
       ],
       difficulty: 'intermediate',
-      runtime: 'worker-js',
+      runtime: 'vue',
       tags: ['vue', 'watch', 'watchEffect'],
     },
     lessonTitle: 'Two watchers, two contracts',
@@ -1041,70 +1031,20 @@ watch(() => draft.value, (next, prev) => save(next));
       ] },
       "Decision rule: known source, or need old/new, or must skip the initial run → `watch(() => src.value, cb)`. Genuinely reactive side effect over whatever it reads → `watchEffect`.",
     ]),
-    example: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
-let AE = null; const DEPS = new Map(); let IDS = 0;
-const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
-function ref(v) {
-  const id = IDS++;
-  return { get value() { if (AE) dep(id).add(AE); return v; },
-           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
-}
-function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
-function watch(source, cb, opts) {
-  const getter = typeof source === 'function' ? source : () => source.value;
-  let oldVal;
-  const job = () => { const newVal = read(); if (newVal !== oldVal) { const prev = oldVal; oldVal = newVal; cb(newVal, prev); } };
-  function read() { const p = AE; AE = job; try { return getter(); } finally { AE = p; } }
-  oldVal = read();
-  if (opts && opts.immediate) cb(oldVal, undefined);
-}
-// -- end harness --
-
-const q = ref('');
+    example: `const q = ref('');
 watchEffect(() => console.log('effect fires, q is', JSON.stringify(q.value)));
 watch(() => q.value, (next, prev) => console.log('watch:', JSON.stringify(prev), '->', JSON.stringify(next)));
-q.value = 'vue';`,
+q.value = 'vue';
+await nextTick(); // both watchers run on the microtask, not on the write`,
     intro: {
       key: 'v-watch.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the trigger-happy autosave', fileLabel: 'use-autosave.js',
+      version: 2,
       paras: P([
         "`useAutosave(saveFn)` should call `saveFn` with the draft text when — and only when — the draft changes. As written it uses `watchEffect`, which fires at setup (saving an empty draft), fires on theme toggles (the effect reads `theme.value` too), and saves the wrong payload.",
         "Rewrite the reaction with `watch` on an explicit source. The contract: no save at setup; `saveFn(draftText)` on each draft change; theme changes never save; `lastChange()` returns `{ from, to }` for the most recent draft change. Keep the returned shape `{ setDraft, setTheme, lastChange }`.",
+        "This runs on real Vue, so the tests await `nextTick()` after each write: a watcher callback is a queued job, not part of the write. That is also why two writes in the same tick save once, with the final text — the queue coalesces them.",
       ]),
-      stub: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}
-function watch(source, cb, opts) {
-  const getter = typeof source === 'function' ? source : () => source.value;
-  let oldVal;
-  const job = () => { const newVal = read(); if (newVal !== oldVal) { const prev = oldVal; oldVal = newVal; cb(newVal, prev); } };
-  function read() { const p = activeEffect; activeEffect = job; try { return getter(); } finally { activeEffect = p; } }
-  oldVal = read();
-  if (opts && opts.immediate) cb(oldVal, undefined);
-}
-// -- end harness --
-
-function useAutosave(saveFn) {
+      stub: `function useAutosave(saveFn) {
   const draft = ref('');
   const theme = ref('dark');
   let last = { from: null, to: null };
@@ -1118,41 +1058,7 @@ function useAutosave(saveFn) {
     lastChange: () => last,
   };
 }`,
-      solution: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function watchEffect(fn) {
-  const run = () => { const prev = activeEffect; activeEffect = run; try { fn(); } finally { activeEffect = prev; } };
-  run();
-}
-function watch(source, cb, opts) {
-  const getter = typeof source === 'function' ? source : () => source.value;
-  let oldVal;
-  const job = () => { const newVal = read(); if (newVal !== oldVal) { const prev = oldVal; oldVal = newVal; cb(newVal, prev); } };
-  function read() { const p = activeEffect; activeEffect = job; try { return getter(); } finally { activeEffect = p; } }
-  oldVal = read();
-  if (opts && opts.immediate) cb(oldVal, undefined);
-}
-// -- end harness --
-
-function useAutosave(saveFn) {
+      solution: `function useAutosave(saveFn) {
   const draft = ref('');
   const theme = ref('dark');
   let last = { from: null, to: null };
@@ -1167,11 +1073,12 @@ function useAutosave(saveFn) {
   };
 }`,
       tests: [
-        T('quiet at setup', "const calls = []; useAutosave((v) => calls.push(v)); assertEqual(calls.length, 0, 'no save at wiring time');"),
-        T('saves the draft text on change', "const calls = []; const a = useAutosave((v) => calls.push(v)); a.setDraft('hello'); assertDeepEqual(calls, ['hello']);"),
-        T('theme changes never save', "const calls = []; const a = useAutosave((v) => calls.push(v)); a.setDraft('x'); a.setTheme('light'); assertEqual(calls.length, 1, 'theme is not a source');"),
-        T('reports old and new', "const a = useAutosave(() => {}); a.setDraft('one'); assertDeepEqual(a.lastChange(), { from: '', to: 'one' }, 'first change'); a.setDraft('two'); assertDeepEqual(a.lastChange(), { from: 'one', to: 'two' }, 'second change');"),
-        T('consecutive saves arrive in order', "const calls = []; const a = useAutosave((v) => calls.push(v)); a.setDraft('a'); a.setDraft('ab'); assertDeepEqual(calls, ['a', 'ab']);"),
+        T('quiet at setup', "const calls = []; useAutosave((v) => calls.push(v)); await nextTick(); assertEqual(calls.length, 0, 'no save at wiring time');"),
+        T('saves the draft text on change', "const calls = []; const a = useAutosave((v) => calls.push(v)); a.setDraft('hello'); await nextTick(); assertDeepEqual(calls, ['hello']);"),
+        T('theme changes never save', "const calls = []; const a = useAutosave((v) => calls.push(v)); a.setDraft('x'); await nextTick(); a.setTheme('light'); await nextTick(); assertEqual(calls.length, 1, 'theme is not a source');"),
+        T('reports old and new', "const a = useAutosave(() => {}); a.setDraft('one'); await nextTick(); assertDeepEqual(a.lastChange(), { from: '', to: 'one' }, 'first change'); a.setDraft('two'); await nextTick(); assertDeepEqual(a.lastChange(), { from: 'one', to: 'two' }, 'second change');"),
+        T('saves accumulate across ticks', "const calls = []; const a = useAutosave((v) => calls.push(v)); a.setDraft('a'); await nextTick(); a.setDraft('ab'); await nextTick(); assertDeepEqual(calls, ['a', 'ab']);"),
+        T('two writes in one tick save once, with the final text', "const calls = []; const a = useAutosave((v) => calls.push(v)); a.setDraft('a'); a.setDraft('ab'); await nextTick(); assertDeepEqual(calls, ['ab'], 'the queue coalesces the pair');"),
       ],
       hints: [
         H('Nudge', ["Count the reasons the stub's effect can fire: setup, draft writes, theme writes. How many should there be?"]),
@@ -1196,35 +1103,17 @@ function useAutosave(saveFn) {
     variants: [
       {
         key: 'v-watch.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: who fires, and when', fileLabel: 'read-only',
+        version: 2,
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
-          "One simplification: this harness re-runs watchers synchronously on each write (Vue's `flush: 'sync'`). Default Vue batches them to the microtask — that story is concept 18. Subscribers fire in the order they subscribed.",
+          "Every watcher here opts into synchronous flush — `watchSyncEffect`, and `{ flush: 'sync' }` on the two `watch` calls — so each one runs on the write itself and the only thing ordering them is the order they subscribed. Default Vue queues the callbacks to the microtask instead, which is concept 18's story, not this one's.",
         ]),
-        code: `// -- mini reactivity (Vue semantics, sync flush) -- do not edit --
-let AE = null; const DEPS = new Map(); let IDS = 0;
-const dep = (k) => DEPS.get(k) || DEPS.set(k, new Set()).get(k);
-function ref(v) {
-  const id = IDS++;
-  return { get value() { if (AE) dep(id).add(AE); return v; },
-           set value(n) { if (n !== v) { v = n; Array.from(dep(id)).forEach((f) => f()); } } };
-}
-function watchEffect(fn) { const run = () => { AE = run; try { fn(); } finally { AE = null; } }; run(); }
-function watch(source, cb, opts) {
-  const getter = typeof source === 'function' ? source : () => source.value;
-  let oldVal;
-  const job = () => { const newVal = read(); if (newVal !== oldVal) { const prev = oldVal; oldVal = newVal; cb(newVal, prev); } };
-  function read() { const p = AE; AE = job; try { return getter(); } finally { AE = p; } }
-  oldVal = read();
-  if (opts && opts.immediate) cb(oldVal, undefined);
-}
-// -- end harness --
-
-const a = ref(1);
+        code: `const a = ref(1);
 const b = ref(10);
-watchEffect(() => console.log('effect sees', a.value, 'and', b.value));
-watch(() => a.value, (next, prev) => console.log('watch a:', prev, '->', next));
-watch(() => b.value, (next, prev) => console.log('watch b:', prev === undefined ? 'none' : prev, '->', next), { immediate: true });
+watchSyncEffect(() => console.log('effect sees', a.value, 'and', b.value));
+watch(() => a.value, (next, prev) => console.log('watch a:', prev, '->', next), { flush: 'sync' });
+watch(() => b.value, (next, prev) => console.log('watch b:', prev === undefined ? 'none' : prev, '->', next), { immediate: true, flush: 'sync' });
 a.value = 2;
 b.value = 20;
 console.log('done');`,
@@ -1240,7 +1129,7 @@ console.log('done');`,
         tests: [],
         hints: [
           H('Nudge', ["Which of the three watchers runs at setup uninvited? Which one was explicitly invited? And on each write, who subscribed to that particular ref?"]),
-          H('Approach', ["`watchEffect` fires once at wiring. `watch a` stays silent; `watch b` fires at setup only because of `immediate` — with no previous value. Each write then wakes the effect (it reads both refs) plus that ref's own watcher, in subscription order."]),
+          H('Approach', ["`watchSyncEffect` fires once at wiring. `watch a` stays silent; `watch b` fires at setup only because of `immediate` — with no previous value. Each write then wakes the effect (it reads both refs) plus that ref's own watcher, in subscription order."]),
           H('Solution', ["Setup: the effect, then the immediate watcher. `a = 2`: effect, then watch a. `b = 20`: effect, then watch b. The plain `watch a` never fired until its source moved."],
             `effect sees 1 and 10
 watch b: none -> 10
@@ -1253,41 +1142,13 @@ done`),
       },
       {
         key: 'v-watch.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the alarm that never rings', fileLabel: 'wire-alarm.js',
+        version: 2,
         paras: P([
-          "`wireAlarm(sensor, alarm)` should ring on any reading over 100. The sensor heats, the tests spike it to 120 and 130, and the alarm stays silent forever. No error, no warning here — just a watcher that is already dead at wiring time.",
+          "`wireAlarm(sensor, alarm)` should ring on any reading over 100. The sensor heats, the tests spike it to 120 and 130, and the alarm stays silent forever. Nothing throws. Real Vue does warn about this one, but the warning goes to the browser console rather than the output pane below, so the only symptom you get here is the silence — which is exactly how it reaches production.",
           "The bug is in what gets passed as the watch source. Find it; one small change. `createSensor` stays as is.",
+          "This runs on real Vue, so each test awaits `nextTick()` after heating the sensor: the callback is queued by the write, not run by it.",
         ]),
-        stub: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function watch(source, cb, opts) {
-  const getter = typeof source === 'function' ? source : () => source.value;
-  let oldVal;
-  const job = () => { const newVal = read(); if (newVal !== oldVal) { const prev = oldVal; oldVal = newVal; cb(newVal, prev); } };
-  function read() { const p = activeEffect; activeEffect = job; try { return getter(); } finally { activeEffect = p; } }
-  oldVal = read();
-  if (opts && opts.immediate) cb(oldVal, undefined);
-}
-// -- end harness --
-
-function createSensor() {
+        stub: `function createSensor() {
   const temp = ref(20);
   return { temp, heat: (t) => { temp.value = t; } };
 }
@@ -1297,37 +1158,7 @@ function wireAlarm(sensor, alarm) {
     if (next > 100) alarm('overheat at ' + next);
   });
 }`,
-        solution: `// Mini @vue/reactivity harness (real semantics, sync flush). Do not edit.
-let activeEffect = null;
-const depMap = new WeakMap();
-function track(t, k) {
-  if (!activeEffect) return;
-  let deps = depMap.get(t); if (!deps) depMap.set(t, (deps = new Map()));
-  let subs = deps.get(k); if (!subs) deps.set(k, (subs = new Set()));
-  subs.add(activeEffect);
-}
-function trigger(t, k) {
-  const deps = depMap.get(t), subs = deps && deps.get(k);
-  if (subs) Array.from(subs).forEach((fn) => fn());
-}
-function ref(v) {
-  const cell = {
-    get value() { track(cell, 'value'); return v; },
-    set value(next) { if (next !== v) { v = next; trigger(cell, 'value'); } },
-  };
-  return cell;
-}
-function watch(source, cb, opts) {
-  const getter = typeof source === 'function' ? source : () => source.value;
-  let oldVal;
-  const job = () => { const newVal = read(); if (newVal !== oldVal) { const prev = oldVal; oldVal = newVal; cb(newVal, prev); } };
-  function read() { const p = activeEffect; activeEffect = job; try { return getter(); } finally { activeEffect = p; } }
-  oldVal = read();
-  if (opts && opts.immediate) cb(oldVal, undefined);
-}
-// -- end harness --
-
-function createSensor() {
+        solution: `function createSensor() {
   const temp = ref(20);
   return { temp, heat: (t) => { temp.value = t; } };
 }
@@ -1338,10 +1169,10 @@ function wireAlarm(sensor, alarm) {
   });
 }`,
         tests: [
-          T('silent at setup and under threshold', "const s = createSensor(); const alerts = []; wireAlarm(s, (m) => alerts.push(m)); s.heat(80); assertEqual(alerts.length, 0);"),
-          T('rings on a spike', "const s = createSensor(); const alerts = []; wireAlarm(s, (m) => alerts.push(m)); s.heat(120); assertDeepEqual(alerts, ['overheat at 120']);"),
-          T('quiet again when it cools', "const s = createSensor(); const alerts = []; wireAlarm(s, (m) => alerts.push(m)); s.heat(120); s.heat(90); assertEqual(alerts.length, 1, 'no alarm on the way down');"),
-          T('rings on every new spike', "const s = createSensor(); const alerts = []; wireAlarm(s, (m) => alerts.push(m)); s.heat(120); s.heat(90); s.heat(130); assertDeepEqual(alerts, ['overheat at 120', 'overheat at 130']);"),
+          T('silent at setup and under threshold', "const s = createSensor(); const alerts = []; wireAlarm(s, (m) => alerts.push(m)); s.heat(80); await nextTick(); assertEqual(alerts.length, 0);"),
+          T('rings on a spike', "const s = createSensor(); const alerts = []; wireAlarm(s, (m) => alerts.push(m)); s.heat(120); await nextTick(); assertDeepEqual(alerts, ['overheat at 120']);"),
+          T('quiet again when it cools', "const s = createSensor(); const alerts = []; wireAlarm(s, (m) => alerts.push(m)); s.heat(120); await nextTick(); s.heat(90); await nextTick(); assertEqual(alerts.length, 1, 'no alarm on the way down');"),
+          T('rings on every new spike', "const s = createSensor(); const alerts = []; wireAlarm(s, (m) => alerts.push(m)); s.heat(120); await nextTick(); s.heat(90); await nextTick(); s.heat(130); await nextTick(); assertDeepEqual(alerts, ['overheat at 120', 'overheat at 130']);"),
         ],
         hints: [
           H('Nudge', ["Evaluate the source argument by hand: what value does `sensor.temp.value` produce at wiring time, and can `watch` ever read it again?"]),
@@ -1413,23 +1244,21 @@ watchEffect(() => { use(state.a, state.b); }); // eager, tracks both reads`),
       },
       {
         key: 'v-watch.v4', kind: 'write', kindLabel: 'implement', title: 'Write: recordChanges, from spec', fileLabel: 'record-changes.js',
+        version: 2,
         paras: P([
           "Implement `recordChanges(source)`, where `source` is a ref or a getter function. Return an array that gains one entry per change, formatted `'<old>-><new>'`.",
           "`watch` is lazy: nothing is recorded when `recordChanges` is called, only when the source's value actually moves afterwards. A write that sets the same value again is not a change and records nothing.",
           "The callback receives `(next, prev)` in that order. The entries read old-to-new, so one of those has to go on the left.",
+          "This runs on real Vue, so the tests await `nextTick()` after each write — and they leave a tick between consecutive writes on purpose. One entry per change means one entry per *flush*: two writes in the same tick are one callback, from the first old value to the last new one.",
         ]),
-        stub: H_WATCH + `
-
-function recordChanges(source) {
+        stub: `function recordChanges(source) {
   const entries = [];
   watch(source, (next, prev) => {
     entries.push(next + '->' + prev);
   }, { immediate: true });
   return entries;
 }`,
-        solution: H_WATCH + `
-
-function recordChanges(source) {
+        solution: `function recordChanges(source) {
   const entries = [];
   watch(source, (next, prev) => {
     entries.push(prev + '->' + next);
@@ -1437,12 +1266,13 @@ function recordChanges(source) {
   return entries;
 }`,
         tests: [
-          T('nothing is recorded at setup', "const n = ref(1); assertDeepEqual(recordChanges(n), []);"),
-          T('one change, one entry, old first', "const n = ref(1); const log = recordChanges(n); n.value = 2; assertDeepEqual(log, ['1->2']);"),
-          T('entries accumulate in order', "const n = ref(1); const log = recordChanges(n); n.value = 2; n.value = 5; assertDeepEqual(log, ['1->2', '2->5']);"),
-          T('writing the same value records nothing', "const n = ref(1); const log = recordChanges(n); n.value = 1; assertDeepEqual(log, []);"),
-          T('a getter source works too', "const n = ref(1); const log = recordChanges(() => n.value * 10); n.value = 2; assertDeepEqual(log, ['10->20']);"),
-          T('two recorders are independent', "const a = ref(0), b = ref(0); const la = recordChanges(a), lb = recordChanges(b); a.value = 1; assertDeepEqual(la, ['0->1'], 'a'); assertDeepEqual(lb, [], 'b');"),
+          T('nothing is recorded at setup', "const n = ref(1); const log = recordChanges(n); await nextTick(); assertDeepEqual(log, []);"),
+          T('one change, one entry, old first', "const n = ref(1); const log = recordChanges(n); n.value = 2; await nextTick(); assertDeepEqual(log, ['1->2']);"),
+          T('entries accumulate in order', "const n = ref(1); const log = recordChanges(n); n.value = 2; await nextTick(); n.value = 5; await nextTick(); assertDeepEqual(log, ['1->2', '2->5']);"),
+          T('two writes in one tick record one entry', "const n = ref(1); const log = recordChanges(n); n.value = 2; n.value = 5; await nextTick(); assertDeepEqual(log, ['1->5'], 'one flush, one callback');"),
+          T('writing the same value records nothing', "const n = ref(1); const log = recordChanges(n); n.value = 1; await nextTick(); assertDeepEqual(log, []);"),
+          T('a getter source works too', "const n = ref(1); const log = recordChanges(() => n.value * 10); n.value = 2; await nextTick(); assertDeepEqual(log, ['10->20']);"),
+          T('two recorders are independent', "const a = ref(0), b = ref(0); const la = recordChanges(a), lb = recordChanges(b); a.value = 1; await nextTick(); assertDeepEqual(la, ['0->1'], 'a'); assertDeepEqual(lb, [], 'b');"),
         ],
         hints: [
           H('Nudge', ["Two things in the stub are wrong and they are unrelated: one is about *when* the callback runs, the other about the order of two values inside it."]),
@@ -1454,11 +1284,9 @@ function recordChanges(source) {
         ],
         debrief: D([
           "Worth noticing what you did not have to write: there is no de-duplication check anywhere, and the same-value test still passes. `watch` compares the new read against the old one and only invokes the callback when they differ — so \"ignore no-op writes\" is a property of the watcher, not something each callback re-implements.",
-          "That is also the boundary of what it gives you. The comparison is `!==`, so it is identity for objects: a watcher on a ref holding an object will not fire when you mutate a field inside it, and *will* fire every time you replace it with a structurally identical one. When the source is an object and you care about its contents, that is what `deep: true` is for — and what it costs is a full traversal on every check.",
+          "That is also the boundary of what it gives you. The comparison is `Object.is`, so it is identity for objects: a watcher on a ref holding an object will not fire when you mutate a field inside it, and *will* fire every time you replace it with a structurally identical one. When the source is an object and you care about its contents, that is what `deep: true` is for — and what it costs is a full traversal on every check.",
           "The version below returns a small controller instead of the bare array, which is the shape to reach for once anything needs to stop recording or start over. It is the same watcher; the difference is that the caller can no longer be handed a growing array with no way to detach from it — worth having the moment a recorder outlives the thing it was recording.",
-        ], H_WATCH + `
-
-function recordChanges(source) {
+        ], `function recordChanges(source) {
   const entries = [];
   let recording = true;
   watch(source, (next, prev) => {
