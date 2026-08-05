@@ -99,26 +99,24 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       Lesson snippets execute on the concept's runtime now too, so a React
       lesson demonstrates React. `r-stale` and `v-ref` are migrated as the
       pilot; both mini-harnesses stay until the last concept using one moves
-- [ ] migrate the remaining React/Vue concepts onto the real runtimes.
-      `r-deps` is done; eleven are left, not ten — the original count
-      forgot the two checkpoints, which embed the harness like everything
-      else: `r-batch`, `r-ref`, `r-cleanup`, `r-memo`, `react-checkpoint`,
-      `v-destructure`, `v-computed`, `v-watch`, `v-deep`, `v-flush`,
-      `vue-checkpoint`.
-      One concept per `content/` branch: drop the embedded mini-harness,
-      rewrite components in JSX (React) or `template:`/Composition API (Vue),
-      re-calibrate every predict's expected output and every stub/solution
-      against real execution, and bump each item's `version` so saved drafts
-      stop auto-loading. Retire `mini()` in tracks/react.ts and the
-      mini-reactivity blocks in tracks/vue.ts with the last one. Watch for
-      the two places the model and the framework genuinely differ: Vue's
-      default flush is the microtask, not the write (say `{ flush: 'sync' }`
-      or `await nextTick()`), and a real component returns markup, not the
-      object the model let tests reach into. What worked on `r-deps`: drive
-      the component with props and a `send(patch)` mounter in the do-not-edit
-      block rather than rebuilding the model's state setters, and watch for
-      lesson code whose identifiers shadow an injected global — a loop
-      counter named `render` is legal but no longer reads as one thing
+- [x] migrate the remaining React/Vue concepts onto the real runtimes — all
+      eleven are done, one `content/` branch each, and both models are
+      deleted: `mini()` went with `react-checkpoint`, the mini-reactivity
+      blocks with `vue-checkpoint`. Nothing in `src/content/` models a
+      framework any more; `meta.runtime` is `react` or `vue` on every concept
+      in those two tracks. What the Vue half actually cost was timing, not
+      components: the models flushed synchronously, so a handful of tests were
+      asserting a property of the harness rather than of the scheduler. Writes
+      in one tick collapse into one re-run, so those tests either leave a tick
+      between the writes or assert the single coalesced run, and several now
+      teach that on purpose. Items whose story is the write itself say
+      `{ flush: 'sync' }` or `watchSyncEffect` in the content, which keeps
+      batching as concept 18's story. Two prose corrections fell out of it:
+      `watch`'s change check is `Object.is`, not `!==`, and real Vue does warn
+      about a dead watch source, just to the browser console rather than the
+      output pane. `v-flush` was expected to be the worst of the eleven and
+      needed no recalibration at all — `H_BATCHED` had been modelling the real
+      scheduler closely enough that every expected output survived intact
 - [ ] `dom` runtime — a harness page with a real DOM, for the vanilla DOM,
       CSS and a11y exercises a worker genuinely cannot host
 - [x] item-mix rebalance toward 25% predict / 25% fix / 25% implement /
