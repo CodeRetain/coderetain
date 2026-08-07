@@ -242,3 +242,60 @@ Compare items get the parallel treatment: both sides are executed, and error
 presence must match the side's `throws` flag. On the `typescript` runtime that
 includes failing to compile, which is what lets a compare item make "the
 checker refuses this" a claim the suite verifies by compiling it.
+
+## The dom runtime is a same-origin iframe, not a worker and not jsdom
+
+A worker has no document, and layout is the entire point — `getComputedStyle`,
+offset metrics, flex and grid resolution are what a dom exercise asserts on.
+jsdom (or linkedom) in a worker would be a model again, which is the exact
+thing the runtime migration exists to refuse: content calibrated against a
+model while learners run against a browser is the drift this project treats as
+a defect class. A sandboxed opaque-origin iframe fails differently — under an
+opaque origin, `script-src 'self'` and the hashed chunk stop working. So the
+harness is a same-origin iframe loading `/dom-harness-<hash>.html`, fresh per
+run, removed on every exit path, its CSP carried by its own response headers —
+the same precedent `/sandbox-worker.js` set. It sits off-viewport at a fixed
+800×600 inside an `aria-hidden` container, not `display:none`, because a
+display-none document computes no layout. Focus assertions read the iframe's
+own `document.activeElement`; items must not assert on `:focus-visible`
+paint, only on document focus state.
+
+## dom termination is a loop guard, not preemption
+
+A same-origin iframe shares the main thread. `worker.terminate()` has no
+equivalent, and a parent watchdog cannot fire while a synchronous loop spins.
+The guarantee is therefore three layers shipped together: a transform at
+transpile time injects a deadline check into every loop body and function
+preamble (`throw new RangeError("execution terminated at 4s")` once
+`__crDeadline` passes — submissions and check bodies both, since either can
+loop); the parent watchdog at `RUNTIME_BUDGET_MS.dom` catches async runaways
+and removes the iframe; and the iframe is removed on every exit path
+regardless. The honest caveat is documented where the claim is made: the
+sync-loop guarantee is the transformer, not preemption, and it changes
+semantics only for code that was already dead. The deadline is re-armed in
+`binding.reset()`, so a tests pass budgets per check the way every other
+runtime budgets per run.
+
+## dom calibration truth lives in e2e, not a jsdom selftest
+
+The vitest selftest cannot host the dom runtime: node has no real layout, and
+grading calibration against jsdom while production grades against a browser
+is the model-drift this file exists to prevent — worse for being hidden
+inside the safety net itself. So `e2e/dom-calibration.spec.ts` is the
+selftest for dom content: every dom-runtime concept's items run through the
+real harness page on all three engines, under the same contract (stub fails,
+solution passes, debrief passes, predict output matches, compare sides match
+their `throws`). The vitest selftest skips `dom` with a comment naming that
+file. Adapter host logic — composition, refusal, withdrawal, the loop-guard
+transform — still gets ordinary vitest coverage with faked runners.
+
+## The a11y vocabulary is axe-core and dom-accessibility-api, pinned exactly
+
+`nameOf`/`roleOf` come from `dom-accessibility-api` and audits from
+`axe-core`, both pinned to exact versions in package.json. Never a homemade
+accessible-name algorithm: the AccName computation is a spec with edge cases
+measured in the hundreds, and a hand-rolled version teaches whatever its bugs
+are. The pin is a calibration decision, not a hygiene one — an axe or
+accname upgrade can legitimately change verdicts, so upgrading either package
+is a calibration event: run the dom-calibration suite and re-derive any
+expected output that moved, in the same commit.

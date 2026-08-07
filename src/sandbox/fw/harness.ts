@@ -1,6 +1,5 @@
 import type { NamedTest, TestResult } from "../../types";
 import type { RunResult } from "../runtime";
-import type { FwPayload } from "./protocol";
 
 // The grading harness the framework runtimes share. This is a TypeScript port
 // of the same three jobs /sandbox-worker.js does — capture console output
@@ -179,15 +178,24 @@ async function invoke(
   await flush();
 }
 
+/** The slice of a payload the harness itself grades — FwPayload and
+ * DomPayload both satisfy it; which runtime booted underneath is the
+ * binding's business, not the harness's. */
+export type HarnessPayload = {
+  mode: "exec" | "tests";
+  code: string;
+  tests: NamedTest[];
+};
+
 /**
- * Grade one submission against a booted framework. Mirrors the worker-js
+ * Grade one submission against a booted runtime. Mirrors the worker-js
  * contract exactly: exec resolves `{ ok, logs, error }`, tests resolves one
  * row per named check with the learner's code re-executed ahead of each. It
- * never throws — a framework blowing up is a failed row or a failed run, not
+ * never throws — a runtime blowing up is a failed row or a failed run, not
  * a rejected promise.
  */
 export async function runHarness(
-  payload: FwPayload,
+  payload: HarnessPayload,
   binding: FrameworkBinding,
 ): Promise<RunResult> {
   if (payload.mode === "exec") {

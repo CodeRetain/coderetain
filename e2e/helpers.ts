@@ -9,8 +9,11 @@ import type {
   Concept,
   EditorItem,
   MemoryState,
+  NamedTest,
   PredictItem,
 } from "../src/types";
+import type { RunResult } from "../src/sandbox/runtime";
+import { DOM_MSG, DOM_REPLY } from "../src/sandbox/dom/protocol";
 
 /** The one localStorage key the whole app persists its snapshot under. */
 export const STORAGE_KEY = "coderetain-v1";
@@ -257,6 +260,48 @@ export const tsWorkerPath = () => builtWorkerPath("ts-worker");
 
 /** The React/Vue framework worker. */
 export const fwWorkerPath = () => builtWorkerPath("fw-worker");
+
+/** The dom runtime's harness page — hashed like the workers, found the same
+ * way. */
+export function domHarnessPath(): string {
+  const built = readdirSync(new URL("../dist", import.meta.url)).filter((f) =>
+    /^dom-harness-[^/]+\.html$/.test(f),
+  );
+  if (built.length !== 1) {
+    throw new Error(
+      `expected exactly one dist/dom-harness-*.html, found ${built.length}: ${built.join(", ")}`,
+    );
+  }
+  return "/" + built[0];
+}
+
+/**
+ * Drive one run through the dom harness the way the adapter does, minus the
+ * iframe: the spec navigates the harness page top-level (parent === self, so
+ * the page's own origin and source checks still hold) and posts the payload.
+ * Callers hand in code already transpiled with the loop guard — the specs use
+ * the same transpileTsx the production adapter composes, so what runs here is
+ * the deployed pipeline, not a test-only variant.
+ */
+export function runInDomHarness(
+  page: Page,
+  payload: { mode: "exec" | "tests"; code: string; tests: NamedTest[] },
+): Promise<RunResult> {
+  return page.evaluate(
+    ({ payload, msg, reply }) =>
+      new Promise((resolve) => {
+        window.addEventListener("message", function onMsg(e: MessageEvent) {
+          const d = e.data as { type?: unknown; result?: unknown };
+          if (d && d.type === reply) {
+            window.removeEventListener("message", onMsg);
+            resolve(d.result as never);
+          }
+        });
+        window.postMessage({ type: msg, payload }, location.origin);
+      }),
+    { payload, msg: DOM_MSG, reply: DOM_REPLY },
+  );
+}
 
 /** Home → due banner → the review challenge for the seeded concept. */
 export async function startDueReview(page: Page): Promise<void> {

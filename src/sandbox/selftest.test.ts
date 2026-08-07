@@ -47,6 +47,23 @@ const RUNTIMES: Record<RuntimeId, RuntimeAdapter> = {
     run: runFramework,
   }),
   vue: new FrameworkAdapter("vue", { run: runFramework }),
+  // The dom runtime cannot be calibrated here: node has no real layout, and a
+  // jsdom stand-in would calibrate content against a model while production
+  // grades against the real thing — the drift this file exists to refuse. The
+  // calibration truth for dom items is e2e/dom-calibration.spec.ts, which
+  // drives every dom-runtime concept through the real harness page in real
+  // browsers. Reaching this adapter from a node test is a wiring bug.
+  dom: {
+    id: "dom",
+    prepare: () => Promise.resolve(),
+    execute: () =>
+      Promise.reject(
+        new Error(
+          "dom items are calibrated in e2e/dom-calibration.spec.ts — node has no layout",
+        ),
+      ),
+    dispose: () => {},
+  },
 };
 
 /** Runtimes that transform the source before running it — where an `error` on

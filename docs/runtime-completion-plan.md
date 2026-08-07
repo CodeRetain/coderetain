@@ -488,3 +488,17 @@ flipping a runtime — the list of injected names is `API` in
 with `r.rerender()`. The real binding's equivalent is `r.update(<X />)` — a
 parent-driven re-render of the same instance, so hooks survive it — and the
 render counts came out identical. No deviation, just the name to use.
+
+**Phase B's browser spec drives the harness directly (2026-08-07).** §3.6 asks
+for a framework-runtimes sibling spec proving a dom run in real browsers, but
+no dom content ships with Phase B, so there is no in-app route that reaches
+the adapter. `e2e/dom-runtime.spec.ts` therefore navigates the harness page
+top-level and posts payloads whose code went through the same guarded
+transpile the adapter composes — the deployed pipeline minus the iframe
+plumbing, which is covered in vitest with a faked runner and will be exercised
+in-app by the first Phase C concept via dom-calibration. Also §3.3's
+`DomPayload` gained two message-envelope constants (`DOM_MSG`/`DOM_REPLY`) so
+an unrelated postMessage can never be mistaken for a run — an addition, not a
+change. A page has no `new URL(..., import.meta.url)` for Vite to rewrite, so
+the adapter names the harness through a build-time placeholder the
+domHarnessFile plugin resolves; the hashed-name requirement itself is intact.

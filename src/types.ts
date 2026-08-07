@@ -133,7 +133,7 @@ export type Difficulty = "foundational" | "intermediate" | "advanced";
  * scheduler — in the framework worker, with JSX transpiled by the same
  * compiler on the way in. The planned 'dom' adapter is sketched in
  * docs/SANDBOX.md and arrives as another value here, not as a schema change. */
-export type RuntimeId = "worker-js" | "typescript" | "react" | "vue";
+export type RuntimeId = "worker-js" | "typescript" | "react" | "vue" | "dom";
 
 /**
  * One compiler diagnostic, positioned in the learner's own file. Produced by
