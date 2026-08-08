@@ -183,14 +183,14 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       `vite preview` needed a middleware to resolve extensionless paths the
       way both hosts do, or the suite would have passed on a build that still
       unfurled everything as home. See docs/REVIEW-FIXES-LOG.md session 12
-- [ ] CSS/HTML/a11y tracks on the shipped `dom` runtime (post-launch per
-      frozen scope; use a standards-tested a11y library + axe, never a
-      homemade accessible-name algorithm). They inherit the course layer from
-      day one: every concept ships `orientation`, every track ships full
-      `TrackMeta` front matter and a final Checkpoint section, and the
-      structure tests enforce both on arrival. Two files draft the concept
-      slates and they disagree; one of them has to be made authoritative
-      before anyone authors against either
+- [ ] CSS/HTML/a11y tracks on the `dom` runtime (post-launch per frozen scope;
+      use a standards-tested a11y library + axe, never a homemade
+      accessible-name algorithm). They inherit the course layer from day one:
+      every concept ships `orientation`, every track ships full `TrackMeta`
+      front matter and a final Checkpoint section, and the structure tests
+      enforce both on arrival. Order, concept slates and the full arrival
+      checklist live in `docs/curriculum-roadmap.md`, which is the only file
+      with authority over what comes next
 - [x] the lessons open mid-stream and there is no course around them — every
       one of the 23 started on compressed mechanism prose that assumed the
       jargon, `meta.objectives` was rendered nowhere, numbering was global so

@@ -371,6 +371,14 @@ loop-guard-not-preemption, e2e-as-calibration-truth. No content ships.
 
 ## 4. Phase C — DOM, CSS, a11y tracks
 
+> **Slates superseded. Do not author from this section.** The concept lists
+> below are a draft from 2026-08-03 and `docs/course-structure-spec.md` §8
+> drafted a different one. `docs/curriculum-roadmap.md` reconciles them and is
+> now the only file with authority over what comes next. What still stands
+> here, and is carried into the roadmap, is everything about how these tracks
+> are GRADED: the dom harness, the axe vocabulary, the 800x600 viewport, and
+> dom-calibration in place of the selftest.
+
 Post-launch scope, after Phase B merges. Three tracks, each its own sequence of
 `content/` branches (one concept per branch, same as Phase A), each mirroring
 the js track's shape: six concepts plus a cumulative checkpoint, mix bands
