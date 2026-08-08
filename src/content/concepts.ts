@@ -170,7 +170,7 @@ const TOPIC_INDEX: { topic: string; conceptIds: string[] }[] = (() => {
   for (const c of CONCEPTS) {
     const topics = [
       ...c.meta.tags,
-      ...(c.orientation?.terms ?? []).map((t) => t.term.toLowerCase()),
+      ...c.orientation.terms.map((t) => t.term.toLowerCase()),
     ].map((t) => t.trim());
     for (const topic of new Set(topics)) {
       const list = byTopic.get(topic);

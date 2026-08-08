@@ -32,7 +32,6 @@ function LessonLinks({ ids }: { ids: string[] }) {
 
 export function Orientation({ concept }: { concept: Concept }) {
   const o = concept.orientation;
-  if (!o) return null;
   const hard = concept.meta.prerequisites;
   const soft = concept.meta.recommends ?? [];
 
