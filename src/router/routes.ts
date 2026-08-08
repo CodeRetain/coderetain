@@ -178,12 +178,12 @@ const TRACK_LIST = TRACKS.map((t) => t.label)
  * renders this same metaFor into HTML — the one index.html ships with. */
 export const HOME_DESCRIPTION =
   "Retention practice for frontend developers who have learned the concepts before: " +
-  "two-minute refreshers, real challenges graded by tests in your browser, and review " +
+  "short refreshers, real challenges graded by tests in your browser, and review " +
   `variants on a spaced-repetition schedule — ${CONTENT_COUNTS.concepts} concepts and ` +
   `${CONTENT_COUNTS.items} graded items across ${TRACK_LIST}.`;
 
 const PRACTICE_LINE =
-  "A two-minute refresher, then challenges graded by tests in your own browser and " +
+  "A short refresher, then challenges graded by tests in your own browser and " +
   "scheduled for review.";
 
 export function descriptionFor(route: Route): string {

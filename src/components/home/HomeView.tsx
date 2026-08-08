@@ -8,9 +8,10 @@ import { TodaySession } from "./TodaySession";
 import ui from "../../styles/ui.module.css";
 
 // Five steps, stated plainly. The claim we can defend is "shaky concepts come
-// back sooner" — not that a review lands the moment before you'd forget.
+// back sooner" — not that a review lands the moment before you'd forget, and
+// not a lesson length nothing in the app measures.
 const STEPS = [
-  ["learn", "a two-minute lesson on one concept"],
+  ["learn", "a short lesson on one concept"],
   ["write code", "a real challenge, not a quiz"],
   ["test feedback", "graded by tests in your browser"],
   ["rate it", "hard or easy, once you've passed"],
@@ -41,7 +42,7 @@ function Hero() {
         Retention practice for frontend developers who have learned this material before —
         it assumes you know functions, objects, callbacks, components, and hooks. Six
         JavaScript mechanics treated in depth plus starter tracks for React, Vue, and
-        TypeScript: a two-minute refresher, a real challenge graded by tests, then review
+        TypeScript: a short refresher, a real challenge graded by tests, then review
         variants scheduled with spaced repetition — shaky concepts come back sooner, solid
         ones later.
       </p>
