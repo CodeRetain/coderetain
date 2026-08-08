@@ -1944,7 +1944,7 @@ async function applyAll(app, texts) {
       what: 'A checkpoint is a review that deliberately mixes several earlier concepts into one file, because retrieval that has to pick the right link first is the kind that sticks.',
       terms: [
         ['mixed retrieval', 'Recalling under interference: several concepts in play at once, and no heading telling you which.'],
-        ['interleaving', 'Practising topics shuffled together rather than one block at a time. It feels worse and transfers better.'],
+        ['interleaving', 'Practising topics shuffled together rather than one block at a time. Mixing removes the label that tells you which kind of problem this is, so identifying the mechanism becomes part of the task.'],
       ],
     }),
     lessonBody: L([
