@@ -1,5 +1,6 @@
 import { store, useStore } from "../../state/store";
 import { fdate } from "../../engine/scheduler";
+import { DURABLE_STABILITY_DAYS } from "../../engine/tiers";
 import { type DailySession } from "../../engine/session";
 import { st, MONO } from "../../lib/style";
 import ui from "../../styles/ui.module.css";
@@ -61,7 +62,7 @@ function copyFor(plan: DailySession, conceptCount: number, allDurable: boolean):
       return {
         headline: "All caught up",
         detail: allDurable
-          ? `all ${conceptCount} concepts durable (stability ≥ 21d) — long gaps are the point${back}`
+          ? `all ${conceptCount} concepts durable (stability ≥ ${DURABLE_STABILITY_DAYS}d) — long gaps are the point${back}`
           : `nothing due${back} — nothing to do is the system working`,
         cta: null,
         ctaLabel: "",

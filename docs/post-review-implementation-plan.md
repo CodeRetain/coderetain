@@ -38,7 +38,7 @@ Follow `AGENTS.md`: branch per task, PR per task, required branch prefixes, full
 1. ~~**Skill-map focus bug is live.**~~ **FIXED (#41).** Both call sites in `SkillMapDrawer.tsx` now use `store.recommendedNext()`; the engine import is gone and an eslint override under `src/components/**` stops the next view reconstructing scheduler arguments.
 2. ~~**Duration claims remain.**~~ **FIXED (#42).** Hero, five-step strip, `HOME_DESCRIPTION`, `PRACTICE_LINE`, `README.md` and the launch-copy drafts now say "short refresher"; `src/copy.test.ts` fails the gate on a new one.
 3. ~~**No section-checkpoint content.**~~ **DONE (#44).** Three React section checkpoints shipped — `r-state-check`, `r-effect-check`, `r-identity-check`. Awaiting Randall's UX verdict before any other track.
-4. **Waves E/F equivalents, partly built:** the cold-attempt flow shipped (#46). Still unbuilt: `blindTitle`, misconception metadata, bounded sessions, due-day streak.
+4. **Waves E/F equivalents, partly built:** the cold-attempt flow shipped (#46); `blindTitle` and the tier-driven cue policy shipped (#47). Still unbuilt: misconception metadata, bounded sessions, due-day streak.
 5. ~~**Doc supersession incomplete.**~~ **DONE (#43).** `docs/runtime-completion-plan.md` carries its HISTORICAL header (§7 still binding for runtime architecture, §4 pointed here), TODO.md names this file as the plan being executed, and `coderetain-opus-handoff-plan.md` was searched for across the machine and does not exist — nothing to retire.
 6. **Phase C tracks not started.**
 
@@ -112,7 +112,7 @@ Everything else is autonomous.
 
 - PR e cold-diagnostic design doc (records D7) — **DONE (#45)**, `docs/cold-diagnostics.md`
 - PR f `feat/challenge-first-diagnostics` — **DONE (#46)**
-- PR g `feat/progressive-cue-removal` (D8, D9)
+- PR g `feat/progressive-cue-removal` (D8, D9) — **DONE (#47)**
 - PR h `feat/misconception-metadata` + `feat/checkpoint-remediation` (D10)
 
 **Wave 4 — scale UX before scale content (§10–12; D11–D13):**
@@ -221,7 +221,7 @@ Cold attempt semantics: challenge shown without the lesson; no conceptual cueing
 
 Pass/fail semantics, FSRS seeding, and hint policy are **decided** — see D7. PR e records D7 as the design doc; PR f implements. The ideal sequence: retrieve → expose gap → learn what failed → retrieve again → schedule.
 
-## 8. Progressive cue removal — NEXT (Wave 3, PR g)
+## 8. Progressive cue removal — DONE (#47)
 
 As memory stabilizes, assessments give fewer clues about which mechanism is tested.
 

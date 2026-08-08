@@ -1,5 +1,5 @@
 import { store, useStore } from "../../state/store";
-import { challengeHeading } from "../../content/concepts";
+import { challengeCue } from "../../content/concepts";
 import { st, MONO } from "../../lib/style";
 import ui from "../../styles/ui.module.css";
 import { isEditorItem } from "../../types";
@@ -30,6 +30,9 @@ export function ChallengeView() {
     s.results.some((r) => !r.pass);
   // a draft from before this item was rewritten: offered as text, never loaded
   const staleDraft = store.staleDraftFor(it);
+  // how much this challenge is allowed to say about itself, decided in one
+  // place (content/concepts) from one tier (engine/tiers) — never here
+  const cue = challengeCue(c, it, store.cueTier(c));
 
   return (
     <div style={st("height:100%;display:flex;flex-direction:column")}>
@@ -43,12 +46,14 @@ export function ChallengeView() {
         >
           ← esc
         </button>
-        <span
-          className={ui.monoMuted11Nowrap}
-          style={st("min-width:0;overflow:hidden;text-overflow:ellipsis")}
-        >
-          {challengeHeading(c)}
-        </span>
+        {cue.heading && (
+          <span
+            className={ui.monoMuted11Nowrap}
+            style={st("min-width:0;overflow:hidden;text-overflow:ellipsis")}
+          >
+            {cue.heading}
+          </span>
+        )}
         <span
           data-testid="challenge-mode"
           style={st(
@@ -92,8 +97,19 @@ export function ChallengeView() {
               "margin:0 0 12px;font-size:19px;font-weight:700;letter-spacing:-0.3px;line-height:1.3",
             )}
           >
-            {it.title}
+            {cue.title}
           </h2>
+          {/* a blind item says what it was about once the attempt is over,
+              pass or fail: that is the whole exchange for hiding it */}
+          {cue.reveal && s.results && (
+            <p
+              data-testid="cue-reveal"
+              className={ui.monoMuted11}
+              style={st("margin:-6px 0 12px;line-height:1.6")}
+            >
+              {cue.reveal}
+            </p>
+          )}
           <RichText
             paras={it.paras}
             paraStyle="margin:0 0 12px;font-size:13.5px;line-height:1.65;color:var(--body);text-wrap:pretty"

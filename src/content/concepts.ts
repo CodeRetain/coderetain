@@ -2,7 +2,15 @@
 // concatenates and stays the single import point for the store and tests.
 // Calibration contract (enforced by src/sandbox/selftest.test.ts): every stub
 // fails its suite, every solution passes, every predict matches real output.
-import type { Concept, Item, TrackId, TrackObjective, TrackSection } from '../types';
+import type {
+  Concept,
+  Item,
+  ItemKind,
+  TrackId,
+  TrackObjective,
+  TrackSection,
+} from '../types';
+import type { StabilityTier } from '../engine/tiers';
 import { JS_CONCEPTS } from './tracks/js';
 import { REACT_CONCEPTS } from './tracks/react';
 import { VUE_CONCEPTS } from './tracks/vue';
@@ -163,13 +171,74 @@ export const lessonPos = (c: Concept): { i: number; n: number } => {
   return { i: list.findIndex((x) => x.id === c.id) + 1, n: list.length };
 };
 
-/** The line above a running challenge: where this lesson sits in its own
- * track, then its title. It lives here rather than in the component because it
- * is a decision about how much a learner is told before they answer, and cue
- * removal will make that decision depend on how well they know the concept.
- * One home for the policy, one place to change it. */
+/** The line above a running challenge at full cue level: where this lesson sits
+ * in its own track, then its title. It lives here rather than in the component
+ * because it is a decision about how much a learner is told before they answer.
+ * `challengeCue` below is what components actually call. */
 export const challengeHeading = (c: Concept): string =>
   `${String(lessonPos(c).i).padStart(2, '0')} · ${c.title}`;
+
+/** What a blind item is called when nothing better is authored. Says what to
+ * do and nothing about which mechanism does it. */
+const GENERIC_TITLE: Record<ItemKind, string> = {
+  predict: 'What does this log?',
+  fix: 'Fix the bug',
+  debug: 'Fix the bug',
+  write: 'Implement the behavior',
+  cloze: 'Implement the behavior',
+  compare: 'Which is better?',
+};
+
+/**
+ * How much a challenge tells you about itself before you answer.
+ *
+ * The whole argument for this product is retrieval, and a heading that names
+ * the mechanism has already done the retrieval for you: "Dependency arrays &
+ * Object.is / Fix the object dependency" leaves nothing to work out but the
+ * syntax. That is the right amount of help while a concept is being learned and
+ * the wrong amount once it is held, so the cue level follows the tier
+ * (engine/tiers) rather than being the same for every review forever.
+ *
+ * - learning: everything. Track position, concept title, the authored item title.
+ * - holding: the concept title goes. The track stays, so the learner still knows
+ *   where they are, and the bar's own "queue: N due" says how much is left;
+ *   the item title stays descriptive.
+ * - durable: the concept is not named at all until after the attempt, and the
+ *   item is called by its `blindTitle` or by a generic phrasing of its kind.
+ *
+ * `reveal` is what to print once the attempt is graded — the debrief is where a
+ * blind item finally says what it was about. It is null at every other tier,
+ * because there was nothing hidden to reveal.
+ *
+ * One function, so no component decides any of this. A view that wants a
+ * heading asks here; a view that wants to be cleverer than this has to change
+ * this. Nothing code can do reaches an item's own prose — a brief that names
+ * the mechanism defeats the policy, and that stays an authoring rule.
+ */
+export interface ChallengeCue {
+  heading: string;
+  title: string;
+  reveal: string | null;
+}
+
+export function challengeCue(c: Concept, it: Item, tier: StabilityTier): ChallengeCue {
+  if (tier === 'learning') {
+    return { heading: challengeHeading(c), title: it.title, reveal: null };
+  }
+  if (tier === 'holding') {
+    const track = TRACKS.find((t) => t.id === c.track);
+    return {
+      heading: `${track ? track.label : c.track} review`,
+      title: it.title,
+      reveal: null,
+    };
+  }
+  return {
+    heading: '',
+    title: it.blindTitle ?? GENERIC_TITLE[it.kind],
+    reveal: `This tested ${c.title}.`,
+  };
+}
 
 /** The whole curriculum in course order: each track's syllabus in turn, tracks
  * in TRACKS order. This is what the scheduler ranks by. `CONCEPTS` is authoring

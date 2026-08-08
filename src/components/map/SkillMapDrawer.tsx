@@ -3,6 +3,11 @@ import type { Concept } from "../../types";
 import { store, useStore } from "../../state/store";
 import { fdate } from "../../engine/scheduler";
 import { unmetPrerequisites } from "../../engine/prereqs";
+import {
+  DURABLE_MIN_REPS,
+  DURABLE_STABILITY_DAYS,
+  durableFraction,
+} from "../../engine/tiers";
 import { TRACKS, lessonPos, trackConcepts } from "../../content/concepts";
 import { st, MONO, trackVars } from "../../lib/style";
 import { StabilityRing } from "./StabilityRing";
@@ -135,9 +140,10 @@ export function SkillMapDrawer() {
           `margin-top:18px;font-family:${MONO};font-size:10.5px;color:var(--muted);line-height:1.7`,
         )}
       >
-        durable = 4+ reps and stability ≥ 21d · fragile = overdue by &gt;50% of its
-        interval · the ring fills toward 21d · locked concepts are still openable — the
-        label says what they assume, it doesn&rsquo;t bar the door
+        durable = {DURABLE_MIN_REPS}+ reps and stability ≥ {DURABLE_STABILITY_DAYS}d ·
+        fragile = recall has dropped below 85% · the ring fills toward{" "}
+        {DURABLE_STABILITY_DAYS}d · locked concepts are still openable — the label says
+        what they assume, it doesn&rsquo;t bar the door
       </div>
     </div>
   );
@@ -157,7 +163,7 @@ function MapNodes({ concepts }: { concepts: Concept[] }) {
         const m = s.mem[c.id];
         const status = store.statusOf(m);
         const started = !!(m && m.reps > 0);
-        const p = started ? Math.max(0.05, Math.min(1, m.stability / 21)) : 0;
+        const p = started ? durableFraction(m.stability) : 0;
         const gain = s.lastGain && s.lastGain.id === c.id ? s.lastGain.text : null;
         const missing = started ? [] : unmetPrerequisites(all, c, s.mem);
         const prereqs = c.meta.prerequisites
