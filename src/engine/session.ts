@@ -1,4 +1,4 @@
-import type { Concept, MemoryState } from "../types";
+import type { Concept, MemoryState, TrackId } from "../types";
 import { dueList } from "./scheduler";
 import { isCompleted, unmetPrerequisites } from "./prereqs";
 
@@ -26,14 +26,22 @@ export interface DailySession {
  * The one new concept to introduce next, or null.
  *
  * Ranked by: unlocked first (an unmet prerequisite is disqualifying, never a
- * tiebreak), then a track the learner has already started, then curriculum
- * order. The track preference is a judgment call — it keeps someone who is
- * three concepts into React from being pulled back to JavaScript — and it only
- * ever reorders concepts that are all equally unlocked.
+ * tiebreak), then the learner's focus track, then a track they have already
+ * started, then course order.
+ *
+ * The started-track preference is a judgment call — it keeps someone who is
+ * three concepts into React from being pulled back to JavaScript — and it
+ * survives here, one tier below focus. Focus outranks it because it is the
+ * only one of the two the learner actually said out loud.
+ *
+ * `concepts` must arrive in course order. Position in the array IS the
+ * curriculum-order tiebreak, so passing authoring order silently teaches the
+ * track in the wrong sequence. The store passes SYLLABUS_ORDER.
  */
 export function recommendedNext(
   concepts: Concept[],
   mem: Record<string, MemoryState>,
+  focusTrackId: TrackId | null = null,
 ): Concept | null {
   const startedTracks = new Set(
     concepts.filter((c) => isCompleted(mem, c.id)).map((c) => c.track),
@@ -44,7 +52,8 @@ export function recommendedNext(
     const c = concepts[i];
     if (isCompleted(mem, c.id)) continue;
     if (unmetPrerequisites(concepts, c, mem).length > 0) continue;
-    const rank = (startedTracks.has(c.track) ? 0 : concepts.length) + i;
+    const tier = c.track === focusTrackId ? 0 : startedTracks.has(c.track) ? 1 : 2;
+    const rank = tier * concepts.length + i;
     if (rank < bestRank) {
       bestRank = rank;
       best = c;
@@ -57,9 +66,10 @@ export function planSession(
   concepts: Concept[],
   mem: Record<string, MemoryState>,
   now: number,
+  focusTrackId: TrackId | null = null,
 ): DailySession {
   const due = dueList(concepts, mem, now);
-  const newConcept = recommendedNext(concepts, mem);
+  const newConcept = recommendedNext(concepts, mem, focusTrackId);
   const started = concepts.filter((c) => isCompleted(mem, c.id));
   const scheduled = started
     .map((c) => mem[c.id].dueAt)

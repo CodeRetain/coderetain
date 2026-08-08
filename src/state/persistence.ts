@@ -1,4 +1,11 @@
-import type { AssistanceLevel, MemoryState, ReviewRecord, Streak } from "../types";
+import {
+  TRACK_IDS,
+  type AssistanceLevel,
+  type MemoryState,
+  type ReviewRecord,
+  type Streak,
+  type TrackId,
+} from "../types";
 import { DAY, migrateStreakToLocalDays } from "../engine/scheduler";
 import { clamp, S_MAX, S_MIN } from "../engine/fsrs";
 
@@ -11,15 +18,26 @@ export const STORAGE_KEY = "coderetain-v1";
 /** Bumped when the persisted shape changes. v2: streak days are local calendar
  * days (v1 used UTC) and memory records may carry a `relearn` flag. v3:
  * stability and difficulty are FSRS-6 quantities, difficulty moved from a 0–1
- * scale to 1–10, and records carry `lastReview` and `updatedAt`. */
-export const SCHEMA_VERSION = 3;
+ * scale to 1–10, and records carry `lastReview` and `updatedAt`. v4: the
+ * learner can name a focus track, which steers new instruction. */
+export const SCHEMA_VERSION = 4;
 
 export interface Persisted {
-  v: 3;
+  v: 4;
   mem: Record<string, MemoryState>;
   clockOffset: number;
   streak: Streak;
   drafts: Record<string, string>;
+  /** The track new instruction is drawn from first. Null is the honest
+   * default and stays reachable: a learner who never chose, and one who
+   * cleared their choice, both mean "no preference", and the scheduler falls
+   * back to started-track then syllabus order for either. */
+  focusTrackId: TrackId | null;
+  /** When `focusTrackId` was last set OR cleared. Absent means this snapshot
+   * has never expressed a choice — which is not the same as having cleared
+   * one, and telling those apart is the whole reason the stamp exists. See
+   * `laterFocus`. */
+  focusSetAt?: number;
   /** epoch ms of the last successful write; drives the "saved locally" line */
   savedAt?: number;
 }
@@ -91,6 +109,16 @@ function migrateMemMap(
   return out;
 }
 
+/** A persisted or imported focus track, or null. Anything that isn't a track
+ * we ship reads as "no preference" rather than failing the load: a snapshot
+ * written by a build with a track this one doesn't have is still a snapshot
+ * full of real progress. */
+export function asTrackId(v: unknown): TrackId | null {
+  return typeof v === "string" && (TRACK_IDS as readonly string[]).includes(v)
+    ? (v as TrackId)
+    : null;
+}
+
 export function load(): Snapshot | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -103,6 +131,10 @@ export function load(): Snapshot | null {
       clockOffset: s.clockOffset || 0,
       streak: v < 2 ? migrateStreakToLocalDays(streak) : streak,
       drafts: s.drafts || {},
+      // v3 and earlier had no focus; they load as "no preference", which is
+      // exactly the behaviour those snapshots were written under
+      focusTrackId: asTrackId(s.focusTrackId),
+      focusSetAt: typeof s.focusSetAt === "number" ? s.focusSetAt : undefined,
       savedAt: s.savedAt,
     };
   } catch {
@@ -160,6 +192,28 @@ function laterMem(a: MemoryState, b: MemoryState): MemoryState {
   return (b.dueAt ?? -Infinity) > (a.dueAt ?? -Infinity) ? b : a;
 }
 
+/**
+ * Whichever side named a focus track more recently.
+ *
+ * This is the same problem `updatedAt` settles for memory records and it gets
+ * the same answer, for the same reason: without a stamp, "I just cleared my
+ * focus" and "I never had one" are both `null`, so a merge that prefers a
+ * non-null value would put a cleared choice straight back. The learner clears
+ * it, this tab saves, the merge reads the old value off disk, and the control
+ * appears not to work.
+ *
+ * An unstamped side is older than any stamped one. Nothing written before v4
+ * could have set a focus at all, so there is no case where that ordering is
+ * wrong. Two unstamped sides keep the local one, which is null either way.
+ */
+function laterFocus(
+  a: Snapshot,
+  b: Snapshot,
+): Pick<Snapshot, "focusTrackId" | "focusSetAt"> {
+  const pick = (b.focusSetAt ?? -Infinity) > (a.focusSetAt ?? -Infinity) ? b : a;
+  return { focusTrackId: pick.focusTrackId, focusSetAt: pick.focusSetAt };
+}
+
 function laterStreak(a: Streak, b: Streak): Streak {
   const al = a.last ?? -Infinity;
   const bl = b.last ?? -Infinity;
@@ -180,6 +234,7 @@ function laterStreak(a: Streak, b: Streak): Streak {
  * - `streak` keeps the later day, and the longer count on the same day
  * - `drafts` keeps local text — that is what the learner is typing in this
  *   tab — and adopts keys only the other tab has
+ * - `focusTrackId` keeps whichever side named it last, stamp and all
  * - `clockOffset` stays local: the demo clock is per-tab tooling
  */
 export function mergeSnapshots(local: Snapshot, incoming: Snapshot): Snapshot {
@@ -193,6 +248,7 @@ export function mergeSnapshots(local: Snapshot, incoming: Snapshot): Snapshot {
     clockOffset: local.clockOffset,
     streak: laterStreak(local.streak, incoming.streak),
     drafts: { ...incoming.drafts, ...local.drafts },
+    ...laterFocus(local, incoming),
     savedAt: Math.max(local.savedAt ?? 0, incoming.savedAt ?? 0) || undefined,
   };
 }
@@ -581,6 +637,8 @@ export function parseEnvelope(raw: string): ParseResult {
       clockOffset: typeof state.clockOffset === "number" ? state.clockOffset : 0,
       streak,
       drafts,
+      focusTrackId: asTrackId(state.focusTrackId),
+      focusSetAt: typeof state.focusSetAt === "number" ? state.focusSetAt : undefined,
       savedAt: typeof state.savedAt === "number" ? state.savedAt : undefined,
     },
     log: Array.isArray(env.log) ? env.log.filter(isReviewRecord) : [],

@@ -40,6 +40,7 @@ const snapshot: Snapshot = {
   clockOffset: 0,
   streak: { count: 5, last: 1_700_000_000_000 },
   drafts: { "closures.intro": "const x = 1;" },
+  focusTrackId: "react",
 };
 
 function roundTrip(s: Snapshot) {
@@ -61,6 +62,7 @@ describe("progress export / import", () => {
       clockOffset: 0,
       streak: { count: 0, last: null },
       drafts: {},
+      focusTrackId: null,
     };
     const r = parseEnvelope(backup);
     expect(r.ok).toBe(true);
@@ -414,6 +416,7 @@ describe("mergeSnapshots", () => {
     clockOffset: 0,
     streak: { count: 0, last: null },
     drafts: {},
+    focusTrackId: null,
     ...over,
   });
 

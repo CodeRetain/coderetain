@@ -18,6 +18,7 @@ export function TrackView() {
   // "start here" is guidance for someone with nothing behind them; once the
   // track is underway it is noise, and the scheduler is the better guide
   const started = list.some((c) => (s.mem[c.id]?.reps ?? 0) > 0);
+  const isFocus = s.focusTrackId === t.id;
 
   return (
     <div
@@ -41,11 +42,27 @@ export function TrackView() {
           section{t.sections.length === 1 ? "" : "s"}
         </span>
       </div>
-      <div style={st("display:flex;align-items:center;gap:12px")}>
+      <div style={st("display:flex;align-items:center;gap:12px;flex-wrap:wrap")}>
         <span className={ui.trackRule} aria-hidden="true" />
         <h1 style={st("margin:0;font-size:26px;font-weight:700;letter-spacing:-0.5px")}>
           {t.label}
         </h1>
+        <span className={ui.flex1} />
+        {/* Focus steers which track NEW lessons come from. Reviews are never
+            filtered by it, so this can't hide work the learner has earned. */}
+        <button
+          data-testid="focus-track"
+          className={isFocus ? `hbright ${ui.accentBtn}` : `hbtn ${ui.ghostBtn}`}
+          aria-pressed={isFocus}
+          aria-label={
+            isFocus
+              ? `Focused on ${t.label}: new lessons come from this track first. Activate to clear.`
+              : `Focus ${t.label}: new lessons come from this track first.`
+          }
+          onClick={() => store.setFocusTrack(isFocus ? null : t.id)}
+        >
+          {isFocus ? "Focused" : "Focus this track"}
+        </button>
       </div>
       <p
         style={st(

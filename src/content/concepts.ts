@@ -161,6 +161,19 @@ export const lessonPos = (c: Concept): { i: number; n: number } => {
   return { i: list.findIndex((x) => x.id === c.id) + 1, n: list.length };
 };
 
+/** The whole curriculum in course order: each track's syllabus in turn, tracks
+ * in TRACKS order. This is what the scheduler ranks by. `CONCEPTS` is authoring
+ * order — plain concatenation of the track files — and the two stopped agreeing
+ * the moment sections could teach a track in a different order than it was
+ * written in, which is how "start here" could recommend the wrong lesson next. */
+export const SYLLABUS_ORDER: Concept[] = TRACKS.flatMap((t) => trackConcepts(t.id));
+
+const SYLLABUS_POS = new Map(SYLLABUS_ORDER.map((c, i) => [c.id, i]));
+
+/** A concept's position in SYLLABUS_ORDER. -1 cannot happen for a shipped
+ * concept: meta.test.ts asserts every track's sections cover it exactly once. */
+export const syllabusIndex = (id: string): number => SYLLABUS_POS.get(id) ?? -1;
+
 // Every tag plus every orientation term, each carrying the concepts that use
 // it. Terms are lowercased so a sentence-cased definition and a mid-sentence
 // mention are one topic; tags are left as authored, because 'useEffect' is a

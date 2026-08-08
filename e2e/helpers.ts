@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
-import { CONCEPTS } from "../src/content/concepts";
+import { CONCEPTS, SYLLABUS_ORDER } from "../src/content/concepts";
 import { recommendedNext } from "../src/engine/session";
 import { conceptRoute, pathFor } from "../src/router/routes";
 import { isEditorItem } from "../src/types";
@@ -82,12 +82,16 @@ export function conceptPath(c: Concept): string {
  * actually send the learner when the curriculum or the prerequisite graph
  * changes. Only `reps` is read to decide completion (engine/prereqs), so a
  * memory record with nothing else in it is enough here.
+ *
+ * SYLLABUS_ORDER, matching what the store passes: array position is the
+ * curriculum tiebreak, so ranking the same memory against authoring order
+ * gives a different answer than the app would.
  */
 export function chainedNext(completed: string[]): Concept {
   const mem = Object.fromEntries(
     completed.map((id) => [id, { reps: 2 } as MemoryState]),
   ) as Record<string, MemoryState>;
-  const next = recommendedNext(CONCEPTS, mem);
+  const next = recommendedNext(SYLLABUS_ORDER, mem);
   if (!next) throw new Error(`nothing recommended after ${completed.join(", ")}`);
   return next;
 }

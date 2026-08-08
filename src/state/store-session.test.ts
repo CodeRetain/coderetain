@@ -117,12 +117,68 @@ describe("startSession", () => {
       expect(s.unmetPrerequisites(next!)).toEqual([]);
       mem[next!.id] = seen();
       const envelope = toEnvelope(
-        { mem: { ...mem }, clockOffset: 0, streak: { count: 0, last: null }, drafts: {} },
+        {
+          mem: { ...mem },
+          clockOffset: 0,
+          streak: { count: 0, last: null },
+          drafts: {},
+          focusTrackId: null,
+        },
         T0,
       );
       expect(s.importProgress(JSON.stringify(envelope))).toBe(true);
     }
     expect(s.recommendedNext()).toBeNull();
+  });
+});
+
+// Focus is persisted learner state (schema v4). What matters here is that the
+// store's own plan honours it and that it survives a reload — the ranking
+// itself is unit-tested in src/engine/session.test.ts.
+describe("focus track", () => {
+  it("steers the new concept, and the choice is still there next session", () => {
+    const s = makeStore();
+    s.init();
+    expect(s.state.focusTrackId).toBeNull();
+    expect(s.recommendedNext()!.track).toBe("js");
+
+    s.setFocusTrack("vue");
+    expect(s.recommendedNext()!.track).toBe("vue");
+    expect(s.sessionPlan().newConcept!.track).toBe("vue");
+
+    const reopened = makeStore();
+    reopened.init();
+    expect(reopened.state.focusTrackId).toBe("vue");
+    expect(reopened.recommendedNext()!.track).toBe("vue");
+  });
+
+  it("clears back to no preference, and that persists too", () => {
+    const s = makeStore();
+    s.init();
+    s.setFocusTrack("ts");
+    s.setFocusTrack(null);
+
+    const reopened = makeStore();
+    reopened.init();
+    expect(reopened.state.focusTrackId).toBeNull();
+    expect(reopened.recommendedNext()!.track).toBe("js");
+  });
+
+  it("starting a lesson from a track page commits to that track", () => {
+    const s = makeStore();
+    s.init();
+    s.openTrack("react");
+    expect(s.state.view).toBe("track");
+    s.openLesson("r-batch");
+    expect(s.state.focusTrackId).toBe("react");
+  });
+
+  it("starting a lesson from anywhere else leaves the choice alone", () => {
+    const s = makeStore();
+    s.init();
+    s.setFocusTrack("vue");
+    s.openLesson("r-batch");
+    expect(s.state.focusTrackId).toBe("vue");
   });
 });
 

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { CONCEPTS, draftKey, draftKeyAt, itemVersion } from "../content/concepts";
+import { SYLLABUS_ORDER, draftKey, draftKeyAt, itemVersion } from "../content/concepts";
 import { norm } from "../content/parse";
 import {
   isEditorItem,
@@ -69,6 +69,9 @@ export interface AppState {
   conceptId: string | null;
   /** which track the track view shows; null everywhere else */
   trackId: TrackId | null;
+  /** The track new instruction is drawn from first, or null for no preference.
+   * Persisted (schema v4). Reviews are unaffected — they stay cross-track. */
+  focusTrackId: TrackId | null;
   mode: Mode;
   variantIdx: number;
   hintTier: number;
@@ -144,6 +147,7 @@ const initial = (): AppState => {
     view: "home",
     conceptId: null,
     trackId: null,
+    focusTrackId: null,
     mode: "intro",
     variantIdx: 0,
     hintTier: 0,
@@ -282,13 +286,20 @@ const loadDomRuntime = async (): Promise<RuntimeAdapter> => {
 
 export class Store {
   state = initial();
-  concepts: Concept[] = CONCEPTS;
+  /** Course order, not authoring order. `recommendedNext` uses array position
+   * as its curriculum tiebreak, so this is the array that decides what a
+   * learner is taught next — see SYLLABUS_ORDER in content/concepts. */
+  concepts: Concept[] = SYLLABUS_ORDER;
   private listeners = new Set<() => void>();
   private sandbox: SandboxLike | null = null;
   // drafts are held outside reactive state so keystrokes don't re-render the app;
   // the editor pushes the live buffer here, the same way the prototype read the
   // CM doc at run time.
   private drafts: Record<string, string> = {};
+  /** When focus was last set or cleared here. Out of AppState because no view
+   * renders it — it exists only so a cross-tab merge can tell a deliberate
+   * clear from never having chosen. See laterFocus in ./persistence. */
+  private focusSetAt: number | undefined;
   private rerunQueued = false;
   /** monotonic id per grading request; only the newest one may write */
   private runSeq = 0;
@@ -345,6 +356,8 @@ export class Store {
       clockOffset: this.state.clockOffset,
       streak: this.state.streak,
       drafts: this.drafts,
+      focusTrackId: this.state.focusTrackId,
+      focusSetAt: this.focusSetAt,
     };
   }
   /**
@@ -470,10 +483,12 @@ export class Store {
     }
     const merged = persistence.mergeSnapshots(this.snapshot(), incoming);
     this.drafts = merged.drafts;
+    this.focusSetAt = merged.focusSetAt;
     this.state = {
       ...this.state,
       mem: merged.mem,
       streak: merged.streak,
+      focusTrackId: merged.focusTrackId,
       savedAt: merged.savedAt ?? this.state.savedAt,
     };
     this.emit();
@@ -493,6 +508,7 @@ export class Store {
       this.state = { ...this.state, storage: "local" };
       if (loaded) {
         this.drafts = loaded.drafts;
+        this.focusSetAt = loaded.focusSetAt;
         this.state = {
           ...this.state,
           mem: loaded.mem,
@@ -501,6 +517,7 @@ export class Store {
           // session would silently skew every due date. Start at real time.
           clockOffset: this.state.demoTools ? loaded.clockOffset : 0,
           streak: loaded.streak,
+          focusTrackId: loaded.focusTrackId,
           savedAt: loaded.savedAt ?? null,
         };
       }
@@ -554,8 +571,9 @@ export class Store {
   };
   dueList = () => dueList(this.concepts, this.state.mem, this.now());
   sessionPlan = (): DailySession =>
-    planSession(this.concepts, this.state.mem, this.now());
-  recommendedNext = (): Concept | null => recommendedNext(this.concepts, this.state.mem);
+    planSession(this.concepts, this.state.mem, this.now(), this.state.focusTrackId);
+  recommendedNext = (): Concept | null =>
+    recommendedNext(this.concepts, this.state.mem, this.state.focusTrackId);
   unmetPrerequisites = (c: Concept): Concept[] =>
     unmetPrerequisites(this.concepts, c, this.state.mem);
 
@@ -717,10 +735,29 @@ export class Store {
   openLesson = (id: string) => {
     const route = conceptRoute(id);
     if (!route) return;
+    // Opening a lesson from a track page is a commitment to that track, so it
+    // moves focus rather than asking. Nothing is lost by being wrong: focus
+    // only reorders new instruction, reviews stay cross-track, and the track
+    // page's own control switches it back.
+    if (this.state.view === "track" && this.state.trackId) {
+      this.setFocusTrack(this.state.trackId);
+    }
     trackEvent("lesson_open", { concept: id, track: this.trackOf(id) });
     this.navigateTo(route);
   };
   openTrack = (id: TrackId) => this.navigateTo({ kind: "track", trackId: id });
+
+  /** Name the track new instruction comes from first, or clear the preference.
+   * Persisted; another tab picks it up through the usual snapshot merge. */
+  setFocusTrack = (id: TrackId | null) => {
+    if (this.state.focusTrackId === id) return;
+    // Real wall clock, not the demo one: this stamp arbitrates between tabs,
+    // and a learner who wound the demo clock back must not thereby make their
+    // newest choice look like the older one.
+    this.focusSetAt = Date.now();
+    trackEvent("focus_track_set", { track: id ?? "none" });
+    this.set({ focusTrackId: id });
+  };
   private trackOf = (id: string) => this.concepts.find((c) => c.id === id)?.track;
   private enterItem(id: string, mode: Mode, vIdx: number) {
     // the previous item's run can no longer mean anything, and the next
@@ -1474,6 +1511,9 @@ export class Store {
     const { state, log } = parsed;
     const n = Object.keys(state.mem).length;
     this.drafts = state.drafts;
+    // an import is this tab speaking now, so the restored choice outranks
+    // anything another tab wrote before it
+    this.focusSetAt = Date.now();
     // restoring a backup is the one sanctioned wholesale log replacement
     if (this.state.storage === "local") {
       if (!persistence.replaceLog(log)) this.saveFailed();
@@ -1485,6 +1525,7 @@ export class Store {
     this.set({
       mem: state.mem,
       streak: state.streak,
+      focusTrackId: state.focusTrackId,
       clockOffset: this.state.demoTools ? state.clockOffset : 0,
       view: "home",
       conceptId: null,
@@ -1523,11 +1564,13 @@ export class Store {
    * at the tab that asked for it, and around. */
   private resetInMemory() {
     this.drafts = {};
+    this.focusSetAt = Date.now();
     this.volatileLog = [];
     this.syncUrl(HOME, "push");
     this.set({
       mem: {},
       streak: { count: 0, last: null },
+      focusTrackId: null,
       clockOffset: 0,
       view: "home",
       outcome: null,
