@@ -42,7 +42,7 @@ test.describe("today's session card", () => {
     await page.goto("/");
     await expect(card(page)).toContainText("Start here");
     await expect(card(page)).toContainText(
-      "passing the first challenge books its review",
+      "passing the first challenge books its first review",
     );
     // nothing is scheduled, so the queue is the new concept alone
     const first = chainedNext([]);

@@ -29,7 +29,7 @@ function copyFor(plan: DailySession, conceptCount: number, allDurable: boolean):
       return {
         headline: "Start here",
         detail:
-          "nothing scheduled yet — passing the first challenge books its review for tomorrow",
+          "nothing scheduled yet — passing the first challenge books its first review a couple of days out",
         cta: "Start session",
         ctaLabel: learn,
       };
@@ -90,7 +90,7 @@ export function TodaySession() {
           {
             id: plan.newConcept.id,
             title: plan.newConcept.title,
-            kind: "new concept · lesson ≈ 2 min",
+            kind: "new concept · short refresher",
           },
         ]
       : []),

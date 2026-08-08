@@ -214,7 +214,7 @@ function MapNodes({ concepts }: { concepts: Concept[] }) {
                     : "not started"}
                 </span>
                 <span className={ui.monoSubtle11}>
-                  {started ? `next review ${fdate(m.dueAt ?? 0)}` : "lesson ≈ 2 min"}
+                  {started ? `next review ${fdate(m.dueAt ?? 0)}` : "short refresher"}
                 </span>
                 <span className={ui.monoMuted105}>
                   {started ? `${m.reps} reps · ${m.lapses} lapses` : ""}

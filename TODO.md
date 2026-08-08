@@ -117,8 +117,11 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       output pane. `v-flush` was expected to be the worst of the eleven and
       needed no recalibration at all — `H_BATCHED` had been modelling the real
       scheduler closely enough that every expected output survived intact
-- [ ] `dom` runtime — a harness page with a real DOM, for the vanilla DOM,
-      CSS and a11y exercises a worker genuinely cannot host
+- [x] `dom` runtime — a harness page with a real DOM, for the vanilla DOM,
+      CSS and a11y exercises a worker genuinely cannot host. Landed in PR #20.
+      It is calibrated by `e2e/dom-calibration.spec.ts` rather than by the
+      vitest selftest, because node has no layout. The tracks that will use it
+      are still unbuilt, and are the open item further down this list
 - [x] item-mix rebalance toward 25% predict / 25% fix / 25% implement /
       15% compare-explain / 10% cumulative; add cumulative mixed-concept
       checkpoints; post-pass "compare with an expert solution" debrief
@@ -180,12 +183,14 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       `vite preview` needed a middleware to resolve extensionless paths the
       way both hosts do, or the suite would have passed on a build that still
       unfurled everything as home. See docs/REVIEW-FIXES-LOG.md session 12
-- [ ] DOM runtime + CSS/HTML/a11y tracks (post-launch per frozen scope; use a
-      standards-tested a11y library + axe, never a homemade accessible-name
-      algorithm). They inherit the course layer from day one: every concept
-      ships `orientation`, every track ships full `TrackMeta` front matter and
-      a final Checkpoint section, and the structure tests enforce both on
-      arrival. Front matter drafts are in Part 4 of the companion file
+- [ ] CSS/HTML/a11y tracks on the shipped `dom` runtime (post-launch per
+      frozen scope; use a standards-tested a11y library + axe, never a
+      homemade accessible-name algorithm). They inherit the course layer from
+      day one: every concept ships `orientation`, every track ships full
+      `TrackMeta` front matter and a final Checkpoint section, and the
+      structure tests enforce both on arrival. Two files draft the concept
+      slates and they disagree; one of them has to be made authoritative
+      before anyone authors against either
 - [x] the lessons open mid-stream and there is no course around them — every
       one of the 23 started on compressed mechanism prose that assumed the
       jargon, `meta.objectives` was rendered nowhere, numbering was global so

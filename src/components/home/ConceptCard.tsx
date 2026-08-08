@@ -39,7 +39,7 @@ export function ConceptCard({
   let dueText = "";
   let dueColor = "var(--st-new)";
   if (status === "new") {
-    meta = "not started · lesson ≈ 2 min";
+    meta = "not started · short refresher";
   } else {
     meta =
       `stability ${f1(m.stability)}d · ${m.reps}${m.reps === 1 ? " rep" : " reps"}` +
