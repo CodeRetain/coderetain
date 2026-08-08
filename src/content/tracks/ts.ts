@@ -7,7 +7,7 @@
 // the runtime consequence of each TS concept is the thing being shown. Same
 // calibration rules as tracks/js.ts.
 import type { Concept } from '../../types';
-import { D, H, L, O, P, T } from '../parse';
+import { D, H, L, O, ORI, P, T } from '../parse';
 
 export const TS_CONCEPTS: Concept[] = [
   // ── 19 · Narrowing ────────────────────────────────────────────
@@ -16,6 +16,7 @@ export const TS_CONCEPTS: Concept[] = [
     short: 'The guards the checker trusts — typeof, Array.isArray, equality — and the traps inside typeof.',
     meta: {
       prerequisites: [],
+      recommends: ['coercion'],
       objectives: [
         'Write the runtime guards the checker trusts',
         "Name the typeof traps: null and arrays both answer 'object'",
@@ -26,6 +27,18 @@ export const TS_CONCEPTS: Concept[] = [
       tags: ['typescript', 'narrowing', 'type-guards', 'strict'],
     },
     lessonTitle: 'The guards the checker trusts',
+    orientation: ORI({
+      hook: 'It compiled clean and still blew up on real API data. The types said the field was a string; the response said it was null.',
+      what: 'Types are erased before your code runs, so nothing checks them at runtime except the checks you wrote yourself. Narrowing is the checker reading those runtime checks and agreeing to trust what they prove.',
+      terms: [
+        ['union type', 'A type that says a value is one of several things, like `string | null`, without saying which.'],
+        ['narrowing', 'Going from a union to one of its members because the code proved which one you have.'],
+        ['type guard', 'The runtime check that does the proving: `typeof`, `Array.isArray`, an equality test, `in`.'],
+        ['control-flow analysis', 'The checker following your branches to work out what a value must be on each path.'],
+        ['erasure', 'The compiler deleting all type information on the way out. None of it exists at runtime.'],
+        ['the checker', 'The part of TypeScript that reads your code and decides whether the types hold. It never runs your program.'],
+      ],
+    }),
     lessonBody: L([
       { model: "Narrowing is the checker believing your runtime checks. The types compile away; the guard is the only thing still standing when real data arrives." },
       "TypeScript's narrowing is control-flow analysis over code that actually runs. Write `if (typeof x === 'string')` and the checker narrows `x` from `string | number` to `string` inside the branch — but the thing doing the work at runtime is the `typeof` check itself. The types compile away; the guard stays, and the guard is what keeps the union safe.",
@@ -311,6 +324,15 @@ if (typeof x === 'object') { /* ... */ }`),
       tags: ['typescript', 'unions', 'modeling'],
     },
     lessonTitle: 'One field decides the shape',
+    orientation: ORI({
+      hook: 'You modelled a few states as one object with everything optional. Now `{ loading: true, error: "x", data: [] }` type-checks fine, and no such state is supposed to exist.',
+      what: 'A discriminated union gives every variant one shared field holding a different literal. Read that field first and the checker knows exactly which variant you are holding, along with which other fields come with it.',
+      terms: [
+        ['discriminant', 'The shared field whose value names the variant. Usually called `kind`, `type`, or `status`.'],
+        ['literal type', 'A type that is one exact value, like `"loading"`, rather than all of `string`.'],
+        ['variant', 'One member of the union: a complete, legal shape with all its own fields.'],
+      ],
+    }),
     lessonBody: L([
       { model: "One shared literal field names the variant you hold. Read it first; every other field's existence follows from it." },
       "A discriminated union gives every variant one shared literal field: `{ kind: 'circle'; radius: number } | { kind: 'square'; size: number }`. That `kind` is the only member you may touch before narrowing — it exists on every variant, and its value tells you which one you are holding.",
@@ -724,6 +746,15 @@ function formatEvent(event: AppEvent): string {
       tags: ['typescript', 'exhaustiveness', 'never'],
     },
     lessonTitle: 'Make the missing case loud',
+    orientation: ORI({
+      hook: 'You added a variant to a union and shipped it. Every switch that needed a new case just fell through to the default, silently, and kept compiling.',
+      what: 'There is a type that means nothing is left over, and assigning to it in the default branch turns a forgotten case into a compile error at every switch that needs updating.',
+      terms: [
+        ['never', 'The type with no possible values. Once the checker has ruled out every variant, what remains is `never`.'],
+        ['exhaustiveness', 'Having handled every member of a union, and having the compiler confirm it.'],
+        ['assertNever', 'The one-line helper that takes a `never` and throws, so an unhandled variant fails at compile time and again at runtime.'],
+      ],
+    }),
     lessonBody: L([
       { model: "`never` is the type of nothing-left-over. Park `assertNever` in the default and adding a variant becomes a compile error at every switch that needs updating." },
       "`never` is TypeScript's type for values that cannot exist. When a `switch` covers every variant of a union, the value left over in `default` has type `never` — there is nothing it could be. Exhaustiveness checking builds on that:",
@@ -1068,6 +1099,15 @@ function shipLabel(status: Shipment): string {
       tags: ['typescript', 'structural-typing', 'shapes'],
     },
     lessonTitle: 'Types match by shape',
+    orientation: ORI({
+      hook: 'A function accepted an object you never meant it to take. The two types have different names and nothing in common conceptually, and the members lined up.',
+      what: 'TypeScript decides compatibility by comparing members, not names. Anything with the right shape is the right type, which is the opposite of how Java and C# work.',
+      terms: [
+        ['structural vs nominal typing', 'Matching on the members a type has, versus matching on the name it was declared with.'],
+        ['excess-property check', 'The extra rule that rejects unknown properties on a fresh object literal, and only there.'],
+        ['shape', 'The set of members a value has, which is all the checker compares.'],
+      ],
+    }),
     lessonBody: L([
       { model: "Compatibility is decided by members, not names — the checker matches shapes at compile time, and the honest runtime mirror is a member check." },
       "TypeScript's types are structural: compatibility is decided by members, not names. If it has `x: number` and `y: number`, it is a `Point` — whether or not it says so, whatever class made it. Two identical interfaces with different names are one type wearing two hats.",
@@ -1360,6 +1400,16 @@ idOf(row);                       // not fresh -> typo sails through`),
       tags: ['typescript', 'unknown', 'validation'],
     },
     lessonTitle: 'Validate at the boundary',
+    orientation: ORI({
+      hook: 'The crash was three calls away from the `JSON.parse` that caused it, in a function whose types all looked fine.',
+      what: '`any` and `unknown` both say the same thing: this could be anything. They differ in who pays for that and where. One sends the bill to runtime, the other makes you settle up at the keyboard.',
+      terms: [
+        ['any', 'Opts a value out of checking entirely. Every operation on it is allowed, and the mistake surfaces wherever the value ends up.'],
+        ['unknown', 'The honest version: the value could be anything, so nothing is allowed until you narrow it.'],
+        ['boundary', 'The place untyped data enters your program: a parse, a fetch, a message event, a config file.'],
+        ['validation', 'The runtime checking that turns unknown data into a value the types are entitled to describe.'],
+      ],
+    }),
     lessonBody: L([
       { model: "`any` and `unknown` are the same ignorance. `any` sends the bill to runtime, three calls deep; `unknown` makes you pay at the keyboard, where it is cheap." },
       "`any` and `unknown` both mean 'could be anything'; they differ in who pays. `any` switches the checker off — every member access, every call, all of it allowed. `unknown` is the same ignorance kept honest: hold it, pass it, compare it — but touch a member and TS refuses until you narrow:",
@@ -1781,6 +1831,14 @@ function asStringArray(input: unknown): string[] | null {
       tags: ['checkpoint', 'typescript', 'narrowing', 'unknown'],
     },
     lessonTitle: 'A checkpoint, not a new type',
+    orientation: ORI({
+      hook: 'You can pass each of these lessons on its own. Real payloads arrive without a heading telling you which guarantee is about to fail.',
+      what: 'A checkpoint is a review that deliberately mixes several earlier concepts into one file, because retrieval that has to pick the right guarantee first is the kind that sticks.',
+      terms: [
+        ['mixed retrieval', 'Recalling under interference: several concepts in play at once, and no heading telling you which.'],
+        ['interleaving', 'Practising topics shuffled together rather than one block at a time. It feels worse and transfers better.'],
+      ],
+    }),
     lessonBody: L([
       { model: "Every lesson here told you which guarantee was at stake. Real code does not, and the types compile away either way." },
       "Nothing new below. Each item crosses at least two of the things this track has covered — the guards the checker trusts, the discriminant that identifies a variant, the `never` that turns a gap into a build error, the `unknown` that forces validation — because a real boundary involves all of them at once and none of them announces itself.",
