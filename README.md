@@ -82,7 +82,7 @@ typed yourself.
 
 ## Layout
 
-- `src/engine` — the review scheduler, pure functions, no React. SM-2-inspired.
+- `src/engine` — the review scheduler, pure functions, no React. FSRS-6.
 - `src/sandbox` — the worker that runs and grades code off the main thread.
 - `src/content` — the curriculum, one file per track. **Separately licensed.**
 - `src/state` — the store, localStorage persistence, export/import.

@@ -92,8 +92,8 @@ function Hero() {
           "max-width:660px;margin:14px 0 0;font-size:12.5px;line-height:1.6;color:var(--muted)",
         )}
       >
-        Early experiment; the scheduler is SM-2-inspired and will evolve with real
-        learning data.
+        Early experiment; the scheduler is FSRS-based and will keep being tuned against
+        real usage.
       </p>
     </div>
   );
