@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { store, useStore } from "../../state/store";
 import { DAY, fdate } from "../../engine/scheduler";
 import type { Concept } from "../../types";
+import { lessonPos } from "../../content/concepts";
 import { useWarmEditor } from "../../hooks/useCodeMirror";
 import { st, MONO, trackVars } from "../../lib/style";
 import ui from "../../styles/ui.module.css";
@@ -15,7 +16,16 @@ const STATUS_COLOR = {
 
 const f1 = (x: number) => String(Math.round(x * 10) / 10);
 
-export function ConceptCard({ concept, isDue }: { concept: Concept; isDue: boolean }) {
+export function ConceptCard({
+  concept,
+  isDue,
+  startHere = false,
+}: {
+  concept: Concept;
+  isDue: boolean;
+  /** Marks the track's opening lesson, for a learner with no reps in it yet. */
+  startHere?: boolean;
+}) {
   const s = useStore();
   // a due card's "Review now" (and home's Enter shortcut) opens a challenge
   // with no lesson in between, so this is where the editor gets warmed
@@ -23,6 +33,7 @@ export function ConceptCard({ concept, isDue }: { concept: Concept; isDue: boole
   const m = s.mem[concept.id];
   const status = store.statusOf(m);
   const color = STATUS_COLOR[status];
+  const pos = lessonPos(concept);
 
   let meta: string;
   let dueText = "";
@@ -55,7 +66,13 @@ export function ConceptCard({ concept, isDue }: { concept: Concept; isDue: boole
       }}
     >
       <div className={ui.rowGap10}>
-        <span className={ui.trackBadge}>{concept.num}</span>
+        {/* position in the track's own syllabus, not the global num — the
+            TypeScript track used to open on a card badged "19" */}
+        <span className={ui.trackBadge}>
+          {pos.i}/{pos.n}
+        </span>
+        <span className={ui.difficultyTag}>{concept.meta.difficulty}</span>
+        {startHere && <span className={ui.startHere}>start here</span>}
         <span className={ui.flex1} />
         <span className={ui.statusDot} style={{ ["--dot"]: color } as CSSProperties} />
         <span className={ui.statusLabel} style={{ ["--fg"]: color } as CSSProperties}>

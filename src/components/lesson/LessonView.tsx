@@ -2,9 +2,11 @@ import { store } from "../../state/store";
 import { memOf } from "../../engine/scheduler";
 import { useWarmEditor } from "../../hooks/useCodeMirror";
 import { backLabel } from "../../router/routes";
-import { st, MONO } from "../../lib/style";
+import { TRACKS, lessonPos } from "../../content/concepts";
+import { st, MONO, trackVars } from "../../lib/style";
 import { NavLink } from "../NavLink";
 import { RichText } from "./RichText";
+import { Orientation } from "./Orientation";
 import { ExampleRunner } from "./ExampleRunner";
 import { CalloutBlock, ModelLine, RevealBlock, RunBlock } from "./blocks";
 import ui from "../../styles/ui.module.css";
@@ -21,9 +23,18 @@ export function LessonView() {
   // an "up" link, not the browser's back button: it names where it goes, so a
   // deep link lands on this concept's track page instead of nowhere
   const back = store.backRoute();
+  // "Lesson 2 of 7", from the track's own syllabus. The global num that used
+  // to sit here made the TypeScript track open at "19".
+  const pos = lessonPos(c);
+  const track = TRACKS.find((t) => t.id === c.track);
 
   return (
-    <div style={st("max-width:780px;margin:0 auto;padding:30px 32px 60px")}>
+    <div
+      style={{
+        ...st("max-width:780px;margin:0 auto;padding:30px 32px 60px"),
+        ...trackVars(c.track),
+      }}
+    >
       <div style={st("display:flex;align-items:center;gap:12px;margin-bottom:18px")}>
         <NavLink
           route={back}
@@ -35,7 +46,7 @@ export function LessonView() {
           ← back to {backLabel(back)}
         </NavLink>
         <span className={ui.monoMuted11}>
-          {c.num} · {c.title}
+          {track ? track.label : c.track} · Lesson {pos.i} of {pos.n}
         </span>
       </div>
       <h1
@@ -45,6 +56,7 @@ export function LessonView() {
       >
         {c.lessonTitle}
       </h1>
+      <Orientation concept={c} />
       {c.lessonBody.map((b, i) => {
         if (b.kind === "code")
           return (

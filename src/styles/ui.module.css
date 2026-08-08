@@ -268,3 +268,135 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* The inline code run, matching the lesson body's chips. */
+.codeChip {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  background: var(--code-chip-bg);
+  border: 1px solid var(--code-chip-border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--code-chip-ink);
+  white-space: nowrap;
+}
+
+/* Lesson orientation: the on-ramp above the body. Never collapsed — the whole
+   point is that it gets read before the mechanism prose that assumes it. */
+.orientation {
+  margin: 0 0 26px;
+  padding: 16px 18px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--track, var(--ac));
+  border-radius: var(--r-card);
+}
+.orientationHook {
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 1.65;
+  font-style: italic;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.orientationWhat {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--body);
+  text-wrap: pretty;
+}
+.orientationLabel {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 16px 0 6px;
+}
+.orientationList {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--body);
+}
+.orientationLinks {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--body);
+}
+.orientationTerms {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.orientationTerm {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--body);
+}
+/* dt and dd run together on one line: "term — definition" reads as a glossary
+   strip, not a two-column table that pushes the body further down. */
+.orientationTermName {
+  display: inline;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.orientationTermDef {
+  display: inline;
+  margin: 0;
+}
+.difficultyTag {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.4px;
+  color: var(--muted);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-chip);
+  padding: 1px 7px;
+}
+.startHere {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--ac-ink);
+  background: var(--ac-wash-strong);
+  border-radius: 4px;
+  padding: 1px 7px;
+}
+.sectionGoal {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.topicRow {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.topicName {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  min-width: 200px;
+  overflow-wrap: anywhere;
+}
+.topicLessons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 13px;
+  line-height: 1.6;
+}

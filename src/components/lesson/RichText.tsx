@@ -1,6 +1,25 @@
 import { Fragment } from "react";
 import type { Paragraph } from "../../types";
 import { st } from "../../lib/style";
+import ui from "../../styles/ui.module.css";
+
+/** One paragraph's inline runs, without the paragraph. For callers that own
+ * their own element and style it with a class rather than an inline string. */
+export function Parts({ para }: { para: Paragraph }) {
+  return (
+    <>
+      {para.map((part, i) =>
+        part.code ? (
+          <code key={i} className={ui.codeChip}>
+            {part.s}
+          </code>
+        ) : (
+          <Fragment key={i}>{part.s}</Fragment>
+        ),
+      )}
+    </>
+  );
+}
 
 // Renders the {plain|code} part arrays the content parser produces. Shared by
 // the lesson, challenge instructions, and hints — just different styling.

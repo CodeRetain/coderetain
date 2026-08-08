@@ -1,5 +1,5 @@
 import { CONCEPTS, TRACKS } from "../src/content/concepts";
-import { HOME, PRIVACY, metaFor, type Route } from "../src/router/routes";
+import { HOME, PRIVACY, TOPICS, metaFor, type Route } from "../src/router/routes";
 
 // The document head, rendered as HTML text at build time.
 //
@@ -26,12 +26,14 @@ export const HEAD_END = "<!-- head:end -->";
 /**
  * Every route with a URL a person can share. Reviews, the editor buffer and
  * the hint ladder have no URL by design (src/router/routes.ts), so this is the
- * complete list: home, privacy, one page per track, one per concept.
+ * complete list: home, privacy, the topic index, one page per track, one per
+ * concept.
  */
 export function staticRoutes(): Route[] {
   return [
     HOME,
     PRIVACY,
+    TOPICS,
     ...TRACKS.map((t): Route => ({ kind: "track", trackId: t.id })),
     ...CONCEPTS.map((c): Route => ({
       kind: "concept",

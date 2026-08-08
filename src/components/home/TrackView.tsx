@@ -1,5 +1,5 @@
 import { store, useStore } from "../../state/store";
-import { TRACKS } from "../../content/concepts";
+import { TRACKS, conceptById, trackConcepts } from "../../content/concepts";
 import { HOME } from "../../router/routes";
 import { st, trackVars } from "../../lib/style";
 import { NavLink } from "../NavLink";
@@ -7,13 +7,17 @@ import { ConceptCard } from "./ConceptCard";
 import ui from "../../styles/ui.module.css";
 
 // One track's slice of the curriculum at its own URL (/javascript etc.) —
-// the shareable version of a home-page section.
+// the shareable version of a home-page section, and the only page that states
+// what the track is for before you commit to it.
 export function TrackView() {
   const s = useStore();
   const t = TRACKS.find((x) => x.id === s.trackId);
   if (!t) return null;
-  const list = store.concepts.filter((c) => c.track === t.id);
+  const list = trackConcepts(t.id);
   const due = store.dueList();
+  // "start here" is guidance for someone with nothing behind them; once the
+  // track is underway it is noise, and the scheduler is the better guide
+  const started = list.some((c) => (s.mem[c.id]?.reps ?? 0) > 0);
 
   return (
     <div
@@ -33,7 +37,8 @@ export function TrackView() {
           ← all tracks
         </NavLink>
         <span className={ui.monoMuted11}>
-          {list.length} concept{list.length === 1 ? "" : "s"}
+          {list.length} concept{list.length === 1 ? "" : "s"} in {t.sections.length}{" "}
+          section{t.sections.length === 1 ? "" : "s"}
         </span>
       </div>
       <div style={st("display:flex;align-items:center;gap:12px")}>
@@ -44,20 +49,83 @@ export function TrackView() {
       </div>
       <p
         style={st(
-          "max-width:660px;margin:10px 0 26px;font-size:14px;line-height:1.6;color:var(--body);text-wrap:pretty",
+          "max-width:660px;margin:10px 0 4px;font-size:14px;line-height:1.6;color:var(--body);text-wrap:pretty",
         )}
       >
         {t.blurb}
       </p>
-      <div
+      <p
         style={st(
-          "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px",
+          "max-width:660px;margin:0 0 22px;font-size:14px;line-height:1.6;color:var(--muted);text-wrap:pretty",
         )}
       >
-        {list.map((c) => (
-          <ConceptCard key={c.id} concept={c} isDue={due.some((d) => d.id === c.id)} />
-        ))}
+        {t.audience}
+      </p>
+
+      <div
+        style={st(
+          "display:flex;flex-wrap:wrap;gap:26px;margin:0 0 34px;padding:16px 18px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-card)",
+        )}
+      >
+        <div style={st("flex:1 1 300px;min-width:0")}>
+          <div className={ui.orientationLabel} style={st("margin-top:0")}>
+            After this track you can
+          </div>
+          <ul className={ui.orientationList}>
+            {t.outcomes.map((o) => (
+              <li key={o}>{o}</li>
+            ))}
+          </ul>
+        </div>
+        <div style={st("flex:1 1 220px;min-width:0")}>
+          <div className={ui.orientationLabel} style={st("margin-top:0")}>
+            You&rsquo;ll want
+          </div>
+          <ul className={ui.orientationList}>
+            {t.assumes.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
+        </div>
       </div>
+
+      {t.sections.map((section) => (
+        <section key={section.title} style={st("margin-bottom:34px")}>
+          <div
+            style={st("display:flex;align-items:baseline;gap:12px;margin-bottom:14px")}
+          >
+            <span className={ui.trackRule} aria-hidden="true" />
+            <div style={st("min-width:0")}>
+              <h2
+                style={st(
+                  "margin:0;font-size:17px;font-weight:700;letter-spacing:-0.2px",
+                )}
+              >
+                {section.title}
+              </h2>
+              <p className={ui.sectionGoal}>{section.goal}</p>
+            </div>
+          </div>
+          <div
+            style={st(
+              "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px",
+            )}
+          >
+            {section.conceptIds.map((id) => {
+              const c = conceptById(id);
+              if (!c) return null;
+              return (
+                <ConceptCard
+                  key={c.id}
+                  concept={c}
+                  isDue={due.some((d) => d.id === c.id)}
+                  startHere={!started && c.id === t.startHereId}
+                />
+              );
+            })}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

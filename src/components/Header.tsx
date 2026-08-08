@@ -1,8 +1,10 @@
 import { store, useStore } from "../state/store";
 import { localDayNumber } from "../engine/scheduler";
+import { TOPICS } from "../router/routes";
 import { st, MONO } from "../lib/style";
 import { setAppearance, resolvedTheme } from "../lib/theme";
 import { useAppearance } from "../hooks/useAppearance";
+import { NavLink } from "./NavLink";
 import { SunIcon, MoonIcon } from "./ThemeIcons";
 import ui from "../styles/ui.module.css";
 
@@ -73,6 +75,15 @@ export function Header() {
           className="crHeaderRule"
           style={st("width:1px;height:20px;background:var(--line)")}
         />
+        <NavLink
+          route={TOPICS}
+          className="hbtn"
+          style={st(
+            "display:inline-flex;align-items:center;background:var(--surface-2);border:1px solid var(--line-strong);color:var(--ink);border-radius:6px;padding:5px 12px;font-size:12.5px;font-weight:500;text-decoration:none",
+          )}
+        >
+          Topics
+        </NavLink>
         <button
           className="hbtn"
           onClick={store.toggleMap}

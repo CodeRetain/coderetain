@@ -1,4 +1,4 @@
-import { CONCEPTS, TRACKS } from "../content/concepts";
+import { CONCEPTS, TRACKS, topicIndex } from "../content/concepts";
 import { CONTENT_COUNTS } from "../content/counts.generated";
 import type { Concept, TrackId } from "../types";
 
@@ -15,12 +15,14 @@ import type { Concept, TrackId } from "../types";
 export type Route =
   | { kind: "home" }
   | { kind: "privacy" }
+  | { kind: "topics" }
   | { kind: "track"; trackId: TrackId }
   | { kind: "concept"; trackId: TrackId; conceptId: string }
   | { kind: "notFound"; path: string };
 
 export const HOME: Route = { kind: "home" };
 export const PRIVACY: Route = { kind: "privacy" };
+export const TOPICS: Route = { kind: "topics" };
 
 const kebab = (s: string) =>
   s
@@ -87,6 +89,7 @@ export function parsePath(rawPath: string): Route {
   if (segs.length === 1) {
     if (segs[0] === "index.html") return HOME;
     if (segs[0] === "privacy") return PRIVACY;
+    if (segs[0] === "topics") return TOPICS;
     const t = trackFromSlug(segs[0]);
     return t ? { kind: "track", trackId: t } : lost;
   }
@@ -108,6 +111,8 @@ export function pathFor(route: Route): string {
       return "/";
     case "privacy":
       return "/privacy";
+    case "topics":
+      return "/topics";
     case "track":
       return `/${trackSlug(route.trackId)}`;
     case "concept":
@@ -150,6 +155,8 @@ export function titleFor(route: Route): string {
       return APP;
     case "privacy":
       return `Privacy · ${APP}`;
+    case "topics":
+      return `Topics · ${APP}`;
     case "track": {
       const t = TRACKS.find((x) => x.id === route.trackId);
       return `${t ? t.label : route.trackId} · ${APP}`;
@@ -185,6 +192,8 @@ export function descriptionFor(route: Route): string {
       return HOME_DESCRIPTION;
     case "privacy":
       return "What CodeRetain stores in your browser, the short list of events it sends, and how to turn those off.";
+    case "topics":
+      return `Every idea CodeRetain teaches, A to Z: ${topicIndex().length} topics across ${CONCEPTS.length} lessons, each linking to the lessons that cover it. ${PRACTICE_LINE}`;
     case "track": {
       const t = TRACKS.find((x) => x.id === route.trackId);
       const n = CONCEPTS.filter((c) => c.track === route.trackId).length;

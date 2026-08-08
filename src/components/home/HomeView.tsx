@@ -1,5 +1,5 @@
 import { store, useStore } from "../../state/store";
-import { TRACKS } from "../../content/concepts";
+import { TRACKS, trackConcepts } from "../../content/concepts";
 import { CONTENT_COUNTS } from "../../content/counts.generated";
 import { st, MONO, trackVars } from "../../lib/style";
 import { NavLink } from "../NavLink";
@@ -115,8 +115,10 @@ export function HomeView() {
       <TodaySession />
 
       {TRACKS.map((t) => {
-        const list = concepts.filter((c) => c.track === t.id);
+        // syllabus order, the same order the track page teaches in
+        const list = trackConcepts(t.id);
         if (list.length === 0) return null;
+        const started = list.some((c) => (s.mem[c.id]?.reps ?? 0) > 0);
         return (
           <div key={t.id} style={{ ...st("margin-bottom:34px"), ...trackVars(t.id) }}>
             <div
@@ -149,6 +151,7 @@ export function HomeView() {
                   key={c.id}
                   concept={c}
                   isDue={due.some((d) => d.id === c.id)}
+                  startHere={!started && c.id === t.startHereId}
                 />
               ))}
             </div>
