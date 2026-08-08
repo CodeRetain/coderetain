@@ -11,6 +11,7 @@ import { CONCEPTS, TRACKS } from "../content/concepts";
 import {
   HOME,
   PRIVACY,
+  TOPICS,
   backLabel,
   backRouteFor,
   conceptRoute,
@@ -228,11 +229,25 @@ describe("backRouteFor", () => {
   });
 });
 
+describe("the topic index route", () => {
+  it("round-trips, and tolerates the same spellings every route does", () => {
+    expect(parsePath("/topics")).toEqual(TOPICS);
+    expect(parsePath("/Topics/")).toEqual(TOPICS);
+    expect(pathFor(TOPICS)).toBe("/topics");
+    expect(titleFor(TOPICS)).toBe("Topics · CodeRetain");
+  });
+
+  it("does not collide with a track slug", () => {
+    expect(trackFromSlug("topics")).toBeNull();
+  });
+});
+
 describe("per-route metadata", () => {
   it("gives every route a distinct, non-empty description", () => {
     const routes = [
       HOME,
       PRIVACY,
+      TOPICS,
       ...TRACKS.map((t) => ({ kind: "track", trackId: t.id }) as const),
       ...CONCEPTS.map((c) => conceptRoute(c.id)!),
     ];
@@ -290,11 +305,13 @@ describe("per-route metadata", () => {
     const paths = staticRoutes().map(pathFor);
     expect(paths).toContain("/");
     expect(paths).toContain("/privacy");
+    expect(paths).toContain("/topics");
     expect(paths).toContain("/javascript");
     expect(paths).toContain("/javascript/closures");
     expect(new Set(paths).size).toBe(paths.length);
-    // home, privacy, one per track, one per concept — nothing else has a URL
-    expect(paths).toHaveLength(2 + TRACKS.length + CONCEPTS.length);
+    // home, privacy, topics, one per track, one per concept — nothing else
+    // has a URL
+    expect(paths).toHaveLength(3 + TRACKS.length + CONCEPTS.length);
     // and every one of them parses back to the route it was rendered for
     for (const route of staticRoutes()) {
       expect(parsePath(pathFor(route))).toEqual(route);

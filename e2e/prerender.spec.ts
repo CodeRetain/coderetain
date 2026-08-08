@@ -45,7 +45,7 @@ test("every shareable route is served, and home still holds the root", async ({
   request,
 }) => {
   const routes = staticRoutes();
-  expect(routes).toHaveLength(2 + TRACKS.length + CONCEPTS.length);
+  expect(routes).toHaveLength(3 + TRACKS.length + CONCEPTS.length);
   for (const route of routes) {
     const res = await request.get(pathFor(route));
     expect(res.status(), `${pathFor(route)} should be a real file`).toBe(200);

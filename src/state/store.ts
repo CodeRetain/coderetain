@@ -17,6 +17,7 @@ import {
 import {
   HOME,
   PRIVACY,
+  TOPICS,
   backRouteFor,
   conceptRoute,
   parsePath,
@@ -54,7 +55,8 @@ import type { FrameworkId } from "../sandbox/fw/protocol";
 import { track as trackEvent } from "../lib/analytics";
 import * as persistence from "./persistence";
 
-export type View = "home" | "track" | "lesson" | "challenge" | "privacy" | "notFound";
+export type View =
+  "home" | "track" | "topics" | "lesson" | "challenge" | "privacy" | "notFound";
 export type Mode = "intro" | "practice" | "review";
 
 /** Where a committed result continues to. See Store.continueTarget. */
@@ -638,6 +640,8 @@ export class Store {
         return { ...base, view: "home" };
       case "privacy":
         return { ...base, view: "privacy" };
+      case "topics":
+        return { ...base, view: "topics" };
       case "track":
         return { ...base, view: "track", trackId: route.trackId };
       case "concept":
@@ -1551,6 +1555,7 @@ export class Store {
 
   // ---- panel toggles ----
   openPrivacy = () => this.navigateTo(PRIVACY);
+  openTopics = () => this.navigateTo(TOPICS);
   toggleSettings = () =>
     this.set(
       { settingsOpen: !this.state.settingsOpen, importError: null, importNotice: null },

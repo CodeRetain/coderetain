@@ -7,6 +7,7 @@ import { Footer } from "./components/Footer";
 import { HelpModal } from "./components/HelpModal";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { PrivacyView } from "./components/PrivacyView";
+import { TopicsView } from "./components/TopicsView";
 import { EmailPrompt } from "./components/EmailPrompt";
 import { HomeView } from "./components/home/HomeView";
 import { TrackView } from "./components/home/TrackView";
@@ -74,6 +75,7 @@ export default function App() {
           )}
           {ready && s.view === "home" && <HomeView />}
           {ready && s.view === "track" && <TrackView />}
+          {ready && s.view === "topics" && <TopicsView />}
           {ready && s.view === "lesson" && <LessonView />}
           {ready && s.view === "challenge" && <ChallengeView />}
           {ready && s.view === "privacy" && <PrivacyView />}

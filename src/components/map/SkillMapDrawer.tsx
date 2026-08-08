@@ -1,9 +1,11 @@
 import type { CSSProperties } from "react";
+import type { Concept } from "../../types";
 import { store, useStore } from "../../state/store";
 import { fdate } from "../../engine/scheduler";
 import { unmetPrerequisites } from "../../engine/prereqs";
 import { recommendedNext } from "../../engine/session";
-import { st, MONO } from "../../lib/style";
+import { TRACKS, lessonPos, trackConcepts } from "../../content/concepts";
+import { st, MONO, trackVars } from "../../lib/style";
 import { StabilityRing } from "./StabilityRing";
 import ui from "../../styles/ui.module.css";
 
@@ -112,97 +114,21 @@ export function SkillMapDrawer() {
           </button>
         </div>
       )}
-      <div style={st("margin-top:14px")}>
-        {concepts.map((c, i) => {
-          const m = s.mem[c.id];
-          const status = store.statusOf(m);
-          const started = !!(m && m.reps > 0);
-          const p = started ? Math.max(0.05, Math.min(1, m.stability / 21)) : 0;
-          const gain = s.lastGain && s.lastGain.id === c.id ? s.lastGain.text : null;
-          const missing = started ? [] : unmetPrerequisites(concepts, c, s.mem);
-          const prereqs = c.meta.prerequisites
-            .map((id) => concepts.find((x) => x.id === id))
-            .filter((x) => x !== undefined);
-          const note = missing.length
-            ? `locked · finish ${names(missing)} first`
-            : prereqs.length
-              ? `builds on ${names(prereqs)}`
-              : "";
-          return (
-            <div key={c.id}>
-              <button
-                data-testid={`map-node-${c.id}`}
-                className="hmapnode"
-                onClick={() => store.openLesson(c.id)}
-                title={
-                  c.title +
-                  (started
-                    ? ` — stability ${f1(m.stability)}d, next ${fdate(m.dueAt ?? 0)}`
-                    : " — not started")
-                }
-                style={st(
-                  "position:relative;display:flex;align-items:flex-start;gap:14px;width:100%;text-align:left;background:transparent;border:1px solid transparent;border-radius:10px;padding:10px",
-                )}
-              >
-                <StabilityRing color={STATUS_COLOR[status]} p={p} />
-                <span
-                  style={st("display:flex;flex-direction:column;gap:3px;min-width:0")}
-                >
-                  <span
-                    style={st("display:flex;align-items:center;gap:8px;flex-wrap:wrap")}
-                  >
-                    <span className={ui.monoMuted10}>{c.num}</span>
-                    <span className={ui.nodeTitle}>{c.title}</span>
-                    {rec && rec.id === c.id && (
-                      <span
-                        style={st(
-                          `font-family:${MONO};font-size:10px;letter-spacing:0.6px;text-transform:uppercase;color:var(--ac-ink);background:var(--ac-wash-strong);border-radius:4px;padding:1px 6px`,
-                        )}
-                      >
-                        recommended next
-                      </span>
-                    )}
-                  </span>
-                  <span
-                    className={ui.statusLabel}
-                    style={{ ["--fg"]: STATUS_COLOR[status] } as CSSProperties}
-                  >
-                    {status}
-                  </span>
-                  <span className={ui.monoSubtle11}>
-                    {started
-                      ? `stability ${f1(m.stability)}d · difficulty ${m.difficulty.toFixed(2)}`
-                      : "not started"}
-                  </span>
-                  <span className={ui.monoSubtle11}>
-                    {started ? `next review ${fdate(m.dueAt ?? 0)}` : "lesson ≈ 2 min"}
-                  </span>
-                  <span className={ui.monoMuted105}>
-                    {started ? `${m.reps} reps · ${m.lapses} lapses` : ""}
-                  </span>
-                  {note && <span className={ui.nodeNote}>{note}</span>}
-                </span>
-                {gain && (
-                  <span
-                    style={st(
-                      `position:absolute;top:8px;right:10px;font-family:${MONO};font-size:11px;font-weight:700;color:var(--ac-ink);animation:crFloat 2.4s ease-out both`,
-                    )}
-                  >
-                    {gain}
-                  </span>
-                )}
-              </button>
-              {i < concepts.length - 1 && (
-                <div
-                  style={st(
-                    "margin-left:32px;height:16px;border-left:2px dashed var(--line)",
-                  )}
-                />
-              )}
+      {/* one group per track, in the track's own syllabus order, so the map
+          and the track page can never disagree about what comes next */}
+      {TRACKS.map((t) => {
+        const list = trackConcepts(t.id);
+        if (list.length === 0) return null;
+        return (
+          <div key={t.id} style={{ ...st("margin-top:18px"), ...trackVars(t.id) }}>
+            <div style={st("display:flex;align-items:center;gap:10px")}>
+              <span className={ui.trackRule} aria-hidden="true" />
+              <h3 style={st("margin:0;font-size:12.5px;font-weight:700")}>{t.label}</h3>
             </div>
-          );
-        })}
-      </div>
+            <MapNodes concepts={list} />
+          </div>
+        );
+      })}
       <div
         style={st(
           `margin-top:18px;font-family:${MONO};font-size:10.5px;color:var(--muted);line-height:1.7`,
@@ -212,6 +138,109 @@ export function SkillMapDrawer() {
         interval · the ring fills toward 21d · locked concepts are still openable — the
         label says what they assume, it doesn&rsquo;t bar the door
       </div>
+    </div>
+  );
+}
+
+/** One track's nodes. `concepts` is that track in syllabus order; prerequisite
+ * lookups still go through the full registry so a note can never silently drop
+ * a name it couldn't resolve. */
+function MapNodes({ concepts }: { concepts: Concept[] }) {
+  const s = useStore();
+  const all = store.concepts;
+  const rec = recommendedNext(all, s.mem);
+
+  return (
+    <div style={st("margin-top:8px")}>
+      {concepts.map((c, i) => {
+        const m = s.mem[c.id];
+        const status = store.statusOf(m);
+        const started = !!(m && m.reps > 0);
+        const p = started ? Math.max(0.05, Math.min(1, m.stability / 21)) : 0;
+        const gain = s.lastGain && s.lastGain.id === c.id ? s.lastGain.text : null;
+        const missing = started ? [] : unmetPrerequisites(all, c, s.mem);
+        const prereqs = c.meta.prerequisites
+          .map((id) => all.find((x) => x.id === id))
+          .filter((x) => x !== undefined);
+        const note = missing.length
+          ? `locked · finish ${names(missing)} first`
+          : prereqs.length
+            ? `builds on ${names(prereqs)}`
+            : "";
+        return (
+          <div key={c.id}>
+            <button
+              data-testid={`map-node-${c.id}`}
+              className="hmapnode"
+              onClick={() => store.openLesson(c.id)}
+              title={
+                c.title +
+                (started
+                  ? ` — stability ${f1(m.stability)}d, next ${fdate(m.dueAt ?? 0)}`
+                  : " — not started")
+              }
+              style={st(
+                "position:relative;display:flex;align-items:flex-start;gap:14px;width:100%;text-align:left;background:transparent;border:1px solid transparent;border-radius:10px;padding:10px",
+              )}
+            >
+              <StabilityRing color={STATUS_COLOR[status]} p={p} />
+              <span style={st("display:flex;flex-direction:column;gap:3px;min-width:0")}>
+                <span
+                  style={st("display:flex;align-items:center;gap:8px;flex-wrap:wrap")}
+                >
+                  <span className={ui.monoMuted10}>
+                    {lessonPos(c).i}/{lessonPos(c).n}
+                  </span>
+                  <span className={ui.nodeTitle}>{c.title}</span>
+                  {rec && rec.id === c.id && (
+                    <span
+                      style={st(
+                        `font-family:${MONO};font-size:10px;letter-spacing:0.6px;text-transform:uppercase;color:var(--ac-ink);background:var(--ac-wash-strong);border-radius:4px;padding:1px 6px`,
+                      )}
+                    >
+                      recommended next
+                    </span>
+                  )}
+                </span>
+                <span
+                  className={ui.statusLabel}
+                  style={{ ["--fg"]: STATUS_COLOR[status] } as CSSProperties}
+                >
+                  {status}
+                </span>
+                <span className={ui.monoSubtle11}>
+                  {started
+                    ? `stability ${f1(m.stability)}d · difficulty ${m.difficulty.toFixed(2)}`
+                    : "not started"}
+                </span>
+                <span className={ui.monoSubtle11}>
+                  {started ? `next review ${fdate(m.dueAt ?? 0)}` : "lesson ≈ 2 min"}
+                </span>
+                <span className={ui.monoMuted105}>
+                  {started ? `${m.reps} reps · ${m.lapses} lapses` : ""}
+                </span>
+                {note && <span className={ui.nodeNote}>{note}</span>}
+              </span>
+              {gain && (
+                <span
+                  style={st(
+                    `position:absolute;top:8px;right:10px;font-family:${MONO};font-size:11px;font-weight:700;color:var(--ac-ink);animation:crFloat 2.4s ease-out both`,
+                  )}
+                >
+                  {gain}
+                </span>
+              )}
+            </button>
+            {i < concepts.length - 1 && (
+              <div
+                style={st(
+                  "margin-left:32px;height:16px;border-left:2px dashed var(--line)",
+                )}
+              />
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
