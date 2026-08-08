@@ -143,21 +143,7 @@ describe("item mix", () => {
 // §10). Everything still named here is missing its on-ramp. This list only ever
 // shrinks, and it goes away with the last content branch — at which point
 // Concept.orientation stops being optional.
-const ORIENTATION_PENDING = new Set([
-  "v-ref",
-  "v-destructure",
-  "v-computed",
-  "v-watch",
-  "v-deep",
-  "v-flush",
-  "vue-checkpoint",
-  "t-narrow",
-  "t-union",
-  "t-exhaust",
-  "t-structural",
-  "t-unknown",
-  "ts-checkpoint",
-]);
+const ORIENTATION_PENDING = new Set<string>([]);
 
 describe("orientation", () => {
   for (const c of CONCEPTS) {

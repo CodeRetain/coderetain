@@ -16,7 +16,7 @@
 // model's. Tests that observe an effect await `nextTick()`, and several say so
 // in their prose, because writes in one tick collapse into a single re-run.
 import type { Concept } from '../../types';
-import { D, H, L, O, P, T } from '../parse';
+import { D, H, L, O, ORI, P, T } from '../parse';
 
 // Doubles the 'vue'-runtime items ship inside the learner's file, as "do not
 // edit" blocks — a store whose state is real `reactive`, so the item's
@@ -40,6 +40,7 @@ export const VUE_CONCEPTS: Concept[] = [
     short: 'The box, the wire, and the copies that quietly go stale.',
     meta: {
       prerequisites: [],
+      recommends: ['closures'],
       objectives: [
         'Read and write through .value instead of copying it out',
         'Tell a live ref read from a frozen snapshot',
@@ -50,6 +51,17 @@ export const VUE_CONCEPTS: Concept[] = [
       tags: ['vue', 'ref', 'reactivity'],
     },
     lessonTitle: 'A ref is a box; .value is the wire',
+    orientation: ORI({
+      hook: 'You copied `count.value` into a plain variable to keep the code readable, and the view stopped updating. Nothing threw, nothing warned.',
+      what: 'Reactivity means Vue watches which reads happen and which writes follow, and uses that to decide what to re-run. A ref is the one-property box that makes a plain value watchable, and `.value` is the read Vue can see.',
+      terms: [
+        ['reactivity', 'The system that records what a piece of code read, so it can re-run that code when one of those things changes.'],
+        ['ref', 'A box with a single `value` property. Reading and writing that property is what Vue can observe.'],
+        ['tracking', 'Recording, during a read, that the currently running effect depends on this property.'],
+        ['effect', 'Any code Vue re-runs when its tracked dependencies change: a render, a computed getter, a watcher.'],
+        ['template unwrap', 'The convenience where a template writes `count` and Vue reads `count.value` for you. Only templates get it.'],
+      ],
+    }),
     lessonBody: L([
       { model: "The ref is the box; `.value` is the live wire. Copy the value out and you hold a photocopy; reassign the binding and you hold a different box." },
       "`ref(v)` returns an object with one tracked property. Reading `count.value` registers whoever is currently watching; writing it notifies them. Templates unwrap refs automatically — script does not. In script the ref is the box and `.value` is the live wire; everything else is a copy:",
@@ -370,6 +382,15 @@ count = ref(next);    // a new box; the old one keeps its watchers`),
       tags: ['vue', 'reactive', 'destructuring'],
     },
     lessonTitle: 'Destructuring reads once — and the wire is cut',
+    orientation: ORI({
+      hook: 'You wrote `const { count } = state` because it read better, and updates stopped arriving. The store is still correct; your copy is not.',
+      what: 'Tracking happens inside the property read on the proxy. Destructuring performs that read exactly once, at the moment of the assignment, and hands you the plain value it found.',
+      terms: [
+        ['Proxy', 'The wrapper `reactive` returns. It sits in front of the real object so every property read and write can be observed.'],
+        ['property get', 'The read the proxy intercepts. No get, no tracking.'],
+        ['toRefs', 'The escape hatch: it converts each property of a reactive object into a ref, so destructuring hands you boxes rather than values.'],
+      ],
+    }),
     lessonBody: L([
       { model: "Tracking lives in the proxy's property get. Destructuring performs that get once, then hands you a dead primitive — the wire is cut at the `=`." },
       "`reactive(obj)` hands back a Proxy; the tracking lives in the property get on that proxy. `state.count` inside an effect subscribes the effect. `const { count } = state` performs that same get exactly once, at destructure time, and binds a plain number. Watch the gets themselves — a counting proxy makes the mechanism visible. When does the read happen?",
@@ -647,6 +668,16 @@ state.count;                      // or just read it where you use it`),
       tags: ['vue', 'computed', 'caching'],
     },
     lessonTitle: 'computed evaluates when read, not when written',
+    orientation: ORI({
+      hook: 'You added a log inside a computed and expected it to fire when you changed the source. It fired later, when something read the result — and not at all when nothing did.',
+      what: 'A computed is lazy and cached. The first read runs the getter and stores the answer; a write to a source only marks the answer stale; the next read is what actually recomputes.',
+      terms: [
+        ['lazy', 'Work is deferred until somebody asks for the result, rather than done when the input changes.'],
+        ['cached', 'The last computed answer is kept and handed back unchanged while it is still valid.'],
+        ['dirty flag', 'The bit a source write sets to say the cache is stale. Setting it is cheap; recomputing is not.'],
+        ['derived state', 'A value defined entirely by other state, so it is computed rather than stored and kept in sync by hand.'],
+      ],
+    }),
     lessonBody: L([
       { model: "A computed is lazy, then cached: the getter runs at the first read, a dependency write only marks it dirty, and the recompute waits for the next read." },
       "`computed(getter)` does nothing at creation. The getter runs on the first `.value` read; while it runs, every reactive read inside is tracked as a dependency, and the result is cached. Further reads serve the cache. That is the whole contract — predict the four numbers, then reveal:",
@@ -921,6 +952,16 @@ const total = () => rows.value.reduce(sum, 0);          // per call`),
       tags: ['vue', 'watch', 'watchEffect'],
     },
     lessonTitle: 'Two watchers, two contracts',
+    orientation: ORI({
+      hook: 'Your `watch` stayed silent when the page loaded and you could not tell whether it was broken. Or your `watchEffect` fired on a value you never meant to depend on.',
+      what: 'Vue has two watchers with two different contracts. One follows everything it happens to read and runs immediately; the other follows exactly the source you name, waits for a change, and hands you the old value alongside the new one.',
+      terms: [
+        ['watcher', 'A side effect that runs in response to reactive change, as opposed to a computed, which produces a value.'],
+        ['source', 'What a `watch` is told to follow: a ref, a getter, or an array of them.'],
+        ['eager vs lazy', 'Whether the callback runs once at setup or waits for the first change.'],
+        ['immediate', 'The `watch` option that makes it eager, so it also runs once at setup.'],
+      ],
+    }),
     lessonBody: L([
       { model: "`watchEffect` is eager and broad — it follows everything it reads. `watch` is lazy and precise — it follows one source and hands you old and new." },
       "`watchEffect(fn)` runs `fn` immediately and subscribes to every reactive read it makes — no source list, no old value. `watch(source, cb)` is the opposite contract: it tracks only the source, stays quiet until the source changes, and hands the callback `(newValue, oldValue)`:",
@@ -1225,6 +1266,15 @@ watchEffect(() => { use(state.a, state.b); }); // eager, tracks both reads`),
       tags: ['vue', 'reactivity', 'shallow'],
     },
     lessonTitle: 'How deep does the tracking go?',
+    orientation: ORI({
+      hook: 'You reached into a `shallowRef` and mutated a nested field. The data changed, the screen did not, and nothing reported a problem.',
+      what: 'Deep reactivity wraps nested objects too, so a write anywhere inside is observed. Shallow reactivity watches only the reference you were handed, which leaves exactly one move that works: replace the whole value.',
+      terms: [
+        ['deep vs shallow', 'Whether the proxy reaches into nested objects, or stops at the top level.'],
+        ['shallowRef', 'A ref that tracks writes to `.value` itself and nothing underneath it.'],
+        ['nested tracking', 'The recursive wrapping that makes `state.a.b.c = 1` observable.'],
+      ],
+    }),
     lessonBody: L([
       { model: "Deep reactivity tracks every nested property; `shallowRef` tracks only the reference in `.value`. Shallow state has one visible move: replace the whole value." },
       "`reactive(obj)` proxies deeply: reading `state.user.name` inside an effect tracks the nested property itself, and mutating it — however deep — notifies. `ref(obj)` does the same by wrapping its object value in `reactive`. Deep is the default, and it is why ordinary mutation code mostly just works.",
@@ -1506,6 +1556,7 @@ shallow replace triggered: true`),
     short: 'Why three writes cost one render, why sync reads see the old frame, and what nextTick awaits.',
     meta: {
       prerequisites: ['v-watch'],
+      recommends: ['promises'],
       objectives: [
         'Explain why three writes cost one render',
         'Say what a synchronous read sees mid-batch',
@@ -1516,6 +1567,14 @@ shallow replace triggered: true`),
       tags: ['vue', 'scheduler', 'nextTick'],
     },
     lessonTitle: 'Writes are sync; reactions are batched',
+    orientation: ORI({
+      hook: 'You set a piece of state, read the DOM on the very next line, and got the old frame back. The write landed; the screen had not caught up.',
+      what: 'Your write takes effect immediately, but every reaction to it is collected and run together once, on a microtask, after the current code finishes. `nextTick` is how you get an appointment after that flush.',
+      terms: [
+        ['flush', 'The single pass where Vue runs the effects queued by all the writes in the current tick.'],
+        ['nextTick', 'A promise that resolves after the flush, so code awaiting it sees the updated DOM.'],
+      ],
+    }),
     lessonBody: L([
       { model: "Writes are sync; reactions are batched onto one microtask flush. Between your write and that flush, everything render-derived still shows the previous frame." },
       "Real Vue does not re-run watchers and re-render synchronously on every write. A write queues the subscriber jobs and schedules one flush on the microtask queue; further writes in the same synchronous run join the same flush, deduplicated. The scheduler fits in a few lines — predict when the render actually happens:",
@@ -1880,6 +1939,14 @@ async function applyAll(app, texts) {
       tags: ['checkpoint', 'vue', 'reactivity', 'ref'],
     },
     lessonTitle: 'A checkpoint, not a new API',
+    orientation: ORI({
+      hook: 'You can pass each of these lessons on its own. A broken reactivity chain does not tell you which link it dropped.',
+      what: 'A checkpoint is a review that deliberately mixes several earlier concepts into one file, because retrieval that has to pick the right link first is the kind that sticks.',
+      terms: [
+        ['mixed retrieval', 'Recalling under interference: several concepts in play at once, and no heading telling you which.'],
+        ['interleaving', 'Practising topics shuffled together rather than one block at a time. It feels worse and transfers better.'],
+      ],
+    }),
     lessonBody: L([
       { model: "Reactivity is a chain: a tracked read, a tracked write, and a flush. Every bug in this track is one link missing — and nothing tells you which." },
       "No new API here. Each item crosses at least two of the places the chain can break — a value copied out of its box, a derivation that never re-runs, a read taken before the flush — because in a real composable they break together and none of them announces itself.",
