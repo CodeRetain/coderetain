@@ -5,6 +5,7 @@ import ui from "../../styles/ui.module.css";
 import { isEditorItem } from "../../types";
 import { RichText } from "../lesson/RichText";
 import { HintLadder } from "./HintLadder";
+import { MisconceptionNote } from "./MisconceptionNote";
 import { Editor } from "./Editor";
 import { PredictPane } from "./PredictPane";
 import { ComparePane } from "./ComparePane";
@@ -126,6 +127,7 @@ export function ChallengeView() {
               variant afterwards is the loop
             </p>
           )}
+          <MisconceptionNote />
           <HintLadder hints={it.hints} />
           {isEditorItem(it) && it.debrief && s.passed && (
             <DebriefPanel title="compare with an expert solution" d={it.debrief} />

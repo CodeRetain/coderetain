@@ -42,6 +42,41 @@ export interface NamedTest {
 
 export type ItemKind = "fix" | "write" | "predict" | "cloze" | "debug" | "compare";
 
+/**
+ * Evidence that identifies one specific wrong belief, by what the item can
+ * observe. FSRS answers when to review; nothing in it answers why the learner
+ * is wrong, and "Incorrect." is the least useful true sentence available.
+ *
+ * - `output`: the exact wrong console output a predict item produces when this
+ *   belief is held. Whole list, in order, normalized the way the grader does.
+ * - `option`: the compare claim someone holding this belief picks.
+ * - `failing`: the tests that fail. Named, so a rewritten suite breaks the
+ *   claim loudly instead of silently matching nothing.
+ */
+export type MisconceptionMatch =
+  | { kind: "output"; lines: string[] }
+  | { kind: "option"; optionId: string }
+  | { kind: "failing"; tests: string[] };
+
+/**
+ * One named wrong belief an item can catch.
+ *
+ * `id` is stable and curriculum-unique, because recurrence is counted by it
+ * across the review log — renaming one loses a learner's history with it. It is
+ * the same discipline as `TrackObjective.id` and for the same reason.
+ *
+ * `note` is what the learner is told, phrased as the belief rather than as a
+ * correction: "effects see the latest render's values" is a thing someone
+ * thinks, and naming it is what makes the correction land.
+ */
+export interface Misconception {
+  id: string;
+  match: MisconceptionMatch;
+  note: string;
+  /** The correction, one or two sentences. Shown with the note. */
+  fix: string;
+}
+
 interface ItemBase {
   key: string;
   /** Content revision of this item. Bump it when a rewrite changes what a
@@ -77,6 +112,15 @@ interface ItemBase {
    * exists to prove the track's promises, so each of its items has to name
    * which promise it is proving. */
   assesses?: string[];
+  /**
+   * Wrong beliefs this item can name from the evidence a miss leaves behind.
+   *
+   * Checkpoint items only for now, and deliberately: they are cumulative and
+   * least cued, so a specific wrong answer there is the strongest signal in the
+   * curriculum about what someone actually believes. On a lesson variant the
+   * same wrong output usually means "has not read the lesson yet".
+   */
+  misconceptions?: Misconception[];
 }
 
 /** Post-pass "compare with an expert solution" panel. `code` is the expert's
@@ -357,6 +401,16 @@ export interface ReviewRecord {
    * a different measurement instrument, and calibration must be able to tell.
    * Absent in records written before content versioning (reads as 1). */
   itemVersion?: number;
+  /**
+   * The misconception the first graded attempt matched, if any — by
+   * `Misconception.id`. Absent means the attempt passed, or missed in a way no
+   * authored belief explains.
+   *
+   * The log is where recurrence is counted from, so this is the field that
+   * turns "wrong again" into "the same wrong thing again". Additive and
+   * optional: records written before it read as absent, which is correct.
+   */
+  misconception?: string;
   firstAttemptResult: "pass" | "fail";
   attempts: number;
   assistanceLevel: AssistanceLevel;

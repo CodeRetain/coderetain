@@ -47,6 +47,11 @@ import {
 } from "../engine/scheduler";
 import { Easy, Good } from "../engine/fsrs";
 import { tierOf, type StabilityTier } from "../engine/tiers";
+import {
+  matchMisconception,
+  misconceptionCount,
+  type MisconceptionHit,
+} from "../engine/misconceptions";
 import { unmetPrerequisites } from "../engine/prereqs";
 import { planSession, recommendedNext, type DailySession } from "../engine/session";
 import { Sandbox } from "../sandbox/runner";
@@ -132,6 +137,11 @@ export interface AppState {
    */
   refreshChosen: string | null;
   coldAttempt: boolean;
+  /**
+   * The belief the first graded miss pointed at, if the content could name one
+   * (engine/misconceptions). Per item, cleared with everything else on entry.
+   */
+  misconception: MisconceptionHit | null;
 }
 
 const EMAIL_PROMPT_KEY = "coderetain-email-prompt";
@@ -202,6 +212,7 @@ const initial = (): AppState => {
     editorEpoch: 0,
     refreshChosen: null,
     coldAttempt: false,
+    misconception: null,
   };
   return base;
 };
@@ -245,6 +256,9 @@ interface ItemSession {
    * a second log line for one act of recall. See `revisionSuperseded`.
    */
   revision: { conceptId: string; reps: number; vNext: number } | null;
+  /** The belief the FIRST graded attempt matched. Frozen with firstResult, for
+   * the same reason: it is a diagnosis of the recall, not of the iteration. */
+  misconception: MisconceptionHit | null;
 }
 
 const emptySession = (): ItemSession => ({
@@ -254,6 +268,7 @@ const emptySession = (): ItemSession => ({
   assistAtPass: "none",
   prevDueAt: null,
   revision: null,
+  misconception: null,
 });
 
 /**
@@ -730,6 +745,7 @@ export class Store {
       // unstarted concept is always a fresh one
       refreshChosen: null,
       coldAttempt: false,
+      misconception: null,
     };
     switch (route.kind) {
       case "home":
@@ -864,6 +880,7 @@ export class Store {
       assistAtPass: "none",
       prevDueAt: memOf(this.state.mem, id).dueAt,
       revision: { conceptId: id, reps: entryMem.reps, vNext: entryMem.vNext },
+      misconception: null,
     };
     trackEvent("challenge_start", {
       concept: id,
@@ -885,6 +902,7 @@ export class Store {
       conceptId: id,
       mode,
       coldAttempt: cold,
+      misconception: null,
       variantIdx: vIdx,
       hintTier: 0,
       results: null,
@@ -958,11 +976,44 @@ export class Store {
    * here: no memory record, no due date, no streak, no review log line. A
    * session the scheduler did not ask for must not be able to move it.
    */
-  practiceRun = (id: string) => {
+  practiceRun = (id: string, attacks?: string) => {
     const c = this.concepts.find((x) => x.id === id);
     if (!c) return;
     trackEvent("practice_run", { concept: id, track: c.track });
-    this.enterItem(id, "practice", this.nextPracticeIndex(c));
+    const targeted = attacks === undefined ? -1 : this.indexAttacking(c, attacks);
+    this.enterItem(id, "practice", targeted >= 0 ? targeted : this.nextPracticeIndex(c));
+  };
+
+  /**
+   * Where in the pool an item that catches this belief sits, or -1.
+   *
+   * Targeted practice is the whole point of naming a misconception: the answer
+   * to "you keep believing this" is an item built to catch it, not another
+   * random variant. The rotation's own ordering is the fallback, so a belief
+   * with nothing left to attack degrades to ordinary practice rather than to
+   * nothing.
+   */
+  private indexAttacking(c: Concept, id: string): number {
+    return practicePool(c).findIndex((it) =>
+      (it.misconceptions ?? []).some((m) => m.id === id),
+    );
+  }
+
+  /** The concept a recurring belief can be practised against, if any item in
+   * the curriculum catches it. Searched over concepts the learner has started,
+   * because practice on something never introduced is a lesson, not practice. */
+  practiceTargetFor = (id: string): Concept | null =>
+    this.concepts.find(
+      (c) => memOf(this.state.mem, c.id).reps > 0 && this.indexAttacking(c, id) >= 0,
+    ) ?? null;
+
+  /** Practise a belief rather than a concept: the item that catches it, wherever
+   * it lives. Still a practice run, so it still moves nothing in the scheduler. */
+  practiceMisconception = (id: string) => {
+    const c = this.practiceTargetFor(id);
+    if (!c) return;
+    trackEvent("misconception_practice", { concept: c.id, track: c.track });
+    this.practiceRun(c.id, id);
   };
 
   /**
@@ -1349,6 +1400,11 @@ export class Store {
         this.set({ refreshChosen: c.id }, false);
       }
     }
+    // Why, not just whether. Re-run on every miss, because narrowing is useful:
+    // a stub that fails everything matches two beliefs at once and says
+    // "possible", and the same suite with one bug fixed matches one and says so.
+    if (!passed && it)
+      this.diagnose(it, ses.firstResult === "fail" && ses.attempts === 1);
     if (passed && it) ses.assistAtPass = assistanceOf(it.hints, this.state.hintTier);
     trackEvent(passed ? "challenge_pass" : "challenge_fail", {
       concept: c?.id,
@@ -1357,6 +1413,43 @@ export class Store {
       kind: it?.kind,
     });
   }
+
+  /**
+   * Name the belief a miss points at, if the content can.
+   *
+   * The evidence is whatever the item's own grader already produced — the
+   * graded rows, the typed prediction, the selected claim — so this adds no new
+   * measurement and cannot be wrong about anything the grader was right about.
+   * Most misses match nothing, which is the correct outcome: a wrong answer
+   * usually means "not sure", and telling someone they hold a specific
+   * misconception they do not is worse than saying nothing.
+   */
+  private diagnose(it: Item, isFirstAttempt: boolean) {
+    const hit = matchMisconception(it, {
+      results: this.state.results,
+      optionId: it.kind === "compare" ? this.drafts[draftKey(it)] || null : null,
+      predicted:
+        it.kind === "predict"
+          ? (this.drafts[draftKey(it)] || "").split("\n").map(norm).filter(Boolean)
+          : null,
+    });
+    // The log takes the first graded answer's diagnosis and keeps it: that is
+    // the recall measurement, and a belief named after two more attempts is a
+    // diagnosis of the iteration. The screen takes the latest.
+    if (isFirstAttempt) this.session.misconception = hit;
+    this.set({ misconception: hit }, false);
+    if (hit) {
+      trackEvent("misconception_matched", {
+        concept: this.state.conceptId ?? undefined,
+        kind: it.kind,
+        bucket: hit.confident ? "confident" : "possible",
+      });
+    }
+  }
+
+  /** How many times this belief has been recorded, this one included once it is
+   * logged. The mistake log and the targeted-practice offer both read it. */
+  misconceptionSeen = (id: string): number => misconceptionCount(this.reviewLog(), id);
 
   private onPass() {
     if (this.state.sessionDone) return;
@@ -1490,6 +1583,9 @@ export class Store {
       conceptId: c.id,
       variantId: it?.key ?? `${c.id}#${this.state.variantIdx}`,
       itemVersion: it ? itemVersion(it) : 1,
+      // the diagnosis of the first graded answer, so recurrence is countable
+      // from the history rather than from a counter that could disagree with it
+      ...(ses.misconception ? { misconception: ses.misconception.id } : {}),
       firstAttemptResult: a.result,
       attempts: ses.attempts,
       assistanceLevel: a.assistance,

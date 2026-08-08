@@ -1322,6 +1322,20 @@ function Watcher({ ticker, room }) {
       {
         key: 'r-effect-check.v1', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: which effect ran, and what it could see', fileLabel: 'read-only',
         assesses: ['react.deps-deliberate', 'react.stale-diagnosis'],
+        misconceptions: [
+          {
+            id: 'react.effect-sees-latest',
+            match: { kind: 'output', lines: ['render a 1', 'filter effect a', 'render b 2', 'filter effect b', 'peek sees page 2'] },
+            note: 'an effect that is still around sees the latest render\'s values',
+            fix: 'The effect is not still around — the callback it left behind is, frozen at the render that created it. An empty dep array means that callback is never replaced, so it reads the props of the mount render forever.',
+          },
+          {
+            id: 'react.object-dep-matches-by-value',
+            match: { kind: 'output', lines: ['render a 1', 'filter effect a', 'render b 2', 'peek sees page 1'] },
+            note: 'a dep slot holding an object matches when the object\'s contents match',
+            fix: 'Each slot is compared with `Object.is`, which asks whether it is the same object, not whether it looks the same. A literal rebuilt in the body is a new object every render and can never win that comparison.',
+          },
+        ],
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
@@ -1360,6 +1374,20 @@ peek sees page 1`),
       {
         key: 'r-effect-check.v2', kind: 'compare', kindLabel: 'checkpoint · compare & explain', title: 'Compare: two ways to stop reading a stale count', fileLabel: 'read-only',
         assesses: ['react.deps-deliberate', 'react.stale-diagnosis'],
+        misconceptions: [
+          {
+            id: 'react.deps-completeness-is-the-goal',
+            match: { kind: 'option', optionId: 'a-honest' },
+            note: 'a complete dependency array is the goal, whatever it costs',
+            fix: 'Completeness is a property of the array against the body, not a goal on its own. When the value the array has to name is the one the effect\'s own handler changes, the fix is to stop reading it — an updater — rather than to declare the read and pay a re-subscription per tick.',
+          },
+          {
+            id: 'react.lint-rule-is-the-spec',
+            match: { kind: 'option', optionId: 'b-underdeclares' },
+            note: 'the exhaustive-deps rule is the specification, so silencing it is the bug',
+            fix: 'The rule reads the body you wrote and asks for what that body reads. `setBeats((n) => n + 1)` reads nothing, so there is nothing to declare and the rule has nothing to say — the read was deleted, not hidden.',
+          },
+        ],
         paras: P([
           "Two ways to stop a subscription handler reading a stale count, and neither of them is the frozen ticker: tick either version and the number moves. A names `beats` in the deps array, so the effect re-runs whenever it changes and the handler is never more than one render old. B never reads `beats` at all.",
           "Read both, then commit to the one claim that holds. It is a claim about what the counting costs, not about whether it counts.",
@@ -2213,6 +2241,20 @@ console.log('rendered:', r.text());`,
     intro: {
       key: 'r-state-check.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the meter that forgets and undercounts', fileLabel: 'meter.jsx',
       assesses: ['react.storage-choice', 'react.stale-diagnosis'],
+      misconceptions: [
+        {
+          id: 'react.local-survives-render',
+          match: { kind: 'failing', tests: ['the fire count survives the render it caused', 'the fire count keeps climbing across events'] },
+          note: 'a value declared in the component body survives into the next render',
+          fix: 'The body runs again from the top on every render, so `let fired = 0` is a new variable set to 0 each time. Only state and a ref outlive the render that created them, and only a ref does it without causing one.',
+        },
+        {
+          id: 'react.set-reads-back',
+          match: { kind: 'failing', tests: ['three adds in one event add three'] },
+          note: 'each set call in an event reads the state the previous one produced',
+          fix: 'They all read the same captured value, because nothing has re-rendered yet — the queue holds three copies of the same replacement. An updater reads the running queue result instead, which is the only thing that composes.',
+        },
+      ],
       paras: P([
         "`Meter` shows a running total and reports how many times `add` has fired. Both numbers are wrong, from two different lessons: the total moves by one however many times you press in an event, and the report says `0` no matter how many adds came before it.",
         "Three of the six tests fail and three pass, which is the shape worth reading. Each bug owns its own tests and fixing one does nothing for the other's — so find both, and keep `stats.mark()` at the top of the body, because two of the passing tests are render counts you can lose by paying for a fix with an extra render.",
@@ -3336,6 +3378,20 @@ console.log('after unmount -> live:', bus.live.length);`,
       key: 'react-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the poller that leaks and freezes', fileLabel: 'poller.jsx',
       assesses: ['react.stale-diagnosis', 'react.deps-deliberate'],
       version: 2,
+      misconceptions: [
+        {
+          id: 'react.cleanup-optional-when-deps-stable',
+          match: { kind: 'failing', tests: ['changing topic leaves one subscription, on the new topic', 'unmount closes the subscription'] },
+          note: 'an effect only needs a cleanup when something is obviously torn down',
+          fix: 'Every effect that acquires something needs to hand back the release, because React runs that release before the next run and again at unmount. Without it a topic change stacks a second subscription and unmount leaves the first alive.',
+        },
+        {
+          id: 'react.set-reads-back',
+          match: { kind: 'failing', tests: ['two deliveries in one event both count'] },
+          note: 'each set call in an event reads the state the previous one produced',
+          fix: 'Both deliveries run the handler that was registered before either arrived, so both read the same captured number and the queue holds it twice. An updater reads the running queue result, which is what makes two deliveries count as two.',
+        },
+      ],
       paras: P([
         "`Poller` should keep exactly one subscription open on the current `topic`, and count every delivery it receives. Two things are wrong, from two different lessons, and each fails its own tests.",
         "Find both. Leave the bus and the mounter alone: they are a harness, and `deliver` invokes each live handler once.",

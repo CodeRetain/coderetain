@@ -276,6 +276,41 @@ track checkpoint arrives once, weeks in; a section checkpoint arrives while the
 two concepts it mixes are still fresh enough for the mixing to be the difficulty
 rather than the recall.
 
+## A misconception is named only when the evidence pins it
+
+FSRS answers when to review and nothing about why the learner is wrong.
+"Incorrect." is the least useful true sentence a grader can produce, and the
+gap between it and "this looks like the belief that effects see the latest
+render's values" is the difference between a retry and a correction.
+
+Items may carry `misconceptions`, each one a named belief plus the evidence a
+miss leaves behind: the exact wrong console output, the compare claim someone
+holding it picks, or the tests that fail. Checkpoint items only for now, and
+deliberately — they are cumulative and least cued, so a specific wrong answer
+there is the strongest signal in the curriculum about what someone believes. On
+a lesson variant the same wrong output usually means "has not read the lesson".
+
+The rule that shapes everything else is not overdiagnosing. A wrong answer
+usually means "not sure", and telling someone they hold a misconception they do
+not teaches them a wrong thing about themselves. So a match is `confident` only
+when the evidence is decisive — the named tests are the _only_ failures, the
+exact output, the exact option — and two beliefs fitting one answer downgrades
+both. Anything short of decisive says "Possible issue" rather than asserting.
+
+Recurrence is counted from the append-only review log, not from a counter.
+`ReviewRecord.misconception` carries the diagnosis of the FIRST graded answer,
+because that is the recall measurement; a belief named after two more attempts
+is a diagnosis of the iteration. Counting from the history means recurrence
+survives cross-tab merges, import/export and pruning for free, and can never
+disagree with the records it summarises. The screen shows the latest diagnosis
+rather than the logged one, because narrowing is useful: a stub that fails
+everything matches two beliefs and hedges, and the same suite with one bug fixed
+matches one and says so.
+
+Targeted practice reuses `practiceRun`. The answer to "you keep believing this"
+is an item built to catch it, and a practice run still moves nothing in the
+scheduler — a session the scheduler did not ask for must not be able to move it.
+
 ## A wrong compare answer is never told what the right one was
 
 Compare items grade locally: the selection is a draft, checked against the
