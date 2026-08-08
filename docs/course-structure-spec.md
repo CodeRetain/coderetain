@@ -568,6 +568,13 @@ Checkpoint section, and the checkpoint stays last.)
 
 ## 8. Planned tracks — same schema from day one
 
+> **Superseded. Do not author from this section.** The slates below are a
+> draft from 2026-08-02 and `docs/runtime-completion-plan.md` §4 drafted a
+> different one. `docs/curriculum-roadmap.md` reconciles them and is now the
+> only file with authority over what comes next and which concepts it holds.
+> This section is kept as history because the reasoning behind the section
+> shapes and the orientation-term lists is still worth reading.
+
 These do not exist in `src/content/` yet. Their item-level specs live in
 the companion file's Part 4. This section adds the
 course layer those specs are missing; when authoring begins, every concept
