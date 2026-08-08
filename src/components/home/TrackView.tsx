@@ -90,7 +90,7 @@ export function TrackView() {
           </div>
           <ul className={ui.orientationList}>
             {t.outcomes.map((o) => (
-              <li key={o}>{o}</li>
+              <li key={o.id}>{o.text}</li>
             ))}
           </ul>
         </div>

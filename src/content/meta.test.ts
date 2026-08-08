@@ -7,6 +7,7 @@ import {
   draftKeyAt,
   itemVersion,
   lessonPos,
+  objectiveTrack,
   topicIndex,
   trackConcepts,
 } from "./concepts";
@@ -263,6 +264,71 @@ describe("the challenge heading", () => {
       (c) => c.num !== String(lessonPos(c).i).padStart(2, "0"),
     );
     expect(disagree.length).toBeGreaterThan(0);
+  });
+});
+
+// Track objectives are addressable so that "this track promises X" and
+// "something measures X" can be the same question. What is checked here is
+// that the addresses resolve and that checkpoint items carry one.
+//
+// NOT checked here: that every objective is assessed by something. That is
+// the invariant worth having and it is red for all four tracks today — react
+// promises "choose local, state or ref on purpose" and "make memoization
+// actually memoize" and its checkpoint is not even gated on r-ref or r-memo.
+// It lands per track alongside the content that satisfies it, so the gate
+// stays green at every merge.
+describe("track objectives", () => {
+  const ids = new Set(TRACKS.flatMap((t) => t.outcomes.map((o) => o.id)));
+
+  it("every id is <trackId>.<slug> and unique across the curriculum", () => {
+    const seen = new Set<string>();
+    for (const t of TRACKS) {
+      for (const o of t.outcomes) {
+        expect(o.id, `"${o.id}" is not ${t.id}.<slug>`).toMatch(
+          new RegExp(`^${t.id}\\.[a-z0-9]+(-[a-z0-9]+)*$`),
+        );
+        expect(o.text.trim().length, `${o.id} has no text`).toBeGreaterThan(0);
+        expect(seen.has(o.id), `duplicate objective id "${o.id}"`).toBe(false);
+        seen.add(o.id);
+        expect(objectiveTrack(o.id)).toBe(t.id);
+      }
+    }
+    expect(seen.size).toBe(ids.size);
+  });
+
+  it("every track promises something", () => {
+    for (const t of TRACKS) expect(t.outcomes.length, `${t.id}`).toBeGreaterThan(0);
+  });
+
+  it("every assesses entry resolves to an objective of the item's own track", () => {
+    for (const c of CONCEPTS) {
+      for (const it of [c.intro, ...c.variants]) {
+        for (const id of it.assesses ?? []) {
+          expect(ids.has(id), `${it.key} assesses unknown objective "${id}"`).toBe(true);
+          expect(
+            objectiveTrack(id),
+            `${it.key} is a ${c.track} item assessing a ${objectiveTrack(id)} objective`,
+          ).toBe(c.track);
+        }
+      }
+    }
+  });
+
+  it("every checkpoint item names at least one objective it measures", () => {
+    for (const c of CONCEPTS.filter((x) => x.checkpoint)) {
+      for (const it of [c.intro, ...c.variants]) {
+        expect(it.assesses ?? [], `${it.key} assesses nothing`).not.toHaveLength(0);
+      }
+    }
+  });
+
+  it("no item lists the same objective twice", () => {
+    for (const c of CONCEPTS) {
+      for (const it of [c.intro, ...c.variants]) {
+        const a = it.assesses ?? [];
+        expect(new Set(a).size, `${it.key} repeats an objective`).toBe(a.length);
+      }
+    }
   });
 });
 

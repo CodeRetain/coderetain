@@ -1863,6 +1863,7 @@ const parsed = JSON.parse('{"a":1}');
 console.log('any lets this through:', typeof parsed.a.b);`,
     intro: {
       key: 'ts-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the reader that trusts too much, twice', fileLabel: 'read-settings.ts',
+      assesses: ['ts.guards-trusted', 'ts.boundary-quarantine'],
       paras: P([
         "`readSettings(json)` should turn unvalidated JSON into a `Settings` object or reject it. Two things are wrong, from two different lessons, and each fails its own tests.",
         "Find both. Keep the signature and the return contract — a `Settings` when the payload is good, the string `'invalid'` when it is not. The `Settings` type and `assertNever` stay as they are.",
@@ -1966,6 +1967,7 @@ function readSettings(json: string): Settings | 'invalid' {
     variants: [
       {
         key: 'ts-checkpoint.v1', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: a router over validated input', fileLabel: 'route.ts',
+        assesses: ['ts.discriminated-unions', 'ts.exhaustive-errors'],
         paras: P([
           "Implement `route(input: unknown): string`. The input arrives unvalidated. Reject anything that is not an object with a `kind` field naming one of the three commands, returning `'invalid'`.",
           "For the commands: `{ kind: 'go', to: string }` gives `'go:<to>'`, `{ kind: 'back' }` gives `'back'`, and `{ kind: 'open', id: number }` gives `'open:<id>'`. A command whose own payload is the wrong type is `'invalid'` too.",
@@ -2091,6 +2093,7 @@ function route(input: unknown): string {
       },
       {
         key: 'ts-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: guards, discriminants, and an unchecked boundary', fileLabel: 'read-only',
+        assesses: ['ts.guards-trusted', 'ts.discriminated-unions', 'ts.boundary-quarantine'],
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",

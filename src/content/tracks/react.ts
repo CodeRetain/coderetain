@@ -2348,6 +2348,7 @@ await r.unmount();
 console.log('after unmount -> live:', bus.live.length);`,
     intro: {
       key: 'react-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the poller that leaks and freezes', fileLabel: 'poller.jsx',
+      assesses: ['react.stale-diagnosis', 'react.deps-deliberate'],
       version: 2,
       paras: P([
         "`Poller` should keep exactly one subscription open on the current `topic`, and count every delivery it receives. Two things are wrong, from two different lessons, and each fails its own tests.",
@@ -2412,6 +2413,7 @@ function Poller({ bus, topic }) {
     variants: [
       {
         key: 'react-checkpoint.v1', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: a search box that refetches only when it should', fileLabel: 'search.jsx',
+        assesses: ['react.deps-deliberate'],
         version: 2,
         paras: P([
           "Implement `SearchBox`. Its parent hands down a `query` starting at `''`; the box owns its own `page`, starting at 1, and a `results` count. The button advances the page.",
@@ -2488,6 +2490,7 @@ function SearchBox({ api, query }) {
       },
       {
         key: 'react-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: a queue, a capture, and a teardown', fileLabel: 'read-only',
+        assesses: ['react.stale-diagnosis'],
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
