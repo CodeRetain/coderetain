@@ -191,6 +191,38 @@ test.describe("the skill map's labels", () => {
     await expect(page).toHaveURL(conceptPath(next));
   });
 
+  test("a focus track moves the map's recommendation with the card's, and clearing it moves both back", async ({
+    page,
+  }) => {
+    // fresh profile — nothing started, so the only thing that can separate the
+    // two surfaces is whether both of them know about the focus track
+    await page.goto("/vue");
+    await page.getByTestId("focus-track").click();
+    await expect(page.getByTestId("focus-track")).toHaveText("Focused");
+
+    const vueFirst = trackConcepts("vue")[0];
+    await page.goto("/");
+    await expect(steps(page).first()).toContainText(vueFirst.title);
+    await page.getByRole("button", { name: /Skill map/ }).click();
+    await expect(page.getByTestId("map-recommended")).toContainText(vueFirst.title);
+    await expect(map(page).getByTestId(`map-node-${vueFirst.id}`)).toContainText(
+      "recommended next",
+    );
+    await expect(map(page).getByText("recommended next", { exact: true })).toHaveCount(1);
+
+    await page.goto("/vue");
+    await page.getByTestId("focus-track").click();
+    await expect(page.getByTestId("focus-track")).toHaveText("Focus this track");
+
+    await page.goto("/");
+    await expect(steps(page).first()).toContainText(FIRST.title);
+    await page.getByRole("button", { name: /Skill map/ }).click();
+    await expect(page.getByTestId("map-recommended")).toContainText(FIRST.title);
+    await expect(map(page).getByTestId(`map-node-${FIRST.id}`)).toContainText(
+      "recommended next",
+    );
+  });
+
   test("a locked node says what it is waiting on, and stops saying it once that is done", async ({
     page,
   }) => {
