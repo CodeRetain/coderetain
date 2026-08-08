@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { store, useStore } from "../../state/store";
 import { DAY, fdate } from "../../engine/scheduler";
 import type { Concept } from "../../types";
-import { lessonPos } from "../../content/concepts";
+import { isCheckpoint, lessonPos } from "../../content/concepts";
 import { useWarmEditor } from "../../hooks/useCodeMirror";
 import { st, MONO, trackVars } from "../../lib/style";
 import ui from "../../styles/ui.module.css";
@@ -72,6 +72,10 @@ export function ConceptCard({
           {pos.i}/{pos.n}
         </span>
         <span className={ui.difficultyTag}>{concept.meta.difficulty}</span>
+        {/* both kinds of checkpoint read the same here: what a learner needs
+            to know is that this one mixes several lessons, not which scope it
+            summarises */}
+        {isCheckpoint(concept) && <span className={ui.checkpointTag}>checkpoint</span>}
         {startHere && <span className={ui.startHere}>start here</span>}
         <span className={ui.flex1} />
         <span className={ui.statusDot} style={{ ["--dot"]: color } as CSSProperties} />

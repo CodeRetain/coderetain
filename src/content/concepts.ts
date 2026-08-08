@@ -184,6 +184,12 @@ const SYLLABUS_POS = new Map(SYLLABUS_ORDER.map((c, i) => [c.id, i]));
  * concept: meta.test.ts asserts every track's sections cover it exactly once. */
 export const syllabusIndex = (id: string): number => SYLLABUS_POS.get(id) ?? -1;
 
+/** Either kind of checkpoint. The two differ in what they gate on and how much
+ * they claim to measure; everything that only cares "is this a mixed-retrieval
+ * concept rather than a lesson" asks this. */
+export const isCheckpoint = (c: Concept): boolean =>
+  c.checkpoint === true || c.sectionCheckpoint === true;
+
 const OBJECTIVES = new Map(TRACKS.flatMap((t) => t.outcomes.map((o) => [o.id, t.id])));
 
 /** Which track an objective id belongs to, or undefined if nothing owns it. */

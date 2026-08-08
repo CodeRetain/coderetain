@@ -226,6 +226,15 @@ export interface Concept {
    * Every item of a checkpoint counts toward the "cumulative" mix bucket
    * regardless of its mechanical kind. */
   checkpoint?: true;
+  /** A checkpoint for one SECTION rather than the whole track: last concept of
+   * its section, gated on the section's other concepts, items that mix them.
+   *
+   * Deliberately a separate flag from `checkpoint`. That one means "the track's
+   * one summative assessment" and several tests key off there being exactly one
+   * per track; a section checkpoint is the same idea at a smaller scale and
+   * must not be counted as the track's. What they share is the mix bucket and
+   * how they are shown. */
+  sectionCheckpoint?: true;
   meta: ConceptMeta;
   lessonTitle: string;
   orientation: Orientation;

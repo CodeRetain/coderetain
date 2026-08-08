@@ -106,43 +106,52 @@ export function TrackView() {
         </div>
       </div>
 
-      {t.sections.map((section) => (
-        <section key={section.title} style={st("margin-bottom:34px")}>
-          <div
-            style={st("display:flex;align-items:baseline;gap:12px;margin-bottom:14px")}
-          >
-            <span className={ui.trackRule} aria-hidden="true" />
-            <div style={st("min-width:0")}>
-              <h2
-                style={st(
-                  "margin:0;font-size:17px;font-weight:700;letter-spacing:-0.2px",
-                )}
-              >
-                {section.title}
-              </h2>
-              <p className={ui.sectionGoal}>{section.goal}</p>
+      {t.sections.map((section, i) => {
+        const p = store.sectionProgress(t.id, i);
+        return (
+          <section key={section.title} style={st("margin-bottom:34px")}>
+            <div
+              style={st("display:flex;align-items:baseline;gap:12px;margin-bottom:14px")}
+            >
+              <span className={ui.trackRule} aria-hidden="true" />
+              <div style={st("min-width:0")}>
+                <h2
+                  style={st(
+                    "margin:0;font-size:17px;font-weight:700;letter-spacing:-0.2px",
+                  )}
+                >
+                  {section.title}
+                </h2>
+                <p className={ui.sectionGoal}>{section.goal}</p>
+              </div>
+              <span className={ui.flex1} />
+              {/* the same two measures the skill map reports over the whole
+                curriculum, in the same words, so they cannot disagree */}
+              <span className={ui.monoMuted11Nowrap}>
+                {p.introduced}/{p.total} introduced · {p.durable}/{p.total} durable
+              </span>
             </div>
-          </div>
-          <div
-            style={st(
-              "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px",
-            )}
-          >
-            {section.conceptIds.map((id) => {
-              const c = conceptById(id);
-              if (!c) return null;
-              return (
-                <ConceptCard
-                  key={c.id}
-                  concept={c}
-                  isDue={due.some((d) => d.id === c.id)}
-                  startHere={!started && c.id === t.startHereId}
-                />
-              );
-            })}
-          </div>
-        </section>
-      ))}
+            <div
+              style={st(
+                "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px",
+              )}
+            >
+              {section.conceptIds.map((id) => {
+                const c = conceptById(id);
+                if (!c) return null;
+                return (
+                  <ConceptCard
+                    key={c.id}
+                    concept={c}
+                    isDue={due.some((d) => d.id === c.id)}
+                    startHere={!started && c.id === t.startHereId}
+                  />
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }

@@ -359,6 +359,18 @@
   border-radius: var(--r-chip);
   padding: 1px 7px;
 }
+.checkpointTag {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--ac-ink);
+  border: 1px solid var(--ac-border);
+  background: var(--ac-wash);
+  border-radius: 4px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
 .startHere {
   font-family: var(--mono);
   font-size: 10px;

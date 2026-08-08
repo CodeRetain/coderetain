@@ -11,7 +11,8 @@ import type { TrackMeta } from "../src/content/concepts";
  * fold into five buckets: fix and debug are both bug-hunting, write and cloze
  * are both producing code, and every item of a checkpoint concept counts as
  * cumulative whatever its mechanics — the point of a checkpoint item is which
- * concepts it spans, not which pane it opens. */
+ * concepts it spans, not which pane it opens. Section checkpoints count the
+ * same way, for the same reason and at a smaller scale. */
 export type MixBucket = "predict" | "fix" | "implement" | "compare" | "cumulative";
 
 export const MIX_BUCKETS: MixBucket[] = [
@@ -39,7 +40,7 @@ export const TARGET_MIX: Record<MixBucket, number> = {
 };
 
 export const mixBucket = (c: Concept, it: Item): MixBucket => {
-  if (c.checkpoint) return "cumulative";
+  if (c.checkpoint || c.sectionCheckpoint) return "cumulative";
   if (it.kind === "predict") return "predict";
   if (it.kind === "compare") return "compare";
   if (it.kind === "fix" || it.kind === "debug") return "fix";

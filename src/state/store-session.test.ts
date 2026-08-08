@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Store } from "./store";
 import { STORAGE_KEY, toEnvelope } from "./persistence";
 import { DAY } from "../engine/scheduler";
-import { CONCEPTS } from "../content/concepts";
+import { CONCEPTS, TRACKS } from "../content/concepts";
 import type { MemoryState } from "../types";
 
 // The home screen's one button, driven through the store. The selection rules
@@ -130,6 +130,58 @@ describe("startSession", () => {
       expect(s.importProgress(JSON.stringify(envelope))).toBe(true);
     }
     expect(s.recommendedNext()).toBeNull();
+  });
+});
+
+// The track page's per-section counters. What matters is that they count the
+// section they were asked about and nothing else, and that they use the same
+// two measures the skill map reports over the whole curriculum.
+describe("sectionProgress", () => {
+  const jsTrack = TRACKS.find((t) => t.id === "js")!;
+  const firstSection = jsTrack.sections[0];
+
+  it("an untouched section is all zeroes but knows its size", () => {
+    const s = makeStore();
+    s.init();
+    expect(s.sectionProgress("js", 0)).toEqual({
+      introduced: 0,
+      durable: 0,
+      total: firstSection.conceptIds.length,
+    });
+  });
+
+  it("counts introduced and durable separately", () => {
+    const [first, second] = firstSection.conceptIds;
+    seedMem({
+      // completed but still shaky: introduced, not durable
+      [first]: seen({ reps: 1, stability: 2 }),
+      // enough reps and stability to be durable
+      [second]: seen({ reps: 5, stability: 40, dueAt: T0 + 40 * DAY }),
+    });
+    const s = makeStore();
+    s.init();
+    const p = s.sectionProgress("js", 0);
+    expect(p.introduced).toBe(2);
+    expect(p.durable).toBe(1);
+    expect(p.total).toBe(firstSection.conceptIds.length);
+  });
+
+  it("counts only its own section", () => {
+    seedMem({ [firstSection.conceptIds[0]]: seen() });
+    const s = makeStore();
+    s.init();
+    expect(s.sectionProgress("js", 0).introduced).toBe(1);
+    expect(s.sectionProgress("js", 1).introduced).toBe(0);
+  });
+
+  it("a section index that does not exist reads as empty rather than throwing", () => {
+    const s = makeStore();
+    s.init();
+    expect(s.sectionProgress("js", 99)).toEqual({
+      introduced: 0,
+      durable: 0,
+      total: 0,
+    });
   });
 });
 
