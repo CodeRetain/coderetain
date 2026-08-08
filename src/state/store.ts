@@ -256,6 +256,24 @@ interface RunContext {
  * full challenge flows without a real Worker. */
 type SandboxLike = Pick<Sandbox, "run" | "probe">;
 
+/**
+ * Everything a practice run can serve: the lesson's own challenge and every
+ * review variant, in that order.
+ *
+ * `variantIdx` indexes into this in practice mode and into `variants` in
+ * review mode. The offset is deliberate — review rotation is scheduler state
+ * (`vNext`) and must keep meaning the same thing it always has — so the two
+ * modes read their item through `itemAt` rather than duplicating the rule.
+ */
+const practicePool = (c: Concept): Item[] => [c.intro, ...c.variants];
+
+const itemAt = (c: Concept, mode: Mode, vIdx: number): Item | undefined =>
+  mode === "review"
+    ? c.variants[vIdx]
+    : mode === "practice"
+      ? practicePool(c)[vIdx]
+      : c.intro;
+
 /** How the typescript runtime reaches the JS sandbox for the execution half:
  * the emitted code, and the signal that withdraws it. The 2s budget is the
  * sandbox's own default — the compile has its own, longer one. */
@@ -300,6 +318,10 @@ export class Store {
    * renders it — it exists only so a cross-tab merge can tell a deliberate
    * clear from never having chosen. See laterFocus in ./persistence. */
   private focusSetAt: number | undefined;
+  /** Item key -> when a practice run last showed it. Out of AppState for the
+   * same reason drafts are: nothing renders it, and writing it must not
+   * re-render the app. */
+  private practicedAt: Record<string, number> = {};
   private rerunQueued = false;
   /** monotonic id per grading request; only the newest one may write */
   private runSeq = 0;
@@ -358,6 +380,7 @@ export class Store {
       drafts: this.drafts,
       focusTrackId: this.state.focusTrackId,
       focusSetAt: this.focusSetAt,
+      practicedAt: this.practicedAt,
     };
   }
   /**
@@ -484,6 +507,7 @@ export class Store {
     const merged = persistence.mergeSnapshots(this.snapshot(), incoming);
     this.drafts = merged.drafts;
     this.focusSetAt = merged.focusSetAt;
+    this.practicedAt = merged.practicedAt;
     this.state = {
       ...this.state,
       mem: merged.mem,
@@ -509,6 +533,7 @@ export class Store {
       if (loaded) {
         this.drafts = loaded.drafts;
         this.focusSetAt = loaded.focusSetAt;
+        this.practicedAt = loaded.practicedAt;
         this.state = {
           ...this.state,
           mem: loaded.mem,
@@ -566,8 +591,7 @@ export class Store {
     this.concepts.find((c) => c.id === this.state.conceptId);
   item = (): Item | undefined => {
     const c = this.concept();
-    if (!c) return undefined;
-    return this.state.mode === "review" ? c.variants[this.state.variantIdx] : c.intro;
+    return c ? itemAt(c, this.state.mode, this.state.variantIdx) : undefined;
   };
   dueList = () => dueList(this.concepts, this.state.mem, this.now());
   sessionPlan = (): DailySession =>
@@ -764,7 +788,13 @@ export class Store {
     // review in a queue enters through here without a navigation
     this.cancelRun();
     const c = this.concepts.find((x) => x.id === id);
-    const item = mode === "review" ? c?.variants[vIdx] : c?.intro;
+    const item = c ? itemAt(c, mode, vIdx) : undefined;
+    // Shown, not completed: a learner who opens an item and walks away has
+    // still seen it, and the rotation's whole job is to stop handing back
+    // something they just looked at.
+    if (mode === "practice" && item) {
+      this.practicedAt = { ...this.practicedAt, [item.key]: Date.now() };
+    }
     // A review session lives at its entry point: the queue and the item are
     // store state, not URL state, so a mid-review refresh lands on home with
     // the remaining queue intact. Browse challenges keep their concept's URL.
@@ -815,8 +845,66 @@ export class Store {
   startChallenge = () => {
     const c = this.concept();
     if (!c) return;
+    // Index 0 of the practice pool is the intro, which is what someone who
+    // just read the lesson came for. "Practice again" is the affordance that
+    // wants a different item, and it goes through practiceRun.
     this.enterItem(c.id, memOf(this.state.mem, c.id).reps > 0 ? "practice" : "intro", 0);
   };
+
+  /**
+   * Retrieval practice on a concept that is not due: a real item, chosen so it
+   * is not the one the learner just did.
+   *
+   * The button used to reopen the lesson, which replayed the intro challenge
+   * they had already solved — a reread dressed as practice, and the one form
+   * of practice that measures nothing. Nothing is written to the scheduler
+   * here: no memory record, no due date, no streak, no review log line. A
+   * session the scheduler did not ask for must not be able to move it.
+   */
+  practiceRun = (id: string) => {
+    const c = this.concepts.find((x) => x.id === id);
+    if (!c) return;
+    trackEvent("practice_run", { concept: id, track: c.track });
+    this.enterItem(id, "practice", this.nextPracticeIndex(c));
+  };
+
+  /**
+   * Which item a practice run should serve next.
+   *
+   * Unseen items first, in pool order, then the least recently seen. "Seen"
+   * pools two sources because neither is complete on its own: the review log
+   * knows which variants a review served, and `practicedAt` knows what
+   * practice showed. The intro appears in neither — an intro pass is not a
+   * measurement, so it is never logged — so a completed concept counts its
+   * intro as seen at time zero. That makes it the oldest thing in the pool,
+   * which is exactly right: it was the first item the learner ever saw, and
+   * it should come round again only after everything else has.
+   *
+   * Falls out of the ordering rather than being special-cased: whatever was
+   * shown most recently has the newest timestamp and therefore sorts last.
+   */
+  private nextPracticeIndex(c: Concept): number {
+    const log = this.reviewLog();
+    const reviewedAt = new Map<string, number>();
+    for (const r of log) {
+      reviewedAt.set(r.variantId, Math.max(reviewedAt.get(r.variantId) ?? 0, r.ts));
+    }
+    const started = memOf(this.state.mem, c.id).reps > 0;
+    const pool = practicePool(c);
+    let best = 0;
+    let bestRank = Number.POSITIVE_INFINITY;
+    pool.forEach((it, i) => {
+      const seenAt = Math.max(reviewedAt.get(it.key) ?? 0, this.practicedAt[it.key] ?? 0);
+      const introSeen = i === 0 && started;
+      // unseen sorts ahead of everything seen, whenever it was seen
+      const rank = seenAt > 0 ? seenAt : introSeen ? 0 : -1;
+      if (rank < bestRank) {
+        bestRank = rank;
+        best = i;
+      }
+    });
+    return best;
+  }
   reviewNow = (id: string) => {
     const c = this.concepts.find((x) => x.id === id);
     this.enterItem(
@@ -1511,6 +1599,7 @@ export class Store {
     const { state, log } = parsed;
     const n = Object.keys(state.mem).length;
     this.drafts = state.drafts;
+    this.practicedAt = state.practicedAt;
     // an import is this tab speaking now, so the restored choice outranks
     // anything another tab wrote before it
     this.focusSetAt = Date.now();
@@ -1564,6 +1653,7 @@ export class Store {
    * at the tab that asked for it, and around. */
   private resetInMemory() {
     this.drafts = {};
+    this.practicedAt = {};
     this.focusSetAt = Date.now();
     this.volatileLog = [];
     this.syncUrl(HOME, "push");

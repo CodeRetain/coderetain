@@ -123,7 +123,7 @@ export function ConceptCard({
         {!isDue && status !== "new" && (
           <button
             className="hpractice"
-            onClick={openLesson}
+            onClick={() => store.practiceRun(concept.id)}
             aria-label={`Practice again: ${concept.title}`}
             style={st(
               "background:transparent;border:1px solid var(--line-strong);color:var(--body);border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:500",

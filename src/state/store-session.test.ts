@@ -123,6 +123,7 @@ describe("startSession", () => {
           streak: { count: 0, last: null },
           drafts: {},
           focusTrackId: null,
+          practicedAt: {},
         },
         T0,
       );

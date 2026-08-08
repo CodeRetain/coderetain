@@ -19,11 +19,12 @@ export const STORAGE_KEY = "coderetain-v1";
  * days (v1 used UTC) and memory records may carry a `relearn` flag. v3:
  * stability and difficulty are FSRS-6 quantities, difficulty moved from a 0–1
  * scale to 1–10, and records carry `lastReview` and `updatedAt`. v4: the
- * learner can name a focus track, which steers new instruction. */
-export const SCHEMA_VERSION = 4;
+ * learner can name a focus track, which steers new instruction. v5: practice
+ * runs remember which item they served. */
+export const SCHEMA_VERSION = 5;
 
 export interface Persisted {
-  v: 4;
+  v: 5;
   mem: Record<string, MemoryState>;
   clockOffset: number;
   streak: Streak;
@@ -38,6 +39,18 @@ export interface Persisted {
    * one, and telling those apart is the whole reason the stamp exists. See
    * `laterFocus`. */
   focusSetAt?: number;
+  /**
+   * When each item was last SHOWN by a practice run, keyed the way drafts are.
+   *
+   * The review log already records which variant a review served, but nothing
+   * recorded practice: the intro pass is not logged either (it is not a
+   * measurement), so without this the rotation would hand back the intro
+   * forever. Show time rather than completion time, because a learner who
+   * opens an item and walks away has still seen it.
+   *
+   * Bounded by the number of items in the curriculum. Absent means none.
+   */
+  practicedAt: Record<string, number>;
   /** epoch ms of the last successful write; drives the "saved locally" line */
   savedAt?: number;
 }
@@ -109,6 +122,18 @@ function migrateMemMap(
   return out;
 }
 
+/** A `Record<string, number>` off disk, keeping only the entries that really
+ * are numbers. Same tolerance the rest of the loader has: a malformed entry
+ * costs its own key, never the whole snapshot. */
+function numberMap(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!v || typeof v !== "object") return out;
+  for (const [k, n] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof n === "number" && Number.isFinite(n)) out[k] = n;
+  }
+  return out;
+}
+
 /** A persisted or imported focus track, or null. Anything that isn't a track
  * we ship reads as "no preference" rather than failing the load: a snapshot
  * written by a build with a track this one doesn't have is still a snapshot
@@ -135,6 +160,7 @@ export function load(): Snapshot | null {
       // exactly the behaviour those snapshots were written under
       focusTrackId: asTrackId(s.focusTrackId),
       focusSetAt: typeof s.focusSetAt === "number" ? s.focusSetAt : undefined,
+      practicedAt: numberMap(s.practicedAt),
       savedAt: s.savedAt,
     };
   } catch {
@@ -214,6 +240,17 @@ function laterFocus(
   return { focusTrackId: pick.focusTrackId, focusSetAt: pick.focusSetAt };
 }
 
+/** Union of two practice histories, keeping the later show per item. An item
+ * shown in either tab has been shown; there is no way to un-see one. */
+function laterShown(
+  a: Record<string, number>,
+  b: Record<string, number>,
+): Record<string, number> {
+  const out = { ...b };
+  for (const [k, t] of Object.entries(a)) out[k] = Math.max(t, out[k] ?? 0);
+  return out;
+}
+
 function laterStreak(a: Streak, b: Streak): Streak {
   const al = a.last ?? -Infinity;
   const bl = b.last ?? -Infinity;
@@ -235,6 +272,8 @@ function laterStreak(a: Streak, b: Streak): Streak {
  * - `drafts` keeps local text — that is what the learner is typing in this
  *   tab — and adopts keys only the other tab has
  * - `focusTrackId` keeps whichever side named it last, stamp and all
+ * - `practicedAt` keeps the later show per item; an item shown in either tab
+ *   has been shown, so the union is the honest answer
  * - `clockOffset` stays local: the demo clock is per-tab tooling
  */
 export function mergeSnapshots(local: Snapshot, incoming: Snapshot): Snapshot {
@@ -249,6 +288,7 @@ export function mergeSnapshots(local: Snapshot, incoming: Snapshot): Snapshot {
     streak: laterStreak(local.streak, incoming.streak),
     drafts: { ...incoming.drafts, ...local.drafts },
     ...laterFocus(local, incoming),
+    practicedAt: laterShown(local.practicedAt, incoming.practicedAt),
     savedAt: Math.max(local.savedAt ?? 0, incoming.savedAt ?? 0) || undefined,
   };
 }
@@ -639,6 +679,7 @@ export function parseEnvelope(raw: string): ParseResult {
       drafts,
       focusTrackId: asTrackId(state.focusTrackId),
       focusSetAt: typeof state.focusSetAt === "number" ? state.focusSetAt : undefined,
+      practicedAt: numberMap(state.practicedAt),
       savedAt: typeof state.savedAt === "number" ? state.savedAt : undefined,
     },
     log: Array.isArray(env.log) ? env.log.filter(isReviewRecord) : [],

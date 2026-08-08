@@ -17,6 +17,10 @@ export const EVENTS = [
   "challenge_pass",
   "challenge_fail",
   "review_return",
+  // retrieval practice on a concept that was not due. Concept and track only.
+  // Worth counting separately from a review: it is the one loop the scheduler
+  // never asked for, so how much of it people do is a product question
+  "practice_run",
   // the learner named (or cleared) the track new instruction comes from. The
   // track id or "none", nothing else — this is what tells us whether focus is
   // a thing people actually set or a control nobody touches
