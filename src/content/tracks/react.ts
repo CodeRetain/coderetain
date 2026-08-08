@@ -1463,8 +1463,8 @@ peek sees page 1`),
     lessonBody: L([
       { model: "A set call queues; the queue folds at the next render. Plain values replace, updater functions transform — and nothing exists to read until the fold runs." },
       "Which means there is nothing to read back. `count` inside your handler is a local belonging to the render that created the handler, so it cannot move while the handler runs — checking it after a set call is reading the wrong thing, not catching React out. Batching widens the gap: every update queued during one event is paid for with a single re-render, so three set calls and one render is the normal case.",
-      "At render time the queue folds in order — and the fold is small enough to hold in one hand. Below, `fold` queues whatever you hand it inside one event and reads back what the render landed on: this is real React answering, not a model of it. Predict all three, then reveal:",
-      { code: `const fold = async (queue) => {
+      "At render time the queue folds in order — and the fold is small enough to hold in one hand. Below, `replay` queues whatever you hand it inside one event and reads back what the render landed on: this is real React answering, not a model of it. Predict all three, then reveal:",
+      { code: `const replay = async (queue) => {
   let set;
   function Box() {
     const [n, setN] = React.useState(0);
@@ -1476,9 +1476,9 @@ peek sees page 1`),
   return r.text();
 };
 // three setCount(count + 1) calls -- each read the same stale count = 0
-console.log('three plain sets  ->', await fold([1, 1, 1]));
-console.log('three updaters    ->', await fold([(c) => c + 1, (c) => c + 1, (c) => c + 1]));
-console.log('value then updater->', await fold([5, (c) => c + 1]));`,
+console.log('three plain sets  ->', await replay([1, 1, 1]));
+console.log('three updaters    ->', await replay([(c) => c + 1, (c) => c + 1, (c) => c + 1]));
+console.log('value then updater->', await replay([5, (c) => c + 1]));`,
         expected: ['three plain sets  -> 1', 'three updaters    -> 3', 'value then updater-> 6'] },
       "A plain value wipes everything before it; an updater receives the previous queue result and builds on it. That is the entire rule — and it is why reading state right after a `set` call still shows the old value: the fold has not run yet.",
       { pitfall: "Updaters run twice in development", paras: [
