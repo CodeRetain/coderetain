@@ -55,7 +55,7 @@ export function ChallengeView() {
             `font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:var(--ac-ink);border:1px solid var(--ac-border);border-radius:4px;padding:1px 7px;white-space:nowrap`,
           )}
         >
-          {MODE_LABEL[s.mode]}
+          {s.coldAttempt ? "cold" : MODE_LABEL[s.mode]}
         </span>
         <span
           style={st(
@@ -65,6 +65,21 @@ export function ChallengeView() {
           {it.kindLabel}
         </span>
         <span className={ui.flex1} />
+        {/* The way out of a cold attempt. It is always available — the point
+            is measuring what was there before the reading, not withholding
+            the lesson from someone who wants it. */}
+        {s.coldAttempt && (
+          <button
+            data-testid="open-refresher"
+            className="hghost"
+            onClick={store.openRefresher}
+            style={st(
+              "background:transparent;border:1px solid var(--line-strong);color:var(--muted);border-radius:6px;padding:3px 10px;font-size:12px;white-space:nowrap",
+            )}
+          >
+            Read the refresher
+          </button>
+        )}
         {s.mode === "review" && (
           <span className={ui.monoSubtle11}>queue: {due.length} due</span>
         )}
@@ -84,6 +99,17 @@ export function ChallengeView() {
             paraStyle="margin:0 0 12px;font-size:13.5px;line-height:1.65;color:var(--body);text-wrap:pretty"
             codeStyle={`font-family:${MONO};font-size:11.5px;background:var(--code-chip-bg);border:1px solid var(--code-chip-border);border-radius:4px;padding:1px 5px;color:var(--code-chip-ink);white-space:nowrap`}
           />
+          {/* the cold attempt found a gap, which is what it was for */}
+          {s.coldAttempt && s.refreshChosen === c.id && !s.passed && (
+            <p
+              data-testid="cold-miss"
+              className={ui.monoMuted11}
+              style={st("margin:0 0 12px;line-height:1.6")}
+            >
+              not there — the refresher is open now, and coming back to a different
+              variant afterwards is the loop
+            </p>
+          )}
           <HintLadder hints={it.hints} />
           {isEditorItem(it) && it.debrief && s.passed && (
             <DebriefPanel title="compare with an expert solution" d={it.debrief} />

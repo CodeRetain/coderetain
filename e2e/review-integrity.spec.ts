@@ -6,6 +6,7 @@ import {
   replaceEditorCode,
   runAndExpect,
   seedReviewDue,
+  takeRefresher,
 } from "./helpers";
 
 // The two defects from the July 27 review-integrity session. Both wrote
@@ -43,6 +44,7 @@ test("a run does not land on the item that replaced it", async ({ page }) => {
   await seedReviewDue(page, NEXT_CONCEPT, { vNext: 1, stability: 4 });
 
   await page.goto("/javascript/closures");
+  await takeRefresher(page);
   await page.getByTestId("start-challenge").click();
   await expect(page.getByTestId("challenge-mode")).toHaveText("first pass");
 
@@ -88,6 +90,7 @@ test("a finished item does not hand the learner their own answer back", async ({
   const marker = "// e2e answered marker 8871";
 
   await page.goto("/javascript/closures");
+  await takeRefresher(page);
   await page.getByTestId("start-challenge").click();
   await expect(page.getByTestId("challenge-mode")).toHaveText("first pass");
 
@@ -112,6 +115,7 @@ test("a finished item does not hand the learner their own answer back", async ({
   // so this is the learner meeting their own finished answer again
   await page.getByTestId("outcome-continue").click();
   await page.goto("/javascript/closures");
+  await takeRefresher(page);
   await expect(page.getByTestId("start-challenge")).toHaveText(/Practice the challenge/);
   await page.getByTestId("start-challenge").click();
   await expect(page.getByTestId("challenge-mode")).toHaveText("practice");

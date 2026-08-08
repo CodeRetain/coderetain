@@ -5,6 +5,7 @@ import {
   replaceEditorCode,
   runAndExpect,
   tsWorkerPath,
+  takeRefresher,
 } from "./helpers";
 
 // The sandbox design only exists under the deployed response headers: eval
@@ -54,6 +55,7 @@ test("preview serves the deployed per-path CSP", async ({ request }) => {
 test("worker-js grading runs under the production CSP", async ({ page }) => {
   const intro = editorItemByKey("closures.intro");
   await page.goto("/javascript/closures");
+  await takeRefresher(page);
   await page.getByTestId("start-challenge").click();
   await expect(page.getByTestId("challenge-mode")).toHaveText("first pass");
 
@@ -96,6 +98,7 @@ test("typescript runtime type-checks, then grades the emitted JS", async ({ page
   const intro = editorItemByKey("t-narrow.intro");
 
   await page.goto("/typescript/t-narrow");
+  await takeRefresher(page);
   await page.getByTestId("start-challenge").click();
   const editor = page.locator(".cm-content");
   await expect(editor).toContainText("formatValue");

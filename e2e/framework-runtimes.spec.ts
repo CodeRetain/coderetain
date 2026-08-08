@@ -1,5 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
-import { editorItemByKey, fwWorkerPath, replaceEditorCode } from "./helpers";
+import {
+  editorItemByKey,
+  fwWorkerPath,
+  replaceEditorCode,
+  takeRefresher,
+} from "./helpers";
 
 // The framework runtimes only exist in a browser: node proves the grading
 // decisions (selftest, fw/adapter.test.ts), but nothing in node proves that a
@@ -54,6 +59,7 @@ test("the react runtime transpiles JSX and grades against real React", async ({
   const intro = editorItemByKey("r-stale.intro");
 
   await page.goto("/react/r-stale");
+  await takeRefresher(page);
   await page.getByTestId("start-challenge").click();
   await expect(page.locator(".cm-content")).toContainText("makeCounter");
 
@@ -85,6 +91,7 @@ test("the vue runtime grades against real Vue, with no compiler chunk needed", a
   const intro = editorItemByKey("v-ref.intro");
 
   await page.goto("/vue/v-ref");
+  await takeRefresher(page);
   await page.getByTestId("start-challenge").click();
   await expect(page.locator(".cm-content")).toContainText("useCounter");
 

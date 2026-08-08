@@ -6,6 +6,7 @@ import {
   replaceEditorCode,
   runAndExpect,
   seedReviewDue,
+  takeRefresher,
 } from "./helpers";
 
 // Two tabs of one origin, which the store tests can only approximate: they
@@ -32,9 +33,11 @@ test("a tab open since before another tab's session does not revert it", async (
   // earn, and its next save was a wholesale write of exactly that
   const idle = await context.newPage();
   await idle.goto("/javascript/arrays");
+  await takeRefresher(idle);
   await expect(idle.getByTestId("start-challenge")).toBeVisible();
 
   await page.goto("/javascript/closures");
+  await takeRefresher(page);
   await page.getByTestId("start-challenge").click();
   await replaceEditorCode(page, item.solution);
   await runAndExpect(page, /tests \d+\/\d+ passing/);
@@ -92,6 +95,7 @@ test("a reset in one tab is not undone by the other tab's shadow", async ({
 
   const other = await context.newPage();
   await other.goto("/javascript/arrays");
+  await takeRefresher(other);
   await expect(other.getByTestId("start-challenge")).toBeVisible();
 
   // tab one earns a record, so its shadow has something to restore
@@ -122,6 +126,7 @@ test("a reset in one tab is not undone by the other tab's shadow", async ({
   // tab one now writes again. Its shadow still holds the wiped record, and
   // without the epoch handover it would helpfully put it back.
   await page.goto("/javascript/arrays");
+  await takeRefresher(page);
   await page.getByTestId("start-challenge").click();
   await replaceEditorCode(page, "// e2e post-reset keystroke\n");
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));

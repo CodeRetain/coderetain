@@ -14,6 +14,7 @@ import {
   stabilityShift,
   startDueReview,
   storedMemory,
+  takeRefresher,
 } from "./helpers";
 
 // The core learning loop, driven the way a learner drives it. The rating bar
@@ -44,6 +45,7 @@ test("fail, hint, fix, pass: capped rating, relearn scheduling surfaced", async 
 
   // deep link → lesson renders (seeded reps flip the button label)
   await page.goto("/javascript/closures");
+  await takeRefresher(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(lesson.lessonTitle);
   await expect(page.getByTestId("start-challenge")).toHaveText(/Practice the challenge/);
 
@@ -112,6 +114,10 @@ test("fail, hint, fix, pass: capped rating, relearn scheduling surfaced", async 
   await expect(page.getByTestId("outcome-continue")).toHaveText(`Learn ${next.title} ↩`);
   await page.getByTestId("outcome-continue").click();
   await expect(page).toHaveURL(conceptPath(next));
+  // an unstarted concept lands on the first-contact choice, named for the
+  // concept rather than for the mechanism its lessonTitle states
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(next.title);
+  await takeRefresher(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(next.lessonTitle);
 });
 
