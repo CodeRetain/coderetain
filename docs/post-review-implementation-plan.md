@@ -110,7 +110,7 @@ Everything else is autonomous.
 
 **Wave 3 — retention-native UX (§7–9; D7–D10):**
 
-- PR e cold-diagnostic design doc (records D7)
+- PR e cold-diagnostic design doc (records D7) — **DONE (#45)**, `docs/cold-diagnostics.md`
 - PR f `feat/challenge-first-diagnostics`
 - PR g `feat/progressive-cue-removal` (D8, D9)
 - PR h `feat/misconception-metadata` + `feat/checkpoint-remediation` (D10)
@@ -211,7 +211,7 @@ Structural rules: appears last in its section; prerequisites = every other conce
 
 Section progress: `sectionProgress(trackId, sectionIndex)` → `{ learned, durable, total }`, displayed like "2/2 learned · 1/2 durable". Shared selector; one durability definition everywhere (D8's module).
 
-## 7. Challenge-first diagnostics — NEXT (Wave 3, PRs e–f)
+## 7. Challenge-first diagnostics — design DONE (#45), implementation NEXT (PR f)
 
 CodeRetain is a retention product. For someone who has seen a concept before, the ideal first interaction is "can you still do this?", not "read this explanation first" — reading first contaminates the measurement.
 
