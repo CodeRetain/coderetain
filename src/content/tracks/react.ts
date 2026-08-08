@@ -544,8 +544,12 @@ export const REACT_CONCEPTS: Concept[] = [
       ],
     }),
     lessonBody: L([
-      { model: "Each render is a fresh function call, and every callback born in it keeps that render's values forever. A stale effect is just a closure doing its job." },
-      "Strip the framework away and this is the closures lesson with a hook on top. `const [count, setCount] = useState(0)` hands over one render's snapshot as a plain local; every function written in the body closes over it, and the one you pass to `useEffect` is not an exception. Decide all three lines, then reveal:",
+      { model: "Every render calls your component function again, and each call gets its own copy of every value. A function created during one render keeps that render's copies forever, no matter how many renders happen after it." },
+      "One distinction carries this whole lesson, so it is worth a line of its own. Holding a variable is like holding a link to a shared document: every time you open the link, you see the current contents. Copying the value out is downloading the document: the download was accurate the moment you saved it, and it never updates again.",
+      "React's rule is short and strict. A render never hands your functions the link. It hands them downloads.",
+      "`useState` gives this render `count` as an ordinary local variable, which is a download of the state saved at render time. Every function you write in the body closes over that download, and the one you pass to `useEffect` is not an exception.",
+      "(If you've done the JavaScript closures lesson: same choice, new clothes. If you haven't, the rule stands alone.)",
+      "Strip React away and the mechanism is plain JavaScript. Each render is one call of a function, and each call has its own `count`. Decide all three lines, then reveal:",
       { code: `// each render, modeled: a fresh call with that render's count
 function render(count) {
   return () => console.log('effect sees count =', count);
@@ -556,21 +560,29 @@ effectFromRender0();
 effectFromRender3();
 effectFromRender0();`,
         expected: ['effect sees count = 0', 'effect sees count = 3', 'effect sees count = 0'] },
-      "The old callback never updates — it *belongs* to its render. Now the bug: an effect with `[]` deps runs once and is never replaced. Whatever it registers — an interval, a subscription, a listener — keeps calling the mount render's closure:",
+      "The old callback never updates. It belongs to its render.",
+      "Now the bug. You might expect the interval below to count 0, 1, 2, 3. It counts to 1 and stops, while the interval keeps firing.",
+      "Here is why. With `[]` as the dependency array, React runs the effect once, on mount, and never replaces it. So every tick runs a function from the very first render, holding that render's download. `count` is `0` in there, forever, and each tick sets `0 + 1`. Whatever the effect registers behaves the same way, whether that is an interval, a subscription, or a listener:",
       { code: `useEffect(() => {
   const id = setInterval(() => setCount(count + 1), 1000); // count is 0, forever
   return () => clearInterval(id);
 }, []); // never replaced -- the counter reaches 1 and sticks` },
-      "The events are fine; the closure is just old. Three honest exits. If the callback only writes state, switch to the functional updater: `setCount((c) => c + 1)` reads nothing from the closure — React supplies the current value at apply time. If the callback must read state, the closure itself has to be replaced: put the value in the deps array and let cleanup-plus-re-run swap in a fresh one on every change.",
-      "The third exit is for reading without resubscribing: `useEffectEvent` (stable since React 19.2). Wrap the reading callback in an Effect Event and call it from inside the effect — an Effect Event always sees the latest committed values, and it never goes in the deps array, so the mount-only subscription stays mount-only while its callback stops being frozen. It exists for exactly this seam — an effect-fired callback that needs current values — not as a general license to hide things from deps.",
+      "The interval isn't broken and React isn't losing updates. The callback is reading an old download. Newer renders had newer values; this function just never got them.",
+      "Three fixes, and what separates them is how the callback gets back to something current.",
+      "1. The callback only writes state, so use the updater form. `setCount((c) => c + 1)` doesn't read the download at all. React supplies the live value at the moment it applies the update.",
+      "2. The callback must read state, so name the value in the deps array. The effect re-runs on every change, and each re-run creates a fresh callback holding a fresh download. The cost is a cleanup and a re-subscribe every time the value moves.",
+      "3. The callback must read state, but tearing the subscription down and rebuilding it is too expensive. That is what `useEffectEvent` is for (stable since React 19.2), and it is the one place React hands you an actual link rather than a download.",
+      "Wrap the reading callback in an Effect Event and call it from inside the effect. An Effect Event always sees the latest committed values, and it never goes in the deps array, so the mount-only subscription stays mount-only while its callback stops being frozen. It exists for exactly this seam, an effect-fired callback that needs current values, and not as a general license to hide things from deps.",
       { pitfall: "Deleting the dep silences the linter, not the bug", paras: [
-        "The tempting fourth exit — drop `count` from the deps array, or suppress the `exhaustive-deps` warning — changes nothing about the closure: the effect still holds the values of the render that created it, and now nothing will ever replace them. The linter was reporting the staleness, not causing it. Each honest exit changes which values the callback can see; editing the deps array only changes whether anyone warns you.",
+        "There is a tempting fourth option: drop `count` from the deps array, or suppress the `exhaustive-deps` warning. It changes nothing about the closure. The effect still holds the values of the render that created it, and now nothing will ever replace them. The linter was reporting the staleness, not causing it. Each of the three real fixes changes which values the callback can see. Editing the deps array only changes whether anyone warns you.",
       ] },
       { deepdive: "How an Effect Event stays current", paras: [
         "It is the latest-ref pattern with a seatbelt. Every commit writes the freshest callback — new closure, new values — into a ref; the wrapper you call is one stable function that reads `ref.current` at fire time. Identity never changes, which is why it is exempt from deps; the read happens late, which is why it always sees the last committed render.",
         "The seatbelt is the timing rule: the swap happens during commit, so calling an Effect Event while rendering would hand you a callback from an older commit. That is why the rules confine it to effects and handlers — the code that runs after commit.",
       ] },
-      "For every callback that outlives its render, decide which vintage of values it may see. Writing state: updater, keep the deps tight. Reading state: name it in the deps and pay the re-run — or, when the cost you are trying to avoid is tearing the subscription down and rebuilding it, wrap the reader in `useEffectEvent` instead. What you may not do is read the past and call it current.",
+      "For every callback that outlives its render, decide what it should be holding. Writing state: an updater, and keep the deps tight. Reading state: name the value in the deps and pay for the re-run. Reading state without paying to rebuild a subscription: wrap the reader in `useEffectEvent`. What you may not do is read the past and call it current.",
+      "Said the short way, now that the mechanism is under it: a stale effect is just a closure doing its job.",
+      "Recap: (1) Every render is a fresh call of your component function, with its own copy of every value in it. (2) A function created during a render keeps that render's copies for as long as it lives, however many renders come after. (3) `useState` hands this render a download of the state, never a link to it. (4) An effect with `[]` deps is created once and never replaced, so its callback holds the mount render's values forever. (5) The three fixes are the updater form, naming the value in the deps, and `useEffectEvent`. Deleting a dep is not one of them.",
     ]),
     example: `// One render of a component, reduced to plain closures.
 function mountEffect(count, setCount) {
@@ -722,7 +734,7 @@ function makePresence(registry) {
         hints: [
           H('Nudge', ["`who()` calls a function created during some render. Which render, and what was `user` then?"]),
           H('Approach', ["`[]` pins the registration to the mount closure. The callback reads `user`, so no updater can help — the effect must re-run when `user` changes: cleanup deregisters the old closure, the re-run registers a fresh one. The cleanup is already written."]),
-          H('Solution', ["`[user]` re-runs the effect per change. Registrations never stack because each re-run is a cleanup-then-register pair — that ordering is concept 11's whole story."],
+          H('Solution', ["`[user]` re-runs the effect on every change. Registrations never stack, because each re-run is a cleanup and then a register, in that order: React always runs the previous cleanup before it runs the effect again."],
             `React.useEffect(() => {
   return registry.register(() => user);
 }, [user]); // re-register when user changes`),
@@ -768,7 +780,7 @@ frozen count = 0`),
       {
         key: 'r-stale.v4', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: what a frozen callback can still get right', fileLabel: 'read-only',
         paras: P([
-          "React stripped out, so the mechanic is the only thing left. In both versions `tick` is created once — a mount callback that closes over `count` as it stood at that moment — and the queue is folded once at the end, exactly as a render does it.",
+          "React stripped out, so the mechanism is the only thing left. In both versions `tick` is created once: a mount callback that closes over `count` as it stood at that moment. The queue is processed once at the end, exactly as a render does it.",
           "The single difference is what `tick` puts in the queue. Read both, then commit to the one claim that holds.",
         ]),
         a: {
@@ -799,21 +811,21 @@ console.log('count =', count);`,
         },
         options: [
           O('b-composes', "A prints `count = 1` and B prints `count = 3`. Both callbacks are equally stale; only B never reads the frozen value, so its three updates compose instead of overwriting each other.", true),
-          O('same', "Both print `count = 3`. The three calls queue three separate updates either way, and folding a queue of three increments gets to 3 however each one was written."),
+          O('same', "Both print `count = 3`. The three calls queue three separate updates either way, and processing a queue of three increments gets to 3 however each one was written."),
           O('a-fresh', "A prints `count = 3` and B prints `count = 1`. Reading `count` at call time picks up each previous update, while the arrow captures `c` once when it is created."),
           O('b-fixes-staleness', "B prints `count = 3` because passing a function makes the closure fresh — `tick` now sees the current `count`, which is what fixes the bug."),
         ],
         explain: D([
           "A's `tick` computes `count + 1` **when it is called**, and the `count` it can see is the one its closure captured: `0`, forever. So all three calls push the number `1`. Folding a queue of `[1, 1, 1]` by replacement lands on `1` — three updates, one of them wins, and the other two were the same value anyway.",
-          "B's `tick` pushes a *function*. It never reads the captured `count` at all, so the staleness has nothing to bite on. The fold applies each function to the running result — `0 → 1 → 2 → 3` — and every update contributes.",
-          "The last option is the one worth arguing with, because it reaches the right answer through a false mechanism. The updater does **not** un-stale the closure: `tick` in version B is exactly as frozen as in version A, captured at the same moment, and if you added `console.log(count)` inside it you would still print `0`. What changed is that the next value is now computed by the fold, from the value the fold is holding, rather than by the callback from a value it captured.",
+          "B's `tick` pushes a function instead. It never reads the captured `count` at all, so the staleness has nothing to bite on. Processing the queue applies each function to the running result, `0 → 1 → 2 → 3`, and every update contributes.",
+          "The last option is the one worth arguing with, because it reaches the right answer through a false mechanism. The updater does not make the closure any less stale. `tick` in version B is exactly as frozen as in version A, captured at the same moment, and if you added `console.log(count)` inside it you would still print `0`. What changed is where the next value comes from: the queue supplies it from the running result, rather than the callback supplying it from a value it captured.",
           "The rule: when the next state depends on the previous state, hand over a function. It is not a style preference and it is not about closures being fresh — it is about moving the read to the only place that knows the current answer.",
         ], `setCount((c) => c + 1); // the fold supplies c -- staleness has nothing to bite
 setCount(count + 1);    // computed here, from whatever this closure captured`),
         tests: [],
         hints: [
           H('Nudge', ["Write out what each of the three `tick()` calls actually pushes into `queue`, in both versions. In one of them the three entries are identical."]),
-          H('Approach', ["In A, `count` inside `tick` is the captured `0` on every call, so the queue is `[1, 1, 1]` and the fold replaces three times. In B the queue holds three functions, and the fold applies each one to its running result. Now ask whether the closure itself is any less stale in B."]),
+          H('Approach', ["In A, `count` inside `tick` is the captured `0` on every call, so the queue is `[1, 1, 1]` and processing it replaces three times. In B the queue holds three functions, and processing it applies each one to the running result. Now ask whether the closure itself is any less stale in B."]),
           H('Solution', ["The claim that holds is the first: A ends at 1, B ends at 3, and both closures are equally stale. B wins by never reading the captured value, not by having a fresher one."]),
         ],
       },
@@ -861,7 +873,7 @@ setCount(count + 1);    // computed here, from whatever this closure captured`),
         ],
         debrief: D([
           "The other fix that actually holds keeps a ref pointing at the newest count and lets the published callback read *that* instead of its captured local. A ref is one mutable box that survives every render, so the mount closure captures the box — which never goes stale — rather than the number inside it. This is the shape `useEffectEvent` formalizes.",
-          "It is worth being able to write, and worth reaching for second. The updater says what it means in one expression and keeps the whole increment inside React's fold. The ref version splits the state across two places that have to be kept in sync by hand — note the bare `latest.current = count` in the render body, which is the line that does the syncing and the line a later edit will delete.",
+          "It is worth being able to write, and worth reaching for second. The updater says what it means in one expression and keeps the whole increment inside React's own queue. The ref version splits the state across two places that have to be kept in sync by hand. Note the bare `latest.current = count` in the render body: that is the line doing the syncing, and it is the line a later edit will delete.",
           "The approach that looks obvious and does **not** pass this suite is worth naming too: changing the deps to `[count]` so the effect republishes a callback closing over the newest value. It fixes ticks across separate events and still fails the same-event tests, because within one event no render has happened yet and every republished callback is still reading the value from before. Three `tick()` calls in one handler queue `[1, 1, 1]` and land on 1. Widening a dependency array cannot make a callback compose with itself.",
         ], `function makeTicker(slot) {
   return function Ticker() {
@@ -907,23 +919,27 @@ setCount(count + 1);    // computed here, from whatever this closure captured`),
       ],
     }),
     lessonBody: L([
-      { model: "The entire re-run policy is `Object.is`, slot by slot, against last render's array. Primitives match by value; everything rebuilt in the body is new every time." },
-      "Two cases sit outside that comparison and both read backwards. No array at all is not \"compare nothing\" — it is re-run after every render, comparison skipped entirely. And `[]` is not \"compare an empty list\" — it is a list that can never differ, so the effect runs once and is never replaced for the life of the component. Everything between those two is decided one slot at a time.",
-      "So the whole question is what `Object.is` says about a value your component body just rebuilt. Call all four before revealing:",
+      { model: "After each render, React compares the new deps array to the previous one, slot by slot, using `Object.is`. If any slot changed, the effect re-runs. If every slot is equal, it doesn't. That comparison is the whole policy, and React never looks at what the values mean." },
+      "Two special cases first, because both of them trip people up.",
+      "1. No array at all does not mean \"compare nothing\". It means React skips the comparison and re-runs the effect after every render.",
+      "2. An empty array `[]` does not mean \"compare an empty list\". It means there are no slots to compare, so nothing can ever look different. The effect runs once on mount and is never replaced for the life of the component.",
+      "Everything in between comes down to one question: what does `Object.is` say about your value? For strings and numbers it compares the value, so `42` is `42`. For objects, arrays and functions it compares identity, which asks whether these are the same object in memory. Two objects with identical contents are still two different objects. Predict all four, then reveal:",
       { code: `console.log("Object.is('pro', 'pro') ->", Object.is('pro', 'pro'));
 console.log('Object.is(42, 42)       ->', Object.is(42, 42));
 console.log('Object.is({id:1},{id:1})->', Object.is({ id: 1 }, { id: 1 }));
 console.log('Object.is([1], [1])     ->', Object.is([1], [1]));`,
         expected: ["Object.is('pro', 'pro') -> true", 'Object.is(42, 42)       -> true', 'Object.is({id:1},{id:1})-> false', 'Object.is([1], [1])     -> false'] },
-      "Identity, not deep equality. Primitives compare by value; objects, arrays, and functions compare by reference — and the component body rebuilds them every render, so `{ id }` never matches last render's `{ id }`. An inline object dep re-fires the effect on every render, including renders caused by state it never touches.",
+      "Identity, not deep equality. Primitives compare by value. Objects, arrays and functions compare by reference, and your component body rebuilds them on every render, so `{ id }` never matches last render's `{ id }`. An inline object dep re-fires the effect on every render, including renders caused by state it never touches.",
       { pitfall: "The comparison fails in both directions", paras: [
-        "A fresh-reference dep re-runs the effect forever — noisy, at least visible. A *missing* dep is the same comparison failing silently: the effect reads a value React is not watching, nothing re-runs when it changes, and the old closure serves stale reads — the previous lesson's bug, self-inflicted.",
+        "A fresh-reference dep re-runs the effect forever. That is noisy, but at least it is visible. A missing dep is the same comparison failing silently: the effect reads a value React is not watching, nothing re-runs when that value changes, and the old closure keeps serving stale reads. That is the stale-closure bug, and this time you caused it yourself by hiding the value from React.",
       ] },
       { deepdive: "Where last render's array lives", paras: [
         "Each component instance keeps its hooks as a list on React's internal fiber, in call order — slot 1, slot 2, slot 3. An effect's slot stores the previous deps array, and the comparison walks stored against new, index by index. Nothing is keyed by name; position is the only identity a hook has.",
         "That storage model is the real content of the rules of hooks: a conditional hook call shifts every later hook into the wrong slot, and deps start being compared against a different hook's history. The lint rule about call order and the one about exhaustive deps are guarding the two halves of the same comparison.",
       ] },
-      "The rule: depend on exactly what the effect reads, and make each dep primitive when you can — reach through for `user.id`, not `user`. A reference that must be a dep needs a stable identity (state, a memo), never a fresh literal.",
+      "React doesn't ask whether your data changed. It asks whether each slot is the exact same thing it was last time. Your component body runs fresh on every render, so any object literal in it is brand new every time, and brand new can never be the same thing as last time.",
+      "So give React slots it can match. Depend on exactly what the effect reads, and make each dep a primitive where you can: reach through for `user.id` rather than `user`. A reference that has to be a dep needs an identity that survives the render, which means state or a memo, never a fresh literal.",
+      "Recap: (1) React compares the new deps array to the previous one slot by slot with `Object.is`, and nothing else decides whether the effect re-runs. (2) No array at all skips the comparison and re-runs the effect after every render. (3) `[]` has no slots to compare, so the effect runs once on mount and is never replaced. (4) Primitives can match across renders; an object, array or function rebuilt in the body never can. (5) Depend on primitives where you can, and on references with a stable identity where you can't.",
     ]),
     example: `console.log('primitives:', Object.is('pro', 'pro'), Object.is(42, 42));
 console.log('fresh objects:', Object.is({ id: 1 }, { id: 1 }));
