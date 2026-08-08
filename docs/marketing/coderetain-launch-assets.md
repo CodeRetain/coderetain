@@ -42,7 +42,7 @@ accessibility tracks do not exist and must not be mentioned anywhere.
 
 > I've "learned" closures probably four or five times now. Every time an interview or some weird stale-value bug comes up, I read the same articles, it all makes sense again, and a few weeks later it's gone again. At some point I stopped blaming myself and started blaming the fact that nothing ever made me come back to the material.
 >
-> So I built the thing I wanted. You read a short lesson — two minutes, maybe — then you write actual code for it, and a test harness in an isolated web worker grades it (fresh worker per run, 2-second timeout). Later the concept comes back as a slightly different challenge — sooner while it's shaky, with longer gaps as it holds. It's classic spaced repetition (an SM-2-inspired scheduler for now; FSRS is the plan), except you're producing code instead of flipping cards.
+> So I built the thing I wanted. You read a short lesson on one concept, then you write actual code for it, and a test harness in an isolated web worker grades it (fresh worker per run, 2-second timeout). Later the concept comes back as a slightly different challenge — sooner while it's shaky, with longer gaps as it holds. It's classic spaced repetition (an SM-2-inspired scheduler for now; FSRS is the plan), except you're producing code instead of flipping cards.
 >
 > No account needed. Your code and your progress stay in your browser (localStorage) — the only thing that leaves is a small set of anonymous usage events, with a visible opt-out. It's free.
 >
@@ -93,7 +93,7 @@ _(Tue–Thu, 9–11am ET. Stay in the comments 4–6 hrs. If it gets little trac
 **r/SideProject:**
 
 > **Title:** I kept re-learning JavaScript closures every time I had an interview, so I built a spaced repetition trainer that makes you write real code
-> **Body:** Not flashcards — you get a two-minute lesson, then an actual coding challenge that gets graded by tests in an isolated web worker (2-second timeout). Then the concept comes back later as a variant, on a spaced-repetition schedule — sooner when it's shaky, later as it sticks.
+> **Body:** Not flashcards — you get a short lesson, then an actual coding challenge that gets graded by tests in an isolated web worker (2-second timeout). Then the concept comes back later as a variant, on a spaced-repetition schedule — sooner when it's shaky, later as it sticks.
 >
 > No account. Your code and progress stay in your browser (localStorage); the only telemetry is a few anonymous usage events with an opt-out. Free: [URL]
 >
@@ -125,7 +125,7 @@ _(Tue–Thu, 9–11am ET. Stay in the comments 4–6 hrs. If it gets little trac
 **Launch thread:**
 
 1. I have learned JavaScript closures at least four times in my life. Not because I'm slow — because nothing ever made me review them. So I built the thing that makes me review them.
-2. It works like this: two-minute lesson, then you write real code that gets graded by tests right in your browser. Then the concept comes back later as a slightly different challenge — sooner while it's shaky, later as it sticks.
+2. It works like this: short lesson, then you write real code that gets graded by tests right in your browser. Then the concept comes back later as a slightly different challenge — sooner while it's shaky, later as it sticks.
 3. [demo gif]
 4. No account. Nothing to install. Your code and progress stay in your browser, and the whole thing is free.
 5. Four tracks at launch: six JavaScript mechanics in depth, plus React, Vue, and TypeScript starters — 23 concepts, every one with a graded challenge and review variants that come back on schedule. Which track goes deeper first is decided by what people tell me they keep forgetting.
@@ -139,7 +139,7 @@ _(Tue–Thu, 9–11am ET. Stay in the comments 4–6 hrs. If it gets little trac
 > for (var i = 0; i < 3; i++) setTimeout(() => console.log(i));
 > ```
 >
-> Answers in the replies. If you got it wrong (or got it right but couldn't say why), there's a 2-minute lesson on exactly this: [URL]
+> Answers in the replies. If you got it wrong (or got it right but couldn't say why), there's a short lesson on exactly this: [URL]
 
 _(Rotate: stale closures, `[1,2,3].map(parseInt)`, promise ordering, `reduce` with no initial value, `forEach` + async/await.)_
 
@@ -151,7 +151,7 @@ _(Rotate: stale closures, `[1,2,3].map(parseInt)`, promise ordering, `reduce` wi
 >
 > Hi — I built something your readers might like, so I figured I'd just send it over.
 >
-> It's called CodeRetain. The idea: devs don't struggle to learn things like closures or microtask ordering, they struggle to _keep_ them, because nothing schedules the review. So it pairs two-minute lessons with real code challenges (graded by tests in an isolated Web Worker with a 2-second timeout), then brings each concept back as a variant on a spaced-repetition schedule.
+> It's called CodeRetain. The idea: devs don't struggle to learn things like closures or microtask ordering, they struggle to _keep_ them, because nothing schedules the review. So it pairs short lessons with real code challenges (graded by tests in an isolated Web Worker with a 2-second timeout), then brings each concept back as a variant on a spaced-repetition schedule.
 >
 > No account — your code and progress stay in your browser (a small set of anonymous usage events, with an opt-out, is the only thing that leaves), and it's free: [URL]. It launches with four tracks: six JavaScript mechanics in depth plus React, Vue, and TypeScript starters, aimed at developers who've learned the material before and keep losing it. The framework challenges grade against tiny in-worker harnesses that mirror each framework's observable semantics — happy to write that up if it's a better story than the product.
 >

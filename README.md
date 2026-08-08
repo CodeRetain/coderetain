@@ -1,7 +1,7 @@
 # CodeRetain
 
 Retention practice for frontend developers who have learned the concepts
-before. You read a two-minute refresher on one concept, solve a real challenge
+before. You read a short refresher on one concept, solve a real challenge
 that's graded by tests in your browser, and then the app brings the concept
 back as _review variants_ — different code, same idea — on a schedule that
 stretches as your recall holds up.
