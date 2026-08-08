@@ -34,7 +34,7 @@ export const JS_CONCEPTS: Concept[] = [
     }),
     lessonBody: L([
       { model: "A captured variable is a live wire back to its binding. A parameter is a photocopy. Every closure bug is using one where you meant the other." },
-      "A closure carries a live reference to the variables around it — the binding, not the value. Reading a captured variable gives whatever the binding holds at call time, not what it held when the function was created:",
+      "So the useful question is never what a variable held when you wrote the function. It is what the binding holds at the moment you call it, and anything that reassigns in between is visible from inside:",
       { code: `let greeting = 'hi';
 const speak = () => console.log(greeting); // captures the binding, not 'hi'
 greeting = 'hello';
@@ -392,7 +392,7 @@ console.log(a.get(), b.get());`,
     }),
     lessonBody: L([
       { model: "Three verbs, one question each: `map` hands back a new array, `forEach` hands back nothing, `reduce` hands back whatever your callback returns." },
-      "`map`, `forEach`, and `reduce` differ in exactly one contract: what comes back. `map` returns a new array, same length, element `i` = `fn(arr[i])` — use it only if you want that array. `forEach` returns `undefined`, always; it exists for side effects:",
+      "Same length, always: `map` writes `fn(arr[i])` at index `i`, so it cannot filter and it cannot skip. An output shorter than its input means something other than `map` did that. `forEach` walks the identical loop and keeps nothing from it:",
       { code: `const doubled = [1, 2, 3].map((n) => n * 2);
 const nothing = [1, 2, 3].forEach((n) => n * 2);
 console.log(doubled); // → [2, 4, 6]
@@ -635,7 +635,7 @@ console.log(counts);`,
     }),
     lessonBody: L([
       { model: "One macrotask runs to completion, then the microtask queue drains completely, and only then does the next timer get a turn." },
-      "The event loop runs one macrotask to completion — the script itself, a timer callback, an I/O event — then drains the entire microtask queue, then moves on. Promise reactions (`.then`, `.catch`, `.finally`) and resumption after `await` are microtasks. `setTimeout(fn, 0)` is a macrotask: it waits behind every pending microtask.",
+      "Which queue a callback lands on is the part worth memorising, because nothing in the syntax announces it. Promise reactions — `.then`, `.catch`, `.finally` — and everything after an `await` are microtasks. `setTimeout(fn, 0)` is a macrotask, and the zero buys nothing: it still waits behind every microtask queued ahead of it, however many that turns out to be.",
       "Rule one: synchronous code finishes first — and an `async` function's body is synchronous up to its first `await`; calling one does not yield. Rule two: `await x` always suspends, even when `x` is not a promise; the rest of the function queues as a microtask. Now earn the model — write down the exact order before revealing:",
       { code: `console.log('start');
 setTimeout(() => console.log('timer'), 0);
@@ -963,7 +963,7 @@ for (const label of ['one', 'two']) await job(label); // strictly in order`),
     }),
     lessonBody: L([
       { model: "`this` is an argument the call-site fills in — whatever sits left of the dot. The function never carries its object; the dot supplies it, every call." },
-      "`this` is an implicit argument, filled in at the call-site — never at the definition. `obj.method()` sets it to `obj`, the value left of the dot where the call happens. A plain `f()` supplies no receiver: in strict mode — module code, and this sandbox — `this` is `undefined`, and the first property read explodes. Same function, two call-sites — decide both lines, then reveal:",
+      "Which means you cannot read a function and know the answer — only a call-site has one. `obj.method()` supplies `obj`, the value left of the dot. A plain `f()` supplies no receiver at all, and in strict mode — module code, and this sandbox — that is `undefined` rather than the global object, so the first property read explodes instead of quietly reading something wrong. Same function, two call-sites — decide both lines, then reveal:",
       { code: `const counter = { n: 7, get: function () { return this.n; } };
 console.log('with the dot:', counter.get());
 const bare = counter.get;
@@ -1494,7 +1494,7 @@ if (!value) return 'empty';          // falsy: 0, '', false, NaN included`),
     }),
     lessonBody: L([
       { model: "Every declaration is registered before line one runs. The kinds differ only in the state the name starts in: `var` starts as `undefined`, `let`/`const` start armed to throw, function declarations start whole." },
-      "Before a scope runs its first line, the engine has already registered every declaration in it. `var` is function-scoped and pre-initialized to `undefined`: read it above its line and you get `undefined`, never a crash. Blocks do not contain it — a `var` inside an `if` is the same variable everywhere in the function.",
+      "`var` is the keyword that hides all of this, because it is pre-initialized to `undefined`: an early read hands back a value rather than a crash, so nothing tells you the declaration line has not run yet. It is also function-scoped, which means a block does not contain it — a `var` inside an `if` is the same variable everywhere in the function.",
       "`let` and `const` are registered too — the name is claimed from the top of the block — but stay uninitialized until their line executes. That gap is the temporal dead zone. Three early reads, three different outcomes — call them before you look:",
       { code: `try {
   console.log(zone);
@@ -1750,13 +1750,13 @@ read c threw: ReferenceError`),
       what: 'A checkpoint is a review that deliberately mixes several earlier concepts into one file, because retrieval that has to pick the right mechanic first is the kind that sticks.',
       terms: [
         ['mixed retrieval', 'Recalling under interference: several concepts in play at once, and no heading telling you which.'],
-        ['interleaving', 'Practising topics shuffled together rather than one block at a time. It feels worse and transfers better.'],
+        ['interleaving', 'Practising topics shuffled together rather than one block at a time. Mixing removes the label that tells you which kind of problem this is, so identifying the mechanism becomes part of the task.'],
       ],
     }),
     lessonBody: L([
       { model: "Every earlier lesson told you which mechanic you were about to use. Here nothing does — naming it is the work." },
       "There is nothing new below. Each item in this checkpoint deliberately crosses two of the mechanics you have already practised, because that is the part practice normally skips: when you work through one lesson's variants in a row, the hardest step — deciding *which* rule applies — has already been taken for you by the page you are on.",
-      "That is the difference between blocked and mixed practice. Blocked practice feels smoother and measures worse; the fluency belongs to the block, not to you. Mixed practice feels worse and transfers, because retrieval has to start with identification. Expect these to be harder than the items they are built from. That is the instrument working.",
+      "That is the difference between blocked and mixed practice. Blocked practice feels smoother and measures worse: the fluency belongs to the block, not to you, because the page already named the rule before you read the question. Mixing takes that name away, so retrieval has to start with identification — which is where a real bug starts too, since none of them announce which lesson they came from. Expect these to be harder than the items they are built from. That is the instrument working.",
       "One warm-up, spanning two lessons at once — a detached method and a counter that lives in a closure. Decide both lines before you reveal:",
       { code: `let count = 0;
 const bump = () => ++count;

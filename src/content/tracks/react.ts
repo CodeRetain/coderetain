@@ -360,7 +360,7 @@ export const REACT_CONCEPTS: Concept[] = [
     }),
     lessonBody: L([
       { model: "Each render is a fresh function call, and every callback born in it keeps that render's values forever. A stale effect is just a closure doing its job." },
-      "Every render is a fresh call of your component function. State arrives as plain locals — `const [count, setCount] = useState(0)` hands over this render's snapshot — and every function created in the body closes over those locals. The function you pass to `useEffect` is no exception: it captures this render's values, permanently. Strip the framework away and it is the closures lesson — decide all three lines, then reveal:",
+      "Strip the framework away and this is the closures lesson with a hook on top. `const [count, setCount] = useState(0)` hands over one render's snapshot as a plain local; every function written in the body closes over it, and the one you pass to `useEffect` is not an exception. Decide all three lines, then reveal:",
       { code: `// each render, modeled: a fresh call with that render's count
 function render(count) {
   return () => console.log('effect sees count =', count);
@@ -723,7 +723,7 @@ setCount(count + 1);    // computed here, from whatever this closure captured`),
     }),
     lessonBody: L([
       { model: "The entire re-run policy is `Object.is`, slot by slot, against last render's array. Primitives match by value; everything rebuilt in the body is new every time." },
-      "After a render, React walks each effect's deps array and compares it slot by slot against the previous render's array, using `Object.is`. Any slot differs: cleanup, then re-run. All equal: skip. No array at all means re-run after every render, and `[]` means never again — that comparison is the entire re-run policy.",
+      "Two cases sit outside that comparison and both read backwards. No array at all is not \"compare nothing\" — it is re-run after every render, comparison skipped entirely. And `[]` is not \"compare an empty list\" — it is a list that can never differ, so the effect runs once and is never replaced for the life of the component. Everything between those two is decided one slot at a time.",
       "So the whole question is what `Object.is` says about a value your component body just rebuilt. Call all four before revealing:",
       { code: `console.log("Object.is('pro', 'pro') ->", Object.is('pro', 'pro'));
 console.log('Object.is(42, 42)       ->', Object.is(42, 42));
@@ -1021,7 +1021,7 @@ function Watcher({ log, id, n }) {
     }),
     lessonBody: L([
       { model: "A set call queues; the queue folds at the next render. Plain values replace, updater functions transform — and nothing exists to read until the fold runs." },
-      "`setCount(x)` assigns nothing. It queues an update and requests a render; until that render commits, `count` in your handler keeps this render's value. And React batches: every update queued during one event is paid for with a single re-render.",
+      "Which means there is nothing to read back. `count` inside your handler is a local belonging to the render that created the handler, so it cannot move while the handler runs — checking it after a set call is reading the wrong thing, not catching React out. Batching widens the gap: every update queued during one event is paid for with a single re-render, so three set calls and one render is the normal case.",
       "At render time the queue folds in order — and the fold is small enough to hold in one hand. Below, `fold` queues whatever you hand it inside one event and reads back what the render landed on: this is real React answering, not a model of it. Predict all three, then reveal:",
       { code: `const fold = async (queue) => {
   let set;
@@ -1410,7 +1410,7 @@ setCount((c) => c + 1); // computed during the fold, from the running value`),
     }),
     lessonBody: L([
       { model: "Two questions sort every value: does it survive the next render, and does writing to it cause a render? Local: no/no. State: yes/yes. Ref: yes/no — and that second no is the trap." },
-      "A component has three places to keep a value. A plain local survives nothing — the body re-runs and rebuilds it. State survives and re-renders: the setter queues a render, and the next call of the body sees the new value. A ref survives and stays silent: `ref.current = x` takes effect immediately, and React is not told:",
+      "The trap is that second `no`. A ref updates the instant you write to it — `ref.current = x` is a plain assignment, no queue and no fold — and React is never told, so nothing on screen moves. Every ref bug lives in that gap between what the value is and what was last rendered:",
       { code: `const renders = useRef(0);   // same { current } object, every render
 renders.current += 1;        // immediate -- and invisible to React
 
@@ -1741,7 +1741,7 @@ function makeTallies(stats) {
     }),
     lessonBody: L([
       { model: "The cleanup is born in the same render as its setup — same closure, same values — so it releases exactly what that run acquired, right before the next run or at unmount." },
-      "Whatever an effect returns becomes its cleanup, and React calls it at exactly two moments: right before that effect re-runs, and at unmount. The pairing is per render, and it is pure closure mechanics — the release remembers what its own setup acquired. Predict all four lines, then reveal:",
+      "The order is what makes it safe: the old cleanup runs before the new setup, never after. Reverse those two and a re-subscribe would tear down the subscription it had just opened, which is exactly what you get from hand-rolling this with a flag instead of a return value. Predict all four lines, then reveal:",
       { code: `function Room({ room }) {
   React.useEffect(() => {
     console.log('subscribe', room);
@@ -2051,7 +2051,7 @@ function Feed({ bus, topic }) {
       ],
     }),
     lessonBody: L([
-      { model: "`useMemo` trades a deps comparison for a recompute — buying skipped work, or a stable reference for some downstream `Object.is` to trust." },
+      { model: "You are always buying one of two things: work you get to skip, or a reference that survives the next render. Buying neither means you are paying for a comparison and getting nothing." },
       "`useMemo(fn, deps)` calls `fn` during render and keeps the result. On later renders React compares deps slot by slot with `Object.is`: all equal hands back the cached value — the same reference, zero calls — and any change runs `fn` again and replaces the cache.",
       "That buys two different things. Skipped work is the obvious one: an expensive derive stops re-running on renders that did not touch its inputs. The subtler one is stable identity — because without the memo, running the same computation twice gives you two different references, even when the contents are identical. Decide both lines, then reveal:",
       { code: `const rows = [{ active: true }, { active: false }];
@@ -2307,7 +2307,7 @@ useMemo(() => rows.filter(f), [[...rows]]); // never matches, never caches`),
       what: 'A checkpoint is a review that deliberately mixes several earlier concepts into one file, because retrieval that has to pick the right rule first is the kind that sticks.',
       terms: [
         ['mixed retrieval', 'Recalling under interference: several concepts in play at once, and no heading telling you which.'],
-        ['interleaving', 'Practising topics shuffled together rather than one block at a time. It feels worse and transfers better.'],
+        ['interleaving', 'Practising topics shuffled together rather than one block at a time. Mixing removes the label that tells you which kind of problem this is, so identifying the mechanism becomes part of the task.'],
       ],
     }),
     lessonBody: L([
