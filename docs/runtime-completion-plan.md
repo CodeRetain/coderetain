@@ -1,5 +1,19 @@
 # Runtime completion plan
 
+**HISTORICAL — not the plan to execute.** Phase A (the eleven React/Vue
+migrations) and Phase B (the `dom` runtime) shipped. Phase C — the DOM, CSS and
+a11y tracks in §4 — is **superseded** by
+[`post-review-implementation-plan.md`](./post-review-implementation-plan.md),
+which is the one authoritative plan; its D14 and D15 settle the CSS and a11y
+slates, and its PR l reconciles the track specs before any Phase C content is
+authored. Do not start a track from §4.
+
+What survives: **§7, the runtime decision index, is still binding** for runtime
+architecture — termination, worker boundaries, CSP, the calibration contract for
+`dom` content. §2.1's authoring recipe is still the recipe. Everything else here
+describes a build that already happened, and the counts and repo state it quotes
+are frozen at the time of writing.
+
 Drafted 2026-08-03 for the next build session. Covers the three open engineering
 items in TODO.md: (A) migrate the remaining eleven React/Vue concepts onto the
 real runtimes, (B) the `dom` runtime, (C) the DOM/CSS/a11y tracks. Every
@@ -374,9 +388,12 @@ loop-guard-not-preemption, e2e-as-calibration-truth. No content ships.
 > **Slates superseded. Do not author from this section.** The concept lists
 > below are a draft from 2026-08-03 and `docs/course-structure-spec.md` §8
 > drafted a different one. `docs/curriculum-roadmap.md` reconciles them and is
-> now the only file with authority over what comes next. What still stands
-> here, and is carried into the roadmap, is everything about how these tracks
-> are GRADED: the dom harness, the axe vocabulary, the 800x600 viewport, and
+> now the only file with authority over what comes next; the slates themselves
+> were settled by D14 (CSS) and D15 (a11y) in
+> [`post-review-implementation-plan.md`](./post-review-implementation-plan.md),
+> and that plan's PR l gates any authoring. What still stands here, and is
+> carried into the roadmap, is everything about how these tracks are GRADED:
+> the dom harness, the axe vocabulary, the 800x600 viewport, and
 > dom-calibration in place of the selftest.
 
 Post-launch scope, after Phase B merges. Three tracks, each its own sequence of
