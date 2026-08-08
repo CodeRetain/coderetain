@@ -305,6 +305,68 @@ const mountPoller = (bus) => {
   };
 };`;
 
+const TALLY_SPY = `// Id source and a click log. Do not edit.
+function makeSpy() {
+  let next = 0;
+  const records = [];
+  return {
+    nextId() { next += 1; return next; },
+    issued: () => next,
+    record(id) { records.push(id); },
+    records: records,
+  };
+}
+
+// Mounter. Do not edit. click(n) presses the button n times in one event;
+// poke() re-renders with nothing the component reads having changed.
+const mountTally = (spy) => {
+  let props = { spy, tick: 0 };
+  const r = render(Tally, props);
+  return {
+    r,
+    poke() {
+      props = { ...props, tick: props.tick + 1 };
+      return r.update(Tally, props);
+    },
+    click(times) {
+      return r.act(() => {
+        for (let i = 0; i < times; i++) r.find('button').props.onClick();
+      });
+    },
+  };
+};`;
+
+const FEED_HARNESS = `// Derive meter and an identity spy. Do not edit.
+function makeStats() {
+  const seen = [];
+  let derives = 0;
+  return {
+    derive() { derives += 1; },
+    saw(list) { seen.push(list); },
+    derives: () => derives,
+    seen: seen,
+    last: () => seen[seen.length - 1],
+  };
+}
+
+// Mounter. Do not edit. poke() re-renders with items and query unchanged.
+const mountFeed = (stats) => {
+  let props = { stats, items: ['ant', 'ape', 'bee'], query: 'a', tick: 0 };
+  const r = render(Feed, props);
+  const update = () => r.update(Feed, props);
+  return {
+    r,
+    send(patch) {
+      props = { ...props, ...patch };
+      return update();
+    },
+    poke() {
+      props = { ...props, tick: props.tick + 1 };
+      return update();
+    },
+  };
+};`;
+
 const SEARCH_BOX_API = `// Search API (do not edit): fetch() records the call synchronously.
 function createApi() {
   const calls = [];
@@ -2291,7 +2353,7 @@ useMemo(() => rows.filter(f), [[...rows]]); // never matches, never caches`),
     short: 'Mixed retrieval across the track — every item spans more than one hook rule.',
     checkpoint: true,
     meta: {
-      prerequisites: ['r-stale', 'r-deps', 'r-batch', 'r-cleanup'],
+      prerequisites: ['r-batch', 'r-ref', 'r-stale', 'r-deps', 'r-cleanup', 'r-memo'],
       objectives: [
         'Name which hook rule is in play without being told which lesson you are in',
         'Debug a component whose bug needs two rules to explain',
@@ -2527,6 +2589,211 @@ setup n = 2
 -- unmount --
 cleanup n = 2`),
         ],
+      },
+      {
+        key: 'react-checkpoint.v3', kind: 'debug', kindLabel: 'checkpoint · fix the bug', title: 'Fix the tally whose number never moves and whose name keeps changing', fileLabel: 'tally.jsx',
+        assesses: ['react.storage-choice'],
+        paras: P([
+          "`Tally` shows a running count and reports every click to a spy under its own id. The id comes from `spy.nextId()` and must be requested exactly once for the life of the component — two tallies on the page get different ids, and one tally keeps the same id for as long as it is mounted.",
+          "Two values, two wrong boxes, and each one fails a different test. Keep the rendered text as `count N`, keep the button, and do not change the spy.",
+        ]),
+        stub: TALLY_SPY + `
+
+function Tally({ spy }) {
+  const id = spy.nextId();
+  const count = React.useRef(0);
+  return (
+    <p>
+      {'count ' + count.current}
+      <button name="bump" onClick={() => { count.current += 1; spy.record(id); }} />
+    </p>
+  );
+}`,
+        solution: TALLY_SPY + `
+
+function Tally({ spy }) {
+  const idRef = React.useRef(null);
+  if (idRef.current === null) idRef.current = spy.nextId();
+  const [count, setCount] = React.useState(0);
+  return (
+    <p>
+      {'count ' + count}
+      <button name="bump" onClick={() => { setCount((n) => n + 1); spy.record(idRef.current); }} />
+    </p>
+  );
+}`,
+        tests: [
+          T('the count reaches the screen', "const spy = makeSpy(); const t = mountTally(spy); await t.click(1); assertEqual(t.r.text(), 'count 1');"),
+          T('clicks in one event compose', "const spy = makeSpy(); const t = mountTally(spy); await t.click(3); assertEqual(t.r.text(), 'count 3');"),
+          T('the id is issued once for the life of the component', "const spy = makeSpy(); const t = mountTally(spy); await t.poke(); await t.poke(); assertEqual(spy.issued(), 1);"),
+          T('every click reports the same id', "const spy = makeSpy(); const t = mountTally(spy); await t.click(1); await t.poke(); await t.click(1); assertDeepEqual(spy.records, [1, 1]);"),
+          T('two tallies get different ids', "const spy = makeSpy(); const a = mountTally(spy); const b = mountTally(spy); await a.click(1); await b.click(1); assertDeepEqual(spy.records, [1, 2]);"),
+          T('a re-render from the parent does not disturb the count', "const spy = makeSpy(); const t = mountTally(spy); await t.click(2); await t.poke(); assertEqual(t.r.text(), 'count 2');"),
+        ],
+        hints: [
+          H('Nudge', ["Two questions sort every value in a component: does it survive the next render, and does writing to it cause one. Ask both of `count` and of `id`, then read which box each one is in."]),
+          H('Approach', ["`count` is on screen, so writing to it has to cause a render — that is state, and the click has to queue an updater so several clicks in one event compose. `id` is the mirror image: it must survive every render and writing it must cause none, which is a ref. A plain local is the third box and the one the stub reached for; it survives nothing, so `spy.nextId()` runs again on every render and the id keeps changing."]),
+          H('Solution', ["State for the visible number, a ref for the identity. The ref is initialised lazily — `if (idRef.current === null)` — because a ref's initial value argument is evaluated on every render even though only the first one is kept, and `spy.nextId()` has a side effect."],
+            `const idRef = React.useRef(null);
+if (idRef.current === null) idRef.current = spy.nextId();
+const [count, setCount] = React.useState(0);`),
+        ],
+        debrief: D([
+          "The lazy initialisation is worth a second look, because `React.useRef(spy.nextId())` reads as if it runs once and does not. The argument is an ordinary expression evaluated on every render; React keeps the first result and throws the rest away. With a pure default that is only waste. With a side effect — an id counter, a subscription, a `new` of something expensive — it is a bug that the tests here would catch and a lot of real code would not, because the wasted work usually has no visible symptom.",
+          "The stub's other half is the more common mistake and the harder one to see, because a ref genuinely does hold the number correctly. `count.current` is `3` after three clicks; the component simply was never told, so the screen keeps showing whatever the last render committed. A value that appears in the output is state, always — there is no version of \"keep it in a ref and it will catch up\" that works.",
+          "The version below skips the lazy guard by taking the id as a prop. Which is worth noticing: half of the times you reach for a ref to hold an identity, the identity did not belong to the component at all, and hoisting it to the caller removes the question rather than answering it.",
+        ], TALLY_SPY + `
+
+function Tally({ spy }) {
+  const idRef = React.useRef(null);
+  if (idRef.current === null) idRef.current = spy.nextId();
+  const [count, setCount] = React.useState(0);
+  const bump = () => {
+    setCount((n) => n + 1);
+    spy.record(idRef.current);
+  };
+  return (
+    <p>
+      {'count ' + count}
+      <button name="bump" onClick={bump} />
+    </p>
+  );
+}`),
+      },
+      {
+        key: 'react-checkpoint.v4', kind: 'compare', kindLabel: 'checkpoint · compare & explain', title: 'Compare: two caches that are asked the same question twice', fileLabel: 'read-only',
+        assesses: ['react.memo-real'],
+        paras: P([
+          "The memo mechanism with React stripped out: a cache, a deps array, and `Object.is` slot by slot — which is all `useMemo` is. Both versions render twice with the same `min`, and both ask for the same derived list.",
+          "Read both, then commit to the one claim that holds. The only difference is what each one puts in the deps array.",
+        ]),
+        a: {
+          label: 'version A — deps: [min]',
+          code: `let cache = null, cacheDeps = null, computes = 0;
+const memo = (fn, deps) => {
+  if (cacheDeps && deps.every((d, i) => Object.is(d, cacheDeps[i]))) return cache;
+  computes += 1;
+  cacheDeps = deps;
+  cache = fn();
+  return cache;
+};
+
+const words = ['ant', 'bee', 'ox'];
+const min = 3;
+const pass = () => memo(() => words.filter((w) => w.length >= min), [min]);
+
+const first = pass();
+const second = pass();
+console.log('computes =', computes);
+console.log('same reference =', Object.is(first, second));`,
+        },
+        b: {
+          label: 'version B — deps: [{ min }]',
+          code: `let cache = null, cacheDeps = null, computes = 0;
+const memo = (fn, deps) => {
+  if (cacheDeps && deps.every((d, i) => Object.is(d, cacheDeps[i]))) return cache;
+  computes += 1;
+  cacheDeps = deps;
+  cache = fn();
+  return cache;
+};
+
+const words = ['ant', 'bee', 'ox'];
+const min = 3;
+const pass = () => memo(() => words.filter((w) => w.length >= min), [{ min: min }]);
+
+const first = pass();
+const second = pass();
+console.log('computes =', computes);
+console.log('same reference =', Object.is(first, second));`,
+        },
+        options: [
+          O('a-hits', "A prints `computes = 1` and `same reference = true`; B prints `computes = 2` and `same reference = false`. A's dep is a number, so the second render's `[3]` matches the first. B builds a fresh object every render, and a fresh object is never `Object.is` the previous one, so the cache can never hit.", true),
+          O('both-hit', "Both print `computes = 1` and `same reference = true`. The deps arrays hold equivalent values in both versions, and a deps comparison is a comparison of what the slots mean."),
+          O('b-keeps-ref', "B prints `computes = 2` and `same reference = true`. The getter is called again, but the cache is only replaced when the newly computed value differs from the one already stored."),
+          O('a-recomputes', "Both print `computes = 2`. A memo recomputes on every render regardless; the deps array only decides whether the previous result is kept for comparison."),
+        ],
+        explain: D([
+          "The comparison is `Object.is`, slot by slot, and nothing else. A's slot holds `3` both times and `Object.is(3, 3)` is true, so `fn` runs once and both renders receive literally the same array. B's slot holds a different object each time — same shape, same contents, different identity — so `Object.is` is false, `fn` runs again, and the second render receives a new array.",
+          "B is the failure that is hardest to see in real code, because it looks like a memo and it is a memo. It just never hits. The compute still runs every render, the cache is still written every render, and everything downstream that compares the result by identity — an effect's deps, a memoized child — sees a change every render too. You paid for the machinery and got the un-memoized behaviour back, plus a comparison.",
+          "The `b-keeps-ref` reading is worth killing because it inverts the direction. A memo has no idea whether the newly computed value \"differs\" — it never compares results, only deps. It compares before it computes, and whatever `fn` returns is what gets stored.",
+          "The rule: deps slots must be primitives or references that survive the render. If a dep is built in the component body, hoist it, memo it, or destructure the primitive you actually depend on — `[obj.min]` rather than `[obj]` — and the memo starts doing the job you hired it for.",
+        ], `React.useMemo(() => words.filter((w) => w.length >= min), [min]); // a primitive slot`),
+        tests: [],
+        hints: [
+          H('Nudge', ["Both versions call `pass()` twice. Write down what is in `deps` on each of the four passes, then apply `Object.is` to the pairs."]),
+          H('Approach', ["`Object.is(3, 3)` is true. `Object.is({ min: 3 }, { min: 3 })` is false — two object literals are two objects however identical their contents. The comparison happens before `fn` is called, so a false comparison means a recompute and a new stored value."]),
+          H('Solution', ["A hits the cache and hands back the same array; B misses every time and hands back a new one. The claim that gets both numbers and both reasons right is the first."]),
+        ],
+      },
+      {
+        key: 'react-checkpoint.v5', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: a list that only rebuilds when it has to', fileLabel: 'feed.jsx',
+        assesses: ['react.memo-real', 'react.deps-deliberate'],
+        paras: P([
+          "Implement `Feed({ stats, items, query })`. It shows the items that start with `query`, joined by `|`.",
+          "Deriving that list is metered: call `stats.derive()` exactly once each time you actually build it, and do not build it again on a render where neither `items` nor `query` changed. Hand the list to `stats.saw(list)` when — and only when — it is a genuinely different list.",
+          "The parent re-renders `Feed` for reasons of its own, which is what `poke()` does in the tests. Those renders must cost nothing.",
+        ]),
+        stub: FEED_HARNESS + `
+
+function Feed({ stats, items, query }) {
+  // derive the visible list, rebuilding only when items or query change;
+  // call stats.derive() when you build it, and stats.saw() when it changes
+  const visible = items.filter((i) => i.startsWith(query));
+  React.useEffect(() => {
+    stats.saw(visible);
+  }, [visible]);
+  return <p>{visible.join('|')}</p>;
+}`,
+        solution: FEED_HARNESS + `
+
+function Feed({ stats, items, query }) {
+  const visible = React.useMemo(() => {
+    stats.derive();
+    return items.filter((i) => i.startsWith(query));
+  }, [items, query]);
+  React.useEffect(() => {
+    stats.saw(visible);
+  }, [visible]);
+  return <p>{visible.join('|')}</p>;
+}`,
+        tests: [
+          T('mount derives once', "const s = makeStats(); mountFeed(s); assertEqual(s.derives(), 1);"),
+          T('the text follows the query', "const s = makeStats(); const f = mountFeed(s); assertEqual(f.r.text(), 'ant|ape'); await f.send({ query: 'b' }); assertEqual(f.r.text(), 'bee');"),
+          T('a render that changes nothing relevant does not rebuild', "const s = makeStats(); const f = mountFeed(s); await f.poke(); await f.poke(); assertEqual(s.derives(), 1);"),
+          T('a new query rebuilds', "const s = makeStats(); const f = mountFeed(s); await f.send({ query: 'b' }); assertEqual(s.derives(), 2);"),
+          T('new items rebuild', "const s = makeStats(); const f = mountFeed(s); await f.send({ items: ['ant', 'axe'] }); assertEqual(s.derives(), 2);"),
+          T('the list keeps its identity across an unrelated render', "const s = makeStats(); const f = mountFeed(s); await f.poke(); assertEqual(s.seen.length, 1);"),
+          T('a changed list is handed over exactly once', "const s = makeStats(); const f = mountFeed(s); await f.send({ query: 'b' }); await f.poke(); assertEqual(s.seen.length, 2, 'handovers'); assertDeepEqual(s.last(), ['bee'], 'list');"),
+        ],
+        hints: [
+          H('Nudge', ["Two things are being measured and they are not the same thing: how often the list is built, and how often it is a different list. One is about the deps you give the memo; the other is about what those deps buy you downstream."]),
+          H('Approach', ["Wrap the filter in `React.useMemo` with `[items, query]` — both arrive as props, so they are stable references between renders that did not change them, and `poke()` changes neither. Put `stats.derive()` inside the memo body so it counts builds rather than renders. Then the effect's `[visible]` slot does the rest for free: on a `poke()` the memo hands back the same array, `Object.is` is true, and the effect stays quiet."]),
+          H('Solution', ["The memo makes the identity stable, and the effect's dependency on that identity is what turns a stable reference into a quiet effect. Neither works without the other: an unmemoized filter gives a new array every render and fires the effect every render."],
+            `const visible = React.useMemo(() => {
+  stats.derive();
+  return items.filter((i) => i.startsWith(query));
+}, [items, query]);
+React.useEffect(() => {
+  stats.saw(visible);
+}, [visible]);`),
+        ],
+        debrief: D([
+          "The two halves are usually taught apart and they are the same fact. `useMemo` does not make anything faster on its own here — filtering three strings is free — it makes the *reference* survive, and the effect below is what cashes that in. Take the memo away and every render produces an equal-but-new array, `Object.is` says changed, and the effect fires on renders that changed nothing.",
+          "Which is why `[items, query]` matters more than it looks. Both are props, so they hold still across a parent re-render that did not touch them. Derive an object in the body first — `const filters = { query }` — and put that in the deps, and the memo misses every time; the machinery is all still there and it buys nothing.",
+          "The version below drops the memo and memoizes the effect instead, by depending on the primitives rather than the derived list. It passes the identity tests and fails nothing, and it is the better shape when the derived value is cheap and nothing else downstream needs its identity. The cost is that `visible` is now rebuilt on every render for real, so it is only the right trade while that stays cheap — and \"stays cheap\" is a promise about future edits, not about this code.",
+        ], FEED_HARNESS + `
+
+function Feed({ stats, items, query }) {
+  const visible = React.useMemo(() => {
+    stats.derive();
+    return items.filter((i) => i.startsWith(query));
+  }, [items, query]);
+  React.useEffect(() => {
+    stats.saw(visible);
+  }, [items, query]); // the same two slots, one layer down
+  return <p>{visible.join('|')}</p>;
+}`),
       },
     ],
   },
