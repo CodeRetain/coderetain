@@ -30,6 +30,85 @@ const sandboxWorkerFile = (): Plugin => ({
   },
 });
 
+// The dom runtime's harness page. A page has no `new URL(..., import.meta.url)`
+// equivalent for Vite to rewrite, so the adapter names it through a build-time
+// placeholder (DOM_HARNESS_PATH in src/sandbox/dom/protocol.ts): in dev the
+// placeholder resolves to /dom-harness.html served by the middleware below; on
+// build it is rewritten to the emitted /dom-harness-<hash>.html in every chunk.
+//
+// The page script is produced by a nested single-entry build rather than
+// emitted into the main graph: runtime.ts and protocol.ts are shared with the
+// app, so the main build would split them into chunks the harness imports at
+// load — and the harness keeps the workers' single-file discipline (one
+// hashed file, everything inside, nothing else to fetch). A build with one
+// entry has nothing to share with, so it yields exactly one file; the build
+// fails loudly if that ever stops being true. Both files sit at the root so
+// the per-path CSP rules can address the family (/dom-harness-*), exactly
+// like the workers.
+const domHarnessFile = (): Plugin => {
+  const PLACEHOLDER = "__CR_DOM_HARNESS_HTML__";
+  let command: "build" | "serve" = "build";
+  const page = (script: string) =>
+    `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8" />\n<title>CodeRetain dom harness</title>\n</head>\n<body>\n<script type="module" src="${script}"></script>\n</body>\n</html>\n`;
+  return {
+    name: "dom-harness-file",
+    config(_config, env) {
+      command = env.command as "build" | "serve";
+    },
+    transform(code) {
+      if (command === "serve" && code.includes(PLACEHOLDER))
+        return { code: code.replaceAll(PLACEHOLDER, "/dom-harness.html"), map: null };
+      return null;
+    },
+    async generateBundle(_options, bundle) {
+      const { build } = await import("vite");
+      const out = await build({
+        configFile: false,
+        logLevel: "warn",
+        build: {
+          write: false,
+          rollupOptions: {
+            input: fileURLToPath(
+              new URL("./src/sandbox/dom/harness-page.ts", import.meta.url),
+            ),
+            output: { format: "es", entryFileNames: "dom-harness-[hash].js" },
+          },
+        },
+      });
+      const output = (Array.isArray(out) ? out[0] : out) as {
+        output: Array<{ type: string; fileName: string; code?: string }>;
+      };
+      const chunks = output.output.filter((o) => o.type === "chunk");
+      if (chunks.length !== 1)
+        throw new Error(
+          `the dom harness must be one file; its build produced ${chunks.length}: ${chunks.map((c) => c.fileName).join(", ")}`,
+        );
+      const scriptName = chunks[0].fileName;
+      const htmlName = scriptName.replace(/\.js$/, ".html");
+      this.emitFile({
+        type: "asset",
+        fileName: scriptName,
+        source: chunks[0].code ?? "",
+      });
+      this.emitFile({
+        type: "asset",
+        fileName: htmlName,
+        source: page("/" + scriptName),
+      });
+      for (const item of Object.values(bundle)) {
+        if (item.type === "chunk" && item.code.includes(PLACEHOLDER))
+          item.code = item.code.replaceAll(PLACEHOLDER, "/" + htmlName);
+      }
+    },
+    configureServer(server) {
+      server.middlewares.use("/dom-harness.html", (_req, res) => {
+        res.setHeader("Content-Type", "text/html");
+        res.end(page("/src/sandbox/dom/harness-page.ts"));
+      });
+    },
+  };
+};
+
 // `vite preview` serves dist without the host's response headers, so the CSP —
 // the boundary the whole sandbox design leans on — would silently vanish from
 // local production testing and from the Playwright suite that runs against
@@ -155,6 +234,7 @@ export default defineConfig({
   plugins: [
     react(),
     sandboxWorkerFile(),
+    domHarnessFile(),
     previewDeployHeaders(),
     prerenderedRoutes(),
     ...bundleStats(),

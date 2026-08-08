@@ -271,6 +271,13 @@ const loadFrameworkRuntime = async (id: FrameworkId): Promise<RuntimeAdapter> =>
   return m.makeBrowserFrameworkRuntime(id);
 };
 
+/** Default 'dom' runtime factory. The harness page and its a11y vocabulary
+ * ride in their own chunk behind the same dynamic-import seam. */
+const loadDomRuntime = async (): Promise<RuntimeAdapter> => {
+  const m = await import("../sandbox/dom/adapter");
+  return m.makeBrowserDomRuntime();
+};
+
 export class Store {
   state = initial();
   concepts: Concept[] = CONCEPTS;
@@ -305,6 +312,7 @@ export class Store {
   private workerRuntime: RuntimeAdapter | null = null;
   private tsRuntime: Promise<RuntimeAdapter> | null = null;
   private fwRuntimes = new Map<FrameworkId, Promise<RuntimeAdapter>>();
+  private domRuntime: Promise<RuntimeAdapter> | null = null;
 
   constructor(
     private makeSandbox: () => SandboxLike = () => new Sandbox(),
@@ -312,6 +320,7 @@ export class Store {
     private makeFrameworkRuntime: (
       id: FrameworkId,
     ) => Promise<RuntimeAdapter> = loadFrameworkRuntime,
+    private makeDomRuntime: () => Promise<RuntimeAdapter> = loadDomRuntime,
   ) {}
 
   subscribe = (cb: () => void) => {
@@ -855,6 +864,14 @@ export class Store {
         this.tsRuntime.catch(() => (this.tsRuntime = null));
       }
       return this.tsRuntime;
+    }
+    if (id === "dom") {
+      if (!this.domRuntime) {
+        this.domRuntime = this.makeDomRuntime();
+        // a failed chunk load must not poison every later attempt
+        this.domRuntime.catch(() => (this.domRuntime = null));
+      }
+      return this.domRuntime;
     }
     if (!this.workerRuntime) {
       this.workerRuntime = new WorkerJsAdapter({

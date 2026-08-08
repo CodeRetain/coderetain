@@ -24,6 +24,24 @@ import type { FrameworkId, FwPayload } from "./protocol";
 /** What runtime-test rows say when a syntax error blocked execution. */
 export const NOT_RUN_SYNTAX_ERRORS = "not run — fix the syntax errors first";
 
+/** Code that will not parse never reaches the runtime: the diagnostics are
+ * the result, and every runtime check is reported as not run rather than as
+ * failed against a mount that never happened. Shared with the dom adapter,
+ * which composes the same transpile step. */
+export function refuseTranspile(spec: RunSpec, reply: TsTranspileReply): RunResult {
+  const { diagnostics } = reply;
+  const error = diagnostics.map((d) => d.formatted).join("\n");
+  if (spec.mode === "exec") return { ok: false, logs: [], error, diagnostics };
+  return {
+    diagnostics,
+    results: (spec.tests ?? []).map((t) => ({
+      name: t.name,
+      pass: false,
+      error: NOT_RUN_SYNTAX_ERRORS,
+    })),
+  };
+}
+
 /** The file a named check's own body is transpiled as. Checks are authored,
  * not written by the learner, so this name only ever appears in the message a
  * content bug produces. */
@@ -75,7 +93,7 @@ export class FrameworkAdapter implements RuntimeAdapter {
       const [submission, ...checks] = replies;
       if (submission.fatal) return { fatal: submission.fatal };
       diagnostics = submission.diagnostics;
-      if (submission.code === null) return this.refuse(spec, submission);
+      if (submission.code === null) return refuseTranspile(spec, submission);
       source = submission.code;
 
       // A check that will not compile is an authoring defect, not a learner
@@ -102,23 +120,6 @@ export class FrameworkAdapter implements RuntimeAdapter {
     const run = await this.deps.run(payload, signal);
     if (run.aborted) return ABORTED;
     return diagnostics ? { ...run, diagnostics } : run;
-  }
-
-  /** Code that will not parse never reaches the framework: the diagnostics
-   * are the result, and every runtime check is reported as not run rather
-   * than as failed against a mount that never happened. */
-  private refuse(spec: RunSpec, reply: TsTranspileReply): RunResult {
-    const { diagnostics } = reply;
-    const error = diagnostics.map((d) => d.formatted).join("\n");
-    if (spec.mode === "exec") return { ok: false, logs: [], error, diagnostics };
-    return {
-      diagnostics,
-      results: (spec.tests ?? []).map((t) => ({
-        name: t.name,
-        pass: false,
-        error: NOT_RUN_SYNTAX_ERRORS,
-      })),
-    };
   }
 
   dispose(): void {

@@ -70,6 +70,10 @@ before opening a PR that touches the scheduler, any outcome or affordance copy, 
 schema. The FSRS migration got called done on a green `vitest` while nine browser specs were
 failing. See `docs/REVIEW-FIXES-LOG.md` session 9.
 
+Content on the `dom` runtime is calibrated by `e2e/dom-calibration.spec.ts`, not by the vitest
+selftest (node has no layout). Editing a dom-track concept means running
+`npm run test:e2e -- dom-calibration` while authoring and the full suite before merge.
+
 ## Layout
 
 | Path                                           | Holds                                              |

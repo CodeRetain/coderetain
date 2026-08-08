@@ -19,6 +19,10 @@ export interface TsWorkerRequest {
   code: string;
   spec?: TsSpec;
   fileName?: string;
+  /** Inject the dom runtime's deadline checks while transpiling. The harness
+   * iframe shares the main thread, so a sync loop cannot be preempted there —
+   * this transform is the sync-loop guarantee. Transpile requests only. */
+  guard?: boolean;
 }
 
 (function shadow() {
@@ -54,11 +58,11 @@ const ctx = self as unknown as {
 };
 
 ctx.onmessage = (e) => {
-  const { seq, kind, code, spec, fileName } = e.data;
+  const { seq, kind, code, spec, fileName, guard } = e.data;
   // neither entry point throws — compiler crashes come back as `fatal`
   ctx.postMessage(
     kind === "transpile"
-      ? { seq, ...transpileTsx(code, fileName) }
+      ? { seq, ...transpileTsx(code, fileName, guard) }
       : { seq, ...gradeTs(code, spec, fileName) },
   );
 };

@@ -2,7 +2,7 @@
 # sync with it. The "! Content-Security-Policy" detach under /sandbox-worker.js
 # is Cloudflare Pages syntax — on Netlify, express the exclusion there instead.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; worker-src 'self'; connect-src 'self' https://us.i.posthog.com https://us-assets.i.posthog.com; frame-src https://tally.so; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; worker-src 'self'; connect-src 'self' https://us.i.posthog.com https://us-assets.i.posthog.com; frame-src 'self' https://tally.so; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
@@ -30,6 +30,18 @@
 /fw-worker-*
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'none'; script-src 'unsafe-eval'
+  Cache-Control: public, max-age=31536000, immutable
+
+# The dom harness page hosts learner code in a real document — real layout is
+# the point — so it takes the framework worker's eval allowance plus what a
+# page needs that a worker doesn't: its own script chunk ('self') and the
+# stylesheets css() injects ('unsafe-inline'). frame-ancestors 'self' is what
+# lets the app embed it while everyone else stays banned; no connect-src, so
+# challenge code has no network here either. Content-hashed like the workers,
+# so the rule matches the family and the file is safe to cache forever.
+/dom-harness-*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'unsafe-inline'; frame-ancestors 'self'
   Cache-Control: public, max-age=31536000, immutable
 
 /assets/*

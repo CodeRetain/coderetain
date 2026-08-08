@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import {
+  domHarnessPath,
   editorItemByKey,
   replaceEditorCode,
   runAndExpect,
@@ -35,6 +36,19 @@ test("preview serves the deployed per-path CSP", async ({ request }) => {
   expect(tsWorker.headers()["content-type"]).toContain("javascript");
   expect(tsWorker.headers()["content-security-policy"]).toBe("default-src 'none'");
   expect(tsWorker.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
+
+  // the dom harness page: eval-scoped like the framework worker, plus its own
+  // script chunk and inline styles, embeddable same-origin only — hashed and
+  // immutable like the worker families
+  const harness = await request.get(domHarnessPath());
+  expect(harness.headers()["content-type"]).toContain("text/html");
+  expect(harness.headers()["content-security-policy"]).toBe(
+    "default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'unsafe-inline'; frame-ancestors 'self'",
+  );
+  expect(harness.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
+
+  // and the page that will embed it now allows same-origin frames
+  expect(home.headers()["content-security-policy"]).toContain("frame-src 'self'");
 });
 
 test("worker-js grading runs under the production CSP", async ({ page }) => {

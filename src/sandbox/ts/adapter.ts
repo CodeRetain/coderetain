@@ -132,7 +132,11 @@ export interface TsClient {
     spec: TsSpec | undefined,
     fileName: string | undefined,
   ): Promise<TsCompileReply>;
-  transpile(code: string, fileName: string | undefined): Promise<TsTranspileReply>;
+  transpile(
+    code: string,
+    fileName: string | undefined,
+    guard?: boolean,
+  ): Promise<TsTranspileReply>;
   release(): void;
 }
 
@@ -144,6 +148,7 @@ interface TsWorkerRequestShape {
   code: string;
   spec?: TsSpec;
   fileName?: string;
+  guard?: boolean;
 }
 
 interface Pending {
@@ -252,9 +257,9 @@ function bootClient(): TsClient {
         `type-checking took longer than ${TYPECHECK_TIMEOUT_MS / 1000}s — likely a runaway type; simplify and re-run`,
         fatalReply,
       ),
-    transpile: (code, fileName) =>
+    transpile: (code, fileName, guard) =>
       send(
-        { kind: "transpile", code, fileName },
+        { kind: "transpile", code, fileName, guard },
         TRANSPILE_TIMEOUT_MS,
         `transpiling took longer than ${TRANSPILE_TIMEOUT_MS / 1000}s — the compiler worker is not answering`,
         fatalTranspile,
@@ -271,7 +276,7 @@ export function acquireTsClient(): TsClient {
   let released = false;
   return {
     compile: (code, spec, fileName) => entry.client.compile(code, spec, fileName),
-    transpile: (code, fileName) => entry.client.transpile(code, fileName),
+    transpile: (code, fileName, guard) => entry.client.transpile(code, fileName, guard),
     release: () => {
       if (released) return;
       released = true;

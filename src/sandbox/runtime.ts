@@ -6,10 +6,12 @@ import type { CodeDiagnostic, NamedTest, RuntimeId, TestResult, TsSpec } from ".
 // wrapper; 'typescript' type-checks in a compiler worker and executes the
 // emitted JS back through the same sandbox (sandbox/ts/); 'react' and 'vue'
 // execute against the real framework in a disposable framework worker
-// (sandbox/fw/). The planned 'dom' adapter is sketched in docs/SANDBOX.md.
+// (sandbox/fw/); 'dom' executes in a disposable same-origin harness iframe
+// with a real document and real layout (sandbox/dom/).
 //
-// Lesson snippets (run/reveal blocks, the concept example) are outside the
-// protocol on purpose: they are authored JS and always execute in worker-js.
+// Lesson snippets (run/reveal blocks, the concept example) execute on the
+// runtime snippetRuntime() names — the concept's own environment, except for
+// 'typescript', whose snippets are deliberately loose JS.
 
 /**
  * How long one run gets before the runtime is terminated under it, per
@@ -25,6 +27,10 @@ export const RUNTIME_BUDGET_MS: Record<RuntimeId, number> = {
   typescript: 2000,
   react: 4000,
   vue: 4000,
+  // the harness iframe parses a document and resolves real layout before the
+  // first line of learner code runs — the framework runtimes' argument, and
+  // their number
+  dom: 4000,
 };
 
 /**
@@ -34,11 +40,12 @@ export const RUNTIME_BUDGET_MS: Record<RuntimeId, number> = {
  * A snippet is an authored illustration, not a submission, so it wants the
  * runtime's *environment* and not its *grading*. The framework runtimes are
  * an environment: React or Vue in scope is the whole difference, and a React
- * lesson demonstrating a stale closure should be demonstrating React's. The
- * typescript runtime is a gate instead — it executes the same JS the sandbox
- * would, having first refused to run anything that fails to type-check, and
- * TypeScript lesson snippets are deliberately loose JS that never claimed to.
- * So they stay where they have always run.
+ * lesson demonstrating a stale closure should be demonstrating React's, and a
+ * DOM lesson demonstrates the DOM. The typescript runtime is a gate instead —
+ * it executes the same JS the sandbox would, having first refused to run
+ * anything that fails to type-check, and TypeScript lesson snippets are
+ * deliberately loose JS that never claimed to. So they stay where they have
+ * always run.
  */
 export const snippetRuntime = (id: RuntimeId): RuntimeId =>
   id === "typescript" ? "worker-js" : id;

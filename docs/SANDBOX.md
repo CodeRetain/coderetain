@@ -13,12 +13,13 @@ Grading goes through one protocol — `RuntimeAdapter` in
 console output, error, timeout, fatal — it never rejects). The store never
 talks to a worker directly; a concept's `meta.runtime` names its adapter.
 
-| Runtime      | What runs                                                                                                                                                                                            | Where                                                                    |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `worker-js`  | The learner's JS, tests appended                                                                                                                                                                     | `/sandbox-worker.js` — everything below applies verbatim                 |
-| `typescript` | The real TypeScript compiler type-checks the submission first (strict by default; target/lib per item); only when it is clean does the **emitted** JS execute through the ordinary worker-js sandbox | compiler in `/ts-worker-<hash>.js`, execution in `/sandbox-worker.js`    |
-| `react`      | The learner's JSX, transpiled by that same compiler, then mounted and driven through the **real React package** — real reconciler, real hooks, real effect ordering                                  | transpile in `/ts-worker-<hash>.js`, execution in `/fw-worker-<hash>.js` |
-| `vue`        | The learner's code against **real Vue** — real `@vue/reactivity`, the real scheduler, and `template:` compiled by the real `@vue/compiler-dom`                                                       | `/fw-worker-<hash>.js`                                                   |
+| Runtime      | What runs                                                                                                                                                                                            | Where                                                                        |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `worker-js`  | The learner's JS, tests appended                                                                                                                                                                     | `/sandbox-worker.js` — everything below applies verbatim                     |
+| `typescript` | The real TypeScript compiler type-checks the submission first (strict by default; target/lib per item); only when it is clean does the **emitted** JS execute through the ordinary worker-js sandbox | compiler in `/ts-worker-<hash>.js`, execution in `/sandbox-worker.js`        |
+| `react`      | The learner's JSX, transpiled by that same compiler, then mounted and driven through the **real React package** — real reconciler, real hooks, real effect ordering                                  | transpile in `/ts-worker-<hash>.js`, execution in `/fw-worker-<hash>.js`     |
+| `vue`        | The learner's code against **real Vue** — real `@vue/reactivity`, the real scheduler, and `template:` compiled by the real `@vue/compiler-dom`                                                       | `/fw-worker-<hash>.js`                                                       |
+| `dom`        | The learner's code in a **real document with real layout** — `getComputedStyle`, focus, forms — plus an a11y vocabulary (`axe()`, `nameOf`, `roleOf`) from axe-core and dom-accessibility-api        | transpile in `/ts-worker-<hash>.js`, execution in `/dom-harness-<hash>.html` |
 
 The typescript runtime grades type-level outcomes — expected diagnostic codes
 (or none), inferred types of named declarations via the checker's
@@ -72,10 +73,23 @@ demonstrates React. They stay on `worker-js` for `typescript`, whose
 contribution is a gate rather than an environment and whose snippets are
 deliberately loose JS (`snippetRuntime`, same file).
 
-Still planned: `dom`, a harness page with a real DOM for vanilla DOM, CSS and
-a11y exercises — the one thing a worker genuinely cannot provide. It arrives
-as another `RuntimeId` value and one adapter; the protocol, the store, and
-this table's discipline don't change.
+The dom runtime is the one that could not be a worker: a worker has no
+document, and real layout is the entire reason the runtime exists. It is a
+same-origin **iframe** loading `/dom-harness-<hash>.html`, fresh per run and
+removed on every exit path, positioned off-viewport at a fixed 800×600 inside
+an `aria-hidden` container — not `display:none`, which computes no layout.
+Submissions and check bodies are transpiled through the shared compiler
+worker with a **loop-guard transform**: an iframe shares the main thread, so
+`terminate()` has no equivalent there, and the injected deadline checks are
+what stop a synchronous loop (see Enforced below, and docs/decisions.md for
+why not jsdom). Its page CSP is the framework worker's eval allowance plus
+what a page needs that a worker doesn't: its own script chunk (`'self'`) and
+the stylesheets `css()` injects (`'unsafe-inline'`) — still no `connect-src`.
+Because node has no layout, dom content is **not** calibrated by the vitest
+selftest: `e2e/dom-calibration.spec.ts` runs every dom-runtime item through
+the real harness page on all three engines instead, under the same
+stub-fails/solution-passes contract. No dom-runtime concepts exist yet; the
+DOM/CSS/a11y tracks arrive post-launch and consume this runtime.
 
 Migration ran per concept rather than per track, and `meta.runtime` is the
 roster. Both framework tracks are done. Every React concept is graded by the
@@ -93,14 +107,16 @@ a property of the harness.
 
 ## Enforced
 
-| Claim                                                  | How                                                                                                                                                                                                                                                                                        | Verified by                                                                                                                                              |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An infinite loop can't hang the page                   | Host sets a timer at the runtime's budget and calls `worker.terminate()`; the UI reports "execution terminated at 2s" (4s on the framework runtimes)                                                                                                                                       | `src/sandbox/runner.ts` `run()` and `runInFreshWorker` in `src/sandbox/fw/adapter.ts`; manual: submit `while(true){}`, or a `setCount` with no dep array |
-| No state leaks between submissions                     | A fresh `new Worker(url)` per run, terminated on every exit path — in the framework worker too, where the framework itself is re-booted with it                                                                                                                                            | `src/sandbox/runner.ts` and `src/sandbox/fw/adapter.ts` — `finish()` always terminates                                                                   |
-| Challenge code can't reach the network                 | `self.fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `indexedDB`, `caches` are set to `undefined` before user code runs, **and** the worker's own deploy CSP is `default-src 'none'` — no `connect-src` at all inside the sandbox scope. All three workers do this | `src/sandbox/hardening.test.ts`; `public/_headers`                                                                                                       |
-| A logging loop can't freeze the UI                     | `mkConsole` caps output at 500 lines and 2000 chars per line, then says it truncated                                                                                                                                                                                                       | `src/sandbox/hardening.test.ts`                                                                                                                          |
-| The framework harness grades identically to the JS one | The framework worker's harness is a TypeScript port of `WORKER_SRC`, not a reuse — the same submissions go through both and every log line, assertion row and error string must match                                                                                                      | `src/sandbox/fw/harness.test.ts`                                                                                                                         |
-| Content stays calibrated                               | Every one of the 131 graded items is executed on each test run: stub must fail, solution must pass, predict output must match (the count itself is generated — see `docs/counts.generated.md`)                                                                                             | `src/sandbox/selftest.test.ts`                                                                                                                           |
+| Claim                                                   | How                                                                                                                                                                                                                                                                                                                             | Verified by                                                                                                                                                                        |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An infinite loop can't hang the page                    | Host sets a timer at the runtime's budget and calls `worker.terminate()`; the UI reports "execution terminated at 2s" (4s on the framework runtimes)                                                                                                                                                                            | `src/sandbox/runner.ts` `run()` and `runInFreshWorker` in `src/sandbox/fw/adapter.ts`; manual: submit `while(true){}`, or a `setCount` with no dep array                           |
+| …including in the dom harness, which has no terminate() | Three layers, honestly named: a transpile-time transform injects a deadline check into every loop body and function preamble (the **sync**-loop guarantee is this transformer, not preemption — an iframe shares the main thread); a parent watchdog at 4s catches async runaways; and the iframe is removed on every exit path | `src/sandbox/dom/loop-guard.test.ts` (the transform, in-process); `e2e/dom-runtime.spec.ts` (a real `while(true){}` dying at the deadline in real browsers, page still responsive) |
+| The harness page can't reach the network either         | Same two layers as the workers: the page CSP has no `connect-src`, and the same globals are shadowed before any learner code runs                                                                                                                                                                                               | `src/sandbox/dom/adapter.test.ts` (shadowing); `e2e/sandbox-csp.spec.ts` (the `/dom-harness-*` headers as served)                                                                  |
+| No state leaks between submissions                      | A fresh `new Worker(url)` per run, terminated on every exit path — in the framework worker too, where the framework itself is re-booted with it                                                                                                                                                                                 | `src/sandbox/runner.ts` and `src/sandbox/fw/adapter.ts` — `finish()` always terminates                                                                                             |
+| Challenge code can't reach the network                  | `self.fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `indexedDB`, `caches` are set to `undefined` before user code runs, **and** the worker's own deploy CSP is `default-src 'none'` — no `connect-src` at all inside the sandbox scope. All three workers do this                                      | `src/sandbox/hardening.test.ts`; `public/_headers`                                                                                                                                 |
+| A logging loop can't freeze the UI                      | `mkConsole` caps output at 500 lines and 2000 chars per line, then says it truncated                                                                                                                                                                                                                                            | `src/sandbox/hardening.test.ts`                                                                                                                                                    |
+| The framework harness grades identically to the JS one  | The framework worker's harness is a TypeScript port of `WORKER_SRC`, not a reuse — the same submissions go through both and every log line, assertion row and error string must match                                                                                                                                           | `src/sandbox/fw/harness.test.ts`                                                                                                                                                   |
+| Content stays calibrated                                | Every one of the 131 graded items is executed on each test run: stub must fail, solution must pass, predict output must match (the count itself is generated — see `docs/counts.generated.md`)                                                                                                                                  | `src/sandbox/selftest.test.ts`                                                                                                                                                     |
 
 ## The two layers, and why both
 
@@ -165,3 +181,10 @@ somebody _else_ wrote, this design gets replaced, not patched.
 8. In that same challenge, submit an effect with no dep array that calls
    `setCount(count + 1)`. Expect "execution terminated at 4s" within ~4s and a
    still-responsive page — the render-loop version of check 3.
+9. Fetch `/dom-harness-<hash>.html` (the name is in dist/) and check its
+   response headers:
+   `content-security-policy: default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'unsafe-inline'; frame-ancestors 'self'`
+   and a one-year immutable `cache-control`. Once a dom-track challenge
+   exists, submit `while (true) {}` in one: expect "execution terminated at
+   4s" within ~4s and a still-responsive page — from the injected deadline
+   check this time, not a terminate().
