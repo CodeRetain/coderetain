@@ -7,11 +7,11 @@ export const CONTENT_COUNTS = {
   "contentVersion": 3,
   "concepts": 27,
   "tracks": 4,
-  "items": 140,
-  "variants": 113,
+  "items": 143,
+  "variants": 116,
   "predicts": 40,
   "variantsPerConcept": {
-    "min": 2,
+    "min": 3,
     "max": 6
   },
   "perTrack": [
@@ -64,15 +64,15 @@ export const CONTENT_COUNTS = {
       "id": "ts",
       "label": "TypeScript",
       "concepts": 6,
-      "items": 31,
-      "variants": 25,
+      "items": 34,
+      "variants": 28,
       "predicts": 9,
       "mix": {
         "predict": 8,
         "fix": 8,
         "implement": 7,
         "compare": 5,
-        "cumulative": 3
+        "cumulative": 6
       }
     }
   ]

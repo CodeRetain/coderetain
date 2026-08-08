@@ -26,7 +26,7 @@ the in-app privacy page for exactly what's collected.
 
 ## What's in it
 
-27 concepts across 4 tracks, 140 graded items. These numbers are generated from
+27 concepts across 4 tracks, 143 graded items. These numbers are generated from
 the content registry (`npm run generate:counts` →
 `src/content/counts.generated.ts` and `docs/counts.generated.md`); a test fails
 if this section drifts from the registry.
