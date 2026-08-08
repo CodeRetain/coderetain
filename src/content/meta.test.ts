@@ -139,37 +139,21 @@ describe("item mix", () => {
 // concept out of its syllabus, or starts somewhere gated, or hides a term
 // nobody defined, is broken in a way no lesson-level test can see.
 
-// Orientation arrives one content branch at a time (docs/course-structure-spec.md
-// §10). Everything still named here is missing its on-ramp. This list only ever
-// shrinks, and it goes away with the last content branch — at which point
-// Concept.orientation stops being optional.
-const ORIENTATION_PENDING = new Set<string>([]);
-
+// Presence is the compiler's job now that Concept.orientation is required.
+// What it can't check is whether the copy is actually there, so that is what
+// this asserts: nonempty prose, and no term declared without a definition.
 describe("orientation", () => {
   for (const c of CONCEPTS) {
-    if (ORIENTATION_PENDING.has(c.id)) continue;
     it(`${c.id}: has an on-ramp above the body`, () => {
       const o = c.orientation;
-      expect(o, "no orientation, and not on the pending list").toBeDefined();
-      expect(o!.hook.length, "empty hook").toBeGreaterThan(0);
-      expect(o!.what.length, "empty what").toBeGreaterThan(0);
-      for (const t of o!.terms) {
+      expect(o.hook.length, "empty hook").toBeGreaterThan(0);
+      expect(o.what.length, "empty what").toBeGreaterThan(0);
+      for (const t of o.terms) {
         expect(t.term.trim().length, "empty term").toBeGreaterThan(0);
         expect(t.def.length, `empty definition for "${t.term}"`).toBeGreaterThan(0);
       }
     });
   }
-
-  it("nothing on the pending list has already landed", () => {
-    for (const id of ORIENTATION_PENDING) {
-      const c = CONCEPTS.find((x) => x.id === id);
-      expect(c, `stale pending entry "${id}": no such concept`).toBeDefined();
-      expect(
-        c!.orientation,
-        `"${id}" has orientation now — take it off the pending list`,
-      ).toBeUndefined();
-    }
-  });
 });
 
 describe("track syllabus", () => {

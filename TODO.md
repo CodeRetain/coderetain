@@ -182,7 +182,22 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       unfurled everything as home. See docs/REVIEW-FIXES-LOG.md session 12
 - [ ] DOM runtime + CSS/HTML/a11y tracks (post-launch per frozen scope; use a
       standards-tested a11y library + axe, never a homemade accessible-name
-      algorithm)
+      algorithm). They inherit the course layer from day one: every concept
+      ships `orientation`, every track ships full `TrackMeta` front matter and
+      a final Checkpoint section, and the structure tests enforce both on
+      arrival. Front matter drafts are in Part 4 of the companion file
+- [x] the lessons open mid-stream and there is no course around them — every
+      one of the 23 started on compressed mechanism prose that assumed the
+      jargon, `meta.objectives` was rendered nowhere, numbering was global so
+      TypeScript started at "19", and there was no index of topics. Fixed in
+      five branches per `docs/course-structure-spec.md`: an `orientation`
+      block on all 27 concepts (hook, plain-language what, the terms the body
+      leans on), `TrackMeta` front matter with a sectioned syllabus that owns
+      display order, `recommends` for the cross-track pointers `prerequisites`
+      could never carry, per-track numbering everywhere, a `/topics` index,
+      and structure tests that fail when a track drops a concept out of its
+      own syllabus. `num` survives as an internal sort key and is shown
+      nowhere. CONTENT_VERSION 3
 - [ ] kill the dark-theme flash of light. `initAppearance()` runs before
       `createRoot`, which is early enough that no component renders against the
       wrong palette, but not early enough for the browser's first paint: the
@@ -198,8 +213,8 @@ Per-session detail lives in docs/REVIEW-FIXES-LOG.md. Consolidated:
       be computed at build time rather than pasted, or editing the script
       silently breaks the theme; and it has to sit outside the head sentinels
       that `generate:counts` rewrites and `routes.test.ts` compares byte for
-      byte, with `scripts/prerender.ts` checked to carry it into all 33 route
-      copies.
+      byte, with `scripts/prerender.ts` checked to carry it into every route
+      copy (34 as of the topic index; the sentinel test holds the real count).
 - [x] housekeeping on the Mac: `npm ci` (sandbox repaired a truncated
       posthog-js), delete .git/stale-locks/ (inert sandbox leftovers),
       `npx playwright install chromium && npm run test:e2e`

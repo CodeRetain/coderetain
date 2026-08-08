@@ -216,10 +216,7 @@ export interface Concept {
   checkpoint?: true;
   meta: ConceptMeta;
   lessonTitle: string;
-  /** Optional only while the orientation branches land one track at a time.
-   * The allowlist in src/content/meta.test.ts names what is still missing and
-   * shrinks to nothing; this becomes required when it does. */
-  orientation?: Orientation;
+  orientation: Orientation;
   lessonBody: LessonBlock[];
   example: string;
   intro: Item;
