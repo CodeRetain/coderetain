@@ -8,7 +8,9 @@ import type {
 } from "../types";
 import {
   Again,
+  Easy,
   FSRS6_W,
+  Good,
   intervalDays,
   nextState,
   retrievability,
@@ -210,14 +212,23 @@ export interface ReviewSignals {
  * about 2.3 days, fitted against a very large amount of real review data. The
  * hard-coded 1 was a guess, so the fitted value wins and the first review now
  * lands on day two. See docs/decisions.md.
+ *
+ * `grade` exists for cold diagnostics (docs/cold-diagnostics.md). Reading the
+ * lesson and then reproducing it is a Good first exposure; reproducing it
+ * without reading anything is an Easy one, and FSRS already knows what that is
+ * worth — 8.3 days of initial stability against 2.3. There is no separate
+ * schedule for a cold pass, only a different first grade.
  */
-export function applyIntro(m: MemoryState, now: number): Applied {
-  const mem = advance({ ...m, reps: 0 }, 3, now);
+export function applyIntro(m: MemoryState, now: number, grade: Grade = Good): Applied {
+  const mem = advance({ ...m, reps: 0 }, grade, now);
   return {
     mem,
     outcome: {
       kind: "learned",
-      detail: `first review ${fdate(mem.dueAt ?? now)} · early, while forgetting is fastest`,
+      detail:
+        grade === Easy
+          ? `first review ${fdate(mem.dueAt ?? now)} · you did that without the lesson, so it starts further out`
+          : `first review ${fdate(mem.dueAt ?? now)} · early, while forgetting is fastest`,
     },
   };
 }

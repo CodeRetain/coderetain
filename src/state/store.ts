@@ -45,6 +45,7 @@ import {
   statusOf,
   type Outcome,
 } from "../engine/scheduler";
+import { Easy, Good } from "../engine/fsrs";
 import { unmetPrerequisites } from "../engine/prereqs";
 import { planSession, recommendedNext, type DailySession } from "../engine/session";
 import { Sandbox } from "../sandbox/runner";
@@ -118,6 +119,18 @@ export interface AppState {
   sessionDone: boolean;
   // bumped to force the editor to re-seed its document (reset-to-stub)
   editorEpoch: number;
+  /**
+   * Cold diagnostics (docs/cold-diagnostics.md). Both are per-visit, not
+   * persisted: they describe what is on screen right now, and coming back to
+   * an unstarted concept tomorrow is a fresh first contact.
+   *
+   * `refreshChosen` is the concept whose lesson body the learner asked to
+   * read. Until they ask, an unstarted concept shows the choice and nothing
+   * else — showing the lesson and then measuring recall measures the reading.
+   * `coldAttempt` says the challenge on screen was entered without it.
+   */
+  refreshChosen: string | null;
+  coldAttempt: boolean;
 }
 
 const EMAIL_PROMPT_KEY = "coderetain-email-prompt";
@@ -186,6 +199,8 @@ const initial = (): AppState => {
     lastGain: null,
     sessionDone: false,
     editorEpoch: 0,
+    refreshChosen: null,
+    coldAttempt: false,
   };
   return base;
 };
@@ -273,12 +288,14 @@ type SandboxLike = Pick<Sandbox, "run" | "probe">;
  */
 const practicePool = (c: Concept): Item[] => [c.intro, ...c.variants];
 
+// Intro reads the pool too, and almost always lands on index 0 — the lesson's
+// own challenge, which is what someone who just read it came for. The
+// exception is a cold attempt that failed: that item has been seen, its
+// solution shape has been read, and serving it again after the refresher would
+// measure the reading. `startChallenge` picks the index; this only has to stop
+// pinning it to the intro.
 const itemAt = (c: Concept, mode: Mode, vIdx: number): Item | undefined =>
-  mode === "review"
-    ? c.variants[vIdx]
-    : mode === "practice"
-      ? practicePool(c)[vIdx]
-      : c.intro;
+  mode === "review" ? c.variants[vIdx] : (practicePool(c)[vIdx] ?? c.intro);
 
 /** How the typescript runtime reaches the JS sandbox for the execution half:
  * the emitted code, and the signal that withdraws it. The 2s budget is the
@@ -708,6 +725,10 @@ export class Store {
       // the run that was in flight is withdrawn on the way here, so nothing
       // is left to clear this and the spinner would never stop
       running: false,
+      // navigating away ends the first-contact choice: arriving at an
+      // unstarted concept is always a fresh one
+      refreshChosen: null,
+      coldAttempt: false,
     };
     switch (route.kind) {
       case "home":
@@ -815,7 +836,7 @@ export class Store {
     this.set({ focusTrackId: id });
   };
   private trackOf = (id: string) => this.concepts.find((c) => c.id === id)?.track;
-  private enterItem(id: string, mode: Mode, vIdx: number) {
+  private enterItem(id: string, mode: Mode, vIdx: number, cold = false) {
     // the previous item's run can no longer mean anything, and the next
     // review in a queue enters through here without a navigation
     this.cancelRun();
@@ -823,8 +844,9 @@ export class Store {
     const item = c ? itemAt(c, mode, vIdx) : undefined;
     // Shown, not completed: a learner who opens an item and walks away has
     // still seen it, and the rotation's whole job is to stop handing back
-    // something they just looked at.
-    if (mode === "practice" && item) {
+    // something they just looked at. A cold attempt counts for the same
+    // reason and is what makes the post-refresher item a different one.
+    if ((mode === "practice" || cold) && item) {
       this.practicedAt = { ...this.practicedAt, [item.key]: Date.now() };
     }
     // A review session lives at its entry point: the queue and the item are
@@ -849,6 +871,7 @@ export class Store {
       kind: item?.kind,
     });
     if (mode === "review") trackEvent("review_return", { concept: id, track: c?.track });
+    if (cold) trackEvent("cold_attempt_start", { concept: id, track: c?.track });
     // warm a lazy runtime (the TS compiler chunk) while the brief is read;
     // failures stay quiet here and surface on the first graded run instead
     if (c && c.meta.runtime !== "worker-js") {
@@ -860,6 +883,7 @@ export class Store {
       view: "challenge",
       conceptId: id,
       mode,
+      coldAttempt: cold,
       variantIdx: vIdx,
       hintTier: 0,
       results: null,
@@ -877,11 +901,51 @@ export class Store {
   startChallenge = () => {
     const c = this.concept();
     if (!c) return;
-    // Index 0 of the practice pool is the intro, which is what someone who
-    // just read the lesson came for. "Practice again" is the affordance that
-    // wants a different item, and it goes through practiceRun.
-    this.enterItem(c.id, memOf(this.state.mem, c.id).reps > 0 ? "practice" : "intro", 0);
+    if (memOf(this.state.mem, c.id).reps > 0) {
+      // Index 0 of the practice pool is the intro, which is what someone who
+      // just read the lesson came for. "Practice again" is the affordance that
+      // wants a different item, and it goes through practiceRun.
+      this.enterItem(c.id, "practice", 0);
+      return;
+    }
+    // Unstarted: normally the intro, which nothing has seen. After a cold
+    // attempt the intro HAS been seen — and its solution has been read on the
+    // way back through the lesson — so the rotation hands over a variant
+    // instead. Serving the burned item would measure the reading.
+    this.enterItem(c.id, "intro", this.nextPracticeIndex(c));
   };
+
+  /**
+   * First contact with an unstarted concept, the two ways it can go.
+   *
+   * `chooseRefresh` opens the lesson body the chooser was hiding.
+   * `startCold` goes straight to the challenge with the lesson unread, which
+   * is the only order that measures what was already there — see
+   * docs/cold-diagnostics.md.
+   */
+  chooseRefresh = () => {
+    const c = this.concept();
+    if (!c) return;
+    this.set({ refreshChosen: c.id }, false);
+  };
+  startCold = () => {
+    const c = this.concept();
+    if (!c) return;
+    this.enterItem(c.id, "intro", this.nextPracticeIndex(c), true);
+  };
+  /** The way out of a cold attempt: the refresher it was hiding. Set after the
+   * navigation, because routePatch clears the choice on the way through. */
+  openRefresher = () => {
+    const c = this.concept();
+    if (!c) return;
+    this.openLesson(c.id);
+    this.set({ refreshChosen: c.id }, false);
+  };
+  /** Whether the lesson body is showing rather than the first-contact choice.
+   * Started concepts always show it — the choice is about first contact, and
+   * they have had theirs. */
+  lessonRevealed = (c: Concept): boolean =>
+    memOf(this.state.mem, c.id).reps > 0 || this.state.refreshChosen === c.id;
 
   /**
    * Retrieval practice on a concept that is not due: a real item, chosen so it
@@ -1277,6 +1341,12 @@ export class Store {
           kind: it?.kind,
         });
       }
+      // A cold attempt that missed has done its job: it found the gap. The
+      // refresher it was hiding opens now rather than after the item is
+      // finished, because the gap is the reason to read it.
+      if (!passed && this.state.coldAttempt && c) {
+        this.set({ refreshChosen: c.id }, false);
+      }
     }
     if (passed && it) ses.assistAtPass = assistanceOf(it.hints, this.state.hintTier);
     trackEvent(passed ? "challenge_pass" : "challenge_fail", {
@@ -1298,7 +1368,25 @@ export class Store {
     }
     if (this.state.mode === "intro") {
       if (this.revisionSuperseded(c.id)) return this.declineSupersededGrade(c.id);
-      const { mem, outcome } = applyIntro(memOf(this.state.mem, c.id), this.now());
+      // A clean cold pass is an Easy first exposure and nothing else is: hints
+      // or a failed first attempt make it the same Good the read-then-pass
+      // path earns. Both are passes; they are not the same measurement.
+      const cleanCold =
+        this.state.coldAttempt &&
+        this.session.firstResult === "pass" &&
+        this.session.assistAtPass === "none";
+      if (this.state.coldAttempt) {
+        trackEvent("cold_attempt_result", {
+          concept: c.id,
+          track: c.track,
+          level: this.session.assistAtPass,
+        });
+      }
+      const { mem, outcome } = applyIntro(
+        memOf(this.state.mem, c.id),
+        this.now(),
+        cleanCold ? Easy : Good,
+      );
       this.commitMem(c.id, mem, outcome);
     } else if (this.state.mode === "practice") {
       // no schedule change, but it is still a finished answer

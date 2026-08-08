@@ -12,6 +12,7 @@ import {
   runAndExpect,
   seedReviewDue,
   startDueReview,
+  takeRefresher,
 } from "./helpers";
 
 // localStorage is the only copy of a learner's progress, so the backup file is
@@ -76,6 +77,7 @@ test("progress survives export, reset, and re-import", async ({ page }) => {
 
   // ---- plus an in-flight draft on a second concept
   await page.goto(`/javascript/${DRAFT_CONCEPT}`);
+  await takeRefresher(page);
   await page.getByTestId("start-challenge").click();
   await replaceEditorCode(page, `${MARKER}\n${draftStub}`);
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
@@ -128,6 +130,7 @@ test("progress survives export, reset, and re-import", async ({ page }) => {
 
   // gone from the UI too: the lesson offers a first pass and the draft is dead
   await page.goto(`/javascript/${DRAFT_CONCEPT}`);
+  await takeRefresher(page);
   await expect(page.getByTestId("start-challenge")).toHaveText(/Start the challenge/);
   await page.getByTestId("start-challenge").click();
   await expect(page.locator(".cm-content")).not.toContainText(MARKER);
@@ -153,10 +156,12 @@ test("progress survives export, reset, and re-import", async ({ page }) => {
   // visible again, not just present in storage
   await expect(page.getByText("streak 1d")).toBeVisible();
   await page.goto(`/javascript/${DRAFT_CONCEPT}`);
+  await takeRefresher(page);
   await page.getByTestId("start-challenge").click();
   await expect(page.locator(".cm-content")).toContainText(MARKER);
 
   await page.goto(`/javascript/${CONCEPT}`);
+  await takeRefresher(page);
   await expect(page.getByTestId("start-challenge")).toHaveText(/Practice the challenge/);
 });
 

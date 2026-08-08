@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { CONCEPTS, TRACKS } from "../src/content/concepts";
 import { HOME, PRIVACY, conceptRoute, metaFor, pathFor } from "../src/router/routes";
 import { SITE_ORIGIN, renderHead, staticRoutes } from "../scripts/head-lib";
-import { conceptById } from "./helpers";
+import { conceptById, takeRefresher } from "./helpers";
 
 // What a link unfurler sees. Slack, Discord and iMessage fetch the HTML and
 // stop: no JavaScript, so none of src/lib/head.ts runs and whatever the served
@@ -86,6 +86,7 @@ test("the app still boots from a prerendered file and renders that lesson", asyn
 }) => {
   const concept = conceptById("closures");
   await page.goto(pathFor(conceptRoute(concept.id)!));
+  await takeRefresher(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(concept.lessonTitle);
   // and the client-side head agrees with the one that was served
   await expect(page).toHaveTitle(metaFor(conceptRoute(concept.id)!, SITE_ORIGIN).title);

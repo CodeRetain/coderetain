@@ -66,6 +66,20 @@ export function variantIndexOf(key: string): { conceptId: string; index: number 
   throw new Error(`no variant '${key}' in the registry`);
 }
 
+/**
+ * Take the refresher, if the first-contact choice is on screen.
+ *
+ * An unstarted concept opens on "Refresh first / Test what I remember" rather
+ * than on the lesson (docs/cold-diagnostics.md). Specs that are about the
+ * lesson, the challenge or the scheduler — not about that choice — call this
+ * to get past it, and it is a no-op on a started concept, which is what lets
+ * one line cover both cases.
+ */
+export async function takeRefresher(page: Page): Promise<void> {
+  const refresh = page.getByTestId("refresh-first");
+  if ((await refresh.count()) > 0) await refresh.click();
+}
+
 /** A concept's canonical URL path, from the router rather than a copy of it. */
 export function conceptPath(c: Concept): string {
   const route = conceptRoute(c.id);

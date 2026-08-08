@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { editorItemByKey, replaceEditorCode } from "./helpers";
+import { editorItemByKey, replaceEditorCode, takeRefresher } from "./helpers";
 
 // Draft saving is debounced (~1s after the last keystroke); pagehide and
 // tab-hidden flush whatever is pending so a closing tab can't lose typing.
@@ -11,6 +11,7 @@ test("a typed draft survives pagehide-flush and reload", async ({ page }) => {
   const marker = "// e2e draft marker 4213";
 
   await page.goto("/javascript/closures");
+  await takeRefresher(page);
   await page.getByTestId("start-challenge").click();
   const editor = page.locator(".cm-content");
   await expect(editor).toContainText("shared by every counter");
@@ -23,6 +24,7 @@ test("a typed draft survives pagehide-flush and reload", async ({ page }) => {
   await page.reload();
   // a browse challenge shares its concept's URL, so the reload lands on the
   // lesson; re-entering the challenge must serve the draft, not the stub
+  await takeRefresher(page);
   await page.getByTestId("start-challenge").click();
   await expect(editor).toContainText(marker);
 });

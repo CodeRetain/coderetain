@@ -9,6 +9,7 @@ import {
   runAndExpect,
   seedProgress,
   type SeededMemory,
+  takeRefresher,
 } from "./helpers";
 
 // Today's session card and the skill map: the two surfaces that tell a
@@ -274,5 +275,7 @@ test("the session runs the way the card described it: the review, then the new c
   await expect(page.getByTestId("outcome-continue")).toHaveText(`Learn ${next.title} ↩`);
   await page.getByTestId("outcome-continue").click();
   await expect(page).toHaveURL(conceptPath(next));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(next.title);
+  await takeRefresher(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(next.lessonTitle);
 });

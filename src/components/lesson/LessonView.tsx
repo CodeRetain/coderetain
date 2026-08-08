@@ -1,4 +1,4 @@
-import { store } from "../../state/store";
+import { store, useStore } from "../../state/store";
 import { memOf } from "../../engine/scheduler";
 import { useWarmEditor } from "../../hooks/useCodeMirror";
 import { backLabel } from "../../router/routes";
@@ -11,9 +11,75 @@ import { ExampleRunner } from "./ExampleRunner";
 import { CalloutBlock, ModelLine, RevealBlock, RunBlock } from "./blocks";
 import ui from "../../styles/ui.module.css";
 
+/**
+ * First contact with a concept nobody has started.
+ *
+ * The lesson is not on screen, and that is the entire point: this audience has
+ * met the material before, so "can you still do this?" is a real question
+ * right up until they read the answer. See docs/cold-diagnostics.md.
+ *
+ * What it shows is the concept's name and nothing else — not `lessonTitle`,
+ * which states the mechanism, and not `short`, which states it twice.
+ */
+function FirstContact({ title }: { title: string }) {
+  return (
+    <div
+      style={st(
+        "background:var(--ac-wash);border:1px solid var(--ac-border);border-radius:10px;padding:20px 22px;margin-top:4px",
+      )}
+    >
+      <h1
+        style={st(
+          "margin:0;font-size:24px;font-weight:700;letter-spacing:-0.4px;line-height:1.25",
+        )}
+      >
+        {title}
+      </h1>
+      <p
+        style={st(
+          "max-width:560px;margin:10px 0 0;font-size:14.5px;line-height:1.65;color:var(--body);text-wrap:pretty",
+        )}
+      >
+        You have not started this one. Read the refresher first, or go straight at the
+        challenge and find out what is still there.
+      </p>
+      <div
+        style={st(
+          "display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px",
+        )}
+      >
+        <button
+          data-testid="test-what-i-remember"
+          autoFocus
+          className="hbright"
+          onClick={store.startCold}
+          style={st(
+            "background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:7px;padding:8px 18px;font-size:13.5px;font-weight:650",
+          )}
+        >
+          Test what I remember
+        </button>
+        <button
+          data-testid="refresh-first"
+          className={`hbtn ${ui.ghostBtn}`}
+          onClick={store.chooseRefresh}
+        >
+          Refresh first
+        </button>
+      </div>
+      <p className={ui.monoMuted11} style={st("margin:14px 0 0;max-width:560px")}>
+        reading first and then answering measures the reading · the refresher stays one
+        click away from the challenge either way
+      </p>
+    </div>
+  );
+}
+
 export function LessonView() {
   // the challenge is one click from here, so start fetching the editor now
   useWarmEditor();
+  // the chooser's two buttons both change store state without navigating
+  useStore();
   const c = store.concept();
   if (!c) return null;
   const label =
@@ -27,6 +93,7 @@ export function LessonView() {
   // to sit here made the TypeScript track open at "19".
   const pos = lessonPos(c);
   const track = TRACKS.find((t) => t.id === c.track);
+  const revealed = store.lessonRevealed(c);
 
   return (
     <div
@@ -49,56 +116,61 @@ export function LessonView() {
           {track ? track.label : c.track} · Lesson {pos.i} of {pos.n}
         </span>
       </div>
-      <h1
-        style={st(
-          "margin:0 0 18px;font-size:24px;font-weight:700;letter-spacing:-0.4px;line-height:1.25",
-        )}
-      >
-        {c.lessonTitle}
-      </h1>
-      <Orientation concept={c} />
-      {c.lessonBody.map((b, i) => {
-        if (b.kind === "code")
-          return (
-            <pre
-              key={i}
+      {!revealed && <FirstContact title={c.title} />}
+      {revealed && (
+        <>
+          <h1
+            style={st(
+              "margin:0 0 18px;font-size:24px;font-weight:700;letter-spacing:-0.4px;line-height:1.25",
+            )}
+          >
+            {c.lessonTitle}
+          </h1>
+          <Orientation concept={c} />
+          {c.lessonBody.map((b, i) => {
+            if (b.kind === "code")
+              return (
+                <pre
+                  key={i}
+                  style={st(
+                    `margin:2px 0 16px;padding:11px 15px;background:var(--ed-bg);border:1px solid var(--line);border-radius:8px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:var(--ed-ink);overflow-x:auto;tab-size:2`,
+                  )}
+                >
+                  {b.code}
+                </pre>
+              );
+            if (b.kind === "model") return <ModelLine key={i} b={b} />;
+            if (b.kind === "reveal") return <RevealBlock key={i} b={b} />;
+            if (b.kind === "run") return <RunBlock key={i} b={b} />;
+            if (b.kind === "callout") return <CalloutBlock key={i} b={b} />;
+            return (
+              <RichText
+                key={i}
+                paras={[b.parts]}
+                paraStyle="margin:0 0 12px;font-size:15px;line-height:1.7;color:var(--body);text-wrap:pretty"
+                codeStyle={`font-family:${MONO};font-size:12.5px;background:var(--code-chip-bg);border:1px solid var(--code-chip-border);border-radius:4px;padding:1px 5px;color:var(--code-chip-ink);white-space:nowrap`}
+              />
+            );
+          })}
+          <ExampleRunner example={c.example} />
+          <div style={st("display:flex;align-items:center;gap:14px;margin-top:26px")}>
+            <button
+              data-testid="start-challenge"
+              autoFocus
+              className="hbright"
+              onClick={store.startChallenge}
               style={st(
-                `margin:2px 0 16px;padding:11px 15px;background:var(--ed-bg);border:1px solid var(--line);border-radius:8px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:var(--ed-ink);overflow-x:auto;tab-size:2`,
+                "display:inline-flex;align-items:center;gap:9px;background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:7px;padding:8px 18px;font-size:13.5px;font-weight:650",
               )}
             >
-              {b.code}
-            </pre>
-          );
-        if (b.kind === "model") return <ModelLine key={i} b={b} />;
-        if (b.kind === "reveal") return <RevealBlock key={i} b={b} />;
-        if (b.kind === "run") return <RunBlock key={i} b={b} />;
-        if (b.kind === "callout") return <CalloutBlock key={i} b={b} />;
-        return (
-          <RichText
-            key={i}
-            paras={[b.parts]}
-            paraStyle="margin:0 0 12px;font-size:15px;line-height:1.7;color:var(--body);text-wrap:pretty"
-            codeStyle={`font-family:${MONO};font-size:12.5px;background:var(--code-chip-bg);border:1px solid var(--code-chip-border);border-radius:4px;padding:1px 5px;color:var(--code-chip-ink);white-space:nowrap`}
-          />
-        );
-      })}
-      <ExampleRunner example={c.example} />
-      <div style={st("display:flex;align-items:center;gap:14px;margin-top:26px")}>
-        <button
-          data-testid="start-challenge"
-          autoFocus
-          className="hbright"
-          onClick={store.startChallenge}
-          style={st(
-            "display:inline-flex;align-items:center;gap:9px;background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:7px;padding:8px 18px;font-size:13.5px;font-weight:650",
-          )}
-        >
-          {label} <span className={ui.kbdAc}>↩</span>
-        </button>
-        <span className={ui.monoMuted11}>
-          graded in an isolated Web Worker · 2s execution timeout
-        </span>
-      </div>
+              {label} <span className={ui.kbdAc}>↩</span>
+            </button>
+            <span className={ui.monoMuted11}>
+              graded in an isolated Web Worker · 2s execution timeout
+            </span>
+          </div>
+        </>
+      )}
     </div>
   );
 }

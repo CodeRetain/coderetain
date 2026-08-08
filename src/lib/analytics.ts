@@ -26,6 +26,12 @@ export const EVENTS = [
   // a thing people actually set or a control nobody touches
   "focus_track_set",
   "email_submit",
+  // first contact with an unstarted concept went to the challenge instead of
+  // the lesson, and how that turned out. The result carries the assistance
+  // level only — whether people take the cold route at all, and whether it
+  // finds anything, is the whole question the feature exists to answer
+  "cold_attempt_start",
+  "cold_attempt_result",
   // review-quality events: fixed buckets and enum levels only. Which hint TIER
   // was reached is sent (none/conceptual/code/solution); hint text never is.
   "first_attempt_success",
