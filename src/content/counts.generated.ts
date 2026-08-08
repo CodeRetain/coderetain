@@ -7,9 +7,9 @@ export const CONTENT_COUNTS = {
   "contentVersion": 3,
   "concepts": 27,
   "tracks": 4,
-  "items": 137,
-  "variants": 110,
-  "predicts": 39,
+  "items": 140,
+  "variants": 113,
+  "predicts": 40,
   "variantsPerConcept": {
     "min": 2,
     "max": 6
@@ -49,15 +49,15 @@ export const CONTENT_COUNTS = {
       "id": "vue",
       "label": "Vue",
       "concepts": 7,
-      "items": 34,
-      "variants": 27,
-      "predicts": 10,
+      "items": 37,
+      "variants": 30,
+      "predicts": 11,
       "mix": {
         "predict": 9,
         "fix": 10,
         "implement": 7,
         "compare": 5,
-        "cumulative": 3
+        "cumulative": 6
       }
     },
     {

@@ -1928,7 +1928,7 @@ async function applyAll(app, texts) {
     short: 'Mixed retrieval across the track — every item spans more than one place reactivity can break.',
     checkpoint: true,
     meta: {
-      prerequisites: ['v-ref', 'v-destructure', 'v-computed', 'v-flush'],
+      prerequisites: ['v-ref', 'v-destructure', 'v-computed', 'v-watch', 'v-deep', 'v-flush'],
       objectives: [
         'Find which link in the reactive chain is broken without being told where to look',
         'Debug a composable whose bug needs two rules to explain',
@@ -2150,6 +2150,153 @@ console.log('after flush: n =', n.value, '| runs =', runs);`,
 sync: copied = 1 | runs = 1
 effect sees 3
 after flush: n = 3 | runs = 2`),
+        ],
+      },
+      {
+        key: 'vue-checkpoint.v3', kind: 'debug', kindLabel: 'checkpoint · fix the bug', title: 'Fix the settings store that ignores half its writes', fileLabel: 'use-settings.js',
+        assesses: ['vue.depth-choice', 'vue.reactivity-loss'],
+        paras: P([
+          "`useSettings()` exposes a `state` box and two setters. Both setters change the right data — read `state.value` straight after either one and the new value is there — and yet nothing watching the store ever hears about it.",
+          "The box is a `shallowRef` and it stays a `shallowRef`; that is the store's design, not the bug. Keep the returned shape — `{ state, setTheme, setSize }` — and keep the same nested shape inside.",
+        ]),
+        stub: `function useSettings() {
+  const state = shallowRef({ theme: 'light', font: { size: 12 } });
+  return {
+    state: state,
+    setTheme(t) { state.value.theme = t; },
+    setSize(n) { state.value.font.size = n; },
+  };
+}`,
+        solution: `function useSettings() {
+  const state = shallowRef({ theme: 'light', font: { size: 12 } });
+  return {
+    state: state,
+    setTheme(t) { state.value = { ...state.value, theme: t }; },
+    setSize(n) {
+      state.value = { ...state.value, font: { ...state.value.font, size: n } };
+    },
+  };
+}`,
+        tests: [
+          T('the data really does change', "const s = useSettings(); s.setTheme('dark'); assertEqual(s.state.value.theme, 'dark');"),
+          T('a theme change notifies a watcher', "const s = useSettings(); const seen = []; watchEffect(() => seen.push(s.state.value.theme)); s.setTheme('dark'); await nextTick(); assertDeepEqual(seen, ['light', 'dark']);"),
+          T('a nested change notifies too', "const s = useSettings(); const seen = []; watchEffect(() => seen.push(s.state.value.font.size)); s.setSize(20); await nextTick(); assertDeepEqual(seen, [12, 20]);"),
+          T('the nested change does not lose the theme', "const s = useSettings(); s.setTheme('dark'); s.setSize(20); assertDeepEqual(s.state.value, { theme: 'dark', font: { size: 20 } });"),
+          T('two writes in one tick cost one re-run', "const s = useSettings(); const seen = []; watchEffect(() => seen.push(s.state.value.theme + '/' + s.state.value.font.size)); s.setTheme('dark'); s.setSize(20); await nextTick(); assertDeepEqual(seen, ['light/12', 'dark/20']);"),
+          T('two stores are independent', "const a = useSettings(), b = useSettings(); a.setTheme('dark'); assertEqual(a.state.value.theme, 'dark', 'a'); assertEqual(b.state.value.theme, 'light', 'b');"),
+        ],
+        hints: [
+          H('Nudge', ["Read the first test and the second one together. The data changed and nobody was told — so the question is not whether the write happened, it is whether the write was the kind of write this box can see."]),
+          H('Approach', ["`shallowRef` tracks exactly one thing: the reference in `.value`. Mutating a property of the object already in there changes the object, and the ref never notices, because the reference it is watching did not move. The only write a shallow box can observe is a replacement of `.value` itself, so both setters have to build a new object rather than edit the one in place — and `setSize` has to build a new `font` too, since replacing the outer object while reusing the inner one would still leave the inner mutation unobserved."]),
+          H('Solution', ["Spread a new object into `.value` in both setters. The nested one spreads twice, because the change is one level down and every level between the box and the change has to be new."],
+            `setTheme(t) { state.value = { ...state.value, theme: t }; },
+setSize(n) {
+  state.value = { ...state.value, font: { ...state.value.font, size: n } };
+},`),
+        ],
+        debrief: D([
+          "The tempting fix is to stop using `shallowRef`, and it works — swap in `ref` and both original setters start notifying, because a deep box proxies the nested objects too. Whether that is the right fix is a design question the tests deliberately do not answer for you: deep tracking costs a proxy per nested object and a dependency per property read, and for a settings object read on every render that is usually a fine price. For a box holding a large parsed document it is often not.",
+          "What the shallow version buys is that the only observable event is a replacement, which means the store has exactly one way to change and every change is visible at the top. That is the same property immutable state containers are built around, and it is why `shallowRef` and a spread-based setter is a real pattern rather than a workaround.",
+          "The part to actually remember is narrower than either choice: a mutation that a box cannot see is silent, not broken. Nothing throws, the data is correct, and every direct read confirms it — the only symptom is a UI that stopped updating. Which is why the depth of the box is a decision to make on purpose, once, rather than a default to discover later.",
+          "The version below takes the other road, and note it does not need the second spread: with a deep `ref`, the nested object is proxied too, so mutating it in place is a tracked write.",
+        ], `function useSettings() {
+  const state = ref({ theme: 'light', font: { size: 12 } });
+  return {
+    state: state,
+    setTheme(t) { state.value.theme = t; },
+    setSize(n) { state.value.font.size = n; },
+  };
+}`),
+      },
+      {
+        key: 'vue-checkpoint.v4', kind: 'compare', kindLabel: 'checkpoint · compare & explain', title: 'Compare: two boxes, one nested write', fileLabel: 'read-only',
+        assesses: ['vue.depth-choice', 'vue.derived-timing'],
+        paras: P([
+          "The same nested write, made twice, against two boxes that differ in one word. Each version starts a watcher, mutates a property one level down, waits for the flush, and prints what the watcher saw.",
+          "Read both, then commit to the one claim that holds. Both versions run to completion — neither throws, and both leave the data changed.",
+        ]),
+        a: {
+          label: 'version A — ref',
+          code: `const box = ref({ font: { size: 12 } });
+const seen = [];
+watchEffect(() => seen.push(box.value.font.size));
+
+box.value.font.size = 20;
+await nextTick();
+
+console.log('data now  =', box.value.font.size);
+console.log('watcher saw =', seen.join(','));`,
+        },
+        b: {
+          label: 'version B — shallowRef',
+          code: `const box = shallowRef({ font: { size: 12 } });
+const seen = [];
+watchEffect(() => seen.push(box.value.font.size));
+
+box.value.font.size = 20;
+await nextTick();
+
+console.log('data now  =', box.value.font.size);
+console.log('watcher saw =', seen.join(','));`,
+        },
+        options: [
+          O('deep-vs-shallow', "Both print `data now = 20`. A's watcher saw `12,20` and B's saw only `12`: a deep `ref` proxies the nested object, so writing to `size` is a tracked write, while a `shallowRef` tracks only the reference in `.value`, which did not move.", true),
+          O('both-silent', "Both print `data now = 20` and `watcher saw = 12`. A watcher registers its dependencies once, when it first runs, so neither box can report a write made afterwards."),
+          O('b-throws', "A prints `12,20`. B throws on the assignment: a `shallowRef` freezes what it holds, so a nested property cannot be written at all."),
+          O('b-stale-data', "A prints `data now = 20` and B prints `data now = 12`. The write to B never reached the object, which is why its watcher had nothing to report."),
+        ],
+        explain: D([
+          "The write lands in both. `box.value` hands back the object either way and assigning to `size` changes it, which is why both versions print `data now = 20`. What differs is whether anything was watching that particular write.",
+          "A deep `ref` wraps its object value in `reactive`, and `reactive` proxies nested objects on the way out — so `box.value.font` is itself a proxy, reading `.size` inside the watcher registered a dependency on that exact property, and writing it triggered. B's box proxies nothing. It tracks one thing, the reference in `.value`, and that reference is the same object it always was.",
+          "`b-stale-data` is the reading worth killing, because it is the one that sends people looking for the wrong bug. The data is not stale and the write was not lost — every direct read confirms `20`. Nothing failed loudly at all; a screen simply stopped updating, which is the hardest failure in this track to trace back to its cause.",
+          "The transferable rule: depth is a property of the box, chosen once, and it decides which writes are observable. If you keep a shallow box, replacement is the only event — `box.value = { ...box.value, font: { ...box.value.font, size: 20 } }` would have printed `12,20` in B too. If you want to mutate in place, you needed the deep box.",
+        ], `const box = shallowRef({ font: { size: 12 } });
+box.value = { ...box.value, font: { ...box.value.font, size: 20 } }; // the only visible event`),
+        tests: [],
+        hints: [
+          H('Nudge', ["Both watchers read `box.value.font.size`. Ask what each box actually registered a dependency on when that read happened."]),
+          H('Approach', ["A deep `ref` wraps its value in `reactive`, which proxies nested objects too, so `.font` is a proxy and `.size` is a tracked property. A `shallowRef` wraps nothing: `.value` is the raw object, the read of `.size` goes through no proxy, and the only write it can observe is one that replaces `.value` itself."]),
+          H('Solution', ["Both end with the data at `20`. A's watcher ran twice and saw `12,20`; B's ran once and saw `12`, because the reference in `.value` never moved."]),
+        ],
+      },
+      {
+        key: 'vue-checkpoint.v5', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: two watchers and one busy tick', fileLabel: 'read-only',
+        assesses: ['vue.derived-timing', 'vue.dom-read-timing'],
+        paras: P([
+          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
+          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
+          "Four questions at once: which of the two watchers runs before anything is written, how many times each runs for three writes in one tick, what order they run in once the flush arrives, and what a read taken between the writes and the flush is allowed to see.",
+        ]),
+        code: `const n = ref(0);
+const doubled = computed(() => n.value * 2);
+
+watchEffect(() => console.log('effect sees', n.value));
+watch(() => n.value, (next, prev) => console.log('watch', prev, '->', next));
+
+n.value = 1;
+n.value = 2;
+n.value = 3;
+console.log('between the writes and the flush:', doubled.value);
+
+await nextTick();
+console.log('after the flush:', doubled.value);`,
+        expected: [
+          'effect sees 0',
+          'between the writes and the flush: 6',
+          'effect sees 3',
+          'watch 0 -> 3',
+          'after the flush: 6',
+        ],
+        tests: [],
+        hints: [
+          H('Nudge', ["One of the two watchers runs the moment it is created and the other does not. Then everything else is about one flush: three writes in one synchronous run, and a computed read taken before that flush arrives."]),
+          H('Approach', ["`watchEffect` is eager — it runs immediately, before any write, and prints `0`. `watch` is lazy and waits for a change. The three writes queue jobs into one deduplicated flush, and within that flush the jobs run in the order the watchers were created, so `watchEffect` reports before `watch` does. `watch` receives the value it last saw as `prev` and the current one as `next` — never the intermediate `1` and `2`. The computed is the odd one out: it is not a watcher and does not wait for the flush. It is lazy and cached, so reading `.value` recomputes on demand, which is why the read taken before `nextTick` already shows `6`."]),
+          H('Solution', ["Eager watcher first, then the synchronous read that pulls a fresh computed, then the one flush — in creation order, so `watchEffect` again and then `watch` with the first and last values only. The final line reads the cache and prints the same `6`."],
+            `effect sees 0
+between the writes and the flush: 6
+effect sees 3
+watch 0 -> 3
+after the flush: 6`),
         ],
       },
     ],
