@@ -1,5 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { CONCEPTS, CONTENT_VERSION, TRACKS, draftKeyAt, itemVersion } from "./concepts";
+import {
+  CONCEPTS,
+  CONTENT_VERSION,
+  TRACKS,
+  draftKeyAt,
+  itemVersion,
+  lessonPos,
+  topicIndex,
+  trackConcepts,
+} from "./concepts";
 import {
   MIX_BUCKETS,
   TARGET_MIX,
@@ -9,9 +18,10 @@ import {
 import { RUNTIME_BUDGET_MS } from "../sandbox/runtime";
 
 // The metadata layer is content too: prerequisites must resolve, stay inside
-// their own track (cross-track prereqs are deliberately not a thing yet), and
-// never form a cycle — the fields exist to be trusted by future UI, so they
-// are validated like everything else in the registry.
+// their own track (gating is per-track, so dependence that crosses a track
+// boundary is `recommends` instead), and never form a cycle — the fields are
+// rendered now, not someday, so they are validated like everything else in
+// the registry.
 
 describe("content versioning", () => {
   it("CONTENT_VERSION is a positive integer", () => {
@@ -53,6 +63,14 @@ describe("concept metadata", () => {
         const target = byId.get(p);
         expect(target, `unknown prerequisite "${p}"`).toBeDefined();
         expect(target!.track, `cross-track prerequisite "${p}"`).toBe(c.track);
+      }
+      for (const r of c.meta.recommends ?? []) {
+        const target = byId.get(r);
+        expect(target, `unknown recommendation "${r}"`).toBeDefined();
+        expect(
+          target!.track,
+          `same-track recommendation "${r}" — in-track dependence gates, so it belongs in prerequisites`,
+        ).not.toBe(c.track);
       }
     });
   }
@@ -115,4 +133,148 @@ describe("item mix", () => {
       expect(cps[0].meta.prerequisites.length).toBeGreaterThanOrEqual(2);
     });
   }
+});
+
+// The course layer is a contract, not a convention. A track that loses a
+// concept out of its syllabus, or starts somewhere gated, or hides a term
+// nobody defined, is broken in a way no lesson-level test can see.
+
+// Orientation arrives one content branch at a time (docs/course-structure-spec.md
+// §10). Everything still named here is missing its on-ramp. This list only ever
+// shrinks, and it goes away with the last content branch — at which point
+// Concept.orientation stops being optional.
+const ORIENTATION_PENDING = new Set([
+  "closures",
+  "arrays",
+  "promises",
+  "this",
+  "coercion",
+  "tdz",
+  "js-checkpoint",
+  "r-stale",
+  "r-deps",
+  "r-batch",
+  "r-ref",
+  "r-cleanup",
+  "r-memo",
+  "react-checkpoint",
+  "v-ref",
+  "v-destructure",
+  "v-computed",
+  "v-watch",
+  "v-deep",
+  "v-flush",
+  "vue-checkpoint",
+  "t-narrow",
+  "t-union",
+  "t-exhaust",
+  "t-structural",
+  "t-unknown",
+  "ts-checkpoint",
+]);
+
+describe("orientation", () => {
+  for (const c of CONCEPTS) {
+    if (ORIENTATION_PENDING.has(c.id)) continue;
+    it(`${c.id}: has an on-ramp above the body`, () => {
+      const o = c.orientation;
+      expect(o, "no orientation, and not on the pending list").toBeDefined();
+      expect(o!.hook.length, "empty hook").toBeGreaterThan(0);
+      expect(o!.what.length, "empty what").toBeGreaterThan(0);
+      for (const t of o!.terms) {
+        expect(t.term.trim().length, "empty term").toBeGreaterThan(0);
+        expect(t.def.length, `empty definition for "${t.term}"`).toBeGreaterThan(0);
+      }
+    });
+  }
+
+  it("nothing on the pending list has already landed", () => {
+    for (const id of ORIENTATION_PENDING) {
+      const c = CONCEPTS.find((x) => x.id === id);
+      expect(c, `stale pending entry "${id}": no such concept`).toBeDefined();
+      expect(
+        c!.orientation,
+        `"${id}" has orientation now — take it off the pending list`,
+      ).toBeUndefined();
+    }
+  });
+});
+
+describe("track syllabus", () => {
+  for (const t of TRACKS) {
+    it(`${t.id}: sections cover the track exactly once`, () => {
+      const listed = t.sections.flatMap((s) => s.conceptIds);
+      const own = CONCEPTS.filter((c) => c.track === t.id).map((c) => c.id);
+      expect(new Set(listed).size, `duplicate concept in ${t.id} sections`).toBe(
+        listed.length,
+      );
+      expect([...listed].sort()).toEqual([...own].sort());
+      expect(trackConcepts(t.id).map((c) => c.id)).toEqual(listed);
+    });
+
+    it(`${t.id}: every section carries a title and a goal`, () => {
+      expect(t.sections.length).toBeGreaterThan(0);
+      for (const s of t.sections) {
+        expect(s.title.trim().length, "untitled section").toBeGreaterThan(0);
+        expect(s.goal.trim().length, `no goal on "${s.title}"`).toBeGreaterThan(0);
+        expect(s.conceptIds.length, `empty section "${s.title}"`).toBeGreaterThan(0);
+      }
+    });
+
+    it(`${t.id}: start here is first, and nothing gates it`, () => {
+      expect(t.sections[0].conceptIds[0]).toBe(t.startHereId);
+      const start = CONCEPTS.find((c) => c.id === t.startHereId);
+      expect(start, `unknown startHereId "${t.startHereId}"`).toBeDefined();
+      expect(
+        start!.meta.prerequisites,
+        "the first lesson of a track cannot be locked",
+      ).toEqual([]);
+    });
+
+    it(`${t.id}: the checkpoint is the whole last section`, () => {
+      const last = t.sections[t.sections.length - 1];
+      const checkpoints = CONCEPTS.filter((c) => c.track === t.id && c.checkpoint);
+      expect(last.conceptIds).toEqual(checkpoints.map((c) => c.id));
+      for (const s of t.sections.slice(0, -1)) {
+        for (const id of s.conceptIds) {
+          expect(
+            CONCEPTS.find((c) => c.id === id)!.checkpoint,
+            `checkpoint "${id}" is not in the final section`,
+          ).toBeUndefined();
+        }
+      }
+    });
+
+    it(`${t.id}: every lesson knows its own position`, () => {
+      const list = trackConcepts(t.id);
+      list.forEach((c, i) => expect(lessonPos(c)).toEqual({ i: i + 1, n: list.length }));
+    });
+  }
+});
+
+describe("topic index", () => {
+  it("is alphabetized and resolves", () => {
+    const topics = topicIndex();
+    expect(topics.length).toBeGreaterThan(0);
+    const ids = new Set(CONCEPTS.map((c) => c.id));
+    for (const { topic, conceptIds } of topics) {
+      expect(topic.trim().length, "empty topic").toBeGreaterThan(0);
+      expect(conceptIds.length, `topic "${topic}" lists nothing`).toBeGreaterThan(0);
+      expect(new Set(conceptIds).size, `topic "${topic}" repeats a concept`).toBe(
+        conceptIds.length,
+      );
+      for (const id of conceptIds)
+        expect(ids.has(id), `unknown concept "${id}"`).toBe(true);
+    }
+    const sorted = [...topics].sort((a, b) => a.topic.localeCompare(b.topic));
+    expect(topics.map((t) => t.topic)).toEqual(sorted.map((t) => t.topic));
+  });
+
+  it("covers every tag in the curriculum", () => {
+    const topics = new Set(topicIndex().map((t) => t.topic));
+    for (const c of CONCEPTS) {
+      for (const tag of c.meta.tags)
+        expect(topics.has(tag), `tag "${tag}" missing`).toBe(true);
+    }
+  });
 });
