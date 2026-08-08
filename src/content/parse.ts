@@ -4,6 +4,7 @@ import type {
   Hint,
   LessonBlock,
   NamedTest,
+  Orientation,
   Paragraph,
 } from "../types";
 
@@ -60,6 +61,19 @@ export const L = (blocks: LessonInput[]): LessonBlock[] =>
     if (b.expected) return { kind: "reveal", code: b.code, expected: b.expected };
     return { kind: "code", code: b.code };
   });
+
+/** Orientation builder: the on-ramp above the lesson body. `terms` are
+ * [term, definition] pairs, and both prose fields take backtick spans like
+ * everything else. */
+export const ORI = (o: {
+  hook: string;
+  what: string;
+  terms?: [string, string][];
+}): Orientation => ({
+  hook: P([o.hook])[0],
+  what: P([o.what])[0],
+  terms: (o.terms ?? []).map(([term, def]) => ({ term, def: P([def])[0] })),
+});
 
 export const H = (label: string, paras: string[], code?: string): Hint => ({
   label,

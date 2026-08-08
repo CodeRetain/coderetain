@@ -8,7 +8,7 @@
 | TypeScript | 6 | 31 | 25 | 9 |
 | **Total** | **27** | **131** | **104** | **39** |
 
-Each concept is a lesson, one intro challenge, and 2–6 review variants. Content version 2.
+Each concept is a lesson, one intro challenge, and 2–6 review variants. Content version 3.
 
 ## Item mix
 

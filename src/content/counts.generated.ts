@@ -4,7 +4,7 @@
 // stale against the content registry.
 
 export const CONTENT_COUNTS = {
-  "contentVersion": 2,
+  "contentVersion": 3,
   "concepts": 27,
   "tracks": 4,
   "items": 131,

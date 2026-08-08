@@ -179,11 +179,24 @@ export interface TsSpec {
   checks?: TsCheck[];
 }
 
+/** The on-ramp a lesson body assumes and never supplies: `hook` is the bug the
+ * reader has already lived, `what` defines the concept in words someone a step
+ * below the lesson already has, and `terms` covers every term of art the body
+ * uses before defining it. Objectives and prerequisite links are not duplicated
+ * here — the lesson view composes those from `meta`. */
+export interface Orientation {
+  hook: Paragraph;
+  what: Paragraph;
+  terms: { term: string; def: Paragraph }[];
+}
+
 /** Authoring metadata. `prerequisites` are concept ids and stay within the
- * concept's own track for now — cross-track prereqs are a curriculum decision
- * that hasn't been made. */
+ * concept's own track — they gate, and gating is per-track. Dependence that
+ * crosses a track boundary is `recommends`, which only ever advises. */
 export interface ConceptMeta {
   prerequisites: string[];
+  /** Cross-track "helpful before this". Soft: it never gates a concept. */
+  recommends?: string[];
   objectives: string[];
   difficulty: Difficulty;
   runtime: RuntimeId;
@@ -203,10 +216,26 @@ export interface Concept {
   checkpoint?: true;
   meta: ConceptMeta;
   lessonTitle: string;
+  /** Optional only while the orientation branches land one track at a time.
+   * The allowlist in src/content/meta.test.ts names what is still missing and
+   * shrinks to nothing; this becomes required when it does. */
+  orientation?: Orientation;
   lessonBody: LessonBlock[];
   example: string;
   intro: Item;
   variants: [Item, Item, ...Item[]];
+}
+
+/** One group of lessons in a track's syllabus. Sections ARE the display order:
+ * `num` stayed a stable internal sort key when the course layer arrived, so a
+ * track can teach in a different order than it was authored in. */
+export interface TrackSection {
+  title: string;
+  /** One sentence: what this section makes you able to do. */
+  goal: string;
+  /** Ordered concept ids. Every concept of the track appears exactly once
+   * across its sections — enforced by src/content/meta.test.ts. */
+  conceptIds: string[];
 }
 
 /**
