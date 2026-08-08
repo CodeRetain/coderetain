@@ -2218,7 +2218,7 @@ function makeTallies(stats) {
   // ── 10b · Checkpoint: queues and boxes ────────────────────────
   {
     id: 'r-state-check', num: '10b', track: 'react', title: 'Checkpoint: queues and boxes',
-    short: 'Both rules at once — what the fold is worth, and which box the value was in.',
+    short: 'Both rules at once — what a set call is worth in the queue, and which box the value was in.',
     sectionCheckpoint: true,
     meta: {
       prerequisites: ['r-batch', 'r-ref'],
@@ -2233,19 +2233,21 @@ function makeTallies(stats) {
     },
     lessonTitle: 'Two rules, arriving together',
     orientation: ORI({
-      hook: 'You fixed the counter that moved by one when you pressed three times, ran the suite again, and three tests still failed — on a different number, in a different variable, that had nothing to do with the first bug.',
-      what: 'A section checkpoint mixes the section\'s concepts into single files, so the first thing each item asks is which one is in play — the question a lesson heading normally answers for you before you read a line.',
+      hook: 'You fixed the counter that moved by one when you pressed three times. You ran the suite again. Three tests still fail, and they are about a different number in a different variable, with nothing to do with the bug you just fixed.',
+      what: 'A section checkpoint mixes the section\'s concepts into single files. So the first thing every item asks is which concept is in play. That is the question a lesson heading normally answers for you before you read a line.',
       terms: [
         ['mixed retrieval', 'Recalling with several concepts live at once and nothing telling you which of them this is.'],
-        ['the fold', 'The moment React applies an event\'s queued updates in order to produce the next state. Plain values replace what the fold holds so far; updaters transform it.'],
+        ['queue walk', 'The pass in which React walks an event\'s queued updates, in order, to produce the next state. It carries a running value: a plain value replaces that running value, an updater transforms it.'],
         ['silent write', 'An assignment to `ref.current`. It lands immediately and schedules nothing, so the screen keeps showing whatever the last render committed.'],
       ],
     }),
     lessonBody: L([
-      { model: "Two rules and no labels: the queue decides what a set call is worth, the box decides who can see it. Every item here fails if you get either one wrong." },
-      "Nothing new below. Both items mix exactly what this section taught — a set call queues and the queue folds; a value lives in a local, in state, or in a ref — and neither can be finished by getting one of them right. That is the entire added difficulty, and it is not a trick: real components hold several values at once, and which rule applies is a property of the value, not of the file.",
-      "Working a lesson's variants back to back, the hard step has already been taken for you — the heading said which rule this is. Here it does not, so identifying the rule becomes part of the job, and identifying it is the part that transfers.",
-      "One warm-up that needs both. Three presses inside a single event, one plain set and one updater per press, and a ref written alongside them:",
+      { model: "Every value needs two decisions. The first is which box holds it: a local, state, or a ref. The second, when it is state, is whether the set call queues a plain value or a transform. Nothing here labels which decision an item is testing." },
+      "Nothing new below. This section taught two rules, and the items here need both at once. Rule one is the queue. A set call adds an entry to a queue rather than changing a variable, and React walks that queue on the way into the next render. A plain value replaces whatever the queue has built up so far, and an updater transforms it.",
+      "Rule two is the boxes. A value declared in the component body is rebuilt from scratch on every render. State survives renders, and setting it schedules one. A ref survives renders and schedules nothing.",
+      "Neither item below can be finished by getting one of the two rules right. That is the entire added difficulty, and it is not a trick. Real components hold several values at once, and which rule applies is a property of the value, not of the file.",
+      "When you work one lesson's variants back to back, the heading has already told you which rule is in play. That is the hard step, and it was taken for you. Here nothing tells you. Naming the rule is part of the job, and naming it is the part that transfers to code you have not seen before.",
+      "One warm-up that needs both rules. Each press runs two set calls, one plain and one updater, and it writes a ref alongside them. The script presses three times inside a single event. You might expect six increments to land `open` on 6. Predict both numbers, then reveal:",
       { code: `let press;
 
 function Gate() {
@@ -2263,16 +2265,29 @@ const r = render(<Gate />);
 await r.act(() => { press(); press(); press(); }); // three presses, one event
 console.log(r.text());`,
         expected: ['open 2 / presses 3'] },
-      "`open` is 2 because every plain `setOpen(open + 1)` threw away the fold so far and replaced it with `1` — computed from the `open` this render captured — and the updater behind it added one on top; three rounds of that land where one round landed. `presses` is 3 because a ref write is an assignment: it takes effect on the spot, it survives the render it did not cause, and there is no queue for anything to discard.",
+      "`open` is 2 and `presses` is 3. Here is the event, step by step.",
+      "1. Nothing has re-rendered yet, so all three presses run the same handler, built by the same render, with the same captured `open` of 0.",
+      "2. Each press queues two entries. `setOpen(open + 1)` queues the plain value 1, computed right there from the captured `open`. `setOpen((n) => n + 1)` queues a transform.",
+      "3. The event ends with six entries queued: 1, transform, 1, transform, 1, transform.",
+      "4. React now walks the queue in order, carrying a running value that starts at the current state, 0. The plain 1 makes it 1, and the transform makes it 2.",
+      "5. The next plain 1 replaces that 2 outright, because a plain value ignores everything the queue built before it. The transform after it gets back to 2, and the last pair does the same. The running value ends at 2, so three rounds landed exactly where one round landed.",
+      "`presses` is 3 for an unrelated reason. `presses.current += 1` is an assignment, not a queued update. It takes effect on the spot, it survives the render it did not cause, and there is no queue for anything to replace.",
       { pitfall: "Both boxes lie to a log in the handler", paras: [
-        "Log a ref inside the handler that writes it and it prints 1, 2, 3 — the arithmetic is right at the moment you inspect it, so the instinct is to go looking somewhere else. Nothing is wrong with the value; what is wrong is where it lives, and a log inside the handler is the one place that cannot show you the difference.",
-        "State lies in the opposite direction. `console.log(count)` on the line after `setCount` prints the old number, and the arithmetic looks broken when it is fine. Two boxes, two misreadings, and the same fix for both: read the ref from the next render's output, and read state from the render the fold produced.",
+        "Log a ref inside the handler that writes it and it prints 1, 2, 3. The arithmetic is right at the moment you inspect it, so the instinct is to go looking somewhere else. Nothing is wrong with the value. What is wrong is that writing it schedules no render, so the screen never picks it up. A log inside the handler is the one place that cannot show you that gap.",
+        "State lies in the opposite direction. `console.log(count)` on the line after `setCount` prints the old number. The arithmetic looks broken when it is fine. Two boxes, two misreadings, one habit that fixes both. Read the ref from the next render's output, and read state from the render the queue produced, never from the handler that queued it.",
       ] },
       { deepdive: "Two escapes from one trap", paras: [
-        "The two rules are answers to one question: which render does this value belong to? A captured `count` belongs to the render that built the handler, and so does a local declared in the body — which is why a handler can be holding a perfectly correct number that the next render has never heard of.",
-        "The updater and the ref escape that in opposite directions. An updater moves the read forward to the fold, where there is no render left to belong to and the previous queue result is the only input. A ref moves the value out of the render cycle entirely, so the question stops applying to it. Different mechanisms, one trap — which is why a single component can need both fixes and still feel like it had one bug.",
+        "Both rules answer the same question. Which render does this value belong to?",
+        "Reading `count` inside a handler is like downloading a document. The number was accurate the moment the render saved it, and the download never updates. A ref is the link you build for yourself: reading `ref.current` opens the document again, so you get the current contents every time, whichever render is asking.",
+        "A value declared in the body is the shortest-lived download of all. It belongs to the render that created it, and the next render builds a fresh one starting from zero. The old one does not vanish, though. The handler that render built is still holding it, and still reading the right number. That is why a handler can be sitting on a perfectly correct value that the next render has never heard of.",
+        "The updater and the ref get out of that trap in opposite directions. An updater moves the read later. Nothing is read when you queue it. The value arrives when React walks the queue, and by then there is no render left for it to belong to: the running result is the only input.",
+        "A ref moves the value out of the render cycle instead, so no render owns it and the question stops applying. Different mechanisms, one trap. That is why a single component can need both fixes and still feel like it had one bug.",
       ] },
-      "So ask two questions of every value, in that order. Does the component render it? Then it is state, and the only thing left to decide is whether this update derives from the previous one — if it does, queue a transform. Does nothing render it? Then a ref if it has to survive the next render, and a plain local if it is rebuilt from other values anyway.",
+      "So ask two questions of every value, in this order.",
+      "1. Does the component render it? Then it is state. The only thing left to decide is whether the new value is computed from the old one. If it is, queue a transform.",
+      "2. Does nothing render it? Then use a ref if it has to survive the next render, and a plain local if it gets rebuilt from other values anyway.",
+      "Two rules and no labels. The queue decides what a set call is worth, and the box decides who can see it. Every item here fails if you get either one wrong.",
+      "Recap: (1) A set call queues an entry and changes nothing you can read in the handler. (2) React walks the queue on the way into the next render, carrying a running value. (3) A plain value replaces that running value, so several plain sets in one event land where one would, and an updater transforms it, which is why updaters compose. (4) A value declared in the body belongs to the render that built it, state survives every render and re-renders when you set it, and a ref survives and schedules nothing. (5) The box and the update style are two separate decisions, answered per value, not per file.",
     ]),
     example: `// One event, three boxes: what the fold is worth, and what a ref just does.
 let fire;
@@ -2316,8 +2331,8 @@ console.log('rendered:', r.text());`,
         },
       ],
       paras: P([
-        "`Meter` shows a running total and reports how many times `add` has fired. Both numbers are wrong, from two different lessons: the total moves by one however many times you press in an event, and the report says `0` no matter how many adds came before it.",
-        "Three of the six tests fail and three pass, which is the shape worth reading. Each bug owns its own tests and fixing one does nothing for the other's — so find both, and keep `stats.mark()` at the top of the body, because two of the passing tests are render counts you can lose by paying for a fix with an extra render.",
+        "`Meter` shows a running total and reports how many times `add` has fired. Both numbers are wrong, and they are wrong for reasons from two different lessons. The total moves by one however many times you press inside an event. The report says `0` no matter how many adds came before it.",
+        "Three of the six tests fail and three pass, and that split is worth reading. Each bug owns its own tests, so fixing one does nothing for the other's. Find both. Keep `stats.mark()` at the top of the body too: two of the passing tests are render counts, and a fix that costs an extra render will break them.",
         "This runs on real React. `clicks(r, 'add', 'add', 'add')` fires the button three times inside a single `act()` — one event — and `stats.reports` is the list the report button pushed to.",
       ]),
       stub: METER_SPY + `
@@ -2371,9 +2386,9 @@ function makeMeter(stats) {
         T('reporting never re-renders', "const s = makeStats(); const r = render(makeMeter(s)); const before = s.renders(); await clicks(r, 'report', 'report'); assertEqual(s.renders() - before, 0);"),
       ],
       hints: [
-        H('Nudge', ["Read the three failures as two stories. One is a total that goes up by one after three presses. The other is a count that is demonstrably right where it is written — log `fired` inside `add` and watch it reach 3 — and reads `0` by the time `report` runs. What happened in between those two lines?"]),
-        H('Approach', ["`setTotal(total + 1)` computes from the `total` this render captured, so three presses in one event queue the same replacement three times and the fold ends on 1; queue a transform instead and each one builds on the last. `fired` is the other rule: a plain local, rebuilt at the top of every render, and the render the adds caused is what wipes it. It needs a box that survives a render without causing one."]),
-        H('Solution', ["Two values, two rules, and the two passing render tests are what pin the boxes down. `useState` for the fire count would report correctly and re-render on every press, failing the reporting-costs-no-render test; `useRef` keeps it and stays silent. And `setTotal(total + 3)` inside `add` would pass the three-in-one-event test for the wrong reason, then hand back `total: 6` where the separate-events test wants 2 — only a transform composes with whatever else shares the queue."],
+        H('Nudge', ["Read the three failures as two stories. One is a total that goes up by one after three presses. The other is a count that is demonstrably right where it is written. Log `fired` inside `add` and watch it reach 3. By the time `report` runs, it reads `0`. What happened between those two lines?"]),
+        H('Approach', ["`setTotal(total + 1)` computes from the `total` this render captured. Three presses in one event queue the same replacement three times, and the queue ends on 1. Queue a transform instead and each one builds on the last. `fired` is the other rule. It is a plain local, rebuilt at the top of every render, and the render the adds caused is what wipes it. It needs a box that survives a render without causing one."]),
+        H('Solution', ["Two values, two rules. `setTotal(total + 3)` inside `add` would pass the three-in-one-event test for the wrong reason, then hand back `total: 6` where the separate-events test wants 2. Only a transform composes with whatever else shares the queue. The fire count is the other decision, and the tests only rule out the plain local: it resets at the top of every render, so `report` reads `0`. State with an updater would survive too. A ref is the right box because nothing on screen reads the count, and a value nothing displays should not be buying a render."],
           `const fired = React.useRef(0); // survives renders, never causes one
 const add = () => {
   fired.current += 1;
@@ -2382,7 +2397,7 @@ const add = () => {
 const report = () => stats.report(fired.current);`),
       ],
       debrief: D([
-        "Both bugs are one sentence in two boxes: a value read out of the render that built the handler. `total` was read at queue time, when the only `total` in scope was this render's; `fired` was kept in a box that dies with this render. The two fixes move the value's lifetime in different directions — the updater moves the read forward to the fold, the ref moves the value out of the render cycle — which is why they look unrelated and are not.",
+        "Both bugs are the same sentence in two boxes. A value was read out of the render that built the handler. `total` was read when the set call was queued, and the only `total` in scope then was this render's. `fired` was kept in a box that dies with this render. The two fixes move the value in different directions: the updater moves the read later, to the moment React walks the queue, and the ref moves the value out of the render cycle. That is why they look unrelated and are not.",
         "The version below swaps `useState` for `useReducer`. It passes the same suite, and it is worth writing once because of what it makes impossible: `dispatch()` takes no value, so there is nowhere to put a captured `total`, and the transition is applied to the running queue result by construction. The stale-read bug is not avoided in that version, it is unwriteable. The price is naming a transition for a component whose entire state is one number, plus a layer between the press and the arithmetic that a reader now has to follow.",
         "What the reducer does nothing about is `fired`. There is no hook whose shape stops you putting a value in the wrong box — `useRef` and `useState` accept the same code and differ only in what they schedule. That asymmetry is the reason to mix the two rules in one file: half of this item has a structural fix available and the other half only ever has a decision, made per value, by asking who reads it.",
       ], METER_SPY + `
@@ -2415,7 +2430,7 @@ function makeMeter(stats) {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
-          "This is real React. One handler writes both boxes twice — the ref by assignment, the state by one plain set and one updater — and the script fires that handler twice, in two separate events. On trial is which of those writes the handler can see the result of.",
+          "This is real React. One handler writes both boxes twice: the ref by assignment, the state by one plain set and one updater. The script fires that handler twice, in two separate events. The question is which of those writes the handler can see the result of.",
         ]),
         code: `let fire;
 
@@ -2440,8 +2455,8 @@ await r.act(() => fire());`,
         tests: [],
         hints: [
           H('Nudge', ["Count the `render,` lines: one per event, not one per write. Then take the two `seen` writes and the two `setN` calls as separate stories — the handler logs both, and it can only be telling the truth about one of them."]),
-          H('Approach', ["`seen.current += 1` is an assignment, so by the time the handler's own log runs both writes have landed: 2 on the first event, 4 on the second. The `setN` pair is a fold — the plain set queues `n + 1` computed from the captured `n`, the updater adds one to that — so each event moves `n` by two, and the `n` the handler prints is still its own render's."]),
-          H('Solution', ["Two events, three renders. The two numbers agree at every render and disagree inside every handler, which is the whole point: the ref reports what it already is, and `n` reports what the last fold committed."],
+          H('Approach', ["`seen.current += 1` is an assignment. By the time the handler's own log runs, both writes have already landed: 2 on the first event, 4 on the second. The `setN` pair goes into the queue instead. The plain set queues `n + 1`, computed from the captured `n`, and the updater adds one to that, so each event moves `n` by two. The `n` the handler prints is still its own render's."]),
+          H('Solution', ["Two events, three renders. The two numbers agree at every render and disagree inside every handler, which is the whole point. The ref reports what it already is. `n` reports what the queue had produced by the time its own render ran."],
             `render, n = 0 seen = 0
 inside the event: n = 0 seen = 2
 render, n = 2 seen = 2
@@ -2453,9 +2468,9 @@ render, n = 4 seen = 4`),
         key: 'r-state-check.v2', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: the counter that only shows what it committed', fileLabel: 'gate.jsx',
         assesses: ['react.storage-choice', 'react.stale-diagnosis'],
         paras: P([
-          "Implement the component returned by `makeGate(stats)`. It renders `open: N tries: M`: `N` is how many times the gate has been opened, which is on screen and therefore state, and `M` is how many times `try` was pressed, which is bookkeeping and must cost no render at all.",
-          "One press of `open` opens the gate twice, and the tests press it several times inside one event — so the pair of increments in a press, and the presses that share the event, all have to compose into the same fold.",
-          "Keep `stats.mark()` at the top of the body; the tests meter renders per event. `tries` is published by the next render that happens for some other reason, which is the honest thing for a silent box to show rather than a gap to paper over.",
+          "Implement the component returned by `makeGate(stats)`. It renders `open: N tries: M`. `N` is how many times the gate has been opened. That is on screen, so it is state. `M` is how many times `try` was pressed. That is bookkeeping, and it must cost no render at all.",
+          "One press of `open` opens the gate twice, and the tests press it several times inside one event. So the pair of increments in a press, and the presses that share the event, all have to compose in the same queue.",
+          "Keep `stats.mark()` at the top of the body; the tests meter renders per event. `tries` is published by the next render that happens for some other reason. That is the honest thing for a silent box to show, not a gap to paper over.",
         ]),
         stub: METER_SPY + `
 
@@ -2500,7 +2515,7 @@ function makeGate(stats) {
           T('opening in separate events keeps composing', "const s = makeStats(); const r = render(makeGate(s)); await clicks(r, 'open'); await clicks(r, 'open'); assertEqual(r.text(), 'open: 4 tries: 0');"),
         ],
         hints: [
-          H('Nudge', ["Two of these tests are about a number and two are about a render count. Take one of each — `open` after two presses in one event, and what three `try` presses cost — and you have both bugs, which have nothing to do with each other."]),
+          H('Nudge', ["Two of these tests are about a number and two are about a render count. Take one of each. Look at `open` after two presses in one event, then at what three `try` presses cost. That is both bugs, and they have nothing to do with each other."]),
           H('Approach', ["`open` is rendered, so it is state, and both increments inside a press have to be transforms — a plain value computed from this render's `open` wipes whatever the other increment, or the other press, already queued. `tries` is the mirror image: nothing but the next render reads it and writing it must schedule nothing, which rules out state. It also rules out a plain local, which would reset to 0 on every render and lose the count."]),
           H('Solution', ["Two `setOpen((n) => n + 1)` calls and a ref for `tries`, written directly by the handler. `setOpen(open + 2)` opens twice per press and still fails the two-presses test, because a plain value discards whatever the other press queued. Keeping `tries` in state passes both counting tests and fails the render meter — that meter is the test that decides the box."],
             `const [open, setOpen] = React.useState(0);
@@ -2508,9 +2523,9 @@ const tries = React.useRef(0);
 const openTwice = () => { setOpen((n) => n + 1); setOpen((n) => n + 1); };`),
         ],
         debrief: D([
-          "There is a third axis this item never names: store the input or store the output. The version below keeps `presses` and doubles it in the render, and it passes every test here. It is the better shape when the doubling is a display rule that might change — one place to edit, and the stored number keeps meaning \"presses\" rather than \"openings, under whichever rule was in force when it was written\".",
+          "There is a third choice this item never names. Store the input, or store the output. The version below keeps `presses` and doubles it in the render, and it passes every test here. It is the better shape when the doubling is a display rule that might change. There is one place to edit, and the stored number still means presses, not openings under whichever doubling rule was in force at the time.",
           "It is the worse shape here, because the suite says `open` is a count of openings and the component now speaks two vocabularies: the tests count openings, the state counts presses, and every future reader has to carry the `* 2` between them. Derive at render when the derivation is presentation; store the number when the number is the fact you would want back.",
-          "What survives either choice is the part worth taking away. Moving the arithmetic out of the handler does not exempt it from the queue — `setPresses(presses + 1)` is wrong in the derived version for exactly the reason `setOpen(open + 1)` was wrong in the stub, because the second press in an event reads the same snapshot as the first. And neither version changes anything about `tries`. The box question is answered per value, by who reads it, and no amount of rearranging the other value answers it for you.",
+          "What survives either choice is the part worth taking away. Moving the arithmetic out of the handler does not exempt it from the queue. `setPresses(presses + 1)` is wrong in the derived version for exactly the reason `setOpen(open + 1)` was wrong in the stub: the second press in an event reads the same snapshot as the first. And neither version changes anything about `tries`. The box question is answered per value, by who reads it, and no amount of rearranging the other value answers it for you.",
         ], METER_SPY + `
 
 function makeGate(stats) {
@@ -3154,18 +3169,22 @@ useMemo(() => rows.filter(f), [[...rows]]); // never matches, never caches`),
     lessonTitle: 'A checkpoint: two halves of the same bug',
     orientation: ORI({
       hook: 'Your connection count climbed all afternoon on a screen nobody was touching. Every parent re-render rebuilt a list in the body, and the effect watching that list reconnected on each one.',
-      what: 'A section checkpoint reviews one section rather than the whole track. This section holds two rules — what a cleanup releases, and what a memo pins — and they meet on one line: the dependency array of an effect that watches a derived value.',
+      what: 'A section checkpoint reviews one section rather than the whole track. This section holds two rules, what a cleanup releases and what a memo pins. They meet on one line: the dependency array of an effect that watches a derived value.',
       terms: [
-        ['section checkpoint', 'A review of one section rather than the whole track: its last concept, gated on the rest of it, with items that mix them.'],
-        ['derived value', 'Something a render computes from props or state instead of storing — a filtered list, a totals object. It is a new value every render unless a memo holds the old one.'],
+        ['section checkpoint', 'A review of one section rather than the whole track: its last concept, unlocked once the rest of the section is done, with items that mix those concepts together.'],
+        ['derived value', 'Something a render computes from props or state instead of storing it, like a filtered list or a totals object. It is a new value every render unless a memo holds the old one.'],
         ['dep slot', 'One position in a dependency array. React compares slot by slot with `Object.is`, so a slot holding a freshly built object never matches the one before it.'],
       ],
     }),
     lessonBody: L([
       { model: "Two rules you already have, meeting on one line: the memo decides how often the effect runs, and the cleanup decides what the last run left behind." },
-      "Nothing new here. Both editor items ask for the same component twice over — a value derived in the render body, an effect keyed to it, a resource that effect opens — and each one is broken in both places at once. That combination is why the section ends here rather than after either lesson: apart they are one-line fixes, together they produce a single symptom neither one alone explains.",
-      "The symptom is a number that only goes up. A missing memo makes the derived value fresh on every render, so the dep slot never matches and the resource is reopened for renders that changed nothing; a missing cleanup means nothing is ever handed back, so every open stays live. Telling them apart takes two different questions — did anything the derive reads actually move, and did the last run release what it took — and the counter does not say which to ask first.",
-      "One warm-up that needs both. The derive is memoized, the effect returns its closer, and the middle render moves a prop the derive does not read:",
+      "Nothing new here. Both editor items hand you the same shape. A value is derived in the body, an effect is keyed to that value, and that effect opens a resource. In each item two things are wrong at once, one in the derive and one in the effect.",
+      "That is why the section ends with a checkpoint rather than after either lesson. Apart they are one-line fixes. Together they produce a single symptom neither one alone explains.",
+      "The symptom is a number that only goes up, and two different bugs produce it.",
+      "Without a memo, the derive hands back a new object on every render. The dep slot never matches the one before it, so the effect re-runs and opens its resource again for renders that changed nothing.",
+      "Without a cleanup, nothing is ever handed back. Every open stays live, including the ones from renders that ended long ago.",
+      "Telling the two apart takes two different questions. Did anything the derive reads actually move? Did the last run release what it took? A counter that only climbs does not say which to ask first.",
+      "One warm-up that needs both. Nothing is broken in it. The derive is memoized and the effect returns its closer. The middle render moves a prop the derive does not read. Predict all four lines, then reveal:",
       { code: `function Room({ ids, rate, tick }) {
   const plan = React.useMemo(() => ({ cost: ids.length * rate }), [ids, rate]);
   React.useEffect(() => {
@@ -3181,15 +3200,26 @@ await r.update(Room, { ids: ids, rate: 1, tick: 1 }); // a render the derive doe
 await r.update(Room, { ids: ids, rate: 3, tick: 1 });
 await r.unmount();`,
         expected: ['open 2', 'close 2', 'open 6', 'close 6'] },
-      "Three renders and an unmount, four lines — and the interesting part is the pair that never appears. The `tick` render printed nothing because the memo handed back the same object and `Object.is` agreed. Take the memo away and that render opens a second connection; take the returned closer away and neither `close` line exists.",
+      "Three renders and an unmount produced four lines. The interesting part is the pair that never appears. Walk them in order.",
+      "1. First render. The memo computes `{ cost: 2 }`, the effect runs, and `open 2` prints.",
+      "2. Second render. Only `tick` moved, so the memo hands back the same object, the `[plan]` slot matches, and the effect neither tears down nor sets up. Nothing prints.",
+      "3. Third render. `rate` moved to 3, so the memo recomputes and returns a new object. The `[plan]` slot no longer matches, so the old closer runs first and prints `close 2`, then the new setup prints `open 6`.",
+      "4. Unmount. The closer that is still live runs and prints `close 6`.",
+      "Take the memo away and step 2 becomes a teardown and a fresh setup for a render that changed nothing. Take the returned closer away and neither `close` line exists.",
       { pitfall: "A leak and a reconnect storm look identical from outside", paras: [
-        "Both show up as a live count that climbs and never falls, and both get noticed the same way — an afternoon of re-renders and a resource that will not go quiet. The two questions that separate them are cheap to ask: re-render with nothing changed and see whether the count moves, which is the identity question; then unmount and see whether it comes back down, which is the release question. A suite that only ever mounts once asks neither.",
+        "Both show up as a live count that climbs and never falls. Both get noticed the same way, after an afternoon of re-renders and a resource that will not go quiet.",
+        "Two cheap checks separate them:",
+        "1. Re-render with nothing changed and see whether the count moves. That is the identity question.",
+        "2. Unmount and see whether the count comes back down. That is the release question.",
+        "A suite that only ever mounts once asks neither.",
       ] },
       { deepdive: "The cache is an optimization; the cleanup is not", paras: [
-        "`useMemo` is allowed to forget. React may drop a cached value and run the function again on the same deps — it already does that for offscreen trees — so an effect keyed to a memoized identity can be torn down and set up again for a reason that is nowhere in your code. That is survivable only because of the other rule in this section: the cleanup runs first and releases what that run acquired, so a dropped cache costs one reconnect and nothing else.",
-        "Which is also the line between the two bugs. A memo that misses is a churn bug; a cleanup that is missing is a correctness bug, and the memo can hide it — pin the identity and the effect stops re-running, so the leak stops growing and quietly waits for the next real change. Fixing the identity first makes the second bug harder to see, not smaller.",
+        "`useMemo` is allowed to forget. React may drop a cached value and run the function again on the same deps, and it already does that for offscreen trees. So an effect keyed to a memoized identity can be torn down and set up again for a reason that is nowhere in your code. That is survivable only because of the other rule in this section. The cleanup runs first and releases what that run acquired, so a dropped cache costs one reconnect and nothing else.",
+        "The cache is an optimization and the cleanup is not, and that is also the line between the two bugs. A memo that misses is a churn bug. A cleanup that is missing is a correctness bug.",
+        "And the memo can hide it. Pin the identity and the effect stops re-running, so the leak stops growing and quietly waits for the next real change. Fixing the identity first makes the second bug harder to see, not smaller.",
       ] },
       "So read each item's failures in two groups before changing anything: the tests that move when a render changed nothing, and the tests that only speak at unmount. Every fix here is one of those two, and knowing which one you are looking at is most of the work.",
+      "Recap: (1) A list or object built in the body is a new reference every render, so an effect that depends on it re-runs every render. (2) A memo whose deps can actually match hands back the same reference, the dep slot stops changing, and the effect goes quiet. (3) Whatever an effect returns is its cleanup, and React runs it before the next setup and once more at unmount. (4) A missing memo and a missing cleanup both look like a count that only climbs, so re-render with nothing changed to test the first, and unmount to test the second.",
     ]),
     example: `// One derived list, one connection, watched across three renders.
 const hub = { opens: 0, live: 0 };
@@ -3218,8 +3248,8 @@ console.log('after unmount, live:', hub.live);`,
       key: 'r-identity-check.intro', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: one connection per real change', fileLabel: 'roster.jsx',
       assesses: ['react.memo-real', 'react.deps-deliberate'],
       paras: P([
-        "`Roster` filters `names` by `query` and keeps one connection open on whatever the filter produced. As written it opens a new one on every render and closes nothing: the list is rebuilt in the body, so the effect's dep slot never matches, and the closer `hub.open` hands back goes straight in the bin.",
-        "Make the list survive renders that did not change it, and give the connection back when it is replaced. The suite reads the two fixes separately — three tests move only once the identity holds still, two only once the release is returned.",
+        "`Roster` filters `names` by `query` and keeps one connection open on whatever the filter produced. As written it opens a new one on every render and closes nothing. The list is rebuilt in the body, so the effect's dep slot never matches the one before it. And the closer `hub.open` hands back goes straight in the bin.",
+        "Make the list survive renders that did not change it, and give the connection back when it is replaced. The suite reads the two fixes separately. Three tests move only once the identity holds still, and two more only once the release is returned.",
         "This runs on real React. `mountRoster(hub)` renders it and hands back `send` and `poke`, so `await m.send({ query: 'c' })` is a parent narrowing the filter and `await m.poke()` is a re-render with nothing the roster reads having changed.",
       ]),
       stub: ROSTER_HUB + `
@@ -3255,9 +3285,11 @@ function Roster({ hub, names, query, tick }) {
         T('the same query twice never reopens', "const h = makeHub(); const m = mountRoster(h); await m.send({ query: 'c' }); await m.poke(); await m.poke(); assertEqual(h.opens(), 2, 'opens');"),
       ],
       hints: [
-        H('Nudge', ["Run the suite and sort the failures by what provoked them. Some fail after a `poke()` — a render where nothing the component reads moved — and some only speak up at the end, after an unmount. Those are two different questions."]),
-        H('Approach', ["The effect depends on `matching`, and `matching` is built fresh in the body, so its dep slot holds a new array every render and `Object.is` can never match: memoize the derive on `[names, query]` and the slot holds still. Separately, `hub.open` returns the closer for the connection it just opened — return that from the effect, and React runs it before the next open and again at unmount."]),
-        H('Solution', ["Both fixes are the shapes this section taught: deps that can match, and a release handed back to React. Depending on `[hub, names, query]` in the effect and skipping the memo reopens on exactly the same renders and passes five of the six tests — but `matching` is still a fresh array every render, which is what the identity test is there to catch and what a memoized child downstream would feel."],
+        H('Nudge', ["Run the suite and sort the failures by what provoked them. Some fail after a `poke()`, which is a render where nothing the component reads moved. Others only speak up at the end, after an unmount. Those are two different questions."]),
+        H('Approach', ["The effect depends on `matching`, and `matching` is built fresh in the body. So its dep slot holds a new array every render, and `Object.is` can never match. Memoize the derive on `[names, query]` and the slot holds still.",
+          "Separately, `hub.open` returns the closer for the connection it just opened. Return that from the effect, and React runs it before the next open and again at unmount."]),
+        H('Solution', ["Both fixes are the shapes this section taught: deps that can match, and a release handed back to React.",
+          "One near miss is worth naming. Depending on `[hub, names, query]` in the effect and skipping the memo reopens on exactly the same renders and passes five of the six tests. But `matching` is still a fresh array every render, which is what the identity test is there to catch and what a memoized child downstream would feel."],
           `const matching = React.useMemo(
   () => names.filter((n) => n.indexOf(query) !== -1),
   [names, query],
@@ -3269,8 +3301,8 @@ React.useEffect(() => {
       ],
       debrief: D([
         "The two bugs are the same question asked at two different moments. A dep slot is a claim that nothing the effect cares about moved; a returned cleanup is a claim about what the last run is still holding. Break the first and React believes something changed when nothing did. Break the second and React has nothing to run when the change is real. The counter climbs either way, which is why the suite pokes and unmounts rather than only mounting.",
-        "The version below keeps the memo and hands the effect the primitives instead — `[hub, names, query]`, the same slots the memo already compares. It passes the whole suite, and it is the right shape when the effect happens not to read the derived value. Here it does read it, and the dep list is now written out twice: the day the derive grows a third input, one copy learns about it and the other does not.",
-        "Worth noticing what `matching` is doing in `[hub, matching]`. It is not there because the effect needs the array — the effect needs the string built from it. It is there because the memo turned that array into a stand-in for \"the two inputs, already compared\": one slot that means whatever the four lines above it decided. That is the trade a memo offers beyond skipped work, and on a list of three names, skipped work is not what you are buying.",
+        "The version below keeps the memo and hands the effect the primitives instead. `[hub, names, query]` is the memo's own two slots plus the hub the effect calls. It passes the whole suite, and it is the right shape when the effect happens not to read the derived value. Here it does read it, and the dep list is now written out twice. The day the derive grows a third input, one copy learns about it and the other does not.",
+        "Worth noticing what `matching` is doing in `[hub, matching]`. It is not there because the effect needs the array. The effect needs the string built from it. It is there because the memo turned that array into a stand-in for the two inputs it has already compared, one slot that means whatever the four lines above it decided. That is the trade a memo offers beyond skipped work, and on a list of three names, skipped work is not what you are buying.",
       ], ROSTER_HUB + `
 
 function Roster({ hub, names, query, tick }) {
@@ -3317,8 +3349,9 @@ await r.unmount();`,
         tests: [],
         hints: [
           H('Nudge', ["Three renders and an unmount, and one of the renders prints nothing at all. Find that one first, then work out how many lines each of the others owes you."]),
-          H('Approach', ["The memo's dep is `rows`, so the theme update hits the cache: no `compute`, and `summary` comes back as the same object, so the effect's `[summary]` slot matches and stays quiet. The third render is handed a different array, which recomputes and produces a new summary — a dep change, so the previous run's cleanup goes first and the new setup follows. Unmount runs whichever cleanup is still live."]),
-          H('Solution', ["Ordering is the whole item. The recompute happens during the render, before React touches any effect, and the outgoing cleanup always runs before the incoming setup — which is why `compute 3` lands above `close 2`, and `close 2` above `open 3`."],
+          H('Approach', ["The memo's dep is `rows`, so the theme update hits the cache. No `compute` line, and `summary` comes back as the same object, so the effect's `[summary]` slot matches and stays quiet.",
+            "The third render is handed a different array, which recomputes and produces a new summary. That is a dep change, so the previous run's cleanup goes first and the new setup follows. Unmount runs whichever cleanup is still live."]),
+          H('Solution', ["Ordering is the whole item. The recompute happens during the render, before React touches any effect. The outgoing cleanup always runs before the incoming setup. That is why `compute 3` lands above `close 2`, and `close 2` above `open 3`."],
             `compute 2
 open 2
 compute 3
@@ -3332,7 +3365,7 @@ close 3`),
         assesses: ['react.memo-real', 'react.deps-deliberate'],
         paras: P([
           "`Panel` derives a totals object from `rows` and `scale`, and keeps one connection open on the sum. Two things are wrong, one from each lesson in this section, and the meter reports both as the same climbing number.",
-          "Find both. The memo's deps array is the first place to look and it is not the only one. Leave the hub and the mounter alone — `poke()` re-renders with nothing the panel reads having changed, which is the render most of these tests are about.",
+          "Find both. The memo's deps array is the first place to look and it is not the only one. Leave the hub and the mounter alone. `poke()` re-renders with nothing the panel reads having changed, and that is the render most of these tests are about.",
           "This runs on real React. `mountPanel(hub)` renders it and hands back `send` and `poke`, so `await p.send({ scale: 2 })` is a parent moving a real input.",
         ]),
         stub: PANEL_MOUNT + `
@@ -3372,7 +3405,8 @@ function Panel({ hub, rows, scale, tick }) {
         ],
         hints: [
           H('Nudge', ["The memo has a deps array and it recomputes anyway. Write down what sits in its one slot on two consecutive renders, then compare the two the way React does."]),
-          H('Approach', ["`[{ rows: rows, scale: scale }]` builds a fresh object every render, and `Object.is` on two object literals is false however identical their contents — so the memo never hits, `totals` is new every time, and the effect keyed to it reopens on every render. The slots you mean are the two values inside that literal: `[rows, scale]`. The second bug is one line down, where `hub.open` returns the closer and the effect drops it."]),
+          H('Approach', ["`[{ rows: rows, scale: scale }]` builds a fresh object every render, and `Object.is` on two object literals is false however identical their contents. So the memo never hits, `totals` is new every time, and the effect keyed to it reopens on every render. The slots you mean are the two values inside that literal: `[rows, scale]`.",
+            "The second bug is one line down, where `hub.open` returns the closer and the effect drops it."]),
           H('Solution', ["A memo is only as stable as its least stable dep, and an object built inside the deps array is the least stable dep there is. Fixing the slots makes the pokes quiet; returning the closer is what turns a real change into a swap rather than a second connection."],
             `const totals = React.useMemo(
   () => ({ sum: rows.reduce((a, n) => a + n * scale, 0) }),
@@ -3384,9 +3418,9 @@ React.useEffect(() => {
 }, [hub, totals]);`),
         ],
         debrief: D([
-          "The stub's memo is the failure that survives review, because everything about it reads correctly: there is a deps array, it names both inputs, and those are the values the derive uses. It just names them through an object assembled on the way in, and a memo compares slots by identity — so the comparison it performs is between two objects that were never the same object. The machinery is all present and it buys a comparison and nothing else.",
-          "The version below depends on the sum instead of the totals: `[hub, totals.sum]`, a number read out of the memo's result. It passes, and in one narrow sense it is more precise than `[totals]` — the connection is keyed to the value the key is built from, so a recompute that happened to land on the same total would not churn it. The cost is that the dep no longer covers the object: add a second field to `totals`, use it in the `open` key, and the effect goes on running against the old one until the sum happens to move.",
-          "Also worth saying out loud: `hub` sits in the deps of both versions and never changes. Listing a prop the effect calls is not defensive padding — it is the difference between a dep list that says what the effect reads and one that says what the author expected to change. The first kind survives the refactor that starts swapping hubs; the second is correct right up until it silently isn't.",
+          "The stub's memo is the failure that survives review, because everything about it reads correctly: there is a deps array, it names both inputs, and those are the values the derive uses. It just names them through an object assembled on the way in. A memo compares slots by identity, so the comparison it performs is between two objects that were never the same object. The machinery is all present, and it buys a comparison and nothing else.",
+          "The version below depends on the sum instead of the totals: `[hub, totals.sum]`, a number read out of the memo's result. It passes, and in one narrow sense it is more precise than `[totals]`. The connection is keyed to the value the key is built from, so a recompute that happened to land on the same total would not churn it. The cost is that the dep no longer covers the object. Add a second field to `totals`, use it in the `open` key, and the effect goes on running against the old one until the sum happens to move.",
+          "Also worth saying out loud: `hub` sits in the deps of both versions and never changes. Listing a prop the effect calls is not defensive padding. It is the difference between a dep list that says what the effect reads and one that says what the author expected to change. The first kind survives the refactor that starts swapping hubs. The second is correct right up until it silently isn't.",
         ], PANEL_MOUNT + `
 
 function Panel({ hub, rows, scale, tick }) {
@@ -3428,15 +3462,17 @@ function Panel({ hub, rows, scale, tick }) {
       hook: 'You can pass each of these lessons on its own. Real components do not hand you one hook rule at a time.',
       what: 'A checkpoint is a review that deliberately mixes several earlier concepts into one file, because retrieval that has to pick the right rule first is the kind that sticks.',
       terms: [
-        ['mixed retrieval', 'Recalling under interference: several concepts in play at once, and no heading telling you which.'],
+        ['mixed retrieval', 'Recalling something while several other concepts are in play, with no heading telling you which one applies.'],
         ['interleaving', 'Practising topics shuffled together rather than one block at a time. Mixing removes the label that tells you which kind of problem this is, so identifying the mechanism becomes part of the task.'],
       ],
     }),
     lessonBody: L([
-      { model: "Four rules you already know, arriving without labels. Deciding which one is biting is the skill this measures." },
-      "Nothing new here. Every item crosses at least two of the rules this track has already covered — what a render captures, what a dep slot compares, when a queue folds, when a cleanup runs — because in real components those rules never arrive one at a time.",
-      "Practising a lesson's variants back to back is blocked practice: it feels fluent, and the fluency belongs to the page rather than to you, because the hardest step — working out which rule applies — was already taken by the heading. Mixed practice puts that step back. Expect these to be harder than the items they are built from.",
-      "One warm-up, spanning capture and queueing at once. Both handlers are written in the same render and all four calls run in the same event:",
+      { model: "Four rules, no labels: what a render captures, what a dep slot compares, what an event's queued updates do, and when a cleanup runs. Nothing on the page tells you which of them an item needs." },
+      "Nothing new here. Every item crosses more than one of the rules this track has already covered, including but not limited to those four. Real components never hand you one rule at a time, and neither do these.",
+      "Practising a lesson's variants back to back is blocked practice. It feels fluent.",
+      "That fluency belongs to the page rather than to you. The heading already told you which rule was in play, and working that out is the hardest step.",
+      "Mixed practice puts that step back. Expect these to be harder than the items they are built from.",
+      "One warm-up, spanning capture and queueing at once. Both handlers are written in the same render, and all four calls run in the same event. Predict the count before you reveal it:",
       { code: `let bump;
 
 function Counter() {
@@ -3451,7 +3487,15 @@ const r = render(<Counter />);
 await r.act(() => bump()); // four calls, one event, one fold
 console.log(r.text());`,
         expected: ['count = 3'] },
-      "Four calls, one fold, and the answer is `3` rather than `4`: the two value updates both queued `1` and replaced each other, then the two updaters each added one on top. Two rules, and neither one alone predicts the number.",
+      "You might expect `4`. It prints `3`. Walk the queue in the order the calls were made.",
+      "1. The first `addValue()` reads `count` from this render, which is `0`, and queues the plain value `1`.",
+      "2. The second `addValue()` reads the same `0`, because nothing in this render has changed, and queues `1` again.",
+      "3. `addUpdater()` queues a function rather than a value, and the second call queues another one just like it.",
+      "4. React processes the queue on the way into the next render. A plain value replaces whatever the queue holds so far, so the two `1`s leave it holding `1`.",
+      "5. Each queued function then transforms that running result. The first turns `1` into `2`, and the second turns `2` into `3`.",
+      "Two rules produced that number. One is which render's values a handler reads. The other is how plain values and functions behave differently as the queue is processed. Neither one alone predicts `3`.",
+      "That is the shape of the whole checkpoint. The rules arrive without labels, and deciding which one is biting is the skill being measured.",
+      "Recap: (1) No item tells you which rule it needs, so identifying the mechanism is part of the problem. (2) The four rules in play are what a render captures, what a dep slot compares, what an event's queued updates do, and when a cleanup runs. (3) A handler reads the values from the render that created it, however many times it later runs. (4) When React processes an event's queued updates, a plain value replaces the result so far and a function transforms it. (5) These items will feel harder than the lessons they came from, and that is the point rather than a side effect.",
     ]),
     example: `const bus = { live: [], sub(t) { this.live.push(t); }, unsub(t) { this.live.splice(this.live.indexOf(t), 1); } };
 
@@ -3522,7 +3566,8 @@ function Poller({ bus, topic }) {
       ],
       hints: [
         H('Nudge', ["Run the suite and read the two failures separately. One is about how many things are in `bus.live`; the other is about a number that stops climbing."]),
-        H('Approach', ["Bug one: the effect acquires a subscription and never returns a release, so a topic change stacks a second one and unmount leaves the first alive. Bug two: `setHits(hits + 1)` reads `hits` out of the render that created the handler — that handler is reused for every delivery until the topic changes, so it keeps queueing the same number."]),
+        H('Approach', ["Bug one is in the effect. It acquires a subscription and never returns a release, so a topic change stacks a second one and unmount leaves the first alive.",
+          "Bug two is in the handler. `setHits(hits + 1)` reads `hits` out of the render that created the handler. That handler is reused for every delivery until the topic changes, so it keeps queueing the same number."]),
         H('Solution', ["Return the cleanup that unsubscribes the exact handler this run registered, and queue a transform instead of a value. Neither fix touches the other's tests."],
           `React.useEffect(() => {
   const handler = () => setHits((n) => n + 1);
@@ -3531,9 +3576,13 @@ function Poller({ bus, topic }) {
 }, [topic]);`),
       ],
       debrief: D([
-        "Worth noticing what the two bugs have in common: both are about a callback outliving the render that made it. The handler is registered once per topic and then invoked an unbounded number of times, so anything it captured — the `hits` number, the identity it must be unregistered by — has to be chosen with that lifetime in mind. The updater fixes the value question; the returned cleanup fixes the identity question.",
-        "The version below shows the cleanup pairing written out rather than relying on the closure, which is the habit to build when the setup produces a handle the teardown needs. It is the same fix; it just refuses to make you check that `handler` in the cleanup is the same `handler` that was subscribed.",
-        "One thing neither version does is depend on `hits`. It is tempting — the effect body mentions it in the buggy code — but adding it to the deps would resubscribe the bus on every single delivery, turning a counter into a subscription churn. When a dependency array and an updater can both silence the same lint warning, the updater is nearly always the one that costs nothing.",
+        "The two bugs have the same shape. Both come from a callback that outlives the render that made it.",
+        "The handler is registered once per topic and then invoked once per delivery, with no upper bound. Anything it captured has to be chosen with that lifetime in mind. It captured two things that matter. One is the `hits` number it reads. The other is its own identity, which is what an unsubscribe has to be handed.",
+        "The updater answers the value half. The `hits` inside the handler is a download of that render's number, accurate the moment it was saved and never updated after. An updater never reads that download, because React hands it whatever the queue is holding when it runs. The returned cleanup answers the identity half.",
+        "The version below writes the pairing out under its own name. The setup keeps what it registered in `registered`, and the cleanup removes exactly that. It is the same fix.",
+        "What it buys is that nobody reading it has to check whether the handler being removed is the handler that was added. That is the habit to build whenever the setup produces a handle the teardown needs.",
+        "Neither version depends on `hits`. That is tempting, because the buggy effect body mentions it, but adding it to the deps would resubscribe the bus on every single delivery, turning a counter into subscription churn.",
+        "When a dependency array and an updater can both silence the same lint warning, the updater is nearly always the one that costs nothing.",
       ], POLLER_BUS + `
 
 function Poller({ bus, topic }) {
@@ -3552,7 +3601,7 @@ function Poller({ bus, topic }) {
         assesses: ['react.deps-deliberate'],
         version: 2,
         paras: P([
-          "Implement `SearchBox`. Its parent hands down a `query` starting at `''`; the box owns its own `page`, starting at 1, and a `results` count. The button advances the page.",
+          "Implement `SearchBox`. Its parent hands down a `query`, starting at `''`. The box owns its own `page`, starting at 1, and a `results` count. The button advances the page.",
           "An effect must call `api.fetch(query, page)` on mount and whenever either value changes — and never otherwise. `results` is the count of completed fetches, which several clicks in one event must all contribute to.",
           "`api.calls` records every fetch as `'<query>/<page>'`. Depending on an object you build in the render body will fire the effect every render, and the tests check for it. The output line is already written — leave it as it is.",
         ]),
@@ -3597,7 +3646,9 @@ function SearchBox({ api, query }) {
         ],
         hints: [
           H('Nudge', ["Three lessons meet here: what goes in the deps array, how the button must queue its update, and how the effect can raise a count without depending on it."]),
-          H('Approach', ["Depend on the two primitives — `[query, page]` — not on an object you assemble in the body. The click has to queue a transform, `setPage((p) => p + 1)`, so two clicks in one event reach page 3. And `setResults((n) => n + 1)` inside the effect avoids putting `results` in the deps, which would make the effect retrigger itself forever."]),
+          H('Approach', ["Depend on the two primitives, `[query, page]`, not on an object you assemble in the body.",
+            "The click has to queue a transform, `setPage((p) => p + 1)`, so two clicks in one event reach page 3.",
+            "`setResults((n) => n + 1)` inside the effect avoids putting `results` in the deps, which would make the effect retrigger itself forever."]),
           H('Solution', ["The effect is three lines and its deps are two values. Every state write in this component is an updater, and none of them reads the value it is updating."],
             `React.useEffect(() => {
   api.fetch(query, page);
@@ -3605,9 +3656,12 @@ function SearchBox({ api, query }) {
 }, [query, page]);`),
         ],
         debrief: D([
-          "The detail that carries the most weight here is the one that isn't written down: `results` never appears in the deps array. The effect writes it, so a reader who has internalised \"list everything the body touches\" will want to add it — and that is an infinite loop, because the effect's own write would retrigger the effect. `setResults((n) => n + 1)` is what makes the omission correct rather than an oversight: the effect never *reads* `results`, so it does not depend on it.",
+          "The detail that carries the most weight here is the one that isn't written down. `results` never appears in the deps array.",
+          "The effect writes it, so a reader who has internalised \"list everything the body touches\" will want to add it. That is an infinite loop, because the effect's own write would retrigger the effect.",
+          "`setResults((n) => n + 1)` is what makes the omission correct rather than an oversight. The effect never reads `results`, so it does not depend on it.",
           "That is the general shape. A dependency array lists what the effect reads, not what it touches. An updater is the tool that converts a read into a non-read, which is why it shows up wherever an effect needs to advance a counter it isn't otherwise interested in.",
-          "The version below folds the page and the fetch counter into one state object. It passes, and it is what you would reach for if the two values had to move together atomically — but note what it costs: every update now has to spread the previous object, and forgetting one field silently drops it. Two independent numbers are usually two `useState` calls, and the composition problem the updater solves is per-slot anyway.",
+          "The version below combines the page and the fetch counter into one state object. It passes, and it is what you would reach for if the two values had to move together atomically.",
+          "Note what it costs. Every update now has to spread the previous object, and forgetting one field silently drops it. Two independent numbers are usually two `useState` calls, and the composition problem the updater solves is per-slot anyway.",
         ], SEARCH_BOX_API + `
 
 function SearchBox({ api, query }) {
@@ -3630,7 +3684,7 @@ function SearchBox({ api, query }) {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
-          "This is real React. Three rules at once: one handler queues two updates of different kinds, and one effect depends on the result and logs both its setup and its cleanup, each closing over its own render.",
+          "This is real React, and three rules are in play at once. One handler queues two updates of different kinds. One effect depends on the result and logs both its setup and its cleanup, and each of those closes over its own render.",
         ]),
         version: 2,
         code: `let bump;
@@ -3653,9 +3707,12 @@ await r.unmount();`,
         expected: ['setup n = 0', '-- bump --', 'cleanup n = 0', 'setup n = 2', '-- unmount --', 'cleanup n = 2'],
         tests: [],
         hints: [
-          H('Nudge', ["Fold the queue before you think about the effect. `bump` queues a value and then an updater — work out the single number the render lands on, then ask what the effect does about it."]),
-          H('Approach', ["`setN(n + 1)` queues the number `1`, computed from this render's `n = 0`. `setN((x) => x + 1)` then queues a transform, which the fold applies to that `1`, giving `2`. One render at `n = 2`, so `[n]` changed: the previous run's cleanup goes first — closing over `n = 0` — then the new setup logs `2`. At unmount, the live cleanup is the one from that render."]),
-          H('Solution', ["The queue folds to 2, not 1 and not 3. Cleanup always runs before the new setup and reports the render it came from, which is why the numbers are 0 then 2."],
+          H('Nudge', ["Walk the queue before you think about the effect. `bump` queues a value and then an updater. Work out the single number the render lands on, then ask what the effect does about it."]),
+          H('Approach', ["1. `setN(n + 1)` queues the number `1`, computed from this render's `n = 0`.",
+            "2. `setN((x) => x + 1)` then queues a transform, which is applied to that `1`, giving `2`.",
+            "3. One render at `n = 2`, so `[n]` changed. The previous run's cleanup goes first, closing over `n = 0`, and then the new setup logs `2`.",
+            "4. At unmount, the live cleanup is the one from that render."]),
+          H('Solution', ["The queue lands on 2, not 1 and not 3. Cleanup always runs before the new setup and reports the render it came from, which is why the numbers are 0 then 2."],
             `setup n = 0
 -- bump --
 cleanup n = 0
@@ -3668,7 +3725,7 @@ cleanup n = 2`),
         key: 'react-checkpoint.v3', kind: 'debug', kindLabel: 'checkpoint · fix the bug', title: 'Fix the tally whose number never moves and whose name keeps changing', fileLabel: 'tally.jsx',
         assesses: ['react.storage-choice'],
         paras: P([
-          "`Tally` shows a running count and reports every click to a spy under its own id. The id comes from `spy.nextId()` and must be requested exactly once for the life of the component — two tallies on the page get different ids, and one tally keeps the same id for as long as it is mounted.",
+          "`Tally` shows a running count and reports every click to a spy under its own id. The id comes from `spy.nextId()` and must be requested exactly once for the life of the component. Two tallies on the page get different ids, and one tally keeps the same id for as long as it is mounted.",
           "Two values, two wrong boxes, and each one fails a different test. Keep the rendered text as `count N`, keep the button, and do not change the spy.",
         ]),
         stub: TALLY_SPY + `
@@ -3705,15 +3762,18 @@ function Tally({ spy }) {
           T('a re-render from the parent does not disturb the count', "const spy = makeSpy(); const t = mountTally(spy); await t.click(2); await t.poke(); assertEqual(t.r.text(), 'count 2');"),
         ],
         hints: [
-          H('Nudge', ["Two questions sort every value in a component: does it survive the next render, and does writing to it cause one. Ask both of `count` and of `id`, then read which box each one is in."]),
-          H('Approach', ["`count` is on screen, so writing to it has to cause a render — that is state, and the click has to queue an updater so several clicks in one event compose. `id` is the mirror image: it must survive every render and writing it must cause none, which is a ref. A plain local is the third box and the one the stub reached for; it survives nothing, so `spy.nextId()` runs again on every render and the id keeps changing."]),
-          H('Solution', ["State for the visible number, a ref for the identity. The ref is initialised lazily — `if (idRef.current === null)` — because a ref's initial value argument is evaluated on every render even though only the first one is kept, and `spy.nextId()` has a side effect."],
+          H('Nudge', ["Two questions sort every value in a component. Does it survive the next render? Does writing to it cause one? Ask both of `count` and of `id`, then read which box each one is in."]),
+          H('Approach', ["`count` is on screen, so writing to it has to cause a render. That is state, and the click has to queue an updater so several clicks in one event compose.",
+            "`id` is the mirror image. It must survive every render and writing it must cause none, which is a ref.",
+            "A plain local is the third box and the one the stub reached for. It survives nothing, so `spy.nextId()` runs again on every render and the id keeps changing."]),
+          H('Solution', ["State for the visible number, a ref for the identity. Initialise the ref lazily, with `if (idRef.current === null)`. A ref's initial value argument is evaluated on every render even though only the first one is kept, and `spy.nextId()` has a side effect."],
             `const idRef = React.useRef(null);
 if (idRef.current === null) idRef.current = spy.nextId();
 const [count, setCount] = React.useState(0);`),
         ],
         debrief: D([
-          "The lazy initialisation is worth a second look, because `React.useRef(spy.nextId())` reads as if it runs once and does not. The argument is an ordinary expression evaluated on every render; React keeps the first result and throws the rest away. With a pure default that is only waste. With a side effect — an id counter, a subscription, a `new` of something expensive — it is a bug that the tests here would catch and a lot of real code would not, because the wasted work usually has no visible symptom.",
+          "The lazy initialisation is worth a second look, because `React.useRef(spy.nextId())` reads as if it runs once and does not. The argument is an ordinary expression evaluated on every render, and React keeps the first result and throws the rest away.",
+          "With a pure default that is only waste. With a side effect (an id counter, a subscription, a `new` of something expensive) it is a bug. The tests here would catch it and a lot of real code would not, because the wasted work usually has no visible symptom.",
           "The stub's other half is the more common mistake and the harder one to see, because a ref genuinely does hold the number correctly. `count.current` is `3` after three clicks; the component simply was never told, so the screen keeps showing whatever the last render committed. A value that appears in the output is state, always — there is no version of \"keep it in a ref and it will catch up\" that works.",
           "The version below skips the lazy guard by taking the id as a prop. Which is worth noticing: half of the times you reach for a ref to hold an identity, the identity did not belong to the component at all, and hoisting it to the caller removes the question rather than answering it.",
         ], TALLY_SPY + `
@@ -3738,7 +3798,7 @@ function Tally({ spy }) {
         key: 'react-checkpoint.v4', kind: 'compare', kindLabel: 'checkpoint · compare & explain', title: 'Compare: two caches that are asked the same question twice', fileLabel: 'read-only',
         assesses: ['react.memo-real'],
         paras: P([
-          "The memo mechanism with React stripped out: a cache, a deps array, and `Object.is` slot by slot — which is all `useMemo` is. Both versions render twice with the same `min`, and both ask for the same derived list.",
+          "This is the memo mechanism with React stripped out. It is a cache, a deps array, and `Object.is` applied slot by slot, which is all `useMemo` is. Both versions render twice with the same `min`, and both ask for the same derived list.",
           "Read both, then commit to the one claim that holds. The only difference is what each one puts in the deps array.",
         ]),
         a: {
@@ -3788,10 +3848,13 @@ console.log('same reference =', Object.is(first, second));`,
           O('a-recomputes', "Both print `computes = 2`. A memo recomputes on every render regardless; the deps array only decides whether the previous result is kept for comparison."),
         ],
         explain: D([
-          "The comparison is `Object.is`, slot by slot, and nothing else. A's slot holds `3` both times and `Object.is(3, 3)` is true, so `fn` runs once and both renders receive literally the same array. B's slot holds a different object each time — same shape, same contents, different identity — so `Object.is` is false, `fn` runs again, and the second render receives a new array.",
+          "The comparison is `Object.is`, slot by slot, and nothing else.",
+          "A's slot holds `3` both times, and `Object.is(3, 3)` is true, so `fn` runs once and both renders receive literally the same array.",
+          "B's slot holds a different object each time. Same shape, same contents, different identity. `Object.is` is false, `fn` runs again, and the second render receives a new array.",
           "B is the failure that is hardest to see in real code, because it looks like a memo and it is a memo. It just never hits. The compute still runs every render, the cache is still written every render, and everything downstream that compares the result by identity — an effect's deps, a memoized child — sees a change every render too. You paid for the machinery and got the un-memoized behaviour back, plus a comparison.",
-          "The `b-keeps-ref` reading is worth killing because it inverts the direction. A memo has no idea whether the newly computed value \"differs\" — it never compares results, only deps. It compares before it computes, and whatever `fn` returns is what gets stored.",
-          "The rule: deps slots must be primitives or references that survive the render. If a dep is built in the component body, hoist it, memo it, or destructure the primitive you actually depend on — `[obj.min]` rather than `[obj]` — and the memo starts doing the job you hired it for.",
+          "The `b-keeps-ref` reading is worth killing because it has the comparison backwards. A memo never compares results. It compares deps, and it does that before it computes. Whatever `fn` returns is stored, whether or not it equals what was there before.",
+          "So the rule is that a deps slot must hold a primitive, or a reference that survives the render.",
+          "If a dep is built in the component body you have three ways out. Hoist it, memo it, or destructure the primitive you actually depend on, `[obj.min]` rather than `[obj]`. Then the memo starts doing the job you hired it for.",
         ], `React.useMemo(() => words.filter((w) => w.length >= min), [min]); // a primitive slot`),
         tests: [],
         hints: [
@@ -3805,7 +3868,8 @@ console.log('same reference =', Object.is(first, second));`,
         assesses: ['react.memo-real', 'react.deps-deliberate'],
         paras: P([
           "Implement `Feed({ stats, items, query })`. It shows the items that start with `query`, joined by `|`.",
-          "Deriving that list is metered: call `stats.derive()` exactly once each time you actually build it, and do not build it again on a render where neither `items` nor `query` changed. Hand the list to `stats.saw(list)` when — and only when — it is a genuinely different list.",
+          "Deriving that list is metered. Call `stats.derive()` exactly once each time you actually build it, and do not build it again on a render where neither `items` nor `query` changed.",
+          "Hand the list to `stats.saw(list)` when it is a genuinely different list, and only then.",
           "The parent re-renders `Feed` for reasons of its own, which is what `poke()` does in the tests. Those renders must cost nothing.",
         ]),
         stub: FEED_HARNESS + `
@@ -3841,8 +3905,10 @@ function Feed({ stats, items, query }) {
           T('a changed list is handed over exactly once', "const s = makeStats(); const f = mountFeed(s); await f.send({ query: 'b' }); await f.poke(); assertEqual(s.seen.length, 2, 'handovers'); assertDeepEqual(s.last(), ['bee'], 'list');"),
         ],
         hints: [
-          H('Nudge', ["Two things are being measured and they are not the same thing: how often the list is built, and how often it is a different list. One is about the deps you give the memo; the other is about what those deps buy you downstream."]),
-          H('Approach', ["Wrap the filter in `React.useMemo` with `[items, query]` — both arrive as props, so they are stable references between renders that did not change them, and `poke()` changes neither. Put `stats.derive()` inside the memo body so it counts builds rather than renders. Then the effect's `[visible]` slot does the rest for free: on a `poke()` the memo hands back the same array, `Object.is` is true, and the effect stays quiet."]),
+          H('Nudge', ["Two things are being measured and they are not the same thing. One is how often the list is built. The other is how often it is a different list. The first is about the deps you give the memo. The second is about what those deps buy you downstream."]),
+          H('Approach', ["Wrap the filter in `React.useMemo` with `[items, query]`. Both arrive as props, so they are stable references between renders that did not change them, and `poke()` changes neither.",
+            "Put `stats.derive()` inside the memo body so it counts builds rather than renders.",
+            "Then the effect's `[visible]` slot does the rest for free. On a `poke()` the memo hands back the same array, `Object.is` is true, and the effect stays quiet."]),
           H('Solution', ["The memo makes the identity stable, and the effect's dependency on that identity is what turns a stable reference into a quiet effect. Neither works without the other: an unmemoized filter gives a new array every render and fires the effect every render."],
             `const visible = React.useMemo(() => {
   stats.derive();
@@ -3853,8 +3919,10 @@ React.useEffect(() => {
 }, [visible]);`),
         ],
         debrief: D([
-          "The two halves are usually taught apart and they are the same fact. `useMemo` does not make anything faster on its own here — filtering three strings is free — it makes the *reference* survive, and the effect below is what cashes that in. Take the memo away and every render produces an equal-but-new array, `Object.is` says changed, and the effect fires on renders that changed nothing.",
-          "Which is why `[items, query]` matters more than it looks. Both are props, so they hold still across a parent re-render that did not touch them. Derive an object in the body first — `const filters = { query }` — and put that in the deps, and the memo misses every time; the machinery is all still there and it buys nothing.",
+          "The two halves are usually taught apart and they are the same fact. `useMemo` does not make anything faster on its own here, because filtering three strings is free. What it does is make the reference survive, and the effect below is what cashes that in.",
+          "Take the memo away and every render produces an equal-but-new array, `Object.is` says changed, and the effect fires on renders that changed nothing.",
+          "Which is why `[items, query]` matters more than it looks. Both are props, so they hold still across a parent re-render that did not touch them.",
+          "Derive an object in the body first, `const filters = { query }`, put that in the deps, and the memo misses every time. The machinery is all still there and it buys nothing.",
           "The version below drops the memo and memoizes the effect instead, by depending on the primitives rather than the derived list. It passes the identity tests and fails nothing, and it is the better shape when the derived value is cheap and nothing else downstream needs its identity. The cost is that `visible` is now rebuilt on every render for real, so it is only the right trade while that stays cheap — and \"stays cheap\" is a promise about future edits, not about this code.",
         ], FEED_HARNESS + `
 
