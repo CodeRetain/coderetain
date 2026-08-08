@@ -25,17 +25,17 @@ export const MIX_BUCKETS: MixBucket[] = [
 /** The curriculum's target distribution. Enforced per track, with tolerance
  * bands, by src/content/meta.test.ts.
  *
- * Cumulative moved from 0.10 to 0.15 when the checkpoints started carrying the
- * whole track. It is a migration figure, deliberately loose at both ends: an
- * unexpanded track sits near 9% and an expanded one near 17%, and both have to
- * be legal while the four expansion branches land one at a time. It tightens
- * to the real post-expansion share in chore/tighten-mix-bands. */
+ * Cumulative was 0.10 while a checkpoint was three items. It is 0.18 now that
+ * every checkpoint is gated on its whole track and carries six, which is where
+ * the four tracks actually landed rather than where anyone aimed. The 0.15 in
+ * between was a migration figure, wide enough to hold an unexpanded track and
+ * an expanded one at the same time, and it is gone. */
 export const TARGET_MIX: Record<MixBucket, number> = {
   predict: 0.24,
-  fix: 0.25,
-  implement: 0.22,
+  fix: 0.24,
+  implement: 0.2,
   compare: 0.14,
-  cumulative: 0.15,
+  cumulative: 0.18,
 };
 
 export const mixBucket = (c: Concept, it: Item): MixBucket => {

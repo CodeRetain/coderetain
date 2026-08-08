@@ -18,7 +18,6 @@ import {
   type MixBucket,
 } from "../../scripts/counts-lib";
 import { RUNTIME_BUDGET_MS } from "../sandbox/runtime";
-import type { TrackId } from "../types";
 
 // The metadata layer is content too: prerequisites must resolve, stay inside
 // their own track (gating is per-track, so dependence that crosses a track
@@ -115,17 +114,17 @@ describe("concept metadata", () => {
 // piles onto one bucket fails here instead of quietly skewing what practice
 // feels like. Widen a band only as a named decision, never to make a diff fit.
 describe("item mix", () => {
-  // Cumulative's band is wide on purpose and temporarily. The checkpoint
-  // expansion lands one track per branch, so between the first branch and the
-  // last there are unexpanded tracks near 9% and expanded ones near 17% in the
-  // same curriculum, and both have to be legal. chore/tighten-mix-bands closes
-  // it again once all four have landed. Nothing else was widened.
+  // Closed back up now that all four checkpoints have landed. Cumulative spent
+  // the migration at +/- 0.07 because an unexpanded track and an expanded one
+  // had to be legal at once; the four tracks came to rest between 16.2% and
+  // 17.6%, so 0.18 +/- 0.04 is a real band rather than a holding pen. The first
+  // three are tighter than they were before the expansion, not looser.
   const TOLERANCE: Record<MixBucket, number> = {
-    predict: 0.05,
-    fix: 0.05,
-    implement: 0.05,
+    predict: 0.04,
+    fix: 0.04,
+    implement: 0.04,
     compare: 0.03,
-    cumulative: 0.07,
+    cumulative: 0.04,
   };
 
   for (const t of TRACKS) {
@@ -161,71 +160,63 @@ describe("item mix", () => {
 });
 
 /**
- * Tracks whose checkpoint now carries the whole track.
+ * What a checkpoint is for, as tests.
  *
- * The two invariants below are the real contract — a checkpoint gated on every
- * concept, assessing every objective — and they are red for a track until its
- * expansion branch has landed. Rather than merge a red gate and fix it later,
- * each expansion branch appends its own track here alongside the content that
- * satisfies it. `chore/tighten-mix-bands` deletes the list once all four are
- * on it and asserts both for every track unconditionally.
+ * A checkpoint is the one thing that measures a whole track, so it has to be
+ * reachable only from the whole track and it has to measure everything the
+ * track promised. Both were convention before the expansion and neither held:
+ * react's checkpoint was gated on four of six concepts and measured two of its
+ * four objectives.
  *
- * A track NOT on this list still has to clear the weaker bar underneath: a
- * checkpoint gated on at least two concepts, which is what shipped.
+ * These landed one track at a time, behind a list, because the contract was
+ * red everywhere the day it was written. The list is gone — all four tracks
+ * satisfy it, and a fifth cannot arrive without doing the same.
  */
-const FULLY_COVERED_TRACKS: TrackId[] = ["js", "react", "vue", "ts"];
-
 describe("checkpoints carry their track", () => {
   for (const t of TRACKS) {
     const checkpoint = () => CONCEPTS.find((c) => c.track === t.id && c.checkpoint)!;
-    const covered = FULLY_COVERED_TRACKS.includes(t.id);
 
-    it(`${t.id}: the checkpoint is gated on ${covered ? "every concept" : "at least two"}`, () => {
+    it(`${t.id}: the checkpoint is gated on every concept in the track`, () => {
       const own = CONCEPTS.filter((c) => c.track === t.id && !c.checkpoint).map(
         (c) => c.id,
       );
-      const gate = checkpoint().meta.prerequisites;
-      if (covered) {
-        expect([...gate].sort()).toEqual([...own].sort());
-      } else {
-        expect(gate.length).toBeGreaterThanOrEqual(2);
+      expect([...checkpoint().meta.prerequisites].sort()).toEqual([...own].sort());
+    });
+
+    it(`${t.id}: every track objective is assessed by a checkpoint item`, () => {
+      const c = checkpoint();
+      const assessed = new Set(
+        [c.intro, ...c.variants].flatMap((it) => it.assesses ?? []),
+      );
+      for (const o of t.outcomes) {
+        expect(
+          assessed.has(o.id),
+          `${t.id} promises "${o.text}" and no checkpoint item measures it`,
+        ).toBe(true);
       }
     });
 
-    if (covered) {
-      it(`${t.id}: every track objective is assessed by a checkpoint item`, () => {
-        const c = checkpoint();
-        const assessed = new Set(
-          [c.intro, ...c.variants].flatMap((it) => it.assesses ?? []),
-        );
-        for (const o of t.outcomes) {
-          expect(
-            assessed.has(o.id),
-            `${t.id} promises "${o.text}" and no checkpoint item measures it`,
-          ).toBe(true);
-        }
-      });
+    it(`${t.id}: the checkpoint has enough items to mix with`, () => {
+      // Six is where the four tracks are. Ten is the long-run target and is
+      // tracked as content work, not as a failing test.
+      expect(
+        [checkpoint().intro, ...checkpoint().variants].length,
+      ).toBeGreaterThanOrEqual(6);
+    });
 
-      it(`${t.id}: the checkpoint has enough items to mix with`, () => {
-        const c = checkpoint();
-        expect([c.intro, ...c.variants].length).toBeGreaterThanOrEqual(6);
-      });
-
-      it(`${t.id}: every checkpoint item spans at least two concepts' worth of work`, () => {
-        // Not mechanically checkable, so this checks the closest proxy that is:
-        // a checkpoint item is gated behind the whole track, so the thing that
-        // must not happen is an item that reads as single-concept practice.
-        // `assesses` is the authored claim about breadth; at minimum every item
-        // names something, which the objectives suite already requires, and the
-        // union has to be wider than any one item.
-        const c = checkpoint();
-        const items = [c.intro, ...c.variants];
-        const union = new Set(items.flatMap((it) => it.assesses ?? []));
-        expect(union.size).toBeGreaterThan(
-          Math.max(...items.map((it) => (it.assesses ?? []).length)),
-        );
-      });
-    }
+    it(`${t.id}: the checkpoint measures more than any one of its items does`, () => {
+      // "Every item spans two concepts" is not mechanically checkable, so this
+      // checks the closest thing that is. `assesses` is the authored claim about
+      // what an item measures; the union across the checkpoint has to be wider
+      // than the widest single item, which fails the moment a checkpoint becomes
+      // several copies of the same one-concept exercise.
+      const c = checkpoint();
+      const items = [c.intro, ...c.variants];
+      const union = new Set(items.flatMap((it) => it.assesses ?? []));
+      expect(union.size).toBeGreaterThan(
+        Math.max(...items.map((it) => (it.assesses ?? []).length)),
+      );
+    });
   }
 });
 
