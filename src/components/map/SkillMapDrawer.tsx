@@ -3,7 +3,6 @@ import type { Concept } from "../../types";
 import { store, useStore } from "../../state/store";
 import { fdate } from "../../engine/scheduler";
 import { unmetPrerequisites } from "../../engine/prereqs";
-import { recommendedNext } from "../../engine/session";
 import { TRACKS, lessonPos, trackConcepts } from "../../content/concepts";
 import { st, MONO, trackVars } from "../../lib/style";
 import { StabilityRing } from "./StabilityRing";
@@ -21,7 +20,9 @@ const names = (list: { title: string }[]) => list.map((c) => c.title).join(" · 
 export function SkillMapDrawer() {
   const s = useStore();
   const concepts = store.concepts;
-  const rec = recommendedNext(concepts, s.mem);
+  // through the store, never the engine primitive: the map and Today's session
+  // have to name the same concept, and only the store knows the focus track
+  const rec = store.recommendedNext();
   const scheduled = concepts.map((c) => s.mem[c.id]).filter((m) => m && m.reps > 0);
   const nextDue = scheduled.length
     ? Math.min(...scheduled.map((m) => m.dueAt ?? 0))
@@ -148,7 +149,7 @@ export function SkillMapDrawer() {
 function MapNodes({ concepts }: { concepts: Concept[] }) {
   const s = useStore();
   const all = store.concepts;
-  const rec = recommendedNext(all, s.mem);
+  const rec = store.recommendedNext();
 
   return (
     <div style={st("margin-top:8px")}>
