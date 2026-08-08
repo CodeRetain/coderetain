@@ -4,9 +4,9 @@
 | --- | ---: | ---: | ---: | ---: |
 | JavaScript | 7 | 36 | 29 | 10 |
 | React | 7 | 36 | 29 | 10 |
-| Vue | 7 | 34 | 27 | 10 |
+| Vue | 7 | 37 | 30 | 11 |
 | TypeScript | 6 | 31 | 25 | 9 |
-| **Total** | **27** | **137** | **110** | **39** |
+| **Total** | **27** | **140** | **113** | **40** |
 
 Each concept is a lesson, one intro challenge, and 2–6 review variants. Content version 3.
 
@@ -19,5 +19,5 @@ held per track inside the tolerance bands src/content/meta.test.ts enforces.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | JavaScript | 9 (25.0%) | 8 (22.2%) | 8 (22.2%) | 5 (13.9%) | 6 (16.7%) |
 | React | 9 (25.0%) | 8 (22.2%) | 8 (22.2%) | 5 (13.9%) | 6 (16.7%) |
-| Vue | 9 (26.5%) | 10 (29.4%) | 7 (20.6%) | 5 (14.7%) | 3 (8.8%) |
+| Vue | 9 (24.3%) | 10 (27.0%) | 7 (18.9%) | 5 (13.5%) | 6 (16.2%) |
 | TypeScript | 8 (25.8%) | 8 (25.8%) | 7 (22.6%) | 5 (16.1%) | 3 (9.7%) |
