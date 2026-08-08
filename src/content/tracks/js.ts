@@ -1785,6 +1785,7 @@ for (var i = 0; i < 2; i++) Promise.resolve().then(() => console.log('var i =', 
 console.log('sync last line');`,
     intro: {
       key: 'js-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the ticker that shares its count and loses its receiver', fileLabel: 'ticker.js',
+      assesses: ['js.closure-scope', 'js.this-callsite'],
       paras: P([
         "`makeTicker(label)` should mint independent tickers that record `label:n` on every tick, and keep working after `register` hands `tick` to a scheduler. Two things are wrong, from two different lessons, and each one fails a different test.",
         "Find both. Keep the returned shape — `{ label, ticks, tick, register }` — and the recorded format. The scheduler is a harness and stays as is: like a real one, it invokes every callback as a plain call.",
@@ -1878,6 +1879,7 @@ function makeTicker(label) {
     variants: [
       {
         key: 'js-checkpoint.v1', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: loadSummary, order and tally in one pass', fileLabel: 'load-summary.js',
+        assesses: ['js.async-order', 'js.array-verbs'],
         paras: P([
           "Implement `async function loadSummary(ids, load)`. `load(id)` returns a promise for a record shaped `{ name, status }`. Resolve to `{ names, byStatus }`: `names` is every record's `name` in **input order**, and `byStatus` counts how many records carried each status.",
           "The loads are independent, so run them concurrently — but the delays are uneven on purpose and the tests check that `names` still follows the order of `ids`, not the order the promises settled in.",
@@ -1937,6 +1939,7 @@ function makeTicker(label) {
       },
       {
         key: 'js-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: loop bindings meet the microtask queue', fileLabel: 'read-only',
+        assesses: ['js.closure-scope', 'js.async-order'],
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",

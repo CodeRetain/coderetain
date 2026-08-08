@@ -58,6 +58,13 @@ interface ItemBase {
   ts?: TsSpec;
   paras: Paragraph[];
   hints: Hint[];
+  /** Track objectives this item measures, by `TrackObjective.id`. Optional in
+   * the type because most items are practice on one concept and the concept's
+   * own `meta.objectives` already say what they are for. Checkpoint items are
+   * where it matters and where the structure tests require it: a checkpoint
+   * exists to prove the track's promises, so each of its items has to name
+   * which promise it is proving. */
+  assesses?: string[];
 }
 
 /** Post-pass "compare with an expert solution" panel. `code` is the expert's
@@ -226,6 +233,22 @@ export interface Concept {
   example: string;
   intro: Item;
   variants: [Item, Item, ...Item[]];
+}
+
+/**
+ * One thing a track promises you will be able to do, with a stable id.
+ *
+ * The ids are forever. Content points at them from `ItemBase.assesses`, which
+ * is how "this track claims X" and "something actually measures X" become the
+ * same question a test can ask. Renaming one silently unassesses whatever
+ * referenced it, so they are deliberately boring: `<trackId>.<slug>`.
+ *
+ * Track-level, not concept-level. `ConceptMeta.objectives` stay prose — they
+ * are lesson-scoped, nothing references them, and nothing needs to.
+ */
+export interface TrackObjective {
+  id: string;
+  text: string;
 }
 
 /** One group of lessons in a track's syllabus. Sections ARE the display order:

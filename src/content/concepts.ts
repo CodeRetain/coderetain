@@ -2,7 +2,7 @@
 // concatenates and stays the single import point for the store and tests.
 // Calibration contract (enforced by src/sandbox/selftest.test.ts): every stub
 // fails its suite, every solution passes, every predict matches real output.
-import type { Concept, Item, TrackId, TrackSection } from '../types';
+import type { Concept, Item, TrackId, TrackObjective, TrackSection } from '../types';
 import { JS_CONCEPTS } from './tracks/js';
 import { REACT_CONCEPTS } from './tracks/react';
 import { VUE_CONCEPTS } from './tracks/vue';
@@ -40,8 +40,10 @@ export interface TrackMeta {
   blurb: string;
   /** Who this track is for, one sentence. */
   audience: string;
-  /** After this track you can … */
-  outcomes: string[];
+  /** After this track you can … Each carries a stable id that checkpoint
+   * items reference through `assesses`, so a promise nothing measures is
+   * visible in the data rather than only in the prose. */
+  outcomes: TrackObjective[];
   /** Entry requirements in plain words; may name another track. */
   assumes: string[];
   /** Ordered syllabus. Every concept of the track appears exactly once. */
@@ -56,10 +58,10 @@ export const TRACKS: TrackMeta[] = [
     blurb: 'Six mechanics treated in depth — closures, arrays, promises, this, coercion, hoisting — then a checkpoint that mixes them.',
     audience: 'You write JavaScript regularly but keep re-debugging the same six mechanics.',
     outcomes: [
-      'Read any closure and say what it can see',
-      'Predict the order a block of async logs prints in',
-      'Pick the right array verb without checking MDN',
-      'Explain what this refers to from the call-site alone',
+      { id: 'js.closure-scope', text: 'Read any closure and say what it can see' },
+      { id: 'js.async-order', text: 'Predict the order a block of async logs prints in' },
+      { id: 'js.array-verbs', text: 'Pick the right array verb without checking MDN' },
+      { id: 'js.this-callsite', text: 'Explain what this refers to from the call-site alone' },
     ],
     assumes: ['Variables, functions, objects and arrays', 'No framework knowledge'],
     startHereId: 'closures',
@@ -75,10 +77,10 @@ export const TRACKS: TrackMeta[] = [
     blurb: 'Starter set: hooks, renders, and the closure problem in a new outfit, plus a checkpoint across all of it.',
     audience: 'You ship React but effects, deps, and stale state still bite.',
     outcomes: [
-      'Diagnose any stale-closure bug',
-      'Write dependency arrays deliberately',
-      'Choose local, state or ref on purpose',
-      'Make memoization actually memoize',
+      { id: 'react.stale-diagnosis', text: 'Diagnose any stale-closure bug' },
+      { id: 'react.deps-deliberate', text: 'Write dependency arrays deliberately' },
+      { id: 'react.storage-choice', text: 'Choose local, state or ref on purpose' },
+      { id: 'react.memo-real', text: 'Make memoization actually memoize' },
     ],
     assumes: ['Components and JSX basics', 'Closures from the JavaScript track pay off here'],
     startHereId: 'r-batch',
@@ -94,10 +96,10 @@ export const TRACKS: TrackMeta[] = [
     blurb: 'Starter set: refs, reactivity, and where it silently disconnects — with a checkpoint on the whole chain.',
     audience: 'You use the Composition API but reactivity still disconnects silently on you.',
     outcomes: [
-      'Never lose reactivity to a copy-out again',
-      'Know when computeds and watchers actually run',
-      'Pick deep or shallow tracking deliberately',
-      'Read the DOM at the right moment',
+      { id: 'vue.reactivity-loss', text: 'Never lose reactivity to a copy-out again' },
+      { id: 'vue.derived-timing', text: 'Know when computeds and watchers actually run' },
+      { id: 'vue.depth-choice', text: 'Pick deep or shallow tracking deliberately' },
+      { id: 'vue.dom-read-timing', text: 'Read the DOM at the right moment' },
     ],
     assumes: ['Single-file component basics', 'Closures from the JavaScript track help'],
     startHereId: 'v-ref',
@@ -113,10 +115,10 @@ export const TRACKS: TrackMeta[] = [
     blurb: 'Starter set: what the types actually do at runtime, and a checkpoint where real data arrives.',
     audience: 'You write TypeScript but runtime data keeps embarrassing your types.',
     outcomes: [
-      'Write guards the checker trusts',
-      'Model variants as discriminated unions',
-      'Make a missing case a compile error',
-      'Quarantine untyped data at the boundary',
+      { id: 'ts.guards-trusted', text: 'Write guards the checker trusts' },
+      { id: 'ts.discriminated-unions', text: 'Model variants as discriminated unions' },
+      { id: 'ts.exhaustive-errors', text: 'Make a missing case a compile error' },
+      { id: 'ts.boundary-quarantine', text: 'Quarantine untyped data at the boundary' },
     ],
     assumes: ['Comfortable JavaScript', 'Coercion from the JavaScript track sharpens the typeof material'],
     startHereId: 't-narrow',
@@ -181,6 +183,11 @@ const SYLLABUS_POS = new Map(SYLLABUS_ORDER.map((c, i) => [c.id, i]));
 /** A concept's position in SYLLABUS_ORDER. -1 cannot happen for a shipped
  * concept: meta.test.ts asserts every track's sections cover it exactly once. */
 export const syllabusIndex = (id: string): number => SYLLABUS_POS.get(id) ?? -1;
+
+const OBJECTIVES = new Map(TRACKS.flatMap((t) => t.outcomes.map((o) => [o.id, t.id])));
+
+/** Which track an objective id belongs to, or undefined if nothing owns it. */
+export const objectiveTrack = (id: string): TrackId | undefined => OBJECTIVES.get(id);
 
 // Every tag plus every orientation term, each carrying the concepts that use
 // it. Terms are lowercased so a sentence-cased definition and a mid-sentence

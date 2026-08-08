@@ -1978,6 +1978,7 @@ write(9);
 console.log('copy:', copied, '| live:', box.value);`,
     intro: {
       key: 'vue-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the composable that goes dead twice', fileLabel: 'use-cart.js',
+      assesses: ['vue.reactivity-loss'],
       version: 2,
       paras: P([
         "`useCart()` should expose a live `items` ref, a `total` that tracks it, and an `add` that updates both. Two links in the chain are broken, from two different lessons, and each fails its own tests.",
@@ -2041,6 +2042,7 @@ const count = computed(() => items.value.length);`),
     variants: [
       {
         key: 'vue-checkpoint.v1', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: useSearch, tracked and batched', fileLabel: 'use-search.js',
+        assesses: ['vue.reactivity-loss', 'vue.derived-timing'],
         version: 2,
         paras: P([
           "Implement `useSearch(rows)`, where `rows` is a ref holding an array of strings. It returns `{ query, matches, count, commit }`.",
@@ -2114,6 +2116,7 @@ function useSearch(rows) {
       },
       {
         key: 'vue-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: a copy, a computed, and a flush', fileLabel: 'read-only',
+        assesses: ['vue.reactivity-loss', 'vue.derived-timing', 'vue.dom-read-timing'],
         version: 2,
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
