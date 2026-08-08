@@ -26,22 +26,23 @@ the in-app privacy page for exactly what's collected.
 
 ## What's in it
 
-27 concepts across 4 tracks, 143 graded items. These numbers are generated from
+30 concepts across 4 tracks, 152 graded items. These numbers are generated from
 the content registry (`npm run generate:counts` →
 `src/content/counts.generated.ts` and `docs/counts.generated.md`); a test fails
 if this section drifts from the registry.
 
 | Track      | Concepts | Items | What it covers                                                                                                           |
 | ---------- | -------- | ----- | ------------------------------------------------------------------------------------------------------------------------ |
-| JavaScript | 6        | 26    | six mechanics treated in depth — closures, array-method contracts, promises & microtasks, `this`, coercion, hoisting/TDZ |
-| React      | 6        | 26    | starter set: hooks, renders, and the closure problem in a new outfit                                                     |
-| Vue        | 6        | 26    | starter set: refs, reactivity, and where it silently disconnects                                                         |
-| TypeScript | 5        | 24    | starter set: what the types actually do at runtime, graded by the real compiler                                          |
+| JavaScript | 7        | 36    | six mechanics treated in depth — closures, array-method contracts, promises & microtasks, `this`, coercion, hoisting/TDZ |
+| React      | 10       | 45    | starter set: hooks, renders, and the closure problem in a new outfit, with a checkpoint closing every section            |
+| Vue        | 7        | 37    | starter set: refs, reactivity, and where it silently disconnects                                                         |
+| TypeScript | 6        | 34    | starter set: what the types actually do at runtime, graded by the real compiler                                          |
 
-Each concept is a lesson, one intro challenge, and 3–5 review variants; 53 of
-the 102 items are predict-the-output. CSS, HTML, and accessibility tracks exist
-only as outlines — grading them needs a DOM harness, which is a different
-engine.
+Each concept is a lesson, one intro challenge, and 2–6 review variants; 43 of
+the 152 items are predict-the-output. Track counts include the checkpoints: one
+cumulative checkpoint per track, plus a section checkpoint closing each React
+section. CSS, HTML, and accessibility tracks exist only as outlines — the DOM
+harness they need is built (`docs/SANDBOX.md`), the curriculum is not.
 
 ## Run it
 
@@ -51,8 +52,8 @@ npm run dev
 ```
 
 `npm test` runs the scheduler unit tests, the export/import round-trip, the
-sandbox hardening checks, and the content self-test — which executes all 100
-items and asserts every stub fails its suite, every solution passes, and every
+sandbox hardening checks, and the content self-test — which executes every one
+of the 152 items and asserts every stub fails its suite, every solution passes, and every
 predicted output matches what actually runs. That last one is the regression net
 for content edits. `npm run build` regenerates the content counts and produces
 the static bundle; `npm run analyze` does the same and writes a chunk treemap to

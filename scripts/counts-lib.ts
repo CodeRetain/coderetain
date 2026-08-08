@@ -23,21 +23,45 @@ export const MIX_BUCKETS: MixBucket[] = [
   "cumulative",
 ];
 
-/** The curriculum's target distribution. Enforced per track, with tolerance
- * bands, by src/content/meta.test.ts.
+/** The four buckets a lesson item can land in. Cumulative is not one of them:
+ * a checkpoint item's bucket says nothing about how the track practises. */
+export type InstructionalBucket = Exclude<MixBucket, "cumulative">;
+
+export const INSTRUCTIONAL_BUCKETS: InstructionalBucket[] = [
+  "predict",
+  "fix",
+  "implement",
+  "compare",
+];
+
+/**
+ * How a track practises, as a share of its INSTRUCTIONAL items. Enforced per
+ * track, with tolerance bands, by src/content/meta.test.ts.
  *
- * Cumulative was 0.10 while a checkpoint was three items. It is 0.18 now that
- * every checkpoint is gated on its whole track and carries six, which is where
- * the four tracks actually landed rather than where anyone aimed. The 0.15 in
- * between was a migration figure, wide enough to hold an unexpanded track and
- * an expanded one at the same time, and it is gone. */
-export const TARGET_MIX: Record<MixBucket, number> = {
-  predict: 0.24,
-  fix: 0.24,
-  implement: 0.2,
-  compare: 0.14,
-  cumulative: 0.18,
+ * This used to be five shares of every item, cumulative included, and that
+ * coupling was wrong in a way only the first section checkpoint could expose:
+ * adding assessment mechanically diluted all four practice shares, so a track
+ * that grew a second checkpoint tier failed bands describing something the
+ * change had not touched. Two claims, two denominators. The practice mix is
+ * measured over what a track teaches with; how much of a track is assessment
+ * is CUMULATIVE_FLOOR plus the per-checkpoint item bands in meta.test.ts.
+ *
+ * The numbers are where the four tracks actually sit once the checkpoints are
+ * taken out, not where anyone aimed: predict 28.6–30.0, fix 26.7–32.3,
+ * implement 22.6–26.7, compare 16.1–17.9.
+ */
+export const INSTRUCTIONAL_MIX: Record<InstructionalBucket, number> = {
+  predict: 0.29,
+  fix: 0.29,
+  implement: 0.25,
+  compare: 0.17,
 };
+
+/** Every track has to be meaningfully cumulative, as a share of all its items.
+ * There is deliberately no ceiling here — a track with a checkpoint per section
+ * is the direction of travel, and assessment volume is bounded structurally
+ * instead: at most one checkpoint per section, and item counts per checkpoint. */
+export const CUMULATIVE_FLOOR = 0.14;
 
 export const mixBucket = (c: Concept, it: Item): MixBucket => {
   if (c.checkpoint || c.sectionCheckpoint) return "cumulative";
@@ -152,8 +176,12 @@ export function renderCountsMd(c: ContentCounts): string {
     "",
     "## Item mix",
     "",
-    `Target ${MIX_BUCKETS.map((b) => `${Math.round(TARGET_MIX[b] * 100)}% ${b}`).join(" / ")},`,
-    "held per track inside the tolerance bands src/content/meta.test.ts enforces.",
+    `Target ${INSTRUCTIONAL_BUCKETS.map((b) => `${Math.round(INSTRUCTIONAL_MIX[b] * 100)}% ${b}`).join(" / ")}`,
+    "of a track's instructional items, plus at least",
+    `${Math.round(CUMULATIVE_FLOOR * 100)}% of all its items cumulative — held per track inside`,
+    "the tolerance bands src/content/meta.test.ts enforces. The percentages in the",
+    "table below are of all items, cumulative included, which is why they read",
+    "lower than the targets on a track carrying section checkpoints.",
     "",
     `| Track | ${MIX_BUCKETS.join(" | ")} |`,
     `| --- | ${MIX_BUCKETS.map(() => "---:").join(" | ")} |`,

@@ -178,9 +178,7 @@ Practice was 52% predict. Prediction is cheap to author and pleasant to grade,
 and left alone it crowds out every other kind of retrieval — so the mix drifted
 by accretion rather than by anyone deciding it should.
 
-The target is 25% predict / 25% fix / 25% implement / 15% compare-explain /
-10% cumulative, and `src/content/meta.test.ts` holds every track inside
-tolerance bands (±5pp on the three quarters, ±3pp on the other two). Reporting
+`src/content/meta.test.ts` holds every track inside tolerance bands. Reporting
 the mix would not have helped: the previous skew was visible in the counts the
 whole time. A band that fails the gate is the only version of this that
 survives an authoring session in a hurry. Widen one only as a named decision
@@ -191,6 +189,31 @@ and the pane is not it. `fix` and `debug` are both bug-hunting; `write` and
 `cloze` are both producing code. And every item of a checkpoint concept counts
 as `cumulative` whatever its mechanics — the point of a checkpoint item is the
 set of concepts it spans, not which editor it opens.
+
+**Amended twice.** The original target was 25/25/25/15/10 with ±5pp on the
+three quarters and ±3pp on the other two. The checkpoint expansion moved it to
+24/24/20/14/18 with ±4pp — five shares of every item, cumulative among them.
+
+**Amended again, and this one is a shape change rather than a number:** the
+practice bands are now shares of a track's INSTRUCTIONAL items only, and
+assessment volume is a separate claim.
+
+29% predict / 29% fix / 25% implement / 17% compare-explain, ±4pp (±3 on
+compare), measured over the items that are not part of a checkpoint. Plus a
+floor: at least 14% of a track's items, cumulative included, must be
+cumulative.
+
+One denominator was holding two claims. "This is how the track practises" and
+"this much of the track is assessment" are independent, and folding cumulative
+into the same percentages tied them together: three section-checkpoint items
+arriving in React diluted all four practice shares and turned two bands red,
+describing something the change had not touched. Two claims, two denominators.
+
+There is deliberately no ceiling on the cumulative share. A checkpoint per
+section is where the curriculum is going, and a percentage ceiling would fail
+exactly that growth. Assessment volume is bounded structurally instead: at most
+one section checkpoint per section, 6–10 items on a track checkpoint, 2–5 on a
+section checkpoint. Past those a checkpoint has stopped being a checkpoint.
 
 ## Cumulative checkpoints are concepts, not a new kind of item
 
@@ -205,6 +228,20 @@ The cost is that a checkpoint's items are graded and scheduled as one unit, so
 failing the promise-ordering item lapses the whole checkpoint. That is the
 intended reading — the checkpoint measures whether the mechanics hold together
 under mixed retrieval, and they either do or they don't.
+
+`sectionCheckpoint: true` is the same idea one scale down, and deliberately a
+second flag rather than a value on the first: several tests key off there being
+exactly one `checkpoint: true` per track, and a concept carrying both would
+quietly break that count. A section checkpoint closes a section, is gated on
+exactly the rest of it, and mixes only what that section taught — which is why
+the track checkpoint's prerequisites now include the section checkpoints too.
+You cannot reach the thing that proves the track without passing the things
+that prove its sections.
+
+The unit is chosen to be the one a learner actually finishes in a sitting. A
+track checkpoint arrives once, weeks in; a section checkpoint arrives while the
+two concepts it mixes are still fresh enough for the mixing to be the difficulty
+rather than the recall.
 
 ## A wrong compare answer is never told what the right one was
 

@@ -5,13 +5,13 @@
 
 export const CONTENT_COUNTS = {
   "contentVersion": 3,
-  "concepts": 27,
+  "concepts": 30,
   "tracks": 4,
-  "items": 143,
-  "variants": 116,
-  "predicts": 40,
+  "items": 152,
+  "variants": 122,
+  "predicts": 43,
   "variantsPerConcept": {
-    "min": 3,
+    "min": 2,
     "max": 6
   },
   "perTrack": [
@@ -33,16 +33,16 @@ export const CONTENT_COUNTS = {
     {
       "id": "react",
       "label": "React",
-      "concepts": 7,
-      "items": 36,
-      "variants": 29,
-      "predicts": 10,
+      "concepts": 10,
+      "items": 45,
+      "variants": 35,
+      "predicts": 13,
       "mix": {
         "predict": 9,
         "fix": 8,
         "implement": 8,
         "compare": 5,
-        "cumulative": 6
+        "cumulative": 15
       }
     },
     {
