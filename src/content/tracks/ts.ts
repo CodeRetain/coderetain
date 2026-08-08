@@ -41,7 +41,7 @@ export const TS_CONCEPTS: Concept[] = [
     }),
     lessonBody: L([
       { model: "Narrowing is the checker believing your runtime checks. The types compile away; the guard is the only thing still standing when real data arrives." },
-      "TypeScript's narrowing is control-flow analysis over code that actually runs. Write `if (typeof x === 'string')` and the checker narrows `x` from `string | number` to `string` inside the branch — but the thing doing the work at runtime is the `typeof` check itself. The types compile away; the guard stays, and the guard is what keeps the union safe.",
+      "Control-flow analysis means the checker follows your code the way a reader would: a branch, an early return, an `&&`, a reassignment in between. Anything that breaks the flow breaks the narrowing. Lift `typeof x === 'string'` into a helper that returns a `boolean` and the checker loses the thread entirely, because a bare `boolean` says nothing about which variable was tested — which is the hole type predicates exist to fill.",
       "The guards have quirks the checker knows by heart, so you must too. Three `typeof`s, three answers — commit to all three before revealing:",
       { code: `console.log('typeof null ->', typeof null);
 console.log('typeof []   ->', typeof []);
@@ -335,7 +335,7 @@ if (typeof x === 'object') { /* ... */ }`),
     }),
     lessonBody: L([
       { model: "One shared literal field names the variant you hold. Read it first; every other field's existence follows from it." },
-      "A discriminated union gives every variant one shared literal field: `{ kind: 'circle'; radius: number } | { kind: 'square'; size: number }`. That `kind` is the only member you may touch before narrowing — it exists on every variant, and its value tells you which one you are holding.",
+      "The literal type is what does the work, not the field name. `kind: string` would buy nothing: every variant satisfies it, so reading it could never tell them apart. `kind: 'circle'` and `kind: 'square'` are two different types that happen to share a name, and that is what makes the discriminant safe to read before you have narrowed anything — `{ kind: 'circle'; radius: number } | { kind: 'square'; size: number }`.",
       "Switch on the discriminant and the checker narrows each `case` to a single variant. The narrowing mirrors runtime exactly, because each object really does carry only its own variant's fields:",
       { code: `switch (shape.kind) {
   case 'circle': return Math.PI * shape.radius ** 2; // radius exists here
@@ -757,7 +757,7 @@ function formatEvent(event: AppEvent): string {
     }),
     lessonBody: L([
       { model: "`never` is the type of nothing-left-over. Park `assertNever` in the default and adding a variant becomes a compile error at every switch that needs updating." },
-      "`never` is TypeScript's type for values that cannot exist. When a `switch` covers every variant of a union, the value left over in `default` has type `never` — there is nothing it could be. Exhaustiveness checking builds on that:",
+      "It works because narrowing subtracts. Every `case` removes a variant from what the value could still be, so a `switch` that covers all of them arrives at `default` holding a value with nothing left in its type at all — and the type of nothing is `never`. Assigning a `never` to a parameter of any other type is an error, which is the entire mechanism:",
       { code: `function assertNever(x: never): never { throw new Error('unhandled: ' + x); }
 
 function label(s: 'paid' | 'due' | 'refunded') {
@@ -1110,7 +1110,7 @@ function shipLabel(status: Shipment): string {
     }),
     lessonBody: L([
       { model: "Compatibility is decided by members, not names — the checker matches shapes at compile time, and the honest runtime mirror is a member check." },
-      "TypeScript's types are structural: compatibility is decided by members, not names. If it has `x: number` and `y: number`, it is a `Point` — whether or not it says so, whatever class made it. Two identical interfaces with different names are one type wearing two hats.",
+      "So a type is a description of a shape and never a claim about origin. A class instance, an object literal and the result of `JSON.parse` all satisfy `Point` on identical terms, and two interfaces with different names and the same members are one type wearing two hats. Nothing at runtime can tell them apart either, because nothing at runtime knows the names were ever there.",
       "Extra members are compatible: `{ x, y, hp, name }` passes anywhere a `Point` is wanted. The famous exception is freshness:",
       { code: `declare function plot(p: Point): void;
 
@@ -1412,7 +1412,7 @@ idOf(row);                       // not fresh -> typo sails through`),
     }),
     lessonBody: L([
       { model: "`any` and `unknown` are the same ignorance. `any` sends the bill to runtime, three calls deep; `unknown` makes you pay at the keyboard, where it is cheap." },
-      "`any` and `unknown` both mean 'could be anything'; they differ in who pays. `any` switches the checker off — every member access, every call, all of it allowed. `unknown` is the same ignorance kept honest: hold it, pass it, compare it — but touch a member and TS refuses until you narrow:",
+      "`any` is less a type than a hole, and the hole spreads: everything downstream of it inherits the exemption, including the member you never meant to touch and the call three frames away that consumed the result. `unknown` holds the same ignorance and refuses to spread it — hold it, pass it, compare it, and the moment you touch a member the checker stops you:",
       { code: `declare const a: any;
 a.hots.port;   // ✓ compiles -- the typo included; the TypeError arrives at runtime
 
