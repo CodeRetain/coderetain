@@ -3,6 +3,7 @@ import {
   CONCEPTS,
   CONTENT_VERSION,
   TRACKS,
+  challengeHeading,
   draftKeyAt,
   itemVersion,
   lessonPos,
@@ -71,6 +72,25 @@ describe("concept metadata", () => {
           target!.track,
           `same-track recommendation "${r}" — in-track dependence gates, so it belongs in prerequisites`,
         ).not.toBe(c.track);
+      }
+    });
+  }
+
+  // The architecture contract nothing checked until now. A prerequisite that
+  // comes LATER in its track's syllabus is a lesson taught after the lesson
+  // that depends on it: the scheduler would refuse to unlock it, and the track
+  // page would show a locked card above the thing locking it. Passes today; it
+  // exists so a future section reshuffle cannot introduce it quietly.
+  for (const t of TRACKS) {
+    it(`${t.id}: every prerequisite is taught before the lesson that needs it`, () => {
+      const order = new Map(trackConcepts(t.id).map((c, i) => [c.id, i]));
+      for (const c of trackConcepts(t.id)) {
+        for (const p of c.meta.prerequisites) {
+          expect(
+            order.get(p),
+            `${t.id} teaches ${c.id} before its prerequisite ${p}`,
+          ).toBeLessThan(order.get(c.id)!);
+        }
       }
     });
   }
@@ -206,6 +226,44 @@ describe("track syllabus", () => {
       list.forEach((c, i) => expect(lessonPos(c)).toEqual({ i: i + 1, n: list.length }));
     });
   }
+});
+
+// `num` is a stable internal sort key. It was global, it was never renumbered
+// when sections took over display order, and for a while the challenge bar
+// rendered it: TypeScript's first lesson opened on a bar reading "19" while
+// its own course page said 1 of 6. Nothing may put it back on screen.
+describe("the challenge heading", () => {
+  for (const t of TRACKS) {
+    it(`${t.id}: counts within the track, not across the curriculum`, () => {
+      trackConcepts(t.id).forEach((c, i) => {
+        const want = String(i + 1).padStart(2, "0");
+        expect(challengeHeading(c)).toBe(`${want} · ${c.title}`);
+      });
+    });
+  }
+
+  it("the first lesson of every track reads 01", () => {
+    for (const t of TRACKS) {
+      const first = trackConcepts(t.id)[0];
+      expect(challengeHeading(first).startsWith("01 · "), `${t.id} opens on 01`).toBe(
+        true,
+      );
+    }
+    // the one that used to read "19"
+    expect(challengeHeading(CONCEPTS.find((c) => c.id === "t-narrow")!)).toMatch(
+      /^01 · /,
+    );
+  });
+
+  it("says something num does not, so the two cannot be swapped by accident", () => {
+    // If every heading happened to equal its concept's num, the test above
+    // would pass with the old code still in place. It doesn't: num is global
+    // and never renumbered, syllabus position restarts at 1 per track.
+    const disagree = CONCEPTS.filter(
+      (c) => c.num !== String(lessonPos(c).i).padStart(2, "0"),
+    );
+    expect(disagree.length).toBeGreaterThan(0);
+  });
 });
 
 describe("topic index", () => {

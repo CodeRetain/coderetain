@@ -161,6 +161,14 @@ export const lessonPos = (c: Concept): { i: number; n: number } => {
   return { i: list.findIndex((x) => x.id === c.id) + 1, n: list.length };
 };
 
+/** The line above a running challenge: where this lesson sits in its own
+ * track, then its title. It lives here rather than in the component because it
+ * is a decision about how much a learner is told before they answer, and cue
+ * removal will make that decision depend on how well they know the concept.
+ * One home for the policy, one place to change it. */
+export const challengeHeading = (c: Concept): string =>
+  `${String(lessonPos(c).i).padStart(2, '0')} · ${c.title}`;
+
 /** The whole curriculum in course order: each track's syllabus in turn, tracks
  * in TRACKS order. This is what the scheduler ranks by. `CONCEPTS` is authoring
  * order — plain concatenation of the track files — and the two stopped agreeing

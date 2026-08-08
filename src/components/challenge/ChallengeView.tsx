@@ -1,4 +1,5 @@
 import { store, useStore } from "../../state/store";
+import { challengeHeading } from "../../content/concepts";
 import { st, MONO } from "../../lib/style";
 import ui from "../../styles/ui.module.css";
 import { isEditorItem } from "../../types";
@@ -46,7 +47,7 @@ export function ChallengeView() {
           className={ui.monoMuted11Nowrap}
           style={st("min-width:0;overflow:hidden;text-overflow:ellipsis")}
         >
-          {c.num} · {c.title}
+          {challengeHeading(c)}
         </span>
         <span
           data-testid="challenge-mode"
