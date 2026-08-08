@@ -1820,7 +1820,7 @@ function asStringArray(input: unknown): string[] | null {
     short: 'Mixed retrieval across the track — every item spans more than one thing the checker does or does not promise.',
     checkpoint: true,
     meta: {
-      prerequisites: ['t-narrow', 't-union', 't-exhaust', 't-unknown'],
+      prerequisites: ['t-narrow', 't-union', 't-exhaust', 't-structural', 't-unknown'],
       objectives: [
         'Decide which guarantee is missing without being told which lesson you are in',
         'Debug code whose bug needs both a type rule and a runtime fact to explain',
@@ -2141,6 +2141,247 @@ square: 9
 leaked: undefined
 leaked is a number: undefined`),
         ],
+      },
+      {
+        key: 'ts-checkpoint.v3', kind: 'compare', kindLabel: 'checkpoint · compare & explain', title: 'Compare: two ways to ask whether this is one of ours', fileLabel: 'read-only',
+        assesses: ['ts.guards-trusted', 'ts.boundary-quarantine'],
+        paras: P([
+          "Two guards over the same parsed payload. Both compile, both narrow, and both are handed the same three values: something the system produced, something a different subsystem produced that happens to line up, and something malformed.",
+          "Read them, then commit to the one claim that holds about what they print.",
+        ]),
+        a: {
+          label: 'version A — check the members',
+          code: `type User = { id: string; name: string };
+
+const isUser = (v: unknown): v is User =>
+  typeof v === 'object' && v !== null &&
+  typeof (v as User).id === 'string' &&
+  typeof (v as User).name === 'string';
+
+class AuditEntry {
+  id = 'a1';
+  name = 'deploy';
+}
+
+const values: unknown[] = [
+  { id: 'u1', name: 'ada' },
+  new AuditEntry(),
+  { id: 7, name: 'ada' },
+];
+console.log(values.map((v) => isUser(v)).join(' '));`,
+        },
+        b: {
+          label: 'version B — check the constructor',
+          code: `type User = { id: string; name: string };
+
+const isUser = (v: unknown): v is User =>
+  typeof v === 'object' && v !== null && v.constructor === Object;
+
+class AuditEntry {
+  id = 'a1';
+  name = 'deploy';
+}
+
+const values: unknown[] = [
+  { id: 'u1', name: 'ada' },
+  new AuditEntry(),
+  { id: 7, name: 'ada' },
+];
+console.log(values.map((v) => isUser(v)).join(' '));`,
+        },
+        options: [
+          O('a-members-b-origin', "A prints `true true false` and B prints `true false true`. A asks what the value has, so the audit entry passes on its members and the malformed one fails on `typeof id`. B asks where the value came from, so it rejects the audit entry and accepts the malformed object, whose `id` it never looked at.", true),
+          O('a-rejects-class', "A prints `true false false` and B prints `true false true`. A's `v is User` predicate only accepts object literals, because a class instance is a `User`-shaped value but not a `User`."),
+          O('same', "Both print `true true false`. `v.constructor === Object` is another way of asking whether the value has the members of a plain data object, so the two guards agree on all three."),
+          O('b-refused', "B does not compile: `v` is `unknown` inside the guard, so reading `v.constructor` is exactly the member access `unknown` exists to refuse."),
+        ],
+        explain: D([
+          "A is the honest runtime mirror of what the checker does at compile time. TypeScript matches on members, so a guard that matches on members is asking the same question the type system asks — and it therefore accepts the audit entry, because an `AuditEntry` genuinely is a `{ id: string; name: string }`. That is not a bug in A; it is structural typing working exactly as specified, and if you needed to tell those apart you needed a member that expresses the difference.",
+          "B is a nominal habit in structural code, and it fails in both directions at once. It rejects a value that satisfies `User` in every way the type system recognises, and it accepts `{ id: 7, name: 'ada' }` — a plain object, so `constructor === Object` is true — while asserting to the checker that `id` is a `string`. From that point on the compiler is reasoning from something false, and the `TypeError` lands wherever `id.toUpperCase()` happens to be.",
+          "`b-refused` is worth being precise about. `v` is narrowed to `object` by the two checks to its left, and `constructor` exists on `object`, so the access compiles. `unknown` refuses member access *before* narrowing; it does not keep refusing forever, and \"the checker allowed it\" is not the same as \"the check is sound\".",
+          "The rule the checkpoint is after: a type predicate is a promise the checker cannot verify, so it is worth exactly as much as the runtime check behind it. Write down the members you need and the `typeof` each must answer, check those, and stop.",
+        ], `const isUser = (v: unknown): v is User =>
+  typeof v === 'object' && v !== null &&
+  typeof (v as User).id === 'string' &&
+  typeof (v as User).name === 'string';`),
+        tests: [],
+        hints: [
+          H('Nudge', ["Three values, two guards. Take them one at a time and ask what each guard actually inspects — one of them never looks at a property at all."]),
+          H('Approach', ["A checks members: the literal passes, the class instance passes because it has the same members with the same `typeof`, and the malformed one fails on `id`. B checks origin: `new AuditEntry().constructor` is `AuditEntry`, not `Object`, so it is rejected; `{ id: 7, name: 'ada' }` is a plain object, so it is accepted despite `id` being a number."]),
+          H('Solution', ["A prints `true true false`, B prints `true false true`. They disagree on the second and third values, and B is wrong about both — it rejects a value that is a `User` and accepts one that is not."]),
+        ],
+      },
+      {
+        key: 'ts-checkpoint.v4', kind: 'debug', kindLabel: 'checkpoint · fix the bug', title: 'Fix the parser that lets two kinds of bad data through', fileLabel: 'parse-event.ts',
+        assesses: ['ts.boundary-quarantine', 'ts.discriminated-unions'],
+        paras: P([
+          "`parseEvent(json)` should turn unvalidated JSON into an `Event` or reject it with `null`. Two things are wrong, from two different lessons, and each one fails its own tests.",
+          "Find both. Keep the signature and the return contract, and keep the `Event` union as it is.",
+        ]),
+        ts: { checks: [{ kind: 'no-errors' }] },
+        stub: `type Event =
+  | { kind: 'click'; x: number; y: number }
+  | { kind: 'key'; code: string };
+
+function parseEvent(json: string): Event | null {
+  const data: any = JSON.parse(json);
+  if (data.kind === 'click') return { kind: 'click', x: data.x, y: data.y };
+  return { kind: 'key', code: data.code };
+}`,
+        solution: `type Event =
+  | { kind: 'click'; x: number; y: number }
+  | { kind: 'key'; code: string };
+
+function parseEvent(json: string): Event | null {
+  const data: unknown = JSON.parse(json);
+  if (typeof data !== 'object' || data === null) return null;
+  const d = data as Record<string, unknown>;
+  if (d.kind === 'click') {
+    if (typeof d.x !== 'number' || typeof d.y !== 'number') return null;
+    return { kind: 'click', x: d.x, y: d.y };
+  }
+  if (d.kind === 'key') {
+    if (typeof d.code !== 'string') return null;
+    return { kind: 'key', code: d.code };
+  }
+  return null;
+}`,
+        tests: [
+          T('a good click parses', "assertDeepEqual(parseEvent('{\"kind\":\"click\",\"x\":1,\"y\":2}'), { kind: 'click', x: 1, y: 2 });"),
+          T('a good key parses', "assertDeepEqual(parseEvent('{\"kind\":\"key\",\"code\":\"KeyA\"}'), { kind: 'key', code: 'KeyA' });"),
+          T('an unknown kind is rejected, not guessed at', "assertEqual(parseEvent('{\"kind\":\"scroll\",\"dy\":4}'), null);"),
+          T('a click with a string coordinate is rejected', "assertEqual(parseEvent('{\"kind\":\"click\",\"x\":\"1\",\"y\":2}'), null);"),
+          T('a key with no code is rejected', "assertEqual(parseEvent('{\"kind\":\"key\"}'), null);"),
+          T('a payload that is not an object at all is rejected', "assertEqual(parseEvent('42'), null, 'number'); assertEqual(parseEvent('null'), null, 'null');"),
+        ],
+        hints: [
+          H('Nudge', ["Run the suite. One failure is a payload nobody recognises coming back as an `Event` anyway; the other is a recognised payload whose fields were never looked at."]),
+          H('Approach', ["Bug one is the `else`. There are two known kinds and anything that is not `'click'` is treated as `'key'`, so an unknown kind is silently relabelled instead of rejected. Each variant needs its own positive test and the fall-through has to be `null`. Bug two is `any`: it switches the checker off, so `data.x` type-checks as anything and reaches the returned object unchecked. Start from `unknown` and the compiler will make you prove each field before you use it."]),
+          H('Solution', ["`unknown` at the boundary, a narrowing step to get from `unknown` to something with properties, then a positive branch per variant that checks the `typeof` of every field that variant promises — and `null` for everything else."],
+            `const data: unknown = JSON.parse(json);
+if (typeof data !== 'object' || data === null) return null;
+const d = data as Record<string, unknown>;
+if (d.kind === 'click') {
+  if (typeof d.x !== 'number' || typeof d.y !== 'number') return null;
+  return { kind: 'click', x: d.x, y: d.y };
+}`),
+        ],
+        debrief: D([
+          "The two bugs share a root, which is why they are worth meeting together. `any` and the `else` are both ways of asserting something about data you have not looked at. One asserts it to the compiler, the other asserts it to the reader, and neither one is checked at runtime.",
+          "The `Record<string, unknown>` cast is the part that deserves suspicion, because it is an assertion too — and it is the smallest honest one available. It claims only that an object can be indexed by string, which the `typeof` check on the line above has already established, and it hands back `unknown` per property, so every field still has to be proven before use. Compare that with `data as Event`, which claims the whole answer up front and is the bug the whole item is about.",
+          "The version below inverts the structure into a lookup keyed by the discriminant. It scales better past two variants and it makes the fall-through impossible to forget rather than merely easy to remember, which is the real argument for it: the `null` is not a branch you might not write, it is what a missing key returns.",
+        ], `type Event =
+  | { kind: 'click'; x: number; y: number }
+  | { kind: 'key'; code: string };
+
+const readers: Record<string, (d: Record<string, unknown>) => Event | null> = {
+  click: (d) =>
+    typeof d.x === 'number' && typeof d.y === 'number'
+      ? { kind: 'click', x: d.x, y: d.y }
+      : null,
+  key: (d) => (typeof d.code === 'string' ? { kind: 'key', code: d.code } : null),
+};
+
+function parseEvent(json: string): Event | null {
+  const data: unknown = JSON.parse(json);
+  if (typeof data !== 'object' || data === null) return null;
+  const d = data as Record<string, unknown>;
+  const read = typeof d.kind === 'string' ? readers[d.kind] : undefined;
+  return read ? read(d) : null;
+}`),
+      },
+      {
+        key: 'ts-checkpoint.v5', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: a router that cannot quietly grow a hole', fileLabel: 'render-cell.ts',
+        assesses: ['ts.exhaustive-errors', 'ts.discriminated-unions', 'ts.guards-trusted'],
+        paras: P([
+          "Implement `renderCell(cell: Cell): string`. `Cell` is a discriminated union of three variants and the strings each one renders to are in the tests.",
+          "Adding a fourth variant to `Cell` later must be a compile error here, not a silent fall-through — so the function must be exhaustive by construction rather than by having a default that guesses. `assertNever` is provided and is the tool for that; do not change it.",
+          "`text` renders its value, `count` renders the number as a string, and `flag` renders `yes` or `no`.",
+        ]),
+        ts: { checks: [{ kind: 'no-errors' }] },
+        stub: `type Cell =
+  | { kind: 'text'; value: string }
+  | { kind: 'count'; value: number }
+  | { kind: 'flag'; value: boolean };
+
+const assertNever = (x: never): never => {
+  throw new Error('unhandled cell: ' + JSON.stringify(x));
+};
+
+function renderCell(cell: Cell): string {
+  // one branch per variant, and a default that cannot be reached
+  return '';
+}`,
+        solution: `type Cell =
+  | { kind: 'text'; value: string }
+  | { kind: 'count'; value: number }
+  | { kind: 'flag'; value: boolean };
+
+const assertNever = (x: never): never => {
+  throw new Error('unhandled cell: ' + JSON.stringify(x));
+};
+
+function renderCell(cell: Cell): string {
+  switch (cell.kind) {
+    case 'text':
+      return cell.value;
+    case 'count':
+      return String(cell.value);
+    case 'flag':
+      return cell.value ? 'yes' : 'no';
+    default:
+      return assertNever(cell);
+  }
+}`,
+        tests: [
+          T('text renders its value', "assertEqual(renderCell({ kind: 'text', value: 'ada' }), 'ada');"),
+          T('count renders the number', "assertEqual(renderCell({ kind: 'count', value: 0 }), '0', 'zero'); assertEqual(renderCell({ kind: 'count', value: 42 }), '42', 'forty-two');"),
+          T('flag renders yes or no', "assertEqual(renderCell({ kind: 'flag', value: true }), 'yes', 'true'); assertEqual(renderCell({ kind: 'flag', value: false }), 'no', 'false');"),
+          T('each variant reads its own value', "assertEqual(renderCell({ kind: 'text', value: '7' }), '7', 'a string that looks like a number'); assertEqual(renderCell({ kind: 'count', value: 7 }), '7', 'the number');"),
+          T('the default is unreachable for every real variant', "const cells = [{ kind: 'text', value: 'a' }, { kind: 'count', value: 1 }, { kind: 'flag', value: true }]; cells.forEach((c) => renderCell(c));"),
+          T('an unhandled kind throws rather than returning something', "let threw = false; try { renderCell({ kind: 'sparkline', value: [1, 2] }); } catch (e) { threw = true; } assertEqual(threw, true);"),
+        ],
+        hints: [
+          H('Nudge', ["Two properties are being asked for at once: that each variant renders correctly, and that a variant nobody has written yet cannot slip through. The second one is about what the `default` branch is allowed to be."]),
+          H('Approach', ["Switch on `cell.kind`. Inside each `case` the checker has narrowed `cell` to one variant, so `cell.value` is the right type there without any casting — a `string` under `text`, a `number` under `count`, a `boolean` under `flag`. In the `default`, all three variants have been subtracted, so `cell` has type `never`, and passing it to `assertNever` compiles only while that stays true. Add a fourth variant to `Cell` and the `default` is no longer `never`, so the call fails to compile at exactly the switch that needs updating."]),
+          H('Solution', ["Three cases and a default that hands `cell` to `assertNever`. Note the `default` is the whole mechanism: a `return ''` there would compile forever and quietly render a new variant as an empty cell."],
+            `switch (cell.kind) {
+  case 'text':
+    return cell.value;
+  case 'count':
+    return String(cell.value);
+  case 'flag':
+    return cell.value ? 'yes' : 'no';
+  default:
+    return assertNever(cell);
+}`),
+        ],
+        debrief: D([
+          "The last test is the one worth sitting with. It calls `renderCell` with a kind the type does not have, which the checker would refuse at a real call site — it only gets through here because the test is handing over data the compiler never saw. And what happens is that it throws, loudly, naming the value.",
+          "That is the second half of what `assertNever` buys and it is easy to miss behind the compile-time half. The compile error is the point at build time; the throw is the point at runtime, when data arrives from a network or a database that has moved on without the code. A `default: return ''` would have rendered an empty cell for that value in production and told nobody.",
+          "So the pattern is doing two jobs: it converts \"somebody forgot to update this switch\" into a build failure, and it converts \"reality does not match this type any more\" into a stack trace instead of a blank. Both failures are the same shape — a value the code does not know about — and both are better loud.",
+          "The version below reaches the same guarantee without a switch, by keying a record on the discriminant. `Record<Cell['kind'], ...>` makes a missing key a compile error, which is the exhaustiveness half; note that it gives up the runtime half unless you check the lookup, and that the per-variant narrowing has to be recovered by typing each renderer's parameter.",
+        ], `type Cell =
+  | { kind: 'text'; value: string }
+  | { kind: 'count'; value: number }
+  | { kind: 'flag'; value: boolean };
+
+const assertNever = (x: never): never => {
+  throw new Error('unhandled cell: ' + JSON.stringify(x));
+};
+
+type Renderers = { [K in Cell['kind']]: (c: Extract<Cell, { kind: K }>) => string };
+
+const renderers: Renderers = {
+  text: (c) => c.value,
+  count: (c) => String(c.value),
+  flag: (c) => (c.value ? 'yes' : 'no'),
+};
+
+function renderCell(cell: Cell): string {
+  const render = renderers[cell.kind] as ((c: Cell) => string) | undefined;
+  return render ? render(cell) : assertNever(cell as never);
+}`),
       },
     ],
   },
