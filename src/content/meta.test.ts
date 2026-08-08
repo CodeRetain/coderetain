@@ -144,20 +144,6 @@ describe("item mix", () => {
 // shrinks, and it goes away with the last content branch — at which point
 // Concept.orientation stops being optional.
 const ORIENTATION_PENDING = new Set([
-  "closures",
-  "arrays",
-  "promises",
-  "this",
-  "coercion",
-  "tdz",
-  "js-checkpoint",
-  "r-stale",
-  "r-deps",
-  "r-batch",
-  "r-ref",
-  "r-cleanup",
-  "r-memo",
-  "react-checkpoint",
   "v-ref",
   "v-destructure",
   "v-computed",

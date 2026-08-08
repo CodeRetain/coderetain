@@ -3,7 +3,7 @@
 // stub fails its suite and every solution passes. Edits go through the
 // (future) content pipeline, not this file.
 import type { Concept } from '../../types';
-import { D, H, L, O, P, T } from '../parse';
+import { D, H, L, O, ORI, P, T } from '../parse';
 
 export const JS_CONCEPTS: Concept[] = [
   // ── 01 · Closures ─────────────────────────────────────────────
@@ -22,6 +22,16 @@ export const JS_CONCEPTS: Concept[] = [
       tags: ['closures', 'scope', 'bindings'],
     },
     lessonTitle: 'Closures capture bindings, not values',
+    orientation: ORI({
+      hook: 'You built two counters from the same factory and they turned out to be one counter with two faces. Or a callback fired later and logged a value from a loop that finished long ago.',
+      what: 'A closure is a function that keeps access to the variables of the place it was created in, even after that place has finished running. Which variables, and whether they are shared or fresh, is what decides the two bugs above.',
+      terms: [
+        ['closure', 'A function plus the surrounding variables it can still reach.'],
+        ['binding', 'The storage slot a declared name points at. Two names can share one slot, and that is usually the bug.'],
+        ['capture', 'Keeping a reference to a binding rather than copying its value at the time.'],
+        ['factory function', 'A function whose job is to return a new object or function, usually with its own private state.'],
+      ],
+    }),
     lessonBody: L([
       { model: "A captured variable is a live wire back to its binding. A parameter is a photocopy. Every closure bug is using one where you meant the other." },
       "A closure carries a live reference to the variables around it — the binding, not the value. Reading a captured variable gives whatever the binding holds at call time, not what it held when the function was created:",
@@ -371,6 +381,15 @@ console.log(a.get(), b.get());`,
       tags: ['arrays', 'iteration', 'reduce'],
     },
     lessonTitle: 'map, forEach, reduce: what comes back',
+    orientation: ORI({
+      hook: 'You returned a value inside `forEach` and got `undefined` back. Or the `map` you wrote came out full of `undefined`s, because the callback did the work and never returned it.',
+      what: 'These three verbs walk an array the same way and differ in exactly one thing: what they hand back. That single contract is the whole lesson, and it is what every one of those bugs is really about.',
+      terms: [
+        ['callback', 'The function you hand to the array method; it gets called once per element.'],
+        ['accumulator', "The running value `reduce` threads from one step to the next — whatever your callback returned last time."],
+        ['chaining', 'Calling another array method straight onto the result, which only works when the previous one handed an array back.'],
+      ],
+    }),
     lessonBody: L([
       { model: "Three verbs, one question each: `map` hands back a new array, `forEach` hands back nothing, `reduce` hands back whatever your callback returns." },
       "`map`, `forEach`, and `reduce` differ in exactly one contract: what comes back. `map` returns a new array, same length, element `i` = `fn(arr[i])` — use it only if you want that array. `forEach` returns `undefined`, always; it exists for side effects:",
@@ -604,6 +623,16 @@ console.log(counts);`,
       tags: ['promises', 'async', 'event-loop'],
     },
     lessonTitle: 'The microtask queue',
+    orientation: ORI({
+      hook: 'Your logs printed in an order you never wrote. A `setTimeout(..., 0)` you expected first came out last, behind a `.then()` you queued after it.',
+      what: 'A promise is a placeholder for a value that is not ready yet. The runtime keeps callbacks from settled promises on a separate, higher-priority queue than timers, so the order things run in is not the order you wrote them in.',
+      terms: [
+        ['event loop', 'The runtime loop that decides what runs next once the current work finishes.'],
+        ['macrotask', 'One unit of work from the ordinary queue: a timer callback, an I/O callback, the initial script.'],
+        ['microtask', 'A promise callback. The whole microtask queue drains after the current macrotask, before the next one starts.'],
+        ['settled', 'A promise that has finished, either fulfilled with a value or rejected with a reason. Only a settled promise queues its callbacks.'],
+      ],
+    }),
     lessonBody: L([
       { model: "One macrotask runs to completion, then the microtask queue drains completely, and only then does the next timer get a turn." },
       "The event loop runs one macrotask to completion — the script itself, a timer callback, an I/O event — then drains the entire microtask queue, then moves on. Promise reactions (`.then`, `.catch`, `.finally`) and resumption after `await` are microtasks. `setTimeout(fn, 0)` is a macrotask: it waits behind every pending microtask.",
@@ -922,6 +951,16 @@ for (const label of ['one', 'two']) await job(label); // strictly in order`),
       tags: ['this', 'call-sites', 'bind'],
     },
     lessonTitle: 'this is decided at the call-site',
+    orientation: ORI({
+      hook: 'The method worked until you passed it somewhere as a callback. Then `this` came back `undefined` and a property read threw, from code you had not touched.',
+      what: '`this` is not a property of the function. It is an extra argument that whoever calls the function fills in, and a bare call fills it in with nothing. Move the function and you change the answer.',
+      terms: [
+        ['call-site', 'The place a function is actually called from. That expression, not the definition, decides `this`.'],
+        ['method extraction', 'Pulling a method off its object into a plain variable or a callback slot, which leaves the receiver behind.'],
+        ['arrow function', 'A function that has no `this` of its own and reads the one from where it was written.'],
+        ['strict mode', 'The mode module and class code always runs in. A plain call gets `this === undefined` here instead of the global object.'],
+      ],
+    }),
     lessonBody: L([
       { model: "`this` is an argument the call-site fills in — whatever sits left of the dot. The function never carries its object; the dot supplies it, every call." },
       "`this` is an implicit argument, filled in at the call-site — never at the definition. `obj.method()` sets it to `obj`, the value left of the dot where the call happens. A plain `f()` supplies no receiver: in strict mode — module code, and this sandbox — `this` is `undefined`, and the first property read explodes. Same function, two call-sites — decide both lines, then reveal:",
@@ -1241,6 +1280,15 @@ bus.on((event) => this.record(event)); // the arrow puts the dot back`),
       tags: ['coercion', 'equality', 'truthiness'],
     },
     lessonTitle: 'What == does before it compares',
+    orientation: ORI({
+      hook: "An `if` skipped a value you knew was there, because the value was `0`. Or a guard let something through, because `'' == 0` is true.",
+      what: 'There are three different questions in play and people reach for them as if there were one. `===` compares as-is, `==` converts first and then compares, and a conditional asks a third question that agrees with neither.',
+      terms: [
+        ['coercion', 'The conversion JavaScript performs before comparing two values of different types.'],
+        ['truthy / falsy', "How a value answers an `if`. The falsy list is short and fixed: `false`, `0`, `-0`, `0n`, `''`, `null`, `undefined`, `NaN`."],
+        ['NaN', 'The numeric result of an impossible calculation. It is the one value not equal to itself.'],
+      ],
+    }),
     lessonBody: L([
       { model: "`===` compares. `==` converts, then compares. `if (x)` asks a third question that agrees with neither." },
       "`===` asks two questions, in order: same type? same value? It never converts. It has one asterisk: `NaN === NaN` is `false` — `NaN` is the only value not equal to itself. `Object.is` repairs that (and, separately, tells `0` from `-0`):",
@@ -1434,6 +1482,16 @@ if (!value) return 'empty';          // falsy: 0, '', false, NaN included`),
       tags: ['hoisting', 'tdz', 'scope'],
     },
     lessonTitle: 'Declarations run before your code does',
+    orientation: ORI({
+      hook: 'One variable read `undefined` before its declaration and you shrugged. The same read a line earlier, on a `const`, threw a ReferenceError instead. Different declaration keyword, different failure.',
+      what: 'Every declaration in a scope is registered before the first line of that scope runs. The keywords differ only in what state the name starts in: usable, or armed to throw.',
+      terms: [
+        ['hoisting', 'The registration pass. Names exist from the start of the scope; only their starting state differs.'],
+        ['temporal dead zone (TDZ)', 'The stretch between a `let` or `const` name being registered and its declaration line running. Reading it there throws.'],
+        ['function scope vs block scope', '`var` belongs to the whole function; `let` and `const` belong to the nearest `{ }`.'],
+        ['shadowing', 'An inner declaration of the same name hiding an outer one for the length of that block.'],
+      ],
+    }),
     lessonBody: L([
       { model: "Every declaration is registered before line one runs. The kinds differ only in the state the name starts in: `var` starts as `undefined`, `let`/`const` start armed to throw, function declarations start whole." },
       "Before a scope runs its first line, the engine has already registered every declaration in it. `var` is function-scoped and pre-initialized to `undefined`: read it above its line and you get `undefined`, never a crash. Blocks do not contain it — a `var` inside an `if` is the same variable everywhere in the function.",
@@ -1687,6 +1745,14 @@ read c threw: ReferenceError`),
       tags: ['checkpoint', 'closures', 'this', 'promises', 'tdz'],
     },
     lessonTitle: 'A checkpoint, not a new mechanic',
+    orientation: ORI({
+      hook: 'You can pass each of these lessons on its own. Real bugs do not arrive one mechanic at a time.',
+      what: 'A checkpoint is a review that deliberately mixes several earlier concepts into one file, because retrieval that has to pick the right mechanic first is the kind that sticks.',
+      terms: [
+        ['mixed retrieval', 'Recalling under interference: several concepts in play at once, and no heading telling you which.'],
+        ['interleaving', 'Practising topics shuffled together rather than one block at a time. It feels worse and transfers better.'],
+      ],
+    }),
     lessonBody: L([
       { model: "Every earlier lesson told you which mechanic you were about to use. Here nothing does — naming it is the work." },
       "There is nothing new below. Each item in this checkpoint deliberately crosses two of the mechanics you have already practised, because that is the part practice normally skips: when you work through one lesson's variants in a row, the hardest step — deciding *which* rule applies — has already been taken for you by the page you are on.",
