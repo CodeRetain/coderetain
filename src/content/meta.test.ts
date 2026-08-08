@@ -12,10 +12,11 @@ import {
   trackConcepts,
 } from "./concepts";
 import {
-  MIX_BUCKETS,
-  TARGET_MIX,
+  CUMULATIVE_FLOOR,
+  INSTRUCTIONAL_BUCKETS,
+  INSTRUCTIONAL_MIX,
   mixBucket,
-  type MixBucket,
+  type InstructionalBucket,
 } from "../../scripts/counts-lib";
 import { RUNTIME_BUDGET_MS } from "../sandbox/runtime";
 
@@ -114,43 +115,62 @@ describe("concept metadata", () => {
 // piles onto one bucket fails here instead of quietly skewing what practice
 // feels like. Widen a band only as a named decision, never to make a diff fit.
 describe("item mix", () => {
-  // Closed back up now that all four checkpoints have landed. Cumulative spent
-  // the migration at +/- 0.07 because an unexpanded track and an expanded one
-  // had to be legal at once; the four tracks came to rest between 16.2% and
-  // 17.6%, so 0.18 +/- 0.04 is a real band rather than a holding pen. The first
-  // three are tighter than they were before the expansion, not looser.
-  const TOLERANCE: Record<MixBucket, number> = {
+  // Two claims, two denominators.
+  //
+  // The four practice bands are shares of a track's INSTRUCTIONAL items. They
+  // used to be shares of every item, cumulative alongside them, and the first
+  // section checkpoint proved that wrong: three new assessment items diluted
+  // all four practice shares and failed bands describing something the change
+  // had not touched. How a track practises is a fact about its lessons.
+  //
+  // Assessment volume is the second claim and is enforced below rather than as
+  // a share: a floor here, at most one checkpoint per section in the section
+  // suite, and item counts per checkpoint in the checkpoint suites. A ceiling
+  // on the cumulative share would punish exactly the growth this plan wants.
+  const TOLERANCE: Record<InstructionalBucket, number> = {
     predict: 0.04,
     fix: 0.04,
     implement: 0.04,
     compare: 0.03,
-    cumulative: 0.04,
   };
 
+  const trackItems = (id: string) =>
+    CONCEPTS.filter((c) => c.track === id).flatMap((c) =>
+      [c.intro, ...c.variants].map((it) => ({ c, it })),
+    );
+
   for (const t of TRACKS) {
-    it(`${t.id}: every bucket inside its band`, () => {
-      const list = CONCEPTS.filter((c) => c.track === t.id);
-      const pairs = list.flatMap((c) =>
-        [c.intro, ...c.variants].map((it) => ({ c, it })),
+    it(`${t.id}: every practice bucket inside its band`, () => {
+      const pairs = trackItems(t.id).filter(
+        ({ c, it }) => mixBucket(c, it) !== "cumulative",
       );
-      const mix: Record<MixBucket, number> = {
+      const mix: Record<InstructionalBucket, number> = {
         predict: 0,
         fix: 0,
         implement: 0,
         compare: 0,
-        cumulative: 0,
       };
-      for (const { c, it } of pairs) mix[mixBucket(c, it)] += 1;
-      for (const b of MIX_BUCKETS) {
+      for (const { c, it } of pairs) mix[mixBucket(c, it) as InstructionalBucket] += 1;
+      for (const b of INSTRUCTIONAL_BUCKETS) {
         const share = mix[b] / pairs.length;
-        const lo = TARGET_MIX[b] - TOLERANCE[b];
-        const hi = TARGET_MIX[b] + TOLERANCE[b];
+        const lo = INSTRUCTIONAL_MIX[b] - TOLERANCE[b];
+        const hi = INSTRUCTIONAL_MIX[b] + TOLERANCE[b];
         expect(
           share,
-          `${t.id} ${b}: ${mix[b]}/${pairs.length} = ${(share * 100).toFixed(1)}% outside ${lo * 100}–${hi * 100}%`,
+          `${t.id} ${b}: ${mix[b]}/${pairs.length} instructional = ${(share * 100).toFixed(1)}% outside ${lo * 100}–${hi * 100}%`,
         ).toBeGreaterThanOrEqual(lo);
         expect(share, `${t.id} ${b} over target band`).toBeLessThanOrEqual(hi);
       }
+    });
+
+    it(`${t.id}: enough of the track is cumulative`, () => {
+      const all = trackItems(t.id);
+      const cumulative = all.filter(({ c, it }) => mixBucket(c, it) === "cumulative");
+      const share = cumulative.length / all.length;
+      expect(
+        share,
+        `${t.id} cumulative: ${cumulative.length}/${all.length} = ${(share * 100).toFixed(1)}%, floor ${CUMULATIVE_FLOOR * 100}%`,
+      ).toBeGreaterThanOrEqual(CUMULATIVE_FLOOR);
     });
 
     it(`${t.id}: exactly one checkpoint`, () => {
@@ -196,12 +216,18 @@ describe("checkpoints carry their track", () => {
       }
     });
 
-    it(`${t.id}: the checkpoint has enough items to mix with`, () => {
+    it(`${t.id}: the checkpoint has enough items to mix with, and not more`, () => {
       // Six is where the four tracks are. Ten is the long-run target and is
-      // tracked as content work, not as a failing test.
+      // tracked as content work, not as a failing test — but it is the ceiling
+      // too: past ten a checkpoint has stopped being a checkpoint and become
+      // another lesson, and the cumulative share no longer has a ceiling of its
+      // own to say so.
+      const n = [checkpoint().intro, ...checkpoint().variants].length;
+      expect(n).toBeGreaterThanOrEqual(6);
       expect(
-        [checkpoint().intro, ...checkpoint().variants].length,
-      ).toBeGreaterThanOrEqual(6);
+        n,
+        `${t.id}: ${n} checkpoint items is a lesson, not a checkpoint`,
+      ).toBeLessThanOrEqual(10);
     });
 
     it(`${t.id}: the checkpoint measures more than any one of its items does`, () => {
@@ -273,11 +299,17 @@ describe("section checkpoints", () => {
         ).toBeGreaterThanOrEqual(2);
 
         // it is a checkpoint, so it mixes, so it needs more than one item and
-        // each has to say what it measures
+        // each has to say what it measures. The ceiling is the same argument as
+        // the track checkpoint's: a section checkpoint that runs to six items
+        // is a seventh lesson wearing a checkpoint's name.
         const items = [c.intro, ...c.variants];
         expect(items.length, `${c.id} has too few items to mix`).toBeGreaterThanOrEqual(
           2,
         );
+        expect(
+          items.length,
+          `${c.id} is too long to be a section checkpoint`,
+        ).toBeLessThanOrEqual(5);
         for (const it of items) {
           expect(it.assesses ?? [], `${it.key} assesses nothing`).not.toHaveLength(0);
         }

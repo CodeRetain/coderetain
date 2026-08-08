@@ -3,21 +3,25 @@
 | Track | Concepts | Graded items | Review variants | Predict items |
 | --- | ---: | ---: | ---: | ---: |
 | JavaScript | 7 | 36 | 29 | 10 |
-| React | 7 | 36 | 29 | 10 |
+| React | 10 | 45 | 35 | 13 |
 | Vue | 7 | 37 | 30 | 11 |
 | TypeScript | 6 | 34 | 28 | 9 |
-| **Total** | **27** | **143** | **116** | **40** |
+| **Total** | **30** | **152** | **122** | **43** |
 
-Each concept is a lesson, one intro challenge, and 3–6 review variants. Content version 3.
+Each concept is a lesson, one intro challenge, and 2–6 review variants. Content version 3.
 
 ## Item mix
 
-Target 24% predict / 24% fix / 20% implement / 14% compare / 18% cumulative,
-held per track inside the tolerance bands src/content/meta.test.ts enforces.
+Target 29% predict / 29% fix / 25% implement / 17% compare
+of a track's instructional items, plus at least
+14% of all its items cumulative — held per track inside
+the tolerance bands src/content/meta.test.ts enforces. The percentages in the
+table below are of all items, cumulative included, which is why they read
+lower than the targets on a track carrying section checkpoints.
 
 | Track | predict | fix | implement | compare | cumulative |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | JavaScript | 9 (25.0%) | 8 (22.2%) | 8 (22.2%) | 5 (13.9%) | 6 (16.7%) |
-| React | 9 (25.0%) | 8 (22.2%) | 8 (22.2%) | 5 (13.9%) | 6 (16.7%) |
+| React | 9 (20.0%) | 8 (17.8%) | 8 (17.8%) | 5 (11.1%) | 15 (33.3%) |
 | Vue | 9 (24.3%) | 10 (27.0%) | 7 (18.9%) | 5 (13.5%) | 6 (16.2%) |
 | TypeScript | 8 (23.5%) | 8 (23.5%) | 7 (20.6%) | 5 (14.7%) | 6 (17.6%) |

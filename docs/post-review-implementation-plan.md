@@ -37,7 +37,7 @@ Follow `AGENTS.md`: branch per task, PR per task, required branch prefixes, full
 
 1. ~~**Skill-map focus bug is live.**~~ **FIXED (#41).** Both call sites in `SkillMapDrawer.tsx` now use `store.recommendedNext()`; the engine import is gone and an eslint override under `src/components/**` stops the next view reconstructing scheduler arguments.
 2. ~~**Duration claims remain.**~~ **FIXED (#42).** Hero, five-step strip, `HOME_DESCRIPTION`, `PRACTICE_LINE`, `README.md` and the launch-copy drafts now say "short refresher"; `src/copy.test.ts` fails the gate on a new one.
-3. **No section-checkpoint content.** Schema merged, zero concepts set `sectionCheckpoint: true`. React pilot not started.
+3. ~~**No section-checkpoint content.**~~ **DONE (#44).** Three React section checkpoints shipped — `r-state-check`, `r-effect-check`, `r-identity-check`. Awaiting Randall's UX verdict before any other track.
 4. **Waves E/F equivalents entirely unbuilt:** no `blindTitle`, misconception metadata, cold-attempt flow, bounded sessions, or due-day streak anywhere in `src/`.
 5. ~~**Doc supersession incomplete.**~~ **DONE (#43).** `docs/runtime-completion-plan.md` carries its HISTORICAL header (§7 still binding for runtime architecture, §4 pointed here), TODO.md names this file as the plan being executed, and `coderetain-opus-handoff-plan.md` was searched for across the machine and does not exist — nothing to retire.
 6. **Phase C tracks not started.**
@@ -104,9 +104,9 @@ Everything else is autonomous.
 - PR b `chore/remove-duration-claims` — D2 — **DONE (#42)**
 - PR c `chore/update-post-review-plan` — commit this file, mark old plans historical (I.3) — **DONE (#43)**
 
-**Wave 2 — section-checkpoint pilot:**
+**Wave 2 — section-checkpoint pilot — DONE (shipped; verdict outstanding):**
 
-- PR d `content/react-section-checkpoints` — D16. Evaluate with Randall before rollout.
+- PR d `content/react-section-checkpoints` — D16 — **DONE (#44)**. Rollout to other tracks stays blocked on Randall's UX verdict.
 
 **Wave 3 — retention-native UX (§7–9; D7–D10):**
 
@@ -199,7 +199,7 @@ All four track checkpoints now gate on every non-checkpoint concept in their tra
 
 Standing requirements for any future checkpoint item: failing starter, passing expert solution, real runtime execution, useful hints, accurate debrief, appropriate objective IDs, no answer leakage from title, no mechanism label that trivializes retrieval, integrates ≥2 mechanisms where reasonable. Six excellent items beat ten repetitive ones (D5). React checkpoints must keep covering storage choice (local variable vs state vs ref vs derived vs memoized vs effect) and meaningful memoization.
 
-## 6. Section checkpoints — schema DONE (#40), content NEXT (PR d, Wave 2)
+## 6. Section checkpoints — schema DONE (#40), React pilot DONE (#44), rollout BLOCKED on Randall
 
 Hierarchy: lesson challenge → section checkpoint → track checkpoint.
 

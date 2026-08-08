@@ -85,9 +85,9 @@ export const TRACKS: TrackMeta[] = [
     assumes: ['Components and JSX basics', 'Closures from the JavaScript track pay off here'],
     startHereId: 'r-batch',
     sections: [
-      { title: 'State fundamentals', goal: 'Know when a set call becomes a value, and which box to keep it in.', conceptIds: ['r-batch', 'r-ref'] },
-      { title: 'Effects and closures', goal: 'Know which render your effect is living in.', conceptIds: ['r-stale', 'r-deps'] },
-      { title: 'Lifecycle and identity', goal: 'Pair setups with cleanups, and stop fake-memoizing.', conceptIds: ['r-cleanup', 'r-memo'] },
+      { title: 'State fundamentals', goal: 'Know when a set call becomes a value, and which box to keep it in.', conceptIds: ['r-batch', 'r-ref', 'r-state-check'] },
+      { title: 'Effects and closures', goal: 'Know which render your effect is living in.', conceptIds: ['r-stale', 'r-deps', 'r-effect-check'] },
+      { title: 'Lifecycle and identity', goal: 'Pair setups with cleanups, and stop fake-memoizing.', conceptIds: ['r-cleanup', 'r-memo', 'r-identity-check'] },
       { title: 'Checkpoint', goal: 'Mixed retrieval across the track.', conceptIds: ['react-checkpoint'] },
     ],
   },
