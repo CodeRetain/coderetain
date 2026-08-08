@@ -1,14 +1,19 @@
 import { test, expect } from "@playwright/test";
 import {
   chainedNext,
+  checkPredictionAndExpect,
   conceptById,
   conceptPath,
   editorItemByKey,
+  fillPrediction,
+  predictItemByKey,
   replaceEditorCode,
   runAndExpect,
+  seedProgress,
   seedReviewDue,
   stabilityShift,
   startDueReview,
+  storedMemory,
 } from "./helpers";
 
 // The core learning loop, driven the way a learner drives it. The rating bar
@@ -146,6 +151,44 @@ test("solution-revealed pass is scheduled as a lapse, never the long interval", 
   const lapse = await stabilityShift(page);
   expect(lapse.after).toBeLessThan(lapse.before);
   expect(lapse.after).toBeGreaterThan(0);
+});
+
+test("practice again serves an unseen variant and leaves the schedule alone", async ({
+  page,
+}) => {
+  const c = conceptById(CONCEPT);
+  // started and not due: the state the card offers "Practice again" in. No
+  // review has been logged and nothing has been practised, so every variant is
+  // unseen and the rotation takes the first one in pool order.
+  await seedProgress(page, { [CONCEPT]: { dueInDays: 6 } });
+  await page.goto("/");
+  const before = await storedMemory(page, CONCEPT);
+
+  await page.getByRole("button", { name: `Practice again: ${c.title}` }).click();
+  await expect(page.getByTestId("challenge-mode")).toHaveText("practice");
+  // the intro is what the button used to replay; it must not be what opens
+  const brief = page.getByRole("heading", { level: 2 }).first();
+  await expect(brief).not.toHaveText(c.intro.title);
+  await expect(brief).toHaveText(c.variants[0].title);
+
+  // predict items are the one kind that grade with no editor, which is why
+  // this walks the pane rather than replacing code
+  const predicted = predictItemByKey(c.variants[0].key);
+  await fillPrediction(page, predicted.expected);
+  await checkPredictionAndExpect(page, /output matches/);
+
+  // graded, debriefed, and the scheduler never heard about it
+  await expect(page.getByTestId("outcome-detail")).toContainText("schedule unchanged");
+  await expect(page.getByTestId("rate-easy")).toHaveCount(0);
+  // field by field rather than deep equality: the seed is a v2 record and the
+  // app rewrites it in FSRS quantities on load, which moves `difficulty` and
+  // adds `lastReview` for reasons that have nothing to do with practice
+  const after = await storedMemory(page, CONCEPT);
+  expect(after.dueAt).toBe(before.dueAt);
+  expect(after.stability).toBe(before.stability);
+  expect(after.reps).toBe(before.reps);
+  expect(after.lapses).toBe(before.lapses);
+  expect(after.vNext).toBe(before.vNext);
 });
 
 test("unassisted first-attempt pass earns the full interval", async ({ page }) => {

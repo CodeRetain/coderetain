@@ -49,6 +49,7 @@ const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
   streak: { count: 0, last: null },
   drafts: {},
   focusTrackId: null,
+  practicedAt: {},
   ...over,
 });
 
@@ -169,6 +170,41 @@ describe("cross-tab merge", () => {
     const merged = mergeSnapshots(snap(), snap());
     expect(merged.focusTrackId).toBeNull();
     expect(merged.focusSetAt).toBeUndefined();
+  });
+});
+
+// v5 is one more additive field: what a practice run last showed, so the
+// rotation does not restart at the same item every session.
+describe("practice history", () => {
+  it("a snapshot written before it loads as empty rather than failing", () => {
+    seedV3();
+    expect(load()!.practicedAt).toEqual({});
+  });
+
+  it("survives a save, a reload and a backup round trip", () => {
+    save(snap({ practicedAt: { "closures.v2": T0 } }));
+    expect(load()!.practicedAt).toEqual({ "closures.v2": T0 });
+
+    const parsed = parseEnvelope(
+      JSON.stringify(toEnvelope(snap({ practicedAt: { "closures.v2": T0 } }), T0)),
+    );
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(parsed.state.practicedAt).toEqual({ "closures.v2": T0 });
+  });
+
+  it("drops a malformed entry without dropping the snapshot", () => {
+    seedV3({ practicedAt: { good: T0, bad: "yesterday", worse: NaN } });
+    const s = load()!;
+    expect(s.practicedAt).toEqual({ good: T0 });
+    expect(s.mem.closures.reps).toBe(3);
+  });
+
+  it("merges as a union, keeping the later show per item", () => {
+    const merged = mergeSnapshots(
+      snap({ practicedAt: { a: T0 + DAY, b: T0 } }),
+      snap({ practicedAt: { a: T0, c: T0 } }),
+    );
+    expect(merged.practicedAt).toEqual({ a: T0 + DAY, b: T0, c: T0 });
   });
 });
 

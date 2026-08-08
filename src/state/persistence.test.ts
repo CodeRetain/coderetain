@@ -41,6 +41,7 @@ const snapshot: Snapshot = {
   streak: { count: 5, last: 1_700_000_000_000 },
   drafts: { "closures.intro": "const x = 1;" },
   focusTrackId: "react",
+  practicedAt: { "closures.v2": 1_700_000_000_000 },
 };
 
 function roundTrip(s: Snapshot) {
@@ -63,6 +64,7 @@ describe("progress export / import", () => {
       streak: { count: 0, last: null },
       drafts: {},
       focusTrackId: null,
+      practicedAt: {},
     };
     const r = parseEnvelope(backup);
     expect(r.ok).toBe(true);
@@ -417,6 +419,7 @@ describe("mergeSnapshots", () => {
     streak: { count: 0, last: null },
     drafts: {},
     focusTrackId: null,
+    practicedAt: {},
     ...over,
   });
 
