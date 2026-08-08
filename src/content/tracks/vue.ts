@@ -64,7 +64,7 @@ export const VUE_CONCEPTS: Concept[] = [
     }),
     lessonBody: L([
       { model: "The ref is the box; `.value` is the live wire. Copy the value out and you hold a photocopy; reassign the binding and you hold a different box." },
-      "`ref(v)` returns an object with one tracked property. Reading `count.value` registers whoever is currently watching; writing it notifies them. Templates unwrap refs automatically — script does not. In script the ref is the box and `.value` is the live wire; everything else is a copy:",
+      "The tracking lives in the property access itself: reading `count.value` registers whoever is currently watching, and writing it notifies them. Which is why script is where this bites. Templates unwrap refs for you, so nothing there can go missing; in script nothing does it for you, and a forgotten `.value` is a read Vue never saw:",
       { code: `const count = ref(0);
 const live = () => count.value;  // holds the box, reads late -- tracks updates
 const n = count.value;           // copied the number out -- frozen at 0
@@ -393,7 +393,7 @@ count = ref(next);    // a new box; the old one keeps its watchers`),
     }),
     lessonBody: L([
       { model: "Tracking lives in the proxy's property get. Destructuring performs that get once, then hands you a dead primitive — the wire is cut at the `=`." },
-      "`reactive(obj)` hands back a Proxy; the tracking lives in the property get on that proxy. `state.count` inside an effect subscribes the effect. `const { count } = state` performs that same get exactly once, at destructure time, and binds a plain number. Watch the gets themselves — a counting proxy makes the mechanism visible. When does the read happen?",
+      "Nothing about the destructuring syntax is special, and that is exactly why it fails quietly. `const { count } = state` is sugar for one `state.count`, evaluated then and there — usually at the top of a setup, outside any effect that might have wanted to subscribe to it. Watch the gets themselves; a counting proxy makes the mechanism visible. When does the read happen?",
       { code: `let gets = 0;
 const state = new Proxy({ count: 0 }, {
   get(t, k) { gets++; return t[k]; },
@@ -680,7 +680,7 @@ state.count;                      // or just read it where you use it`),
     }),
     lessonBody: L([
       { model: "A computed is lazy, then cached: the getter runs at the first read, a dependency write only marks it dirty, and the recompute waits for the next read." },
-      "`computed(getter)` does nothing at creation. The getter runs on the first `.value` read; while it runs, every reactive read inside is tracked as a dependency, and the result is cached. Further reads serve the cache. That is the whole contract — predict the four numbers, then reveal:",
+      "The dependencies are discovered, not declared: whatever the getter happens to read while it runs becomes what it listens to. A getter with a branch in it can therefore subscribe to different things on different runs, and drop a dependency it had last time. Everything else falls out of lazy plus cached — nothing at creation, the first read pays, later reads serve the cache. Predict the four numbers, then reveal:",
       { code: `let runs = 0;
 const n = ref(2);
 const sq = computed(() => { runs++; return n.value * n.value; });
@@ -964,7 +964,7 @@ const total = () => rows.value.reduce(sum, 0);          // per call`),
     }),
     lessonBody: L([
       { model: "`watchEffect` is eager and broad — it follows everything it reads. `watch` is lazy and precise — it follows one source and hands you old and new." },
-      "`watchEffect(fn)` runs `fn` immediately and subscribes to every reactive read it makes — no source list, no old value. `watch(source, cb)` is the opposite contract: it tracks only the source, stays quiet until the source changes, and hands the callback `(newValue, oldValue)`:",
+      "Each contract has its own way of going wrong. `watchEffect`'s dependency list is invisible and can grow: add a read inside a branch and it quietly acquires a source nobody wrote down, which is how an autosave starts firing on theme changes. `watch` fails the other way, silently doing nothing — name a source it cannot track and it simply never runs:",
       { code: `watchEffect(() => save(draft.value, theme.value));
 // fires now, and again when EITHER moves -- autosave on theme toggles
 
@@ -1577,7 +1577,7 @@ shallow replace triggered: true`),
     }),
     lessonBody: L([
       { model: "Writes are sync; reactions are batched onto one microtask flush. Between your write and that flush, everything render-derived still shows the previous frame." },
-      "Real Vue does not re-run watchers and re-render synchronously on every write. A write queues the subscriber jobs and schedules one flush on the microtask queue; further writes in the same synchronous run join the same flush, deduplicated. The scheduler fits in a few lines — predict when the render actually happens:",
+      "The deduplication is the part that catches people out. The queue is a set, so a hundred writes to the same ref inside one synchronous run buy exactly one job — which also means you cannot count re-renders by counting writes. The scheduler fits in a few lines; predict when the render actually happens:",
       { code: `const queue = new Set(); // jobs, deduplicated
 function trigger(job) {
   queue.add(job);
