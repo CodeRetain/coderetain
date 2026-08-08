@@ -12,7 +12,7 @@ Each concept is a lesson, one intro challenge, and 3–6 review variants. Conten
 
 ## Item mix
 
-Target 24% predict / 25% fix / 22% implement / 14% compare / 15% cumulative,
+Target 24% predict / 24% fix / 20% implement / 14% compare / 18% cumulative,
 held per track inside the tolerance bands src/content/meta.test.ts enforces.
 
 | Track | predict | fix | implement | compare | cumulative |
