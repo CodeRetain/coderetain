@@ -52,6 +52,18 @@ interface ItemBase {
   kind: ItemKind;
   kindLabel: string;
   title: string;
+  /**
+   * What to call this item once the learner knows the concept well enough that
+   * naming it would do the retrieval for them (`challengeCue` in
+   * content/concepts, tier `durable`).
+   *
+   * Optional, and the fallback is deliberately generic rather than the authored
+   * `title`: titles are written to orient someone meeting the material, so most
+   * of them name the mechanism. Author one where a blind item can still be given
+   * a useful, non-leaking name — "Fix the unnecessary requests" says what to do
+   * without saying it is about referential identity.
+   */
+  blindTitle?: string;
   fileLabel: string;
   /** Compiler flags and type-level checks, read by the 'typescript' runtime;
    * ignored under 'worker-js'. Absent means the TsSpec defaults. */

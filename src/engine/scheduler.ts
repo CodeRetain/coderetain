@@ -19,6 +19,7 @@ import {
   type Grade,
 } from "./fsrs";
 import { gradeOf, gradeReason, isLapse } from "./grade";
+import { tierOf } from "./tiers";
 
 // The review engine. No React, no Date.now(): callers pass `now` so this stays
 // testable and the demo clock (time-travel) works by offsetting a single value.
@@ -154,7 +155,9 @@ export function statusOf(m: MemoryState | undefined, now: number): Status {
   ) {
     return "fragile";
   }
-  if (m.reps >= 4 && m.stability >= 21) return "durable";
+  // one definition of durable, in engine/tiers, read by the map's ring and the
+  // session card's copy as well as by this
+  if (tierOf(m) === "durable") return "durable";
   return "learning";
 }
 

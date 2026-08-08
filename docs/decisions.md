@@ -215,6 +215,39 @@ exactly that growth. Assessment volume is bounded structurally instead: at most
 one section checkpoint per section, 6–10 items on a track checkpoint, 2–5 on a
 section checkpoint. Past those a checkpoint has stopped being a checkpoint.
 
+## How much a challenge says about itself follows one tier, defined once
+
+A heading that names the mechanism has already done the retrieval: "Dependency
+arrays & Object.is / Fix the object dependency" leaves nothing to work out but
+the syntax. That is the right amount of help while a concept is being learned
+and the wrong amount once it is held, so cue level follows how well it is held.
+
+`engine/tiers` is the one definition of that: `learning` / `holding` /
+`durable`, from stability and reps. It exists because the thresholds were in
+four places — the durable rule inside `statusOf`, the number 21 again in the
+skill map's ring, the number 21 again in the session card's prose, and no
+definition of a middle tier anywhere.
+
+Deliberately not `Status`. Status folds in overdue-ness, because it answers
+"what should the learner do now": an overdue durable concept reads `fragile`,
+which is right for a coloured dot and wrong for a cue level. A concept held for
+a month is still held for a month on the day it comes due.
+
+`challengeCue` in `content/concepts` is the only thing that turns a tier into
+words, and it lives in content rather than in a component because it is a
+decision about how much a learner is told before they answer. Learning says
+everything. Holding drops the concept title and keeps the track. Durable names
+neither the concept nor the item, and hands the mechanism back once the attempt
+is graded — pass or fail, because that reveal is the whole exchange for hiding
+it.
+
+`blindTitle` is optional per item and falls back to a generic phrasing of the
+kind ("Fix the bug", "What does this log?") rather than to the authored title.
+Authored titles are written to orient someone meeting the material, so most of
+them name the mechanism; falling back to one would defeat the tier it was
+chosen for. What no amount of code reaches is an item's own prose — a brief
+that names the mechanism defeats the policy, and that stays an authoring rule.
+
 ## Cumulative checkpoints are concepts, not a new kind of item
 
 A checkpoint could have been a flag on individual items. Making it a concept

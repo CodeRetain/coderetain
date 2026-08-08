@@ -46,6 +46,7 @@ import {
   type Outcome,
 } from "../engine/scheduler";
 import { Easy, Good } from "../engine/fsrs";
+import { tierOf, type StabilityTier } from "../engine/tiers";
 import { unmetPrerequisites } from "../engine/prereqs";
 import { planSession, recommendedNext, type DailySession } from "../engine/session";
 import { Sandbox } from "../sandbox/runner";
@@ -1821,6 +1822,18 @@ export class Store {
   closeHelp = () => this.set({ helpOpen: false }, false);
 
   statusOf = (m: MemoryState | undefined) => statusOf(m, this.now());
+
+  /**
+   * How much the running challenge tells the learner about itself.
+   *
+   * A first pass is always fully cued — there is nothing held yet to reduce
+   * cues on. Everything else follows the concept's own tier, which is why a
+   * practice run on a durable concept is as blind as a review of it: the
+   * question "can you still do this without being told which rule it is" does
+   * not depend on who asked for the session.
+   */
+  cueTier = (c: Concept): StabilityTier =>
+    this.state.mode === "intro" ? "learning" : tierOf(this.state.mem[c.id]);
 }
 
 export const store = new Store();
