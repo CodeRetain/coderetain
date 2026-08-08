@@ -1,5 +1,10 @@
 # todo
 
+The plan being executed is `docs/post-review-implementation-plan.md` — one
+authoritative plan at a time, and introducing another means explicitly retiring
+that one. This file stays what it has been: the running log of what shipped and
+the loose ends that never made it into a plan.
+
 - [x] extract the repeated inline-style token blocks into CSS modules — every
       byte-identical repeat now lives in src/styles/ui.module.css (23 classes);
       st() stays for genuine one-offs, near-duplicates deliberately not merged
