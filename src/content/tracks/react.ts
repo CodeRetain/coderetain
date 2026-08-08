@@ -1453,17 +1453,21 @@ peek sees page 1`),
     lessonTitle: 'setState queues; updaters compose',
     orientation: ORI({
       hook: 'Three `setCount(count + 1)` calls in one handler, and the count went up by one. You checked the value right after setting it and it had not moved.',
-      what: 'A set call does not change a variable. It queues an update, and the queue is folded on the way into the next render, so nothing you can read inside the handler ever changes.',
+      what: 'A set call does not change a variable. It adds an update to a queue, and React processes that queue on the way into the next render, so nothing you can read inside the handler ever changes.',
       terms: [
         ['queue / batching', 'React collects the set calls from one event and applies them together in a single re-render.'],
         ['updater function', 'Passing `(c) => c + 1` instead of a value, so the update is computed against whatever the queue has so far rather than against a captured value.'],
-        ['re-render', 'The next call of the component function, where the folded queue arrives as new state.'],
+        ['re-render', 'The next call of the component function, where the processed queue arrives as new state.'],
       ],
     }),
     lessonBody: L([
-      { model: "A set call queues; the queue folds at the next render. Plain values replace, updater functions transform — and nothing exists to read until the fold runs." },
-      "Which means there is nothing to read back. `count` inside your handler is a local belonging to the render that created the handler, so it cannot move while the handler runs — checking it after a set call is reading the wrong thing, not catching React out. Batching widens the gap: every update queued during one event is paid for with a single re-render, so three set calls and one render is the normal case.",
-      "At render time the queue folds in order — and the fold is small enough to hold in one hand. Below, `replay` queues whatever you hand it inside one event and reads back what the render landed on: this is real React answering, not a model of it. Predict all three, then reveal:",
+      { model: "`setCount` doesn't change `count`. It adds an update to a queue. React processes the whole queue at the next render, so nothing you read inside the handler ever shows the new value." },
+      "You might expect three `setCount(count + 1)` calls to add three. They add one. Two things are going on, and you need both of them to predict the number.",
+      "1. `count` can't move mid-handler. It is an ordinary local variable belonging to this render. All three calls read the same `count = 0`, and all three queue the same instruction: replace with 1.",
+      "2. React waits for your handler to finish before it processes the queue. That is batching: one re-render per event, not one per set call.",
+      "So checking `count` after a set call is reading the wrong thing, not catching React out. The value you are looking for does not exist yet.",
+      "When the next render starts, React walks the queue in order. A plain value means replace with this, and it ignores everything queued before it. An updater function like `(c) => c + 1` means take whatever the queue has produced so far and transform it.",
+      "Below, `replay` queues whatever you hand it inside one event and reads back what the render landed on. This is real React answering, not a model of it. Predict all three, then reveal:",
       { code: `const replay = async (queue) => {
   let set;
   function Box() {
@@ -1480,15 +1484,19 @@ console.log('three plain sets  ->', await replay([1, 1, 1]));
 console.log('three updaters    ->', await replay([(c) => c + 1, (c) => c + 1, (c) => c + 1]));
 console.log('value then updater->', await replay([5, (c) => c + 1]));`,
         expected: ['three plain sets  -> 1', 'three updaters    -> 3', 'value then updater-> 6'] },
-      "A plain value wipes everything before it; an updater receives the previous queue result and builds on it. That is the entire rule — and it is why reading state right after a `set` call still shows the old value: the fold has not run yet.",
+      "Check your trace of the third case against the queue walk. Two updates, in order:",
+      "1. `5` is a plain value. It ignores everything queued before it and produces 5.",
+      "2. `(c) => c + 1` is an updater. It receives that 5 and produces 6.",
+      "A plain value wipes everything before it. An updater receives the previous queue result and builds on it. That is the entire rule, and it is why reading state right after a `set` call still shows the old value: the queue has not been processed yet.",
       { pitfall: "Updaters run twice in development", paras: [
-        "An updater must be a pure transform: previous state in, next state out. Strict Mode deliberately runs each one twice in development to surface impurity — an updater that also mutates its argument, bumps an outside counter, or fires a request does that work double. If two runs with the same input would misbehave, the code belongs in a handler or an effect, not in the fold.",
+        "An updater must be a pure transform: previous state in, next state out. Strict Mode deliberately runs each one twice in development to surface impurity. An updater that also mutates its argument, bumps an outside counter, or fires a request does all of that work twice. If two runs with the same input would misbehave, that code belongs in a handler or an effect rather than in an updater.",
       ] },
       { deepdive: "Where a batch begins and ends", paras: [
-        "React 18 batches by scheduling window, not by event type: every update queued in one synchronous run — event handler, timeout callback, promise reaction — folds into one render. An `await` splits the window: the code after it resumes in a new microtask, so updates on either side are two batches and two renders.",
-        "`flushSync` is the deliberate hole: it forces the queued fold to run before the next line, at the cost of a synchronous render per call. It exists for imperative seams like reading layout right after an update — using it to 'fix' reading state after a set call is paying a render to keep the wrong mental model.",
+        "React 18 batches by scheduling window, not by event type. Every update queued in one synchronous run lands in a single render, whether that run is an event handler, a timeout callback, or a promise reaction. An `await` splits the window: the code after it resumes in a new microtask, so updates on either side are two batches and two renders.",
+        "`flushSync` is the deliberate hole. It forces the queue to be processed before the next line, at the cost of a synchronous render per call. It exists for imperative seams like reading layout right after an update. Using it to 'fix' reading state after a set call is paying a render to keep the wrong mental model.",
       ] },
-      "Decide per call: next state computed from previous state — updater, always. Genuinely independent value — a plain set is fine. Either way, never read the result synchronously; it does not exist until the next render.",
+      "Decide per call. Next state computed from previous state: use an updater, always. Genuinely independent value: a plain set is fine. Either way, never read the result synchronously. A set call queues, the queue is processed at the next render, and nothing exists to read until it is.",
+      "Recap: (1) A set call does not change a variable, it adds an update to a queue and asks for a render. (2) React processes the queue at the next render, which is one render per event rather than one per set call. (3) A plain value replaces whatever the queue holds so far, and an updater function transforms it. (4) Three plain sets computed from the same render's `count` all queue the same number, which is why they add one instead of three. (5) When the next state depends on the previous state, pass an updater.",
     ]),
     example: `let set;
 
@@ -1528,8 +1536,8 @@ console.log('one render later, count =', r.text());`,
       version: 2,
       paras: P([
         "`Stepper` sells by the crate: `addThree` calls `setQty(qty + 1)` three times and moves the count by one. All three calls read this render's `qty`, so the queue holds the same replacement value three times.",
-        "Rewrite the updates as updaters so each builds on the last. The tests mix `addThree` and `addOne` inside one event — every update that derives from previous state must compose — and one event must still cost exactly one render.",
-        "This runs on real React, so the batching is React's own. `clicks(r, 'three', 'one')` fires both buttons inside a single `act()` — one event — and `stats.mark()` is how the tests count the renders it cost.",
+        "Rewrite the updates as updaters so each one builds on the last. The tests mix `addThree` and `addOne` inside one event, so every update that derives from previous state has to compose. One event must still cost exactly one render.",
+        "This runs on real React, so the batching is React's own. `clicks(r, 'three', 'one')` fires both buttons inside a single `act()`, which is one event. `stats.mark()` is how the tests count the renders it cost.",
       ]),
       stub: RENDER_METER + `
 
@@ -1640,7 +1648,7 @@ console.log('replace then transform:', r.text());`,
         tests: [],
         hints: [
           H('Nudge', ["Count the `render, n =` lines: one per event, not one per `setN`. And the log at the end of `three` reads the `n` its own render handed it — has anything replaced that yet?"]),
-          H('Approach', ["Event one queues `1, 1, 1` — three replacements, all computed from `n = 0` — and one render folds them to 1; the handler's own log runs before that render. Event two queues two transforms: 3. Event three queues a replacement, then a transform: 10, then 11."]),
+          H('Approach', ["Event one queues `1, 1, 1`: three replacements, all computed from `n = 0`, and one render lands them on 1. The handler's own log runs before that render. Event two queues two transforms: 3. Event three queues a replacement, then a transform: 10, then 11."]),
           H('Solution', ["Three events, three renders — never one per `setN`. Values replace, updaters transform, and the `n` a handler can see stays this render's until the next one commits."],
             `render, n = 0
 inside the event, n is still 0
@@ -1656,8 +1664,8 @@ replace then transform: n = 11`),
         key: 'r-batch.v2', kind: 'write', kindLabel: 'implement', title: 'Write: a tally that composes', fileLabel: 'tally.jsx',
         version: 2,
         paras: P([
-          "Implement the component returned by `makeTally(stats)`: state `count` starting at 0, rendered as `count: N`, with an `add(n)` each button hands its own amount to. Keep the `stats.mark()` call at the top of the body — the tests meter renders per event.",
-          "The contract with teeth: several buttons clicked inside one event must all land — `clicks(r, '2', '3')` ends at 5 — and one event pays exactly one render. Queue transforms, not replacements.",
+          "Implement the component returned by `makeTally(stats)`: state `count` starting at 0, rendered as `count: N`, with an `add(n)` each button hands its own amount to. Keep the `stats.mark()` call at the top of the body, because the tests meter renders per event.",
+          "The contract with teeth: several buttons clicked inside one event must all land, so `clicks(r, '2', '3')` ends at 5, and one event pays exactly one render. Queue transforms, not replacements.",
         ]),
         stub: RENDER_METER + `
 
@@ -1706,9 +1714,9 @@ function makeTally(stats) {
           T('one event costs one render', "const s = makeStats(); const r = render(makeTally(s)); const before = s.renders(); await clicks(r, '2', '3'); assertEqual(s.renders() - before, 1, 'renders for the event');"),
         ],
         hints: [
-          H('Nudge', ["If two clicks land in the same event, the second `add` cannot read the first's result out of `count` — the fold has not happened yet. Where does the running value live?"]),
+          H('Nudge', ["If two clicks land in the same event, the second `add` cannot read the first's result out of `count`. The queue has not been processed yet. Where does the running value live?"]),
           H('Approach', ["`useState(0)` for the count, and render it instead of the literal `0`. In `add`, queue a transform: `setCount((c) => c + n)` — `c` is the previous queue result, `n` rides in on the argument."]),
-          H('Solution', ["`setCount(count + n)` passes the single-click tests and folds multi-click events to the last replacement — the composing tests exist to kill exactly that."],
+          H('Solution', ["`setCount(count + n)` passes the single-click tests, then lands multi-click events on the last replacement. The composing tests exist to kill exactly that."],
             `function makeTally(stats) {
   return function Tally() {
     stats.mark();
@@ -1732,7 +1740,7 @@ function makeTally(stats) {
         paras: P([
           "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
           "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
-          "This is real React. One click queues six updates across two pieces of state — three plain values for `a`, three updaters for `b` — and `act` folds all of it into a single render.",
+          "This is real React. One click queues six updates across two pieces of state: three plain values for `a`, three updaters for `b`. A single `act` call processes all of it in one render.",
         ]),
         version: 2,
         code: `function Panel() {
@@ -1757,8 +1765,8 @@ console.log('after one event:', r.text());`,
         expected: ['render, a = 0 b = 0', 'render, a = 1 b = 3', 'after one event: a = 1, b = 3'],
         tests: [],
         hints: [
-          H('Nudge', ["All three `setA` calls read the same `a` from this render's closure. All three `setB` calls are updaters. Fold each queue by itself before combining."]),
-          H('Approach', ["Six queued updates, one render: `setA` queues `[1, 1, 1]` — three replacements computed from the same stale `a = 0` — folding to 1. `setB` queues three transforms on top of 0, folding to 3."]),
+          H('Nudge', ["All three `setA` calls read the same `a` from this render's closure. All three `setB` calls are updaters. Work each queue out by itself before you combine them."]),
+          H('Approach', ["Six queued updates, one render. `setA` queues `[1, 1, 1]`: three replacements computed from the same stale `a = 0`, landing on 1. `setB` queues three transforms on top of 0, landing on 3."]),
           H('Solution', ["Three direct calls collapse to the value they all compute once; three updaters compose into three real steps — in the same single render."],
             `render, a = 0 b = 0
 render, a = 1 b = 3
@@ -1768,7 +1776,7 @@ after one event: a = 1, b = 3`),
       {
         key: 'r-batch.v4', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: one flush or three', fileLabel: 'read-only',
         paras: P([
-          "Batching on its own, with React stripped out. The same three `setCount(count + 1)` calls, written the same way, computed from the same live `count` — the only difference is where the fold happens.",
+          "Batching on its own, with React stripped out. The same three `setCount(count + 1)` calls, written the same way, computed from the same live `count`. The only difference is where the queue gets processed.",
           "Read both, then commit to the one claim that holds. Note that neither version uses an updater; that variable is deliberately held still.",
         ]),
         a: {
@@ -1804,21 +1812,21 @@ console.log('count =', count);`,
         },
         options: [
           O('a1-b3', "A prints `count = 1` and B prints `count = 3`. In A all three calls read the same `count` before any flush, so they queue the same value three times; in B each flush updates `count` before the next call reads it.", true),
-          O('same3', "Both print `count = 3`. Three calls to `setCount` queue three separate updates in both versions, and folding three increments reaches 3 either way."),
-          O('same1', "Both print `count = 1`. `count + 1` is computed from the same starting value in both, and a fold by replacement keeps only the last update regardless of how many flushes there were."),
-          O('a-loses', "A prints `count = 1` because two of its three updates are discarded when the queue is folded, and B prints `count = 3` because each update gets its own queue rather than sharing one."),
+          O('same3', "Both print `count = 3`. Three calls to `setCount` queue three separate updates in both versions, and processing three increments reaches 3 either way."),
+          O('same1', "Both print `count = 1`. `count + 1` is computed from the same starting value in both, and a queue of replacements keeps only the last update regardless of how many flushes there were."),
+          O('a-loses', "A prints `count = 1` because two of its three updates are discarded when the queue is processed, and B prints `count = 3` because each update gets its own queue rather than sharing one."),
         ],
         explain: D([
-          "This is what batching *is*: several updates queued from one event, folded into one render. It is not a bug and it is not lossy — the three entries in A's queue are all present, they are all the number `1`, and replacing three times with `1` lands on `1`.",
+          "This is what batching is: several updates queued from one event, processed into one render. It is not a bug and it is not lossy. The three entries in A's queue are all present, they are all the number `1`, and replacing three times with `1` lands on `1`.",
           "They are all `1` because `count + 1` is evaluated at the moment `setCount` is called, and in A no flush has happened yet, so all three calls read `count` as `0`. B interleaves a flush between the calls, so the second call reads `1` and the third reads `2`. The expression is identical; what differs is the value it sees.",
-          "The `a-loses` option gets A's number right and the reason wrong, which is the misreading worth killing. Nothing is discarded — try changing A's three calls to `setCount(count + 1)`, `setCount(count + 5)`, `setCount(count + 9)` and the fold lands on `9`, the last one, not on some merged total. \"Last write wins\" is different from \"updates were dropped,\" and only the first explains what you will see.",
-          "The practical consequence: you can never read your own update back within the same event, because the value you are reading is this render's snapshot and the render hasn't happened. If the next state depends on the previous one, queue a function and let the fold supply it.",
+          "The `a-loses` option gets A's number right and the reason wrong, which is the misreading worth killing. Nothing is discarded. Try changing A's three calls to `setCount(count + 1)`, `setCount(count + 5)`, `setCount(count + 9)` and the queue lands on `9`, the last one, not on some merged total. \"Last write wins\" is different from \"updates were dropped,\" and only the first explains what you will see.",
+          "The practical consequence: you can never read your own update back within the same event, because the value you are reading is this render's snapshot and the render hasn't happened. If the next state depends on the previous one, queue a function and let React supply the value when it processes the queue.",
         ], `setCount(count + 1); // computed now, from this render's snapshot
 setCount((c) => c + 1); // computed during the fold, from the running value`),
         tests: [],
         hints: [
           H('Nudge', ["Write down the three values that get pushed into `queue` in each version. In one of them all three are the same number."]),
-          H('Approach', ["`count + 1` is evaluated when `setCount` is called, not when the queue is folded. A calls all three before flushing, so all three read `count = 0` and push `1`. B flushes between calls, so `count` has already moved by the time the next expression is evaluated."]),
+          H('Approach', ["`count + 1` is evaluated when `setCount` is called, not when the queue is processed. A calls all three before flushing, so all three read `count = 0` and push `1`. B flushes between calls, so `count` has already moved by the time the next expression is evaluated."]),
           H('Solution', ["The claim that holds is the first: A lands on 1 and B on 3, because A's three calls all read the same pre-flush value. Nothing was discarded — the three queued updates were simply the same number."]),
         ],
       },
