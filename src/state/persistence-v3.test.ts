@@ -215,6 +215,7 @@ describe("cross-tab merge with updatedAt", () => {
     clockOffset: 0,
     streak: { count: 0, last: null },
     drafts: {},
+    focusTrackId: null,
   });
 
   it("keeps the later-stamped record even when the other has more reps", () => {

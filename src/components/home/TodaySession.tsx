@@ -1,6 +1,6 @@
 import { store, useStore } from "../../state/store";
 import { fdate } from "../../engine/scheduler";
-import { planSession, type DailySession } from "../../engine/session";
+import { type DailySession } from "../../engine/session";
 import { st, MONO } from "../../lib/style";
 import ui from "../../styles/ui.module.css";
 
@@ -77,7 +77,9 @@ const QUIET_CARD =
 export function TodaySession() {
   const s = useStore();
   const concepts = store.concepts;
-  const plan = planSession(concepts, s.mem, store.now());
+  // through the store, not planSession directly: the plan has to be built with
+  // the same focus track the Start session button will act on
+  const plan = store.sessionPlan();
   const allDurable = concepts.every((c) => store.statusOf(s.mem[c.id]) === "durable");
   const { headline, detail, cta, ctaLabel } = copyFor(plan, concepts.length, allDurable);
 

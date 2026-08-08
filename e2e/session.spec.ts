@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { CONCEPTS } from "../src/content/concepts";
+import { SYLLABUS_ORDER, trackConcepts } from "../src/content/concepts";
 import {
   chainedNext,
   conceptById,
@@ -23,8 +23,11 @@ import {
 
 /** Every concept started, so the prerequisite graph has nothing left to offer. */
 function wholeCurriculum(over: SeededMemory): Record<string, SeededMemory> {
-  return Object.fromEntries(CONCEPTS.map((c) => [c.id, { ...over }]));
+  return Object.fromEntries(SYLLABUS_ORDER.map((c) => [c.id, { ...over }]));
 }
+
+/** The lesson the course opens on — first concept of the first track. */
+const FIRST = SYLLABUS_ORDER[0];
 
 // the section's accessible name comes from its heading, which is typeset with
 // a curly apostrophe
@@ -70,7 +73,7 @@ test.describe("today's session card", () => {
     page,
   }) => {
     const mem = wholeCurriculum({ dueInDays: 30 });
-    mem[CONCEPTS[0].id] = { dueInDays: -1, vNext: 1 };
+    mem[FIRST.id] = { dueInDays: -1, vNext: 1 };
     await seedProgress(page, mem);
     await page.goto("/");
 
@@ -79,7 +82,7 @@ test.describe("today's session card", () => {
       "every concept in the curriculum is already started",
     );
     await expect(steps(page)).toHaveCount(1);
-    await expect(steps(page).first()).toContainText(CONCEPTS[0].title);
+    await expect(steps(page).first()).toContainText(FIRST.title);
   });
 
   test("new only: nothing due, so the session is the one new concept", async ({
@@ -110,6 +113,62 @@ test.describe("today's session card", () => {
     // there is no work, and the map is the only view that can explain why
     await page.getByTestId("open-map").click();
     await expect(map(page)).toBeVisible();
+  });
+});
+
+test.describe("focus track", () => {
+  test("names the track new lessons come from, and the card follows", async ({
+    page,
+  }) => {
+    // js is started, so without a focus the next concept comes from js
+    await seedProgress(page, { closures: { dueInDays: 30 } });
+    await page.goto("/");
+    await expect(steps(page).first()).toContainText(chainedNext(["closures"]).title);
+
+    await page.goto("/vue");
+    const focus = page.getByTestId("focus-track");
+    await expect(focus).toHaveText("Focus this track");
+    await focus.click();
+    await expect(focus).toHaveText("Focused");
+
+    const vueFirst = trackConcepts("vue")[0];
+    await page.goto("/");
+    await expect(steps(page).first()).toContainText(vueFirst.title);
+    await page.getByTestId("start-session").click();
+    await expect(page).toHaveURL(conceptPath(vueFirst));
+
+    // and it survives a reload, because it is persisted state
+    await page.goto("/vue");
+    await expect(page.getByTestId("focus-track")).toHaveText("Focused");
+  });
+
+  test("starting a lesson from a track page adopts that track", async ({ page }) => {
+    await page.goto("/typescript");
+    await expect(page.getByTestId("focus-track")).toHaveText("Focus this track");
+    const tsFirst = trackConcepts("ts")[0];
+    await page.getByRole("button", { name: `Learn: ${tsFirst.title}` }).click();
+    await expect(page).toHaveURL(conceptPath(tsFirst));
+
+    await page.goto("/typescript");
+    await expect(page.getByTestId("focus-track")).toHaveText("Focused");
+    // only the track it was started from; the others are unchanged
+    await page.goto("/vue");
+    await expect(page.getByTestId("focus-track")).toHaveText("Focus this track");
+  });
+
+  test("clearing it goes back to no preference, and the clear sticks", async ({
+    page,
+  }) => {
+    await page.goto("/react");
+    await page.getByTestId("focus-track").click();
+    await expect(page.getByTestId("focus-track")).toHaveText("Focused");
+    await page.getByTestId("focus-track").click();
+    await expect(page.getByTestId("focus-track")).toHaveText("Focus this track");
+
+    await page.goto("/react");
+    await expect(page.getByTestId("focus-track")).toHaveText("Focus this track");
+    await page.goto("/");
+    await expect(steps(page).first()).toContainText(FIRST.title);
   });
 });
 

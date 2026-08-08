@@ -118,8 +118,13 @@ export type Item = EditorItem | PredictItem | CompareItem;
 export const isEditorItem = (it: Item): it is EditorItem =>
   it.kind !== "predict" && it.kind !== "compare";
 
+/** Every track id, in curriculum order. The type is derived from the array so
+ * that a track cannot exist for the type checker and not for the runtime
+ * guards that validate persisted and URL input. */
+export const TRACK_IDS = ["js", "react", "vue", "ts"] as const;
+
 /** Which track a concept belongs to. Drives the grouped home view. */
-export type TrackId = "js" | "react" | "vue" | "ts";
+export type TrackId = (typeof TRACK_IDS)[number];
 
 /** How demanding a concept is for someone meeting the material again —
  * remember the audience has learned it before at least once. */

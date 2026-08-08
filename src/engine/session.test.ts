@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { planSession, recommendedNext, sessionLength } from "./session";
 import { DAY, defaultMemory } from "./scheduler";
-import { CONCEPTS } from "../content/concepts";
+import { SYLLABUS_ORDER, trackConcepts } from "../content/concepts";
 import type { Concept, ConceptMeta, MemoryState, TrackId } from "../types";
 
 const T0 = new Date(2026, 5, 1, 12, 0, 0).getTime();
@@ -64,6 +64,18 @@ describe("recommendedNext", () => {
     // concept is gated, and the answer is "none" instead of a bad suggestion
     const cycle = [concept("p", ["q"]), concept("q", ["p"])];
     expect(recommendedNext(cycle, {})).toBeNull();
+  });
+
+  it("a focus track outranks a started one", () => {
+    // js is the started track, so without a focus it would win; naming react
+    // moves the answer, which is the whole point of saying it out loud
+    expect(recommendedNext(CURRICULUM, { a: seen() })?.id).toBe("b");
+    expect(recommendedNext(CURRICULUM, { a: seen() }, "react")?.id).toBe("r1");
+  });
+
+  it("an unmet prerequisite still disqualifies inside the focus track", () => {
+    // r2 is gated on r1, so focusing react cannot promote it past its own gate
+    expect(recommendedNext(CURRICULUM, { a: seen(), b: seen() }, "react")?.id).toBe("r1");
   });
 });
 
@@ -148,19 +160,51 @@ describe("planSession", () => {
   });
 });
 
+// SYLLABUS_ORDER, not CONCEPTS: array position IS the curriculum tiebreak, so
+// these only mean anything against the order the course actually teaches in.
 describe("against the shipped curriculum", () => {
   it("a brand-new learner is pointed at a real, unlocked concept", () => {
-    const plan = planSession(CONCEPTS, {}, T0);
+    const plan = planSession(SYLLABUS_ORDER, {}, T0);
     expect(plan.kind).toBe("first-run");
     expect(plan.newConcept).not.toBeNull();
     expect(plan.newConcept!.meta.prerequisites).toEqual([]);
   });
 
+  it("a first-run learner starts where the first track's syllabus starts", () => {
+    expect(recommendedNext(SYLLABUS_ORDER, {})?.id).toBe(trackConcepts("js")[0].id);
+  });
+
+  it("finishing 'start here' recommends the lesson the track page shows next", () => {
+    // The bug this file now guards: React is authored r-stale first and taught
+    // r-batch first, so ranking by authoring order sent a learner who followed
+    // "start here" to r-stale — three lessons further down their own syllabus.
+    const react = trackConcepts("react");
+    expect(react[0].id).toBe("r-batch");
+    expect(recommendedNext(SYLLABUS_ORDER, { "r-batch": seen() })?.id).toBe(react[1].id);
+    expect(recommendedNext(SYLLABUS_ORDER, { "r-batch": seen() })?.id).toBe("r-ref");
+  });
+
+  it("a focus track wins over the track the learner happens to have started", () => {
+    const mem = { closures: seen() };
+    expect(recommendedNext(SYLLABUS_ORDER, mem)?.track).toBe("js");
+    const focused = recommendedNext(SYLLABUS_ORDER, mem, "ts");
+    expect(focused?.track).toBe("ts");
+    expect(focused?.id).toBe(trackConcepts("ts")[0].id);
+  });
+
+  it("a finished focus track falls back to the started track, not to track order", () => {
+    const mem: Record<string, MemoryState> = { closures: seen() };
+    for (const c of trackConcepts("ts")) mem[c.id] = seen();
+    const next = recommendedNext(SYLLABUS_ORDER, mem, "ts");
+    expect(next?.track).toBe("js");
+    expect(next?.id).toBe(trackConcepts("js")[1].id);
+  });
+
   it("the recommendation walks the whole curriculum without ever skipping a gate", () => {
     const mem: Record<string, MemoryState> = {};
     const visited: string[] = [];
-    for (let i = 0; i < CONCEPTS.length + 1; i++) {
-      const next = recommendedNext(CONCEPTS, mem);
+    for (let i = 0; i < SYLLABUS_ORDER.length + 1; i++) {
+      const next = recommendedNext(SYLLABUS_ORDER, mem);
       if (!next) break;
       for (const p of next.meta.prerequisites) {
         expect(mem[p]?.reps ?? 0, `${next.id} recommended before ${p}`).toBeGreaterThan(
@@ -170,7 +214,21 @@ describe("against the shipped curriculum", () => {
       visited.push(next.id);
       mem[next.id] = seen();
     }
-    expect(visited).toHaveLength(CONCEPTS.length);
-    expect(new Set(visited).size).toBe(CONCEPTS.length);
+    expect(visited).toHaveLength(SYLLABUS_ORDER.length);
+    expect(new Set(visited).size).toBe(SYLLABUS_ORDER.length);
+  });
+
+  it("a focused walk teaches that track first, in its own syllabus order", () => {
+    const mem: Record<string, MemoryState> = {};
+    const visited: string[] = [];
+    for (let i = 0; i < SYLLABUS_ORDER.length + 1; i++) {
+      const next = recommendedNext(SYLLABUS_ORDER, mem, "vue");
+      if (!next) break;
+      visited.push(next.id);
+      mem[next.id] = seen();
+    }
+    const vue = trackConcepts("vue").map((c) => c.id);
+    expect(visited.slice(0, vue.length)).toEqual(vue);
+    expect(visited).toHaveLength(SYLLABUS_ORDER.length);
   });
 });

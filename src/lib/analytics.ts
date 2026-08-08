@@ -17,6 +17,10 @@ export const EVENTS = [
   "challenge_pass",
   "challenge_fail",
   "review_return",
+  // the learner named (or cleared) the track new instruction comes from. The
+  // track id or "none", nothing else — this is what tells us whether focus is
+  // a thing people actually set or a control nobody touches
+  "focus_track_set",
   "email_submit",
   // review-quality events: fixed buckets and enum levels only. Which hint TIER
   // was reached is sent (none/conceptual/code/solution); hint text never is.
