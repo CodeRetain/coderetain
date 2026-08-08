@@ -32,6 +32,12 @@ export const EVENTS = [
   // finds anything, is the whole question the feature exists to answer
   "cold_attempt_start",
   "cold_attempt_result",
+  // a miss matched an authored misconception. The concept, the item kind, and
+  // whether the evidence was decisive or hedged — never the belief's own id,
+  // which would say what the learner got wrong rather than that they did
+  "misconception_matched",
+  // targeted practice, launched from a belief seen more than once
+  "misconception_practice",
   // review-quality events: fixed buckets and enum levels only. Which hint TIER
   // was reached is sent (none/conceptual/code/solution); hint text never is.
   "first_attempt_success",
