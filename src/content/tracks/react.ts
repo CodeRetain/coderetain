@@ -1214,18 +1214,22 @@ function Watcher({ log, id, n }) {
     lessonTitle: 'Capture and comparison, in one file',
     orientation: ORI({
       hook: 'You added the value the linter asked for to the deps array. The number unfroze, and the subscription started reopening on every single tick.',
-      what: "A section checkpoint is the section's concepts arriving in one file with nothing saying which is which — here, what a callback kept from the render that made it and what `Object.is` says about each dep slot, in the same effect.",
+      what: "A section checkpoint puts the section's concepts in one file and never says which is which. The two here are what a callback kept from the render that made it, and what `Object.is` says about each dep slot. Both are live in the same effect.",
       terms: [
         ['dep slot', 'One position in the dependency array. React compares it with `Object.is` against whatever sat in that position last render, and any slot that fails re-runs the effect.'],
         ['capture', 'What a callback keeps from the render that created it. It never refreshes — a later render makes a different callback instead.'],
         ['functional updater', 'Passing `(n) => n + 1` to a setter instead of a number, so React supplies the current value at apply time and the callback reads nothing out of its own render.'],
-        ['mixed retrieval', "Recall with more than one rule in play and no heading naming which. Slower and less pleasant than practising a lesson's own variants, and the kind that survives the week."],
+        ['mixed retrieval', "Recall with more than one rule in play and no heading naming which one. It is slower and less pleasant than practising a single lesson's variants. It is also the kind of practice that is still there a week later."],
       ],
     }),
     lessonBody: L([
-      { model: "Every effect answers two questions at once: which render's values its callback is holding, and which dep slot decides when that callback gets replaced." },
-      "Nothing new here. Both rules are the ones this section already covered — a callback keeps the values of the render that created it, and one `Object.is` per slot decides every re-run — and they are worth meeting together because a single `useEffect` is where they meet. The array decides how often the callback is replaced; the capture decides what the callback can see in between. Neither answer means anything on its own.",
-      "Practising one lesson's variants back to back is blocked practice, and the fluency belongs to the heading rather than to you: it had already told you which rule was in play. Mixed, the diagnosis comes first. A count that will not climb and a subscription that reopens on a render which changed nothing are two different failures written two lines apart — one is about what a callback kept, the other about what a slot compared — and telling them apart is the step being measured.",
+      { model: "The deps array decides when React replaces an effect's callback. What that callback captured decides what it can see until then." },
+      "Nothing new here. Both rules already showed up earlier in this section.",
+      "The first rule is about capture. A callback keeps the values of the render that created it, and it never refreshes. What it holds is a download of that render, never a link to the live value. A later render makes a different callback instead.",
+      "The second rule is about comparison. React checks each dep slot with `Object.is` against last render's array. Any slot that fails re-runs the effect and replaces the callback.",
+      "They are worth meeting together because a single `useEffect` is where they meet. The array decides how often the callback is replaced. The capture decides what the callback can see in between. Neither answer means anything on its own.",
+      "Practise one lesson's variants back to back and the heading has already told you which rule is in play. That is blocked practice. The fluency it builds belongs to the heading rather than to you.",
+      "Mixed, the diagnosis comes first. Two symptoms turn up in this lesson. A count that will not climb is about what a callback kept. A subscription that reopens on a render where nothing changed is about what a dep slot compared. They can sit two lines apart in the same component, and telling them apart is the step being measured.",
       "One warm-up that needs both. `key` is rebuilt in the body, `fire` is written inside the effect, and both calls to `fire` land in the same event. Decide all three lines, then reveal:",
       { code: `let fire;
 
@@ -1243,15 +1247,26 @@ const r = render(Box, { tag: 'a' });
 await r.act(() => { fire(); fire(); });
 console.log(r.text());`,
         expected: ['effect for a sees n = 0', 'effect for a sees n = 1', 'a 1'] },
-      "Two calls, one step: both of them read the `n` their effect captured, so the queue holds `[1, 1]` and the fold lands on 1. And the effect ran a second time for a component whose `tag` never moved, because `key` is a fresh object and a fresh object never wins its slot. The second bug is quietly covering for the first — every render hands `fire` a closure over a newer `n`, which is why the count climbs at all across separate events, and why it still cannot climb twice inside one.",
+      "Walk it one step at a time.",
+      "1. Mount renders `Box`. The effect runs, logs `effect for a sees n = 0`, and assigns `fire` as a callback that closes over `n = 0`.",
+      "2. The script calls `fire()` twice inside one event. Both calls run that same callback, so both compute `0 + 1` and queue the value `1`. React processes the queue and lands on 1, not 2.",
+      "3. The new value re-renders `Box`. `key` is a fresh object, so its dep slot fails `Object.is` even though `tag` never moved. The effect runs again and logs `effect for a sees n = 1`.",
+      "4. `r.text()` prints `a 1`.",
+      "Two bugs, and the second one is quietly covering for the first. Every re-run hands `fire` a closure over a newer `n`. That is why the count climbs at all across separate events. It is also why it still cannot climb twice inside one.",
       { pitfall: "Naming the value in the deps is not the same fix", paras: [
-        "When a callback reads a state value it also writes, listing that value in the deps array really does end the staleness: the effect re-runs after every change, so the callback is never more than one render old. It also makes the effect depend on the thing its own callback moves, which is a re-run per event forever — and one render old is still old, so two writes inside a single event read the same value anyway. The updater ends the staleness without touching the re-run policy; the deps array is for the values the body reads on the way in.",
+        "Say a callback reads a state value that it also writes. Listing that value in the deps array really does end the staleness. The effect re-runs after every change, so the callback is never more than one render old.",
+        "It costs two things. The effect now depends on the value its own callback moves, which is a re-run per event forever. And one render old is still old, so two writes inside a single event read the same value anyway.",
+        "The updater ends the staleness without touching the re-run policy. The deps array is for the values the body reads on the way in.",
       ] },
       { deepdive: "The deps array is a staleness budget", paras: [
-        "Between two runs of an effect the callback it registered is frozen at the render that created it, so the array is not only a re-run policy — it is the answer to \"how old are these values allowed to get\". `[]` says forever. `[room]` says until `room` moves. No array at all says one render. Whether that budget is a problem is a separate question, decided by what the callback actually reads.",
-        "Which is why the two exits from the last two lessons do not compete. Naming a value in the deps shortens the budget, by replacing the callback more often; an updater makes the budget irrelevant, by reading nothing out of the render at all. The only combination that cannot work is a callback that reads what it captured and is never replaced — `[]` plus `setCount(count + 1)`, in whatever disguise it turns up in.",
+        "Between two runs of an effect, the callback it registered stays frozen at the render that created it. So the array is more than a re-run policy. It is the answer to how old these values are allowed to get.",
+        "`[]` says forever. `[room]` says until `room` moves. No array at all says one render. Whether that budget is a problem is a separate question, and what decides it is what the callback actually reads.",
+        "This is also why the two fixes do not compete. Naming a value in the deps shortens the budget by replacing the callback more often. An updater makes the budget irrelevant, because the callback then reads nothing out of its render at all.",
+        "The one combination that can never work is a callback that reads what it captured, inside an effect that is never replaced. `[]` plus `setCount(count + 1)`, in whatever disguise it turns up in.",
       ] },
       "Expect these to be harder than the items they are built from. Both rules are live in every one, and nothing on the page says which of them a given symptom belongs to.",
+      "Once the diagnosis comes easily, the short version is this. An effect is only as fresh as the render that last replaced its callback.",
+      "Recap: (1) A callback keeps the values of the render that created it, and it never refreshes. (2) React compares each dep slot with `Object.is` against last render's array, and one failed slot re-runs the effect and replaces the callback. (3) An object rebuilt in the render body is a new object every render, so its slot can never match. (4) Naming a value in the deps keeps the callback fresh by replacing it more often, while an updater keeps the write correct by reading nothing out of the render at all. (5) The one combination that cannot work is a callback that reads captured state inside an effect that never re-runs.",
     ]),
     example: `// The two rules in one component: a dep slot that can never match, and a
 // callback that keeps the render it was born in.
@@ -1276,7 +1291,8 @@ console.log('a re-render that changed nothing ran the effect again');`,
       key: 'r-effect-check.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the watcher that resubscribes and freezes', fileLabel: 'watcher.jsx',
       assesses: ['react.stale-diagnosis', 'react.deps-deliberate'],
       paras: P([
-        "`Watcher` subscribes to the ticker for the current `room` and counts every beat it is handed. It opens another subscription on renders where nothing about the room changed, and inside any event that delivers more than one beat the count moves by one. Two bugs, one from each lesson of this section, and each has a test of its own.",
+        "`Watcher` subscribes to the ticker for the current `room` and counts every beat it is handed. It opens another subscription on renders where nothing about the room changed. And inside any event that delivers more than one beat, the count moves by only one.",
+        "Two bugs, one from each lesson of this section, and each has a test of its own.",
         "Both live in the two lines that decide what the effect sees: the array at the bottom, and the callback it hands to `subscribe`. Leave the ticker and the mounter alone.",
         "This runs on real React. `mountWatcher(ticker)` renders it and hands back `send`, so `await w.send({ room: 'attic' })` is a parent switching rooms; `t.subscribes()` counts every `subscribe` call the component has ever made, and `t.active()` is how many are open now.",
       ]),
@@ -1319,9 +1335,11 @@ function Watcher({ ticker, room }) {
 }, [ticker, room]);`),
       ],
       debrief: D([
-        "If `filter` has to stay — because something downstream wants the object — the fix is to give it an identity that survives a render, not to drop it from the array. `useMemo(() => ({ room }), [room])` rebuilds it only when `room` moves, so `[ticker, filter]` becomes a correct dependency instead of a broken one and the same six tests go green.",
-        "Choose between the two on what the object is for. Nothing but this effect reads `filter`, so `[ticker, room]` says the same thing with one less hook and one less place for a later edit to be wrong. The memo earns its keep when the object is already load-bearing somewhere else — handed to a memoized child, or sitting in another hook's deps — because then its identity is something you were maintaining anyway.",
-        "Both versions list `ticker`, and no test in this suite can tell whether you did: the mounter hands down the same object for the life of the component, so that slot never moves. It belongs there because the effect body reads it. A dependency array that lists only the values some test happens to move is a comment, and it will be wrong the first time a parent builds a new ticker.",
+        "Suppose `filter` has to stay, because something downstream wants the object. Then the fix is to give it an identity that survives a render, not to drop it from the array. `useMemo(() => ({ room }), [room])` rebuilds it only when `room` moves. `[ticker, filter]` then becomes a correct dependency instead of a broken one, and the same six tests go green.",
+        "Choose between the two on what the object is for. Nothing but this effect reads `filter`, so `[ticker, room]` says the same thing with one less hook and one less place for a later edit to be wrong.",
+        "The memo earns its keep when the object is already load-bearing somewhere else, handed to a memoized child or sitting in another hook's deps. Then its identity is something you were maintaining anyway.",
+        "Both versions list `ticker`, and no test in this suite can tell whether you did. The mounter hands down the same object for the life of the component, so that slot never moves. List it anyway, because the effect body reads it.",
+        "A dependency array that lists only the values some test happens to move is decoration, not a policy. It will be wrong the first time a parent builds a new ticker.",
       ], BEAT_TICKER + `
 
 function Watcher({ ticker, room }) {
@@ -1378,7 +1396,7 @@ peek();`,
         tests: [],
         hints: [
           H('Nudge', ["Two arrays, two policies. `[filter]` holds an object the body rebuilds; `[]` holds nothing that could ever differ. Which effect can run twice, and which one is stuck with the render that made it?"]),
-          H('Approach', ["Each render logs from the body first, then its effects run. Mount prints `render a 1`, the filter effect reads `'a'`, and the `[]` effect stores a `peek` closing over `page = 1`. The update prints `render b 2`; `filter` is a fresh object, so its slot fails `Object.is` and the effect runs again with `'b'`. The `[]` effect is never replaced, so `peek` still holds the mount render's `page`."]),
+          H('Approach', ["Each render logs from its body first, then its effects run.", "1. Mount prints `render a 1`. The filter effect runs and reads `'a'`. The `[]` effect stores a `peek` that closes over `page = 1`.", "2. The update prints `render b 2`. `filter` is a fresh object, so its slot fails `Object.is` and the filter effect runs again, this time with `'b'`.", "3. The `[]` effect is never replaced, so `peek` still holds the mount render's `page`."]),
           H('Solution', ["The object dep re-fires here on a render where the topic really did change, and would re-fire just the same on one where nothing changed at all. The empty array never re-fires, so `peek` reports `1` while the screen says `2`."],
             `render a 1
 filter effect a
@@ -1405,7 +1423,8 @@ peek sees page 1`),
           },
         ],
         paras: P([
-          "Two ways to stop a subscription handler reading a stale count, and neither of them is the frozen ticker: tick either version and the number moves. A names `beats` in the deps array, so the effect re-runs whenever it changes and the handler is never more than one render old. B never reads `beats` at all.",
+          "Both versions below stop the subscription handler from reading a stale count. Tick either one and the number moves.",
+          "A names `beats` in the deps array, so the effect re-runs whenever `beats` changes and the handler is never more than one render old. B never reads `beats` at all.",
           "Read both, then commit to the one claim that holds. It is a claim about what the counting costs, not about whether it counts.",
         ]),
         a: {
@@ -1437,15 +1456,22 @@ peek sees page 1`),
           O('b-underdeclares', "B is wrong. Its effect body still depends on `beats` to work out the next count, and leaving out a value the body depends on is exactly what the exhaustive-deps rule exists to make you add."),
         ],
         explain: D([
-          "A's array holds the one value A's handler exists to move. So every delivery is a state change, every state change is a render, every render finds `beats` different in its slot, and the effect runs again and subscribes again. Three ticks, four subscriptions, one of them live. The count is right, and the subscription has been rebuilt once per beat to keep it right.",
-          "The argument for A is right about the rule and wrong about which code the rule is judging. A dependency array lists what the effect body reads, and A's body does read `beats` — inside the handler — so listing it is correct. The move is not to lie about the read, it is to delete it: `setBeats((n) => n + 1)` hands React a transform, React supplies the value at apply time, and the read the array existed to declare stops being there. B's array is shorter because B's body is smaller, not because B is hiding anything.",
-          "And A's freshness is exactly one render deep, which is the part the cost argument understates. Two ticks inside a single event both run the handler that was registered before either of them arrived, so both queue the same number and A lands on one beat rather than two — the very collapse the updater exists to prevent, bought at a subscription per tick. A value that appears in a deps array only because the handler writes it is a value the handler should not be reading.",
+          "A's array holds the one value A's handler exists to move. Follow what one tick does.",
+          "1. The tick fires the handler, and the handler calls `setBeats`.",
+          "2. That state change re-renders the component.",
+          "3. The new render finds `beats` different in its slot, so the effect runs again.",
+          "4. Running the effect again means subscribing again.",
+          "Three ticks, four subscriptions, one of them live. The count is right, and the subscription has been rebuilt once per beat to keep it right.",
+          "The argument for A is right about the rule and wrong about which code the rule is judging. A dependency array lists what the effect body reads. A's body really does read `beats`, inside the handler, so listing it is correct.",
+          "The move is not to lie about the read. It is to delete it. `setBeats((n) => n + 1)` hands React a transform, React supplies the value at apply time, and the read the array existed to declare is gone. B's array is shorter because B's body is smaller, not because B is hiding anything.",
+          "A's freshness is also exactly one render deep, which is the part the cost argument understates. Two ticks inside a single event both run the handler that was registered before either of them arrived. Both queue the same number, so A lands on one beat rather than two. That is the collapse the updater exists to prevent, and A pays a subscription per tick to land there anyway.",
+          "A value that appears in a deps array only because the handler writes it is a value the handler should not be reading.",
         ], `}, [ticker, room, beats]); // A: the handler moves beats, so every tick subscribes again
 }, [ticker, room]);        // B: the handler reads nothing, so nothing has to replace it`),
         tests: [],
         hints: [
           H('Nudge', ["Count what each version hands the ticker, not what each version renders. Ten ticks in ten events: how many times has `subscribe` been called?"]),
-          H('Approach', ["A's array holds `beats`, and A's handler exists to change `beats`, so every tick moves a dep slot — and a moved dep slot re-runs the effect, which subscribes again. B's handler queues a transform, so it reads nothing out of its render and nothing has to replace it; its array holds only the two values that decide which subscription it wants."]),
+          H('Approach', ["A's array holds `beats`, and A's handler exists to change `beats`. So every tick moves a dep slot, a moved slot re-runs the effect, and the re-run subscribes again.", "B's handler queues a transform instead. It reads nothing out of its render, so nothing ever has to replace it. B's array holds only the two values that decide which subscription it wants."]),
           H('Solution', ["B, and the arithmetic is the whole argument: A pays a fresh subscription per tick to keep current a value that B never reads."]),
         ],
       },
