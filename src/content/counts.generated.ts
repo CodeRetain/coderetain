@@ -7,8 +7,8 @@ export const CONTENT_COUNTS = {
   "contentVersion": 3,
   "concepts": 27,
   "tracks": 4,
-  "items": 134,
-  "variants": 107,
+  "items": 137,
+  "variants": 110,
   "predicts": 39,
   "variantsPerConcept": {
     "min": 2,
@@ -34,15 +34,15 @@ export const CONTENT_COUNTS = {
       "id": "react",
       "label": "React",
       "concepts": 7,
-      "items": 33,
-      "variants": 26,
+      "items": 36,
+      "variants": 29,
       "predicts": 10,
       "mix": {
         "predict": 9,
         "fix": 8,
         "implement": 8,
         "compare": 5,
-        "cumulative": 3
+        "cumulative": 6
       }
     },
     {

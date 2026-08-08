@@ -173,7 +173,7 @@ describe("item mix", () => {
  * A track NOT on this list still has to clear the weaker bar underneath: a
  * checkpoint gated on at least two concepts, which is what shipped.
  */
-const FULLY_COVERED_TRACKS: TrackId[] = ["js"];
+const FULLY_COVERED_TRACKS: TrackId[] = ["js", "react"];
 
 describe("checkpoints carry their track", () => {
   for (const t of TRACKS) {
