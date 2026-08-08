@@ -571,7 +571,7 @@ effectFromRender0();`,
       "Three fixes, and what separates them is how the callback gets back to something current.",
       "1. The callback only writes state, so use the updater form. `setCount((c) => c + 1)` doesn't read the download at all. React supplies the live value at the moment it applies the update.",
       "2. The callback must read state, so name the value in the deps array. The effect re-runs on every change, and each re-run creates a fresh callback holding a fresh download. The cost is a cleanup and a re-subscribe every time the value moves.",
-      "3. The callback must read state, but tearing the subscription down and rebuilding it is too expensive. That is what `useEffectEvent` is for (stable since React 19.2), and it is the one place React hands you an actual link rather than a download.",
+      "3. The callback must read state, but tearing the subscription down and rebuilding it is too expensive. That is what `useEffectEvent` is for (stable since React 19.2), and it is the one place React hands you a link to the latest committed values rather than a download of them.",
       "Wrap the reading callback in an Effect Event and call it from inside the effect. An Effect Event always sees the latest committed values, and it never goes in the deps array, so the mount-only subscription stays mount-only while its callback stops being frozen. It exists for exactly this seam, an effect-fired callback that needs current values, and not as a general license to hide things from deps.",
       { pitfall: "Deleting the dep silences the linter, not the bug", paras: [
         "There is a tempting fourth option: drop `count` from the deps array, or suppress the `exhaustive-deps` warning. It changes nothing about the closure. The effect still holds the values of the render that created it, and now nothing will ever replace them. The linter was reporting the staleness, not causing it. Each of the three real fixes changes which values the callback can see. Editing the deps array only changes whether anyone warns you.",
@@ -2546,7 +2546,7 @@ const r = render(Room, { room: 'lobby' });
 await r.update(Room, { room: 'general' }); // dep changed: cleanup, then setup
 await r.unmount();`,
         expected: ['subscribe lobby', 'unsubscribe lobby', 'subscribe general', 'unsubscribe general'] },
-      "Walk the four lines in order.",
+      "Walk it one step at a time:",
       "1. The component mounts with `room` set to `'lobby'`. The effect runs and logs `subscribe lobby`. It returns a cleanup, and that cleanup captured `room` as `'lobby'`.",
       "2. The update sets `room` to `'general'`. The dep changed, so this effect is due to run again.",
       "3. React runs the saved cleanup first. It still holds `'lobby'`, so it logs `unsubscribe lobby`.",
