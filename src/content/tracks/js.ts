@@ -1734,7 +1734,7 @@ read c threw: ReferenceError`),
     short: 'Mixed retrieval across the track — every item spans more than one lesson.',
     checkpoint: true,
     meta: {
-      prerequisites: ['closures', 'this', 'promises', 'tdz'],
+      prerequisites: ['closures', 'this', 'arrays', 'promises', 'coercion', 'tdz'],
       objectives: [
         'Recognise which mechanic is in play without being told which lesson you are in',
         'Debug a failure whose cause is two mechanics interacting, not one',
@@ -1966,6 +1966,175 @@ var i = 2
 let j = 0
 let j = 1`),
         ],
+      },
+      {
+        key: 'js-checkpoint.v3', kind: 'compare', kindLabel: 'checkpoint · compare & explain', title: 'Compare: two ways to read a config value', fileLabel: 'read-only',
+        assesses: ['js.array-verbs'],
+        paras: P([
+          "Two readers over the same settings list. Both are asked for a key that is configured, a key that is configured with a deliberate zero, and a key that is not there at all.",
+          "Read both, then commit to the one claim that holds. Nothing here is exotic — the difference is one operator and one lookup contract, and between them they decide whether a real setting survives.",
+        ]),
+        a: {
+          label: 'version A — read.js',
+          code: `const settings = [
+  { key: 'retries', value: 0 },
+  { key: 'timeout', value: 30 },
+];
+
+function read(key, fallback) {
+  const hit = settings.find((s) => s.key === key);
+  return hit ? hit.value || fallback : fallback;
+}
+
+console.log(read('retries', 3), read('timeout', 3), read('nope', 3));`,
+        },
+        b: {
+          label: 'version B — read.js',
+          code: `const settings = [
+  { key: 'retries', value: 0 },
+  { key: 'timeout', value: 30 },
+];
+
+function read(key, fallback) {
+  const hit = settings.find((s) => s.key === key);
+  return hit?.value ?? fallback;
+}
+
+console.log(read('retries', 3), read('timeout', 3), read('nope', 3));`,
+        },
+        options: [
+          O('falsy-zero', "A prints `3 30 3` and B prints `0 30 3`. `||` rejects every falsy value, so the configured `0` is thrown away and replaced by the fallback; `??` steps in only for `null` and `undefined`, so the `0` survives. Both handle the missing key the same way.", true),
+          O('same', "Both print `0 30 3`. `||` and `??` differ only over `null` versus `undefined`, and neither of those appears anywhere in this data."),
+          O('chain-swallows', "A prints `3 30 3` and B prints `0 30 undefined`. `?.` short-circuits the whole expression when `hit` is missing, so the `??` on the right never gets a turn."),
+          O('find-throws', "A prints `3 30 3` and B throws on the last call: `find` returns `undefined` for a miss, and `undefined?.value` is a TypeError."),
+        ],
+        explain: D([
+          "`||` asks whether the left side is truthy. `0` is not, so `hit.value || fallback` discards a setting somebody deliberately configured and hands back `3` instead — the reader is now lying about the state of the system, and every test that uses a non-zero value passes. `??` asks a narrower question, whether the left side is `null` or `undefined`, which is the question a fallback actually wants to ask.",
+          "The missing key behaves identically in both, and that is worth noticing rather than skipping past. `find` returns `undefined` when nothing matches — that is its whole contract for a miss, not an error condition — so A's ternary and B's `?.` are two spellings of the same guard. `undefined?.value` is `undefined`, not a throw, because optional chaining short-circuits the *member access* and yields `undefined`; the `??` to its right still runs on that `undefined` and supplies the fallback.",
+          "The failure mode is worth naming because it is silent. Nothing throws, nothing logs, and the only symptom is a system that quietly refuses to use a value you configured — usually `0`, sometimes `''`, occasionally `false`. Those are exactly the values a config file is most likely to hold on purpose.",
+          "The transferable rule: reach for `??` when you mean \"if this was not provided\", and keep `||` for when you genuinely mean \"if this is falsy\". They are different questions and only one of them is usually the one you meant.",
+        ], `function read(key, fallback) {
+  const hit = settings.find((s) => s.key === key);
+  return hit?.value ?? fallback; // absent, not merely falsy
+}`),
+        tests: [],
+        hints: [
+          H('Nudge', ["Three calls, three different situations: a real non-zero value, a real zero, and nothing at all. Only one of the three tells the two versions apart."]),
+          H('Approach', ["Work out what `hit` is for each key first — `find` hands back the matching element, or `undefined` when there is no match. Then apply each version's fallback operator to that. `||` and `??` disagree about exactly one of the six results."]),
+          H('Solution', ["`0 || 3` is `3` and `0 ?? 3` is `0`; everything else agrees. The missing key resolves to the fallback in both, because `undefined?.value` yields `undefined` rather than throwing, and `??` then takes over."]),
+        ],
+      },
+      {
+        key: 'js-checkpoint.v4', kind: 'debug', kindLabel: 'checkpoint · fix the bug', title: 'Fix the report that loses its lines and carries a total forward', fileLabel: 'report.js',
+        assesses: ['js.array-verbs', 'js.closure-scope'],
+        paras: P([
+          "`buildReport(rows)` should return `{ lines, total }` — one formatted `label: amount` string per row, and the sum of the amounts. It is used once per request, so two reports built in the same process must not know about each other.",
+          "Two things are wrong, from two different lessons, and each one fails a different test. Keep the returned shape and the line format, and do not mutate the rows you were handed.",
+        ]),
+        stub: `let total = 0; // every report adds to this
+
+function buildReport(rows) {
+  const lines = rows.forEach((r) => r.label + ': ' + r.amount);
+  rows.forEach((r) => { total += r.amount; });
+  return { lines: lines, total: total };
+}`,
+        solution: `function buildReport(rows) {
+  const lines = rows.map((r) => r.label + ': ' + r.amount);
+  const total = rows.reduce((acc, r) => acc + r.amount, 0);
+  return { lines: lines, total: total };
+}`,
+        tests: [
+          T('every row becomes a line', "const r = buildReport([{ label: 'a', amount: 2 }, { label: 'b', amount: 3 }]); assertDeepEqual(r.lines, ['a: 2', 'b: 3']);"),
+          T('the total sums the amounts', "const r = buildReport([{ label: 'a', amount: 2 }, { label: 'b', amount: 3 }]); assertEqual(r.total, 5);"),
+          T('a second report starts from zero', "buildReport([{ label: 'a', amount: 2 }]); const r = buildReport([{ label: 'b', amount: 3 }]); assertEqual(r.total, 3);"),
+          T('an empty report is empty, not undefined', "assertDeepEqual(buildReport([]), { lines: [], total: 0 });"),
+          T('the rows are handed back unchanged', "const rows = [{ label: 'a', amount: 2 }]; buildReport(rows); assertDeepEqual(rows, [{ label: 'a', amount: 2 }]);"),
+        ],
+        hints: [
+          H('Nudge', ["Run it and read the two failures side by side. One is about a value that is not an array at all; the other is about a number that is correct the first time and wrong the second."]),
+          H('Approach', ["Bug one: `forEach` hands back `undefined`, always — the callback's return value is discarded, so `lines` was never going to be an array. The verb that keeps what the callback returns is `map`. Bug two: `total` is declared at module scope, so it is one binding shared by every call; the second report opens with whatever the first one left behind. The sum belongs inside the function, which is what `reduce` with a `0` seed gives you."]),
+          H('Solution', ["`map` for the lines, `reduce` for the total, and no state outside the function at all. Neither fix helps the other test — they are two lessons meeting in one file."],
+            `function buildReport(rows) {
+  const lines = rows.map((r) => r.label + ': ' + r.amount);
+  const total = rows.reduce((acc, r) => acc + r.amount, 0);
+  return { lines: lines, total: total };
+}`),
+        ],
+        debrief: D([
+          "One pass does both jobs, and for a report this size that is the version worth writing: the seed states the shape on the line where the fold starts, and there is one traversal instead of two.",
+          "What it costs is that a single callback now owns two contracts that fail differently. `lines` depends on push order; `total` depends on accumulation. An edit that adds a filter to that callback silently breaks one of them while the other keeps passing, and the tests will only tell you which if you happened to write a test for both. The two-verb version cannot have that bug, because each verb has exactly one thing to get right.",
+          "The part that is not a matter of taste is the shared binding. A module-level accumulator inside something built once per request is the closure bug from the first lesson with no closure in sight — one binding, several callers, and a value that is only correct until somebody calls it twice. It survives in real code because the first call always looks right.",
+        ], `function buildReport(rows) {
+  return rows.reduce(
+    (acc, r) => {
+      acc.lines.push(r.label + ': ' + r.amount);
+      acc.total += r.amount;
+      return acc;
+    },
+    { lines: [], total: 0 },
+  );
+}`),
+      },
+      {
+        key: 'js-checkpoint.v5', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: a wrapper that survives being handed around', fileLabel: 'retrying.js',
+        assesses: ['js.this-callsite', 'js.async-order'],
+        paras: P([
+          "Implement `retrying(target, name)`. It returns a function that calls `target[name](...args)` and resolves with its value. If that call rejects, it tries exactly once more and resolves with the second result; if the second attempt rejects too, it rejects with that second error.",
+          "The returned function gets handed to schedulers and event handlers, so it is called bare, with no receiver. The method it wraps still reads `this`, and the tests check that it sees the target.",
+          "One attempt at a time: the retry starts only after the first attempt has settled. Arguments are forwarded to both attempts.",
+        ]),
+        stub: `function retrying(target, name) {
+  // return a function: call the method, retry once on rejection
+}`,
+        solution: `function retrying(target, name) {
+  return async (...args) => {
+    try {
+      return await target[name](...args);
+    } catch (first) {
+      return await target[name](...args);
+    }
+  };
+}`,
+        tests: [
+          T('a method that succeeds resolves with its value', "const target = { n: 7, async read() { return this.n; } }; assertEqual(await retrying(target, 'read')(), 7);"),
+          T('the receiver survives a bare call', "const target = { label: 'db', async ping() { return this.label; } }; const run = retrying(target, 'ping'); const bare = run; assertEqual(await bare(), 'db');"),
+          T('a success is not retried', "let calls = 0; const target = { async read() { calls += 1; return 'ok'; } }; await retrying(target, 'read')(); assertEqual(calls, 1);"),
+          T('one rejection is retried and the second result comes back', "let calls = 0; const target = { async read() { calls += 1; if (calls === 1) throw new Error('flaky'); return 'second'; } }; assertEqual(await retrying(target, 'read')(), 'second'); assertEqual(calls, 2, 'attempts');"),
+          T('two rejections reject with the second error', "let calls = 0; const target = { async read() { calls += 1; throw new Error('attempt ' + calls); } }; let caught = null; try { await retrying(target, 'read')(); } catch (e) { caught = e.message; } assertEqual(caught, 'attempt 2'); assertEqual(calls, 2, 'attempts');"),
+          T('arguments reach both attempts', "const seen = []; let calls = 0; const target = { async read(a, b) { seen.push([a, b]); calls += 1; if (calls === 1) throw new Error('flaky'); return 'ok'; } }; await retrying(target, 'read')('x', 2); assertDeepEqual(seen, [['x', 2], ['x', 2]]);"),
+          T('the attempts do not overlap', "let live = 0, peak = 0, calls = 0; const target = { async read() { live += 1; peak = Math.max(peak, live); await new Promise((r) => setTimeout(r, 4)); live -= 1; calls += 1; if (calls === 1) throw new Error('flaky'); return 'ok'; } }; await retrying(target, 'read')(); assertEqual(peak, 1, 'concurrent attempts');"),
+        ],
+        hints: [
+          H('Nudge', ["Two lessons meet here. One decides how you reach the method so that it still sees its object; the other decides how the second attempt waits for the first."]),
+          H('Approach', ["Pull the method into a variable and you have thrown the receiver away — `const fn = target[name]; fn()` is the classic detached call, and `this` inside it is `undefined`. Calling it as `target[name](...args)` at the moment of the call supplies the receiver from the dot, every time, with no binding needed. For the retry: `await` the first attempt inside a `try`, and put the second attempt in the `catch`. `await` is what makes them sequential; a `.catch()` chained onto the same promise would be sequential too, but a second call started before the first settled would not."]),
+          H('Solution', ["An `async` arrow so the returned function collects its own arguments and always hands back a promise, and a `try`/`catch` where both branches call through `target[name]` rather than through a saved reference."],
+            `function retrying(target, name) {
+  return async (...args) => {
+    try {
+      return await target[name](...args);
+    } catch (first) {
+      return await target[name](...args); // the dot is back, so is the receiver
+    }
+  };
+}`),
+        ],
+        debrief: D([
+          "Generalising to `n` attempts is a loop, and the loop is worth writing once because the two-attempt version hides a decision: what to do with the errors you swallowed. Rethrowing only the last one is the common choice and it is lossy — the first failure is often the interesting one, and by the time the last attempt fails it has usually failed for a different reason.",
+          "The receiver question does not go away in the loop version, and it is the reason this cannot be written as `const fn = target[name]` outside it. Reaching through `target[name]` on every attempt also means a target that swaps its own method between attempts is honoured, which is occasionally what a reconnecting client actually does.",
+          "What should stay uncomfortable is the retry itself. A retry is only safe on an operation that can be run twice without consequence; wrap a POST in this and a flaky network turns into two orders. The wrapper cannot tell, which is why the decision belongs at the call-site rather than in here.",
+        ], `function retrying(target, name, attempts = 2) {
+  return async (...args) => {
+    let last;
+    for (let i = 0; i < attempts; i++) {
+      try {
+        return await target[name](...args);
+      } catch (e) {
+        last = e;
+      }
+    }
+    throw last;
+  };
+}`),
       },
     ],
   },
