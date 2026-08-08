@@ -1,5 +1,11 @@
 import { useSyncExternalStore } from "react";
-import { SYLLABUS_ORDER, draftKey, draftKeyAt, itemVersion } from "../content/concepts";
+import {
+  SYLLABUS_ORDER,
+  TRACKS,
+  draftKey,
+  draftKeyAt,
+  itemVersion,
+} from "../content/concepts";
 import { norm } from "../content/parse";
 import {
   isEditorItem,
@@ -600,6 +606,32 @@ export class Store {
     recommendedNext(this.concepts, this.state.mem, this.state.focusTrackId);
   unmetPrerequisites = (c: Concept): Concept[] =>
     unmetPrerequisites(this.concepts, c, this.state.mem);
+
+  /**
+   * How far one section of a track has been taken.
+   *
+   * Same two measures the skill map reports over the whole curriculum, and
+   * deliberately the same words: introduced means it has been completed at
+   * least once, durable is the scheduler's own status. A section header that
+   * counted differently from the map would be two answers to one question.
+   *
+   * Returns zeroes for a section index that does not exist rather than
+   * throwing — a caller iterating `t.sections` cannot produce one, and a
+   * caller that does has a bug worth seeing on screen instead of a blank page.
+   */
+  sectionProgress = (
+    trackId: TrackId,
+    sectionIndex: number,
+  ): { introduced: number; durable: number; total: number } => {
+    const section = TRACKS.find((t) => t.id === trackId)?.sections[sectionIndex];
+    if (!section) return { introduced: 0, durable: 0, total: 0 };
+    const ids = section.conceptIds;
+    return {
+      introduced: ids.filter((id) => (this.state.mem[id]?.reps ?? 0) > 0).length,
+      durable: ids.filter((id) => this.statusOf(this.state.mem[id]) === "durable").length,
+      total: ids.length,
+    };
+  };
 
   // ---- editor buffer plumbing ----
   /** The key the active revision's draft lives under. Components hand this to

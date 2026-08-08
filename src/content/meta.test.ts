@@ -220,6 +220,84 @@ describe("checkpoints carry their track", () => {
   }
 });
 
+/**
+ * Section checkpoints: the same idea one scale down.
+ *
+ * A track checkpoint proves the track; a section checkpoint proves a section,
+ * which is the unit a learner actually finishes in one sitting. The rules are
+ * the track's rules with "track" replaced by "section", and they are enforced
+ * rather than conventional for the same reason: the whole value of a checkpoint
+ * is that you cannot reach it without the thing it is checking.
+ *
+ * Rollout is gradual on purpose. A section is not required to have one, so a
+ * track can grow them a section at a time; what is not optional is that a
+ * section checkpoint which does exist is shaped correctly.
+ */
+describe("section checkpoints", () => {
+  const byId = new Map(CONCEPTS.map((c) => [c.id, c]));
+
+  it("a section checkpoint is never also the track checkpoint", () => {
+    // Several tests key off there being exactly one `checkpoint: true` per
+    // track. A concept carrying both flags would quietly break that count.
+    for (const c of CONCEPTS) {
+      expect(
+        c.checkpoint && c.sectionCheckpoint,
+        `${c.id} claims to be both kinds of checkpoint`,
+      ).toBeFalsy();
+    }
+  });
+
+  for (const t of TRACKS) {
+    it(`${t.id}: every section checkpoint closes its own section`, () => {
+      t.sections.forEach((section, i) => {
+        const marked = section.conceptIds.filter((id) => byId.get(id)?.sectionCheckpoint);
+        expect(
+          marked.length,
+          `section "${section.title}" has ${marked.length} section checkpoints`,
+        ).toBeLessThanOrEqual(1);
+        if (marked.length === 0) return;
+
+        const last = section.conceptIds[section.conceptIds.length - 1];
+        expect(marked[0], `"${section.title}" checkpoint is not its last concept`).toBe(
+          last,
+        );
+
+        // gated on exactly the rest of its own section: everything it mixes,
+        // and nothing it doesn't
+        const rest = section.conceptIds.slice(0, -1);
+        const c = byId.get(last)!;
+        expect([...c.meta.prerequisites].sort()).toEqual([...rest].sort());
+        expect(
+          rest.length,
+          `"${section.title}" has nothing to mix`,
+        ).toBeGreaterThanOrEqual(2);
+
+        // it is a checkpoint, so it mixes, so it needs more than one item and
+        // each has to say what it measures
+        const items = [c.intro, ...c.variants];
+        expect(items.length, `${c.id} has too few items to mix`).toBeGreaterThanOrEqual(
+          2,
+        );
+        for (const it of items) {
+          expect(it.assesses ?? [], `${it.key} assesses nothing`).not.toHaveLength(0);
+        }
+
+        // the final section belongs to the track checkpoint alone
+        expect(
+          i,
+          `"${section.title}" is the Checkpoint section and holds a section checkpoint`,
+        ).toBeLessThan(t.sections.length - 1);
+      });
+    });
+
+    it(`${t.id}: the Checkpoint section holds the track checkpoint and nothing else`, () => {
+      const last = t.sections[t.sections.length - 1];
+      expect(last.conceptIds.length).toBe(1);
+      expect(byId.get(last.conceptIds[0])!.checkpoint).toBe(true);
+    });
+  }
+});
+
 // The course layer is a contract, not a convention. A track that loses a
 // concept out of its syllabus, or starts somewhere gated, or hides a term
 // nobody defined, is broken in a way no lesson-level test can see.
