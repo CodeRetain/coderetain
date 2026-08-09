@@ -3,6 +3,7 @@ import { TRACKS } from "../../content/concepts";
 import { CONTENT_COUNTS } from "../../content/counts.generated";
 import { st, MONO, trackVars } from "../../lib/style";
 import { NavLink } from "../NavLink";
+import { ResumeBanner } from "../ResumeBanner";
 import { TodaySession } from "./TodaySession";
 import { TrackCard } from "./TrackCard";
 import { TrackSyllabus } from "./TrackSyllabus";
@@ -106,6 +107,14 @@ export function HomeView() {
   const concepts = store.concepts;
 
   const anyReps = concepts.some((c) => (s.mem[c.id]?.reps ?? 0) > 0);
+  // Review challenges live at "/" (see enterItem), so a review's resume
+  // offer belongs here; a practice or intro record's offer lives on the
+  // concept's own lesson page instead — see LessonView.
+  const openRecord = store.openRecord();
+  const resumeConcept =
+    openRecord?.mode === "review"
+      ? concepts.find((c) => c.id === openRecord.conceptId)
+      : undefined;
 
   // Which track's syllabus shows below the cards: the learner's own focus
   // choice outranks everything, then the one track they've actually started
@@ -125,6 +134,10 @@ export function HomeView() {
       {/* the hero carries the h1; when it hides, a visually-hidden one keeps the heading tree rooted */}
       {!anyReps && <Hero />}
       {anyReps && <h1 className="visually-hidden">CodeRetain</h1>}
+
+      {openRecord && resumeConcept && (
+        <ResumeBanner record={openRecord} title={resumeConcept.title} />
+      )}
 
       <TodaySession />
 

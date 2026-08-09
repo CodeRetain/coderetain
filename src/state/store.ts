@@ -378,6 +378,18 @@ export class Store {
    * same reason drafts are: nothing renders it, and writing it must not
    * re-render the app. */
   private practicedAt: Record<string, number> = {};
+  /** Whether THIS tab currently has a challenge open that has neither been
+   * committed nor left — the flag `snapshot()` reads to decide whether to
+   * derive an OpenItem record at all. Can't be read off `this.state.view`
+   * alone: on boot the URL decides the first view (see routes.ts), so right
+   * after a reload this is false even while a real record still sits on
+   * disk waiting to be resumed. Out of AppState for the same reason
+   * focusSetAt is — nothing renders it directly. */
+  private hasOpenItem = false;
+  /** When `hasOpenItem` was last set or cleared. See laterOpenItem in
+   * ./persistence — absent means this tab has neither opened nor cleared an
+   * item since boot, which a cross-tab merge must not read as "cleared". */
+  private openItemAt: number | undefined;
   private rerunQueued = false;
   /** monotonic id per grading request; only the newest one may write */
   private runSeq = 0;
@@ -465,7 +477,55 @@ export class Store {
       focusTrackId: this.state.focusTrackId,
       focusSetAt: this.focusSetAt,
       practicedAt: this.practicedAt,
+      openItem: this.openItemRecord(),
+      openItemAt: this.openItemAt,
     };
+  }
+  /** The persistable half of the item this tab has open, or undefined. Derived
+   * fresh from live state and session on every save — the same way mem,
+   * streak and drafts are — so it can never go stale between the specific
+   * moments (enterItem, a graded run, a hint reveal) that call persist(). */
+  private openItemRecord(): persistence.OpenItem | undefined {
+    if (!this.hasOpenItem) return undefined;
+    const s = this.state;
+    const it = this.item();
+    if (!s.conceptId || !it) return undefined;
+    const ses = this.session;
+    return {
+      conceptId: s.conceptId,
+      mode: s.mode,
+      variantIdx: s.variantIdx,
+      hintTier: s.hintTier,
+      coldAttempt: s.coldAttempt,
+      itemVersion: itemVersion(it),
+      passed: s.passed,
+      startedAt: ses.startedAt,
+      attempts: ses.attempts,
+      firstResult: ses.firstResult,
+      assistAtPass: ses.assistAtPass,
+      prevDueAt: ses.prevDueAt,
+      revision: ses.revision,
+      misconception: ses.misconception,
+    };
+  }
+  /** Mark this tab's currently-open item as worth persisting — called on
+   * every entry, whether the session it opens is fresh or restored. */
+  private markItemOpen() {
+    this.hasOpenItem = true;
+    this.openItemAt = Date.now();
+  }
+  /**
+   * Stop offering this tab's open item back on a later visit. Called on every
+   * commit path, on leaving an item that was genuinely open, and wherever a
+   * record read back off disk turns out not to be worth resuming.
+   *
+   * Always stamps, even when nothing was open here this boot: the resume
+   * affordance's dismiss goes through this too, and it has to be able to
+   * clear a record this tab never itself opened.
+   */
+  private clearOpenItem() {
+    this.hasOpenItem = false;
+    this.openItemAt = Date.now();
   }
   /**
    * This tab's state folded over whatever is on disk right now.
@@ -886,6 +946,7 @@ export class Store {
   /** Parse a pathname and show what it names — the popstate half of routing. */
   applyPath = (path: string) => {
     this.cancelRun();
+    this.leaveOpenItem();
     const route = parsePath(path);
     applyHead(route);
     // A history step or a refresh replays a URL; the app can't know what the
@@ -897,8 +958,25 @@ export class Store {
 
   private onPopState = () => this.applyPath(window.location.pathname);
 
+  /**
+   * Leaving an item that was genuinely open here discards its resume record,
+   * the same as committing it does — a deliberate "esc" is not the
+   * interruption this feature exists to survive, and offering to resume
+   * something the learner just walked away from on purpose would be odd.
+   *
+   * Guarded on `hasOpenItem`: navigating around while nothing is open in
+   * THIS tab must not touch a record it never opened. That guard is what
+   * lets a genuine interruption survive — a reload never runs this at all,
+   * so the record's stamp is untouched and `persist()`'s merge keeps
+   * preferring it over whatever a later, unstamped save from this tab writes.
+   */
+  private leaveOpenItem() {
+    if (this.hasOpenItem) this.clearOpenItem();
+  }
+
   navigateTo = (route: Route) => {
     this.cancelRun();
+    this.leaveOpenItem();
     this.origin = this.indexRoute();
     this.syncUrl(route, "push");
     this.set(this.routePatch(route));
@@ -958,6 +1036,21 @@ export class Store {
     this.cancelRun();
     const c = this.concepts.find((x) => x.id === id);
     const item = c ? itemAt(c, mode, vIdx) : undefined;
+
+    // A record left open by an earlier visit — this tab's own, most often,
+    // since surviving a reload is the whole reason it exists. It resumes
+    // only when it names the exact item about to open and still checks out
+    // (live content, ungraded elsewhere); anything else is discarded, and a
+    // discarded PASS takes its draft with it — leaving a solved answer in
+    // the buffer is exactly the corruption this feature exists to stop,
+    // whether the record itself gets resumed or not. See OpenItem.
+    const disk =
+      this.state.storage === "local" ? persistence.load()?.openItem : undefined;
+    const matches =
+      !!disk && disk.conceptId === id && disk.mode === mode && disk.variantIdx === vIdx;
+    const restoring = matches && this.validOpenRecord(disk!);
+    if (disk && !restoring) this.dropDraftForRecord(disk);
+
     // Shown, not completed: a learner who opens an item and walks away has
     // still seen it, and the rotation's whole job is to stop handing back
     // something they just looked at. A cold attempt counts for the same
@@ -972,15 +1065,26 @@ export class Store {
     // Read through liveMem, not this.state: the revision token is compared
     // against disk at commit, so it has to be captured from disk too.
     const entryMem = this.liveMem(id) ?? memOf(this.state.mem, id);
-    this.session = {
-      startedAt: Date.now(),
-      attempts: 0,
-      firstResult: null,
-      assistAtPass: "none",
-      prevDueAt: memOf(this.state.mem, id).dueAt,
-      revision: { conceptId: id, reps: entryMem.reps, vNext: entryMem.vNext },
-      misconception: null,
-    };
+    this.session = restoring
+      ? {
+          startedAt: disk!.startedAt,
+          attempts: disk!.attempts,
+          firstResult: disk!.firstResult,
+          assistAtPass: disk!.assistAtPass,
+          prevDueAt: disk!.prevDueAt,
+          revision: disk!.revision,
+          misconception: disk!.misconception,
+        }
+      : {
+          startedAt: Date.now(),
+          attempts: 0,
+          firstResult: null,
+          assistAtPass: "none",
+          prevDueAt: memOf(this.state.mem, id).dueAt,
+          revision: { conceptId: id, reps: entryMem.reps, vNext: entryMem.vNext },
+          misconception: null,
+        };
+    this.markItemOpen();
     trackEvent("challenge_start", {
       concept: id,
       track: c?.track,
@@ -1000,15 +1104,15 @@ export class Store {
       view: "challenge",
       conceptId: id,
       mode,
-      coldAttempt: cold,
-      misconception: null,
+      coldAttempt: restoring ? disk!.coldAttempt : cold,
+      misconception: restoring ? disk!.misconception : null,
       variantIdx: vIdx,
-      hintTier: 0,
+      hintTier: restoring ? disk!.hintTier : 0,
       results: null,
       diagnostics: [],
       fatal: null,
       timedOut: false,
-      passed: false,
+      passed: restoring ? disk!.passed : false,
       outcome: null,
       sessionDone: false,
       running: false,
@@ -1016,6 +1120,37 @@ export class Store {
       editorEpoch: this.state.editorEpoch + 1,
     });
   }
+
+  /** The item this tab left open, if the record is still trustworthy — what
+   * the resume affordance offers. Reads disk directly: the derived record
+   * never enters AppState, so nothing else keeps a live copy of it around to
+   * read back. */
+  openRecord = (): persistence.OpenItem | null => {
+    if (this.state.storage !== "local") return null;
+    const rec = persistence.load()?.openItem;
+    return rec && this.validOpenRecord(rec) ? rec : null;
+  };
+
+  /** Pick the open record back up. Re-entering restores the session through
+   * the usual check `enterItem` makes on every entry. */
+  resumeOpenItem = () => {
+    const rec = this.openRecord();
+    if (!rec) return;
+    this.enterItem(rec.conceptId, rec.mode, rec.variantIdx, rec.coldAttempt);
+  };
+
+  /** Decline to resume: the record goes, and so does its draft if it had
+   * already passed — the same rule `enterItem` applies to a record it
+   * discards on its own. Emits directly: neither the record nor the draft
+   * buffer is AppState, so nothing else would tell the banner to disappear. */
+  dismissOpenItem = () => {
+    const rec = this.openRecord();
+    if (!rec) return;
+    this.dropDraftForRecord(rec);
+    this.clearOpenItem();
+    this.persist();
+    this.emit();
+  };
   startChallenge = () => {
     const c = this.concept();
     if (!c) return;
@@ -1235,7 +1370,9 @@ export class Store {
 
   revealHint = (n: number) => {
     if (this.state.view !== "challenge") return;
-    if (n === this.state.hintTier + 1) this.set({ hintTier: n }, false);
+    // persists (unlike a keystroke): a reveal changes what a resumed session
+    // shows, and it happens once per tier, not once per keystroke.
+    if (n === this.state.hintTier + 1) this.set({ hintTier: n });
   };
 
   // ---- grading ----
@@ -1533,6 +1670,11 @@ export class Store {
       mode: this.state.mode,
       kind: it?.kind,
     });
+    // The `set()` a few lines up in runOnce/gradePredict/gradeCompare already
+    // persisted once, before `ses.attempts`/`firstResult`/`assistAtPass` above
+    // were touched — a resume built from that save would show the PREVIOUS
+    // attempt. This is the actual "a graded run finished" save.
+    this.persist();
   }
 
   /**
@@ -1606,6 +1748,7 @@ export class Store {
     } else if (this.state.mode === "practice") {
       // no schedule change, but it is still a finished answer
       this.dropCompletedDraft();
+      this.clearOpenItem();
       this.set({
         outcome: practiceOutcome(memOf(this.state.mem, c.id)),
         sessionDone: true,
@@ -1788,9 +1931,52 @@ export class Store {
   private revisionSuperseded(id: string): boolean {
     const started = this.session.revision;
     if (!started || started.conceptId !== id) return false;
-    const current = this.liveMem(id);
+    return this.revisionAlreadyGraded(started);
+  }
+
+  /**
+   * The check `revisionSuperseded` makes, generalized to any captured
+   * revision rather than only the one the live session is holding — an
+   * OpenItem record read back off disk at entry needs the same check before
+   * it can be trusted to resume. See `revisionSuperseded` for why comparing
+   * `reps`/`vNext` against disk is the right test.
+   */
+  private revisionAlreadyGraded(
+    revision: { conceptId: string; reps: number; vNext: number } | null,
+  ): boolean {
+    if (!revision) return false;
+    const current = this.liveMem(revision.conceptId);
     if (!current) return false;
-    return current.reps > started.reps || current.vNext > started.vNext;
+    return current.reps > revision.reps || current.vNext > revision.vNext;
+  }
+
+  /**
+   * Whether an OpenItem record read off disk still describes something worth
+   * resuming: its own item still exists at the revision it graded, and no
+   * other tab has already graded that revision. Doesn't check WHICH item is
+   * being entered now — `enterItem` makes that comparison itself, since only
+   * it knows what it was asked to open.
+   */
+  private validOpenRecord(rec: persistence.OpenItem): boolean {
+    const c = this.concepts.find((x) => x.id === rec.conceptId);
+    const it = c ? itemAt(c, rec.mode, rec.variantIdx) : undefined;
+    if (!it) return false;
+    if (itemVersion(it) !== rec.itemVersion) return false;
+    return !this.revisionAlreadyGraded(rec.revision);
+  }
+
+  /**
+   * Drop the draft an OpenItem record graded, if it passed. A record that is
+   * being thrown away rather than resumed must not leave the solution it
+   * proved sitting in the buffer — the same corruption `dropCompletedDraft`
+   * exists to prevent on the ordinary commit paths, reachable here by a
+   * record nobody ever rated.
+   */
+  private dropDraftForRecord(rec: persistence.OpenItem) {
+    if (!rec.passed) return;
+    const c = this.concepts.find((x) => x.id === rec.conceptId);
+    const it = c ? itemAt(c, rec.mode, rec.variantIdx) : undefined;
+    if (it) delete this.drafts[draftKeyAt(it.key, rec.itemVersion)];
   }
 
   /**
@@ -1820,6 +2006,7 @@ export class Store {
   private declineSupersededGrade(id: string): void {
     const winner = this.liveMem(id);
     this.dropCompletedDraft();
+    this.clearOpenItem();
     this.set({
       mem: winner ? { ...this.state.mem, [id]: winner } : this.state.mem,
       outcome: {
@@ -1842,6 +2029,7 @@ export class Store {
         reviewsLeft: Math.max(0, this.boundedWalk.reviewsLeft - 1),
       };
     }
+    this.clearOpenItem();
     this.set({
       mem: { ...this.state.mem, [id]: m },
       outcome,
@@ -1950,6 +2138,9 @@ export class Store {
     // an import is this tab speaking now, so the restored choice outranks
     // anything another tab wrote before it
     this.focusSetAt = Date.now();
+    // a bulk restore replaces the schedule an open item would have been
+    // measured against, so there is nothing left for it to resume into
+    this.clearOpenItem();
     // restoring a backup is the one sanctioned wholesale log replacement
     if (this.state.storage === "local") {
       if (!persistence.replaceLog(log)) this.saveFailed();
@@ -2002,6 +2193,7 @@ export class Store {
     this.drafts = {};
     this.practicedAt = {};
     this.focusSetAt = Date.now();
+    this.clearOpenItem();
     this.volatileLog = [];
     this.syncUrl(HOME, "push");
     this.set({
