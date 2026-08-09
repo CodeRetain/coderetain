@@ -378,11 +378,20 @@ export class Store {
   private volatileLog: ReviewRecord[] = [];
   /** dismissed the storage warning: stay quiet until a save succeeds again */
   private storageWarnMuted = false;
-  /** last `dueDayMissed` result, so the header isn't re-scanning the streak's
-   * gap on every render — only when the inputs that could change it do. */
+  /**
+   * Last `dueDayMissed` result, so the header isn't re-scanning the streak's
+   * gap on every render — only when the inputs that could change it do.
+   *
+   * Keyed on the memory map's identity rather than on the review log, because
+   * reading the log means parsing it off disk (`reviewLog` re-reads every
+   * call, deliberately) and the header is mounted on every page. Nothing
+   * appends a review without also writing memory — `logReview` is followed by
+   * `commitMem` on both paths that call it, an import replaces both, and
+   * another tab's review arrives as a merge — so a new `mem` reference is a
+   * sound proxy for "the log may have moved", and a cheap one.
+   */
   private streakMissCache: {
     mem: Record<string, MemoryState>;
-    logLength: number;
     last: number;
     today: number;
     result: boolean;
@@ -656,19 +665,10 @@ export class Store {
   };
   private streakMissed(last: number, today: number): boolean {
     const mem = this.state.mem;
-    const log = this.reviewLog();
     const c = this.streakMissCache;
-    if (
-      c &&
-      c.mem === mem &&
-      c.logLength === log.length &&
-      c.last === last &&
-      c.today === today
-    ) {
-      return c.result;
-    }
-    const result = dueDayMissed(mem, log, last, today);
-    this.streakMissCache = { mem, logLength: log.length, last, today, result };
+    if (c && c.mem === mem && c.last === last && c.today === today) return c.result;
+    const result = dueDayMissed(mem, this.reviewLog(), last, today);
+    this.streakMissCache = { mem, last, today, result };
     return result;
   }
   sessionPlan = (): DailySession =>
