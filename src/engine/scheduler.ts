@@ -3,6 +3,7 @@ import type {
   Concept,
   Hint,
   MemoryState,
+  ReviewRecord,
   Status,
   Streak,
 } from "../types";
@@ -409,11 +410,67 @@ export function localDayNumber(ts: number): number {
 
 // Streak days are local calendar days — the same days the UI prints. UTC
 // boundaries silently broke evening streaks in any zone west of Greenwich.
-export function nextStreak(streak: Streak, now: number): Streak {
+//
+// D13: a streak day exists only when something was due. A day with nothing
+// due is neutral — it can neither extend the streak nor break it — and only
+// a due day that passes with zero completed reviews breaks it. That leaves
+// two facts to establish per day: was anything due, and was anything
+// completed. `dueByDay` answers the first from `mem` alone: a concept stays
+// "due since" its own `dueAt` until it is reviewed, so a day that got
+// skipped keeps showing it there indefinitely. The second comes from the
+// review log's timestamps, since a skipped concept's `dueAt` says nothing
+// about days after it was finally reviewed.
+
+/** True if some concept was already due by the end of local day `day` —
+ * calendar-day-grained, unlike `dueList`'s instant-based `dueAt <= now`,
+ * because a streak counts days, not moments. */
+function dueByDay(mem: Record<string, MemoryState>, day: number): boolean {
+  return Object.values(mem).some(
+    (m) => m.reps > 0 && m.dueAt !== null && localDayNumber(m.dueAt) <= day,
+  );
+}
+
+/**
+ * Did a day strictly between `streak.last` and `today` have something due
+ * and nothing completed to satisfy it — the one fact D13 says breaks the
+ * streak.
+ *
+ * A linear scan of that gap, which is normally 0 or 1 days wide (every
+ * graded review, due or not, moves `streak.last` forward) and only grows
+ * with a genuine absence from the app. Shared verbatim by the grading path
+ * and the header display so there is exactly one definition of "missed".
+ */
+export function dueDayMissed(
+  mem: Record<string, MemoryState>,
+  log: readonly ReviewRecord[],
+  last: number | null,
+  today: number,
+): boolean {
+  if (last === null) return false;
+  const completedDays = new Set(log.map((r) => localDayNumber(r.ts)));
+  for (let day = last + 1; day < today; day++) {
+    if (completedDays.has(day)) continue;
+    if (dueByDay(mem, day)) return true;
+  }
+  return false;
+}
+
+export function nextStreak(
+  streak: Streak,
+  mem: Record<string, MemoryState>,
+  log: readonly ReviewRecord[],
+  now: number,
+): Streak {
   const today = localDayNumber(now);
   if (streak.last === today) return streak;
-  if (streak.last === today - 1) return { count: streak.count + 1, last: today };
-  return { count: 1, last: today };
+  // Bootstrap: a learner's very first graded review has nothing to have been
+  // "due" against yet, but the streak still starts at 1 here rather than at
+  // the first genuine due day — see the "first-ever review" case below.
+  if (streak.last === null) return { count: 1, last: today };
+  if (dueDayMissed(mem, log, streak.last, today)) return { count: 1, last: today };
+  if (dueByDay(mem, today)) return { count: streak.count + 1, last: today };
+  // Nothing was due today either: a neutral day, carried forward unchanged.
+  return { count: streak.count, last: today };
 }
 
 /**
