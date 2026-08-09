@@ -37,7 +37,9 @@ export function Header() {
         >
           cr
         </div>
-        <div style={st("font-size:14.5px;font-weight:650;letter-spacing:-0.2px")}></div>
+        <div style={st("font-size:14.5px;font-weight:650;letter-spacing:-0.2px")}>
+          CodeRetain
+        </div>
         <div
           style={st(
             `font-family:${MONO};font-size:10.5px;color:var(--muted);margin-top:1px`,
