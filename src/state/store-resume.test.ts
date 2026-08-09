@@ -248,6 +248,35 @@ describe("a passed-but-unrated review survives a reload", () => {
     expect(reloaded.draftFor(item)).toBe((item as { stub: string }).stub); // draft dropped
     expect(logRecords()).toHaveLength(0); // neither session ever got rated
   });
+
+  it("walking away from a pass it never rated takes the draft with it", async () => {
+    const s = makeStore();
+    const c = conceptOf(s);
+    const item = c.variants[0];
+    seed(c.id, baseMem());
+    s.init();
+    s.reviewNow(c.id);
+    s.setDraft(s.draftKeyOf(item), "the whole passing answer");
+
+    queue.push(true);
+    await s.runTests();
+    expect(s.state.passed).toBe(true);
+
+    // a deliberate exit, not the interruption the record exists for: the
+    // review is genuinely lost, but the solution must not outlive it
+    s.goHome();
+
+    expect(s.openRecord()).toBeNull();
+    expect(s.draftFor(item)).toBe((item as { stub: string }).stub);
+
+    // so the item's next rotation measures recall, not the leftover answer
+    const reloaded = makeStore();
+    reloaded.init();
+    reloaded.reviewNow(c.id);
+    expect(reloaded.state.passed).toBe(false);
+    expect(reloaded.draftFor(item)).toBe((item as { stub: string }).stub);
+    expect(logRecords()).toHaveLength(0);
+  });
 });
 
 describe("the resume affordance", () => {

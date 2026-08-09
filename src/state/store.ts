@@ -971,7 +971,16 @@ export class Store {
    * preferring it over whatever a later, unstamped save from this tab writes.
    */
   private leaveOpenItem() {
-    if (this.hasOpenItem) this.clearOpenItem();
+    if (!this.hasOpenItem) return;
+    // Walking away does not un-solve the item. A pass that was never rated
+    // still proved the answer, so the draft holding it goes with the record,
+    // exactly as a discarded record's does at entry and as dismissing one
+    // does. Without this the record is gone but the solution is still in the
+    // buffer, and the item's next rotation hands the learner their own answer
+    // — one Run then logs an unassisted first-attempt pass that measured
+    // nothing, which is the corruption this whole feature exists to stop.
+    if (this.state.passed) this.dropCompletedDraft();
+    this.clearOpenItem();
   }
 
   navigateTo = (route: Route) => {
