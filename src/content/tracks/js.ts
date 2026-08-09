@@ -394,7 +394,7 @@ console.log(a.get(), b.get());`,
     }),
     lessonBody: L([
       { model: "`map` hands back a new array. `forEach` hands back nothing. `reduce` hands back whatever your callback returns." },
-      "It would be reasonable to expect `forEach`'s callback to build a result, the way `map`'s does. It isn't: `forEach` always hands back `undefined`, and whatever the callback returns is thrown away. `map` collects every return value into a new array, always the same length as the input. Watch the two run over the same numbers:",
+      "It would be reasonable to expect `forEach`'s callback to build a result, the way `map`'s does. It doesn't: `forEach` always hands back `undefined`, and whatever the callback returns is thrown away. `map` collects every return value into a new array, always the same length as the input. Watch the two run over the same numbers:",
       { code: `const doubled = [1, 2, 3].map((n) => n * 2);
 const nothing = [1, 2, 3].forEach((n) => n * 2);
 console.log(doubled); // → [2, 4, 6]
