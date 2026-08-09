@@ -353,6 +353,10 @@ describe("orientation", () => {
 
 describe("track syllabus", () => {
   for (const t of TRACKS) {
+    it(`${t.id}: has a page-level overview`, () => {
+      expect(t.overview.trim().length, "empty overview").toBeGreaterThan(0);
+    });
+
     it(`${t.id}: sections cover the track exactly once`, () => {
       const listed = t.sections.flatMap((s) => s.conceptIds);
       const own = CONCEPTS.filter((c) => c.track === t.id).map((c) => c.id);
