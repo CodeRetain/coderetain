@@ -1,6 +1,6 @@
 import { store, useStore } from "../state/store";
 import { localDayNumber } from "../engine/scheduler";
-import { TOPICS } from "../router/routes";
+import { HOME, TOPICS } from "../router/routes";
 import { st, MONO } from "../lib/style";
 import { setAppearance, resolvedTheme } from "../lib/theme";
 import { useAppearance } from "../hooks/useAppearance";
@@ -23,7 +23,13 @@ export function Header() {
 
   return (
     <header data-testid="app-header" className="crHeader">
-      <div style={st("display:flex;align-items:center;gap:10px;min-width:0")}>
+      <NavLink
+        route={HOME}
+        ariaLabel="CodeRetain home"
+        style={st(
+          "display:flex;align-items:center;gap:10px;min-width:0;text-decoration:none;color:inherit",
+        )}
+      >
         <div
           style={st(
             `width:26px;height:26px;border:1.5px solid var(--ac);border-radius:7px;display:flex;align-items:center;justify-content:center;font-family:${MONO};font-size:11px;font-weight:700;color:var(--ac-ink);letter-spacing:0.5px`,
@@ -32,7 +38,6 @@ export function Header() {
           cr
         </div>
         <div style={st("font-size:14.5px;font-weight:650;letter-spacing:-0.2px")}>
-          CodeRetain
         </div>
         <div
           style={st(
@@ -41,7 +46,7 @@ export function Header() {
         >
           retention prototype
         </div>
-      </div>
+      </NavLink>
       <div className={ui.flex1} />
       <div className={`crHeaderActions ${ui.rowGap10}`}>
         {due.length > 0 ? (
