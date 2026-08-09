@@ -44,6 +44,11 @@ test("a due concept moves the count and becomes what Continue opens", async ({
   await expect(page.getByTestId("challenge-mode")).toHaveText("review");
   const item = due.variants[0];
   await expect(page.getByRole("heading", { name: item.title })).toBeVisible();
+
+  // and it left focus alone: the due queue is cross-track on purpose, so
+  // answering what it served is not a choice about where new work comes from
+  await page.goto("/vue");
+  await expect(page.getByTestId("focus-track")).toHaveText("Focus this track");
 });
 
 test("with nothing due, Continue opens the recommended lesson and adopts the track", async ({

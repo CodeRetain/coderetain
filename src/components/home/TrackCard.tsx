@@ -25,12 +25,19 @@ export function TrackCard({ track: t }: { track: TrackMeta }) {
 
   const onContinue = () => {
     if (!next) return;
-    // Choosing a track from home is the same commitment openLesson already
-    // makes when a lesson opens from the track page — new instruction comes
-    // from here first. Reviews stay unaffected: focus never filters them.
+    // Opening a lesson from here is the commitment openLesson already reads
+    // off a track page: new instruction should come from this track first.
+    // Answering a review is not that commitment — the due queue is
+    // cross-track on purpose, and what it happened to serve says nothing
+    // about where the learner wants new material from. Focus moves on the
+    // lesson branch only, so a review can never quietly rewrite a choice the
+    // learner made deliberately.
+    if (isDueNext) {
+      store.reviewNow(next.id);
+      return;
+    }
     store.setFocusTrack(t.id);
-    if (isDueNext) store.reviewNow(next.id);
-    else store.openLesson(next.id);
+    store.openLesson(next.id);
   };
 
   return (
