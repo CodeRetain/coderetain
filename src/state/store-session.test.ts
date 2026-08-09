@@ -320,3 +320,104 @@ describe("continueAfter", () => {
     expect(s.state.view).toBe("home");
   });
 });
+
+// D12: bounded catch-up sessions. Which reviews get walked and when the
+// queue stays reviews-only is unit-tested in engine/session.test.ts; this
+// pins how the store carries a chosen bound through an actual walk.
+describe("bounded sessions", () => {
+  const TWELVE = CONCEPTS.slice(0, 12);
+
+  /** Twelve concepts due, staggered a second apart so dueAt order is
+   * unambiguous — TWELVE[0] is walked first, TWELVE[11] last. */
+  function seedTwelveDue(): void {
+    const mem: Record<string, MemoryState> = {};
+    TWELVE.forEach((c, i) => {
+      mem[c.id] = seen({ dueAt: T0 - DAY + i * 1000 });
+    });
+    seedMem(mem);
+  }
+
+  /** Resolve the active review without grading it. Giving up still commits —
+   * this is about the walk's bookkeeping, not about pass/fail, and it works
+   * the same across every concept's runtime, unlike a real graded run. */
+  function resolveActive(s: Store): void {
+    expect(s.state.mode).toBe("review");
+    s.giveUp();
+    expect(s.state.sessionDone).toBe(true);
+  }
+
+  it("no bound chosen: walks the whole queue, exactly like before this existed", () => {
+    seedTwelveDue();
+    const s = makeStore();
+    s.init();
+    s.startSession();
+    expect(s.state.conceptId).toBe(TWELVE[0].id);
+    for (let i = 0; i < 11; i++) {
+      resolveActive(s);
+      expect(s.continueTarget()).toEqual({ kind: "review", due: 11 - i });
+      s.continueAfter();
+      expect(s.state.conceptId).toBe(TWELVE[i + 1].id);
+    }
+    resolveActive(s);
+    expect(s.continueTarget().kind).not.toBe("bounded-done");
+  });
+
+  it("a chosen bound caps the walk and leaves the rest due, untouched", () => {
+    seedTwelveDue();
+    const s = makeStore();
+    s.init();
+    // schema migration alone touches every record's shape (v2 -> v3 raises
+    // difficulty onto the FSRS-6 scale and stamps lastReview), so "untouched"
+    // is measured against the store's own post-migration baseline, not the
+    // raw pre-migration seed.
+    const baseline = { ...s.state.mem };
+    s.setSessionBound(5);
+    s.startSession();
+    expect(s.state.conceptId).toBe(TWELVE[0].id);
+
+    for (let i = 0; i < 4; i++) {
+      resolveActive(s);
+      expect(s.continueTarget()).toEqual({ kind: "review", due: 11 - i });
+      s.continueAfter();
+      expect(s.state.conceptId).toBe(TWELVE[i + 1].id);
+    }
+    resolveActive(s);
+    expect(s.continueTarget()).toEqual({ kind: "bounded-done", remaining: 7 });
+
+    // the seven items past the cap kept their exact pre-session memory: no
+    // FSRS write, no reordering, nothing discarded
+    for (let i = 5; i < 12; i++) {
+      expect(s.state.mem[TWELVE[i].id]).toEqual(baseline[TWELVE[i].id]);
+    }
+    expect(s.dueList().map((c) => c.id)).toEqual(TWELVE.slice(5).map((c) => c.id));
+
+    s.continueAfter();
+    expect(s.state.view).toBe("home");
+  });
+
+  it("stays reviews-only for the rest of the walk once the queue outruns the bound", () => {
+    seedTwelveDue(); // 12 due is more than twice a bound of 5
+    const s = makeStore();
+    s.init();
+    s.setSessionBound(5);
+    s.startSession();
+    for (let i = 0; i < 4; i++) {
+      resolveActive(s);
+      s.continueAfter();
+    }
+    resolveActive(s);
+    // a new concept is reachable, but the backlog is the more urgent fact
+    expect(s.recommendedNext()).not.toBeNull();
+    expect(s.continueTarget()).toEqual({ kind: "bounded-done", remaining: 7 });
+  });
+
+  it("a bound wider than the queue behaves exactly like no bound at all", () => {
+    seedMem({ [CONCEPTS[0].id]: seen({ dueAt: T0 - DAY }) });
+    const s = makeStore();
+    s.init();
+    s.setSessionBound(10);
+    s.startSession();
+    resolveActive(s);
+    expect(s.continueTarget().kind).not.toBe("bounded-done");
+  });
+});

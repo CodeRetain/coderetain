@@ -1,7 +1,12 @@
 import { store, useStore } from "../../state/store";
 import { fdate } from "../../engine/scheduler";
 import { DURABLE_STABILITY_DAYS } from "../../engine/tiers";
-import { type DailySession } from "../../engine/session";
+import {
+  offersBoundChooser,
+  type BoundedSession,
+  type DailySession,
+  type SessionBound,
+} from "../../engine/session";
 import { st, MONO } from "../../lib/style";
 import ui from "../../styles/ui.module.css";
 
@@ -20,11 +25,31 @@ interface Copy {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-function copyFor(plan: DailySession, conceptCount: number, allDurable: boolean): Copy {
+/** D12: the catch-up chooser's three choices, in the order they render. */
+const BOUND_CHOICES: { value: SessionBound; label: string }[] = [
+  { value: 5, label: "5" },
+  { value: 10, label: "10" },
+  { value: null, label: "All due" },
+];
+
+function copyFor(
+  plan: DailySession,
+  conceptCount: number,
+  allDurable: boolean,
+  bounded: BoundedSession,
+): Copy {
   const back = plan.nextDueAt === null ? "" : ` · next review ${fdate(plan.nextDueAt)}`;
   const learn = plan.newConcept
     ? `Start session: learn ${plan.newConcept.title}`
     : "Start session";
+  // A bound only ever narrows what pressing the button commits to walking
+  // right now — the headline keeps naming the whole backlog.
+  const walking = bounded.due.length;
+  const remainderNote =
+    bounded.remaining > 0
+      ? ` · ${plural(bounded.remaining, "review stays", "reviews stay")} due, untouched`
+      : "";
+  const boundedReviewsOnly = bounded.reviewsOnly && plan.newConcept !== null;
   switch (plan.kind) {
     case "first-run":
       return {
@@ -35,21 +60,30 @@ function copyFor(plan: DailySession, conceptCount: number, allDurable: boolean):
         ctaLabel: learn,
       };
     case "reviews-and-new":
+      if (boundedReviewsOnly) {
+        return {
+          headline: `Reviews due · ${plan.due.length}`,
+          detail: `${plan.due.length} reviews due is more than double the ${walking} you picked, so this session stays reviews only — new material waits until the queue is closer to caught up`,
+          cta: "Start session",
+          ctaLabel: `Start session: ${plural(walking, "review", "reviews")} due — reviews only`,
+        };
+      }
       return {
         headline: `Reviews due · ${plan.due.length}`,
-        detail: "due reviews first, then one new concept — that is the whole session",
+        detail: `due reviews first, then one new concept — that is the whole session${remainderNote}`,
         cta: "Start session",
-        ctaLabel: `Start session: ${plural(plan.due.length, "review", "reviews")} due, then one new concept`,
+        ctaLabel: `Start session: ${plural(walking, "review", "reviews")} due, then one new concept`,
       };
     case "reviews-only":
       return {
         headline: `Reviews due · ${plan.due.length}`,
         detail:
-          plan.lockedCount > 0
+          (plan.lockedCount > 0
             ? `no new concept today — ${plural(plan.lockedCount, "concept is", "concepts are")} still behind an unfinished prerequisite`
-            : "no new concept today — every concept in the curriculum is already started",
+            : "no new concept today — every concept in the curriculum is already started") +
+          remainderNote,
         cta: "Start session",
-        ctaLabel: `Start session: ${plural(plan.due.length, "review", "reviews")} due`,
+        ctaLabel: `Start session: ${plural(walking, "review", "reviews")} due`,
       };
     case "new-only":
       return {
@@ -81,16 +115,28 @@ export function TodaySession() {
   // through the store, not planSession directly: the plan has to be built with
   // the same focus track the Start session button will act on
   const plan = store.sessionPlan();
+  // same reasoning for the bound: built from whatever the chooser currently
+  // says, so the card and the button never disagree about what "start" does
+  const bounded = store.boundedSession();
   const allDurable = concepts.every((c) => store.statusOf(s.mem[c.id]) === "durable");
-  const { headline, detail, cta, ctaLabel } = copyFor(plan, concepts.length, allDurable);
+  const { headline, detail, cta, ctaLabel } = copyFor(
+    plan,
+    concepts.length,
+    allDurable,
+    bounded,
+  );
+  // D12: five or fewer due is one sitting either way — the chooser only earns
+  // its place once there is a real backlog to split up.
+  const showChooser = offersBoundChooser(plan.due.length);
+  const walkedNewConcept = bounded.reviewsOnly ? null : plan.newConcept;
 
   const steps = [
-    ...plan.due.map((c) => ({ id: c.id, title: c.title, kind: "review" })),
-    ...(plan.newConcept
+    ...bounded.due.map((c) => ({ id: c.id, title: c.title, kind: "review" })),
+    ...(walkedNewConcept
       ? [
           {
-            id: plan.newConcept.id,
-            title: plan.newConcept.title,
+            id: walkedNewConcept.id,
+            title: walkedNewConcept.title,
             kind: "new concept · short refresher",
           },
         ]
@@ -130,6 +176,32 @@ export function TodaySession() {
           </button>
         )}
       </div>
+
+      {showChooser && (
+        <div
+          role="radiogroup"
+          aria-label="How many reviews to walk this sitting"
+          style={st("display:flex;align-items:center;gap:8px;margin-top:12px")}
+        >
+          <span className={ui.monoMuted105}>catch up on</span>
+          {BOUND_CHOICES.map((choice) => {
+            const active = s.sessionBound === choice.value;
+            return (
+              <button
+                key={choice.label}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                data-testid={`session-bound-${choice.value ?? "all"}`}
+                className={active ? `hbright ${ui.accentBtn}` : `hbtn ${ui.ghostBtn}`}
+                onClick={() => store.setSessionBound(choice.value)}
+              >
+                {choice.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {steps.length > 0 && (
         <ol className={ui.sessionQueue}>
