@@ -33,13 +33,13 @@ export const JS_CONCEPTS: Concept[] = [
       ],
     }),
     lessonBody: L([
-      { model: "A captured variable is a live wire back to its binding. A parameter is a photocopy. Every closure bug is using one where you meant the other." },
-      "So the useful question is never what a variable held when you wrote the function. It is what the binding holds at the moment you call it, and anything that reassigns in between is visible from inside:",
+      { model: "A closure keeps a reference to the binding a variable is stored in, not a copy of the value that was in it. A parameter copies the value once, at the moment of the call." },
+      "You might expect `speak` below to remember `'hi'`, the value `greeting` held when it was defined. It doesn't. Reading `greeting` inside `speak` reads the binding at call time, so a reassignment that happens before the call is visible from inside:",
       { code: `let greeting = 'hi';
 const speak = () => console.log(greeting); // captures the binding, not 'hi'
 greeting = 'hello';
 speak(); // → hello   (the read happens now, at call time)` },
-      "And every function created in the same scope shares the same bindings. That's the first classic failure mode: state declared in a shared scope leaks — two counters closing over one `count` are one counter with two faces:",
+      "Every function created in the same scope shares the same bindings, and that sharing is the first classic failure mode. Two counters built from the same factory, closing over one `count`, are not two independent counters — they are one counter with two faces:",
       { code: `let count = 0; // one binding…
 const makeCounter = () => ({ inc: () => ++count });
 const a = makeCounter();
@@ -55,7 +55,7 @@ const gns = [];
 for (let j = 0; j < 3; j++) gns.push(() => j);
 console.log('let:', gns.map((g) => g()));`,
         expected: ['var: [3, 3, 3]', 'let: [0, 1, 2]'] },
-      "The inverse bug is the stale snapshot: copy a value out of a binding once — into a parameter, or a `const` inside a factory — and you keep serving the copy while the source moves on. Parameters always snapshot: `f(value)` hands over the value as of the call:",
+      "The inverse bug is the stale snapshot. Holding a variable is like holding a link to a shared document: every read opens the link and shows the current contents. Copying a value out — into a parameter, or a `const` captured from outside — is downloading the document instead: accurate the moment it was saved, and never updated after. Parameters always download: `f(value)` hands over the value as of the call, not a link back to wherever it came from:",
       { code: `let mode = 'draft';
 const live = () => mode;               // reads the binding → tracks updates
 const frozen = ((m) => () => m)(mode); // parameter copied 'draft' → frozen
@@ -69,7 +69,9 @@ frozen(); // → 'draft'   (the copy never hears about updates)` },
         "When a function outlives the scope that made it, the engine keeps that scope's variables alive on the heap as an environment record; the closure holds a reference to the record, not copies of its slots. That is why sharing is the default — two functions from one scope hold the same record.",
         "The `let`-in-loops rule is the spec bending this for ergonomics: each iteration gets a fresh record with the loop variable copied in, which is exactly why `let` callbacks see per-pass values.",
       ] },
-      "So for every captured variable, decide which you mean: live (capture the binding, read late — reads track updates) or frozen (copy at creation — reads are stable). Most closure bugs are a mismatch between that intent and the mechanism. Run the combined example below, then go fix a real one:",
+      "So for every captured variable, decide which you mean: live — capture the binding, read late, and the read tracks updates — or frozen — copy the value at creation, and the read never changes again. Most closure bugs are a mismatch between that intent and the mechanism.",
+      "Every closure bug is the same mix-up: treating a live binding as if it were a frozen value, or a frozen value as if it were still live.",
+      "Recap: (1) A closure holds a reference to a binding, not a copy of the value that binding held at some earlier moment. (2) Every function created in the same scope shares the same bindings, which is why two counters from one factory can turn into one counter with two faces. (3) `var` creates one binding for a whole loop, and `let` mints a fresh binding every iteration, which is why their callbacks disagree. (4) A parameter, or a value copied into a `const` inside a factory, downloads the value once and never sees it change again. (5) Deciding live versus frozen for a captured variable, on purpose, is what most closure bugs are actually missing.",
     ]),
     example: `function build() {
   const fns = [];
@@ -288,10 +290,10 @@ console.log(a.get(), b.get());`,
           O('tdz', "B throws: the arrows read `n` while it is still uninitialized, which is a temporal dead zone error."),
         ],
         explain: D([
-          "The difference is one keyword, and it decides how many bindings exist. A declares `let n` **inside** the factory, so every call allocates a fresh binding and the two arrows returned by that call are the only things that can reach it. B declares `n` once at module scope; `n = start` is an assignment to that single binding, not a declaration, so the second `makeCounter` call reset the counter the first one was already using.",
+          "The difference is one keyword, and it decides how many bindings exist. A declares `let n` inside the factory, so every call allocates a fresh binding and the two arrows returned by that call are the only things that can reach it. B declares `n` once at module scope; `n = start` is an assignment to that single binding, not a declaration, so the second `makeCounter` call reset the counter the first one was already using.",
           "That is why B prints `13 13` and not `12 11`. There is no per-counter state to keep — `a.get` and `b.get` are two functions reading the same slot, so after three increments off a base of `10` they agree, and they will keep agreeing forever.",
           "The dead-zone reading is the tempting one because `let n;` looks unfinished. It isn't: a `let` with no initializer is initialized to `undefined` the moment the declaration executes, and that happens on line 1, long before any arrow runs. TDZ would only bite if a call reached `n` from above its declaration.",
-          "The transferable rule: count the bindings before you reason about the values. State that must be per-instance has to be *declared* inside the factory — assigning to an outer name from inside one is the same shared-state bug wearing a factory's clothes.",
+          "The transferable rule: count the bindings before you reason about the values. State that must be per-instance has to be declared inside the factory — assigning to an outer name from inside one is the same shared-state bug wearing a factory's clothes.",
         ], `function makeCounter(start) {
   let n = start; // declaration inside the factory -> one binding per call
   return { inc: () => ++n, get: () => n };
@@ -307,7 +309,7 @@ console.log(a.get(), b.get());`,
         key: 'closures.v5', kind: 'write', kindLabel: 'implement', title: 'Write: once, from spec', fileLabel: 'once.js',
         paras: P([
           "Implement `once(fn)`: it returns a wrapper that calls `fn` on the first invocation and, from then on, hands back that first result without calling `fn` again.",
-          "Later arguments are ignored — the wrapper is not a cache keyed by input, it is a latch. Two wrappers built from the same function are independent. And `undefined` is a real result: a `fn` that returns nothing must still be called exactly once.",
+          "Later arguments are ignored — the wrapper is a latch, not a cache keyed by input. Two wrappers built from the same function are independent. And `undefined` is a real result: a `fn` that returns nothing must still be called exactly once.",
           "That last clause is what rules out the shortest implementation. Decide what you are actually remembering: that a value arrived, or that the call happened.",
         ]),
         stub: `function once(fn) {
@@ -391,14 +393,15 @@ console.log(a.get(), b.get());`,
       ],
     }),
     lessonBody: L([
-      { model: "Three verbs, one question each: `map` hands back a new array, `forEach` hands back nothing, `reduce` hands back whatever your callback returns." },
-      "Same length, always: `map` writes `fn(arr[i])` at index `i`, so it cannot filter and it cannot skip. An output shorter than its input means something other than `map` did that. `forEach` walks the identical loop and keeps nothing from it:",
+      { model: "`map` hands back a new array. `forEach` hands back nothing. `reduce` hands back whatever your callback returns." },
+      "You might expect `forEach`'s callback to build a result, the way `map`'s does. It doesn't: `forEach` always hands back `undefined`, and whatever the callback returns is thrown away. `map` collects every return value into a new array, always the same length as the input. Watch the two run over the same numbers:",
       { code: `const doubled = [1, 2, 3].map((n) => n * 2);
 const nothing = [1, 2, 3].forEach((n) => n * 2);
 console.log(doubled); // → [2, 4, 6]
 console.log(nothing); // → undefined   (always -- forEach has no other answer)` },
-      "So `const x = arr.forEach(...)` is a bug every time. And `return` inside the callback only ends that one invocation and moves on to the next element — it cannot stop the loop, because `forEach` has no `break`.",
-      "`reduce` threads an accumulator: whatever the callback returns becomes `acc` for the next iteration. Watch the thread run:",
+      "`map`'s output is always the same length as its input, because it writes `fn(arr[i])` at every index. It cannot filter and it cannot skip an element, so an output shorter than the input came from something other than `map`.",
+      "`const x = arr.forEach(...)` is a bug for the same reason: `x` is `undefined` on the very first line, always. And `return` inside a `forEach` callback only ends that one call — it cannot stop the loop, because `forEach` has no `break`.",
+      "`reduce` threads an accumulator. Whatever the callback returns becomes `acc` for the next iteration. Watch the thread run:",
       { run: `const sum = [3, 1, 4].reduce((acc, n) => {
   console.log('acc', acc, '+', n, '->', acc + n);
   return acc + n;
@@ -418,7 +421,12 @@ console.log('sum:', sum);` },
       "One sharper edge: callbacks receive `(value, index, array)` — all three arguments, whether you wanted them or not. Predict this one, then reveal:",
       { code: `console.log(['10', '10', '10'].map(parseInt));`,
         expected: ['[10, NaN, 2]'] },
-      "`map` calls `parseInt(value, index)`, so the index rides in as the radix. Index `0` means 'no radix given', which `parseInt` treats as base 10 — hence `10`. Index `1` is not a valid radix at all, so that call gives `NaN`. Index `2` is binary, and `'10'` in base 2 is `2`. Pass a one-argument wrapper, `(s) => parseInt(s, 10)`, or `Number`. And none of the three methods await anything: an `async` callback gives `map` an array of promises, and gives `forEach` nothing you can wait for.",
+      "`map` calls `parseInt(value, index)`, so the index rides along as `parseInt`'s radix argument. Walk the three calls in order:",
+      "1. Index `0` means no radix was given, and `parseInt` treats a missing radix as base 10 — `parseInt('10', 0)` is `10`.",
+      "2. Index `1` is not a valid radix at all, so that call gives `NaN`.",
+      "3. Index `2` is binary, and `'10'` read in base 2 is `2`.",
+      "Pass a one-argument wrapper instead, `(s) => parseInt(s, 10)`, or use `Number`. One more edge worth knowing: none of the three methods await anything, so an `async` callback handed to `map` produces an array of pending promises, and handed to `forEach` produces nothing you can wait for at all.",
+      "Recap: (1) `map` returns a new array built from your callback's return values, always the same length as the input. (2) `forEach` always returns `undefined`, so assigning its result or expecting it to build a collection is a bug. (3) `reduce` returns whatever the callback returned last, threaded forward as the accumulator — forgetting to return it is the most common `reduce` bug there is. (4) All three call the callback with `(value, index, array)`, which is why `map(parseInt)` misfires: the index rides in as `parseInt`'s radix. (5) None of the three await anything, so an async callback needs `Promise.all` with `map`, or a real loop, rather than `forEach`.",
     ]),
     example: `const ns = [3, 1, 4];
 console.log('map:', ns.map((n) => n * 2));
@@ -430,7 +438,7 @@ console.log('parseInt trap:', ['10', '10', '10'].map(parseInt));`,
       paras: P([
         "Implement `groupBy(arr, fn)`: an object mapping `String(fn(item))` to the array of items that produced that key, in input order.",
         "Use the `reduce` with the object seed already in place. The contract the tests enforce: empty input gives `{}`, the input array is not mutated, keys are stringified.",
-        "The classic failure here is not the bucketing — it is what your callback hands to the next iteration.",
+        "The classic failure here is what your callback hands to the next iteration, not the bucketing itself.",
       ]),
       stub: `function groupBy(arr, fn) {
   return arr.reduce((acc, item) => {
@@ -634,9 +642,12 @@ console.log(counts);`,
       ],
     }),
     lessonBody: L([
-      { model: "One macrotask runs to completion, then the microtask queue drains completely, and only then does the next timer get a turn." },
-      "Which queue a callback lands on is the part worth memorising, because nothing in the syntax announces it. Promise reactions — `.then`, `.catch`, `.finally` — and everything after an `await` are microtasks. `setTimeout(fn, 0)` is a macrotask, and the zero buys nothing: it still waits behind every microtask queued ahead of it, however many that turns out to be.",
-      "Rule one: synchronous code finishes first — and an `async` function's body is synchronous up to its first `await`; calling one does not yield. Rule two: `await x` always suspends, even when `x` is not a promise; the rest of the function queues as a microtask. Now earn the model — write down the exact order before revealing:",
+      { model: "One macrotask runs to completion. Then the microtask queue drains completely. Only then does the next timer get a turn." },
+      "You might expect `setTimeout(fn, 0)` to run before a `.then()` you queue right after it. It doesn't. The `.then()` runs first, every time. Nothing in the syntax announces why: it lands on a different, higher-priority queue than the timer does.",
+      "Promise reactions — `.then`, `.catch`, `.finally` — and everything after an `await` are microtasks. `setTimeout(fn, 0)` is a macrotask. The zero buys it nothing: a macrotask still waits behind every microtask queued ahead of it, however many that turns out to be.",
+      "Now add the two ordering rules, and predict the exact order before revealing:",
+      "1. Synchronous code finishes first. An `async` function's body is synchronous too, up to its first `await` — calling the function does not yield by itself.",
+      "2. `await x` always suspends the function, even when `x` is not a promise. Everything after it queues as a microtask.",
       { code: `console.log('start');
 setTimeout(() => console.log('timer'), 0);
 Promise.resolve().then(() => console.log('then 1')).then(() => console.log('then 2'));
@@ -647,8 +658,12 @@ Promise.resolve().then(() => console.log('then 1')).then(() => console.log('then
 })();
 console.log('end');`,
         expected: ['start', 'async body', 'end', 'then 1', 'after await', 'then 2', 'timer'] },
-      "Walk it: all sync lines first (`start`, `async body`, `end`). Then the drain — `then 1` and the `await` resumption were queued during sync code, in that order; `then 2` only joins the queue once `then 1` resolves, so it lands after `after await`. The timer goes last, behind the whole drain.",
-      "Rule three: that drain is exhaustive. Microtasks queued *during* the drain run in the same drain — a promise chain of any length beats a zero-delay timer. Run it:",
+      "Check your trace against the walk. Four steps, in order:",
+      "1. All the synchronous lines run first: `start`, `async body`, `end`.",
+      "2. The microtask queue drains next. `then 1` and the resumption after `await null` were both queued during the synchronous code, in that order, so `then 1` runs and then `after await` runs.",
+      "3. Running `then 1` queues `then 2`, so it joins the drain already in progress and runs before the drain ends.",
+      "4. The timer runs last, behind the entire drain, however long that drain turned out to be.",
+      "One more rule, and it's the subtle one. The drain is exhaustive: a microtask queued during the drain still runs in that same drain. A promise chain of any length finishes before a zero-delay timer gets a turn. Run it:",
       { run: `setTimeout(() => console.log('timer, at last'), 0);
 Promise.resolve()
   .then(() => console.log('microtask 1'))
@@ -661,6 +676,8 @@ Promise.resolve()
         "An `async` function is one function cut into pieces at every `await`. Each piece after an `await` is registered as a reaction on the awaited promise — the same machinery as `.then` — which is why resumption queues as a microtask even when the value is already known: `await null` first wraps the value in a resolved promise, then schedules the rest of the body on it.",
         "Awaiting a native promise reuses it directly, so `await p` resumes one microtask after `p` settles. Awaiting a hand-rolled thenable goes through the wrap instead, and the resumption lands a tick later — same-looking code, visibly different ordering.",
       ] },
+      "Every ordering puzzle here reduces to the same three-way sort: run the synchronous code, drain the microtask queue completely, then let a timer through — in that order, every time.",
+      "Recap: (1) Synchronous code always finishes first, including an `async` function's body up to its first `await`. (2) `.then` callbacks and the code after an `await` are microtasks, and the entire microtask queue drains before the next timer runs. (3) `setTimeout(fn, 0)` is a macrotask no matter how small the delay, so it waits behind every microtask queued ahead of it. (4) A microtask queued during the drain still runs in that same drain, which is why a long promise chain finishes before a zero-delay timer. (5) `forEach` cannot wait for the promises its callbacks return, so collect them with `Promise.all` or await them one at a time in a real loop.",
     ]),
     example: `console.log('A: sync');
 setTimeout(() => console.log('E: timer - macrotask'), 0);
@@ -874,13 +891,13 @@ console.log('after the calls');`,
         explain: D([
           "Both versions call the same function; only the caller differs. A calls `job` twice without awaiting, so each call runs its body up to the first `await` and returns a pending promise on the spot. Two `start` lines land synchronously, `after the calls` follows them, and only when the script yields do the two queued resumptions print their `end` lines — in the order they were suspended.",
           "B awaits each call, which suspends the arrow's body until `job('one')`'s promise settles. Nothing else in that function runs in the meantime, so the jobs are strictly serialized and `after the calls` prints last.",
-          "The `identical` option is the one worth naming, because it states a true fact and draws the wrong conclusion from it. `await` really does not change what happens *inside* `job` — the body is identical in both versions. What it changes is whether the caller proceeds to its next statement while that body is suspended, and that is what reorders the output.",
+          "The `identical` option is the one worth naming, because it states a true fact and draws the wrong conclusion from it. `await` really does not change what happens inside `job` — the body is identical in both versions. What it changes is whether the caller proceeds to its next statement while that body is suspended, and that is what reorders the output.",
           "The rule: a call without `await` starts the work and moves on; a call with `await` starts the work and waits. Neither is the right default. Fan out with `Promise.all` when the jobs are independent, serialize with `await` in a loop when each one depends on the last — and never let the choice be an accident of where you did or didn't type the keyword.",
         ], `await Promise.all([job('one'), job('two')]); // fan out, then join
 for (const label of ['one', 'two']) await job(label); // strictly in order`),
         tests: [],
         hints: [
-          H('Nudge', ["An async function body is synchronous up to its first `await`. In each version, ask what the *caller* does at that moment — keep going, or stop?"]),
+          H('Nudge', ["An async function body is synchronous up to its first `await`. In each version, ask what the caller does at that moment — keep going, or stop?"]),
           H('Approach', ["In A nothing awaits the two calls, so both bodies reach their `await null` and park, and the script keeps running. In B the arrow awaits each call in turn, so `job('two')` cannot start until `job('one')`'s promise has settled. Write out the five lines for each."]),
           H('Solution', ["The claim that holds is the first one: A interleaves the two jobs and prints `after the calls` before either `end`, while B serializes them and prints it last."]),
         ],
@@ -888,7 +905,7 @@ for (const label of ['one', 'two']) await job(label); // strictly in order`),
       {
         key: 'promises.v5', kind: 'write', kindLabel: 'implement', title: 'Write: inSeries, from spec', fileLabel: 'in-series.js',
         paras: P([
-          "Implement `async function inSeries(tasks)`, where `tasks` is an array of zero-argument functions that each return a promise. Run them **one at a time, in order**, and resolve to the array of their results in that same order.",
+          "Implement `async function inSeries(tasks)`, where `tasks` is an array of zero-argument functions that each return a promise. Run them one at a time, in order, and resolve to the array of their results in that same order.",
           "Strictly sequential: task `n + 1` must not start until task `n` has settled. Empty input resolves to `[]`. If a task rejects, `inSeries` rejects and the remaining tasks never run.",
           "`Promise.all` is the wrong tool here — it starts everything at once. The tests watch for overlap.",
         ]),
@@ -923,7 +940,7 @@ for (const label of ['one', 'two']) await job(label); // strictly in order`),
 }`),
         ],
         debrief: D([
-          "The same sequencing falls out of a `reduce` that threads a promise instead of an array. Each step chains onto the previous promise, so the next task is only called inside a `.then` that runs after the last one settled — the chain *is* the ordering, and there is no mutable array and no loop.",
+          "The same sequencing falls out of a `reduce` that threads a promise instead of an array. Each step chains onto the previous promise, so the next task is only called inside a `.then` that runs after the last one settled — the chain is the ordering, and there is no mutable array and no loop.",
           "It is worth being able to read, because the shape shows up wherever tasks are built dynamically. It is not worth preferring: it allocates a promise per task, the accumulator's type (`Promise<T[]>`) is a step removed from what the function returns, and a stack trace from the middle of the chain names the reducer rather than a line you wrote. The `for...of` version says 'in order' out loud.",
           "Both versions get rejection handling for free — an unhandled rejection anywhere short-circuits the rest, because in one case the `await` throws and in the other the chain adopts the rejected state. Neither needs a `try`/`catch` to satisfy the spec.",
         ], `async function inSeries(tasks) {
