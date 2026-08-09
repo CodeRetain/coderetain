@@ -37,7 +37,9 @@ import {
   applyLapse,
   assistanceOf,
   classifyReview,
+  dueDayMissed,
   dueList,
+  localDayNumber,
   memOf,
   nextStreak,
   practiceOutcome,
@@ -376,6 +378,15 @@ export class Store {
   private volatileLog: ReviewRecord[] = [];
   /** dismissed the storage warning: stay quiet until a save succeeds again */
   private storageWarnMuted = false;
+  /** last `dueDayMissed` result, so the header isn't re-scanning the streak's
+   * gap on every render — only when the inputs that could change it do. */
+  private streakMissCache: {
+    mem: Record<string, MemoryState>;
+    logLength: number;
+    last: number;
+    today: number;
+    result: boolean;
+  } | null = null;
   /** The index page the current view was navigated in from. Deliberately not
    * persisted and not in the URL: a refresh or a shared link genuinely has no
    * origin, and pretending otherwise is how a back control lies. */
@@ -633,6 +644,33 @@ export class Store {
     return c ? itemAt(c, this.state.mode, this.state.variantIdx) : undefined;
   };
   dueList = () => dueList(this.concepts, this.state.mem, this.now());
+  /** The streak day count to show, or 0 if a due day has passed uncompleted
+   * since it was last recorded — the same check `commitMem` uses to decide
+   * whether to reset it, so the display never disagrees with the schedule. */
+  streakDays = (): number => {
+    const last = this.state.streak.last;
+    if (last === null) return 0;
+    return this.streakMissed(last, localDayNumber(this.now()))
+      ? 0
+      : this.state.streak.count;
+  };
+  private streakMissed(last: number, today: number): boolean {
+    const mem = this.state.mem;
+    const log = this.reviewLog();
+    const c = this.streakMissCache;
+    if (
+      c &&
+      c.mem === mem &&
+      c.logLength === log.length &&
+      c.last === last &&
+      c.today === today
+    ) {
+      return c.result;
+    }
+    const result = dueDayMissed(mem, log, last, today);
+    this.streakMissCache = { mem, logLength: log.length, last, today, result };
+    return result;
+  }
   sessionPlan = (): DailySession =>
     planSession(this.concepts, this.state.mem, this.now(), this.state.focusTrackId);
   recommendedNext = (): Concept | null =>
@@ -1716,7 +1754,7 @@ export class Store {
       mem: { ...this.state.mem, [id]: m },
       outcome,
       sessionDone: true,
-      streak: nextStreak(this.state.streak, this.now()),
+      streak: nextStreak(this.state.streak, this.state.mem, this.reviewLog(), this.now()),
     });
   }
   private flashGain(id: string, text: string) {

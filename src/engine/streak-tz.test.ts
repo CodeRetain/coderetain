@@ -1,5 +1,16 @@
 import { describe, it, expect } from "vitest";
-import { DAY, localDayNumber, migrateStreakToLocalDays, nextStreak } from "./scheduler";
+import {
+  DAY,
+  defaultMemory,
+  localDayNumber,
+  migrateStreakToLocalDays,
+  nextStreak,
+} from "./scheduler";
+
+// A day-boundary crossing only extends the streak per D13 if something was
+// due that day; these fixtures put a concept due exactly on the day under
+// test so the timezone math, not the due-day rule, is what's on trial.
+const dueAt = (ts: number) => ({ x: { ...defaultMemory(), reps: 1, dueAt: ts } });
 
 // Streak day boundaries under forced timezones, including both DST edges.
 // Node re-reads TZ per Date call on the POSIX platforms tests run on; the
@@ -36,8 +47,8 @@ describe.runIf(tzSwitchWorks)("streaks across timezones and DST", () => {
       // same UTC day — exactly the case the old UTC boundary got wrong
       expect(Math.floor(evening / DAY)).toBe(Math.floor(smallHours / DAY));
       expect(localDayNumber(smallHours) - localDayNumber(evening)).toBe(1);
-      const s1 = nextStreak({ count: 0, last: null }, evening);
-      expect(nextStreak(s1, smallHours)).toEqual({
+      const s1 = nextStreak({ count: 0, last: null }, dueAt(evening), [], evening);
+      expect(nextStreak(s1, dueAt(smallHours), [], smallHours)).toEqual({
         count: 2,
         last: localDayNumber(smallHours),
       });
@@ -50,9 +61,14 @@ describe.runIf(tzSwitchWorks)("streaks across timezones and DST", () => {
       const sunday = new Date(2026, 2, 8, 23, 30).getTime();
       expect(sunday - saturday).toBe(23 * HOUR); // DST really skipped an hour
       expect(localDayNumber(sunday) - localDayNumber(saturday)).toBe(1);
-      expect(nextStreak({ count: 5, last: localDayNumber(saturday) }, sunday).count).toBe(
-        6,
-      );
+      expect(
+        nextStreak(
+          { count: 5, last: localDayNumber(saturday) },
+          dueAt(sunday),
+          [],
+          sunday,
+        ).count,
+      ).toBe(6);
       // either side of the skipped 2am hour is still the same local day
       const before = new Date(2026, 2, 8, 1, 30).getTime();
       const after = new Date(2026, 2, 8, 3, 30).getTime();
@@ -66,9 +82,14 @@ describe.runIf(tzSwitchWorks)("streaks across timezones and DST", () => {
       const sunday = new Date(2026, 10, 1, 23, 30).getTime();
       expect(sunday - saturday).toBe(25 * HOUR); // DST really repeated an hour
       expect(localDayNumber(sunday) - localDayNumber(saturday)).toBe(1);
-      expect(nextStreak({ count: 5, last: localDayNumber(saturday) }, sunday).count).toBe(
-        6,
-      );
+      expect(
+        nextStreak(
+          { count: 5, last: localDayNumber(saturday) },
+          dueAt(sunday),
+          [],
+          sunday,
+        ).count,
+      ).toBe(6);
     });
   });
 
@@ -83,7 +104,9 @@ describe.runIf(tzSwitchWorks)("streaks across timezones and DST", () => {
         expect(migrated.last).toBe(localDayNumber(yesterdayNoonLocal));
         // reviewing today extends, not resets — no streak loss on upgrade
         const todayNoonLocal = new Date(2026, 5, 2, 12).getTime();
-        expect(nextStreak(migrated, todayNoonLocal).count).toBe(8);
+        expect(
+          nextStreak(migrated, dueAt(todayNoonLocal), [], todayNoonLocal).count,
+        ).toBe(8);
       });
     }
   });

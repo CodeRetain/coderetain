@@ -12,9 +12,10 @@ import {
   resolveReview,
   classifyReview,
   localDayNumber,
+  dueDayMissed,
   nextStreak,
 } from "./scheduler";
-import type { Concept, Hint, MemoryState } from "../types";
+import type { Concept, Hint, MemoryState, ReviewRecord } from "../types";
 
 // noon so day-boundary math never depends on the machine timezone
 const T0 = new Date(2026, 5, 1, 12, 0, 0).getTime();
@@ -399,19 +400,98 @@ describe("localDayNumber", () => {
   });
 });
 
+// D13: a streak day exists only when something was due. `today` below is
+// always T0's local day; `dayTs` turns a day number back into a real
+// timestamp landing on it, for building mem/log fixtures.
 describe("nextStreak", () => {
   const today = localDayNumber(T0);
-  it("same day unchanged, yesterday +1, gap resets", () => {
-    expect(nextStreak({ count: 3, last: today }, T0).count).toBe(3);
-    expect(nextStreak({ count: 3, last: today - 1 }, T0).count).toBe(4);
-    expect(nextStreak({ count: 9, last: today - 3 }, T0).count).toBe(1);
+  const dayTs = (day: number) => T0 - (today - day) * DAY;
+  const noneDue: Record<string, MemoryState> = {};
+  const dueOn = (day: number): Record<string, MemoryState> => ({
+    x: mem({ reps: 1, dueAt: dayTs(day) }),
+  });
+
+  it("same day is a no-op; a due day right after maintains the streak", () => {
+    expect(nextStreak({ count: 3, last: today }, dueOn(today), [], T0)).toEqual({
+      count: 3,
+      last: today,
+    });
+    expect(nextStreak({ count: 3, last: today - 1 }, dueOn(today), [], T0)).toEqual({
+      count: 4,
+      last: today,
+    });
+  });
+
+  it("a gap with nothing ever due is neutral — it neither extends nor breaks", () => {
+    expect(nextStreak({ count: 5, last: today - 3 }, noneDue, [], T0)).toEqual({
+      count: 5,
+      last: today,
+    });
+  });
+
+  it("a due day that passes with zero completed reviews resets the streak", () => {
+    // still sitting due since today-2, discovered only now while grading today
+    expect(nextStreak({ count: 9, last: today - 3 }, dueOn(today - 2), [], T0)).toEqual({
+      count: 1,
+      last: today,
+    });
+  });
+
+  it("the first-ever review starts the streak at 1 with nothing yet due", () => {
+    expect(nextStreak({ count: 0, last: null }, noneDue, [], T0)).toEqual({
+      count: 1,
+      last: today,
+    });
+  });
+
+  it("a streak earned under the old any-gap-resets rule survives the swap: a neutral gap carries it forward rather than resetting it", () => {
+    const old = { count: 12, last: today - 5 };
+    expect(nextStreak(old, noneDue, [], T0)).toEqual({ count: 12, last: today });
   });
 
   it("an 11:59pm review then a 00:01am review is a 2-day streak", () => {
     const lateNight = new Date(2026, 5, 1, 23, 59).getTime();
     const smallHours = new Date(2026, 5, 2, 0, 1).getTime();
-    const s1 = nextStreak({ count: 0, last: null }, lateNight);
+    const s1 = nextStreak({ count: 0, last: null }, noneDue, [], lateNight);
     expect(s1.count).toBe(1);
-    expect(nextStreak(s1, smallHours).count).toBe(2);
+    const dueSecondDay = { x: mem({ reps: 1, dueAt: smallHours }) };
+    expect(nextStreak(s1, dueSecondDay, [], smallHours).count).toBe(2);
+  });
+});
+
+describe("dueDayMissed", () => {
+  const today = localDayNumber(T0);
+  const dayTs = (day: number) => T0 - (today - day) * DAY;
+  const dueOn = (day: number): Record<string, MemoryState> => ({
+    x: mem({ reps: 1, dueAt: dayTs(day) }),
+  });
+
+  it("is false with no prior streak to have broken", () => {
+    expect(dueDayMissed(dueOn(today - 1), [], null, today)).toBe(false);
+  });
+
+  it("is true for an interior day that was due and logged no review", () => {
+    expect(dueDayMissed(dueOn(today - 1), [], today - 2, today)).toBe(true);
+  });
+
+  it("a completed review that day satisfies it, even for a concept that stays overdue", () => {
+    // x became due on today-1 and is still sitting unreviewed right now —
+    // the day is still covered, because something was completed on it. The
+    // streak asks for daily engagement, not a cleared backlog.
+    const log: ReviewRecord[] = [
+      {
+        ts: dayTs(today - 1),
+        conceptId: "y",
+        variantId: "y.v1",
+        firstAttemptResult: "pass",
+        attempts: 1,
+        assistanceLevel: "none",
+        rating: "easy",
+        elapsedMs: 1,
+        scheduledIntervalDays: 1,
+        actualDelayDays: 0,
+      },
+    ];
+    expect(dueDayMissed(dueOn(today - 1), log, today - 2, today)).toBe(false);
   });
 });

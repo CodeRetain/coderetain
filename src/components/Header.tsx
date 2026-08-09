@@ -1,5 +1,4 @@
 import { store, useStore } from "../state/store";
-import { localDayNumber } from "../engine/scheduler";
 import { HOME, TOPICS } from "../router/routes";
 import { st, MONO } from "../lib/style";
 import { setAppearance, resolvedTheme } from "../lib/theme";
@@ -15,11 +14,7 @@ export function Header() {
   // settings choice. Flipping from whatever is on screen means a click does
   // what it looks like it will do even while following the OS.
   const dark = resolvedTheme(useAppearance()) === "dark";
-  // local calendar days, same as the streak itself — a 11pm review still
-  // counts for today here
-  const today = localDayNumber(store.now());
-  const streakN =
-    s.streak.last != null && today - s.streak.last <= 1 ? s.streak.count : 0;
+  const streakN = store.streakDays();
 
   return (
     <header data-testid="app-header" className="crHeader">
