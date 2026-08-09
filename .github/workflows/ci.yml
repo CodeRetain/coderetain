@@ -25,12 +25,20 @@ jobs:
       - run: npx tsc -p e2e/tsconfig.json --noEmit
       - run: npm test
       - run: npm run build
-      # The Playwright suite itself deliberately stays out of this job. It
-      # needs three browser downloads plus system deps on every run, and its
-      # budgets are wall-clock ones a shared runner can miss: the sandbox
+      # The Playwright suite stays out of THIS job, for the reasons it always
+      # did: three browser downloads plus system deps on every run, and budgets
+      # that are wall-clock ones a shared runner can miss (the sandbox
       # terminates worker execution at a hard 2s, and the TypeScript spec
-      # fetches and runs a ~4 MB compiler worker. That spec already skips
-      # itself where worker-chunk delivery is unreliable, so a green CI run
-      # could mean "did not run" rather than "passed". Until it has been
-      # watched on this hardware it belongs in a non-blocking nightly job, not
-      # in the merge gate. Run it locally: npm run test:e2e.
+      # fetches and runs a ~4 MB compiler worker). A timing miss on borrowed
+      # hardware must not be able to block a merge.
+      #
+      # It is no longer out of CI altogether. That was always meant to be a
+      # non-blocking job, and for a while it was simply nothing — which is how
+      # a header change shipped a missing wordmark to main with every check
+      # green. It now runs on pull requests in .github/workflows/e2e.yml, as
+      # its own workflow that is deliberately NOT a required check.
+      #
+      # The "a green run could mean did not run" problem that kept it out is
+      # handled there rather than tolerated: a spec that skips itself because a
+      # worker chunk failed now fails that job instead of passing quietly. See
+      # scripts/check-e2e-skips.ts. Locally it is still just: npm run test:e2e.
