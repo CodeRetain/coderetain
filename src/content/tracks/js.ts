@@ -55,7 +55,7 @@ const gns = [];
 for (let j = 0; j < 3; j++) gns.push(() => j);
 console.log('let:', gns.map((g) => g()));`,
         expected: ['var: [3, 3, 3]', 'let: [0, 1, 2]'] },
-      "The inverse bug is the stale snapshot. Holding a variable is like holding a link to a shared document: every read opens the link and shows the current contents. Copying a value out — into a parameter, or a `const` captured from outside — is downloading the document instead: accurate the moment it was saved, and never updated after. Parameters always download: `f(value)` hands over the value as of the call, not a link back to wherever it came from:",
+      "The inverse bug is the stale snapshot. Holding a variable is like holding a link to a shared document: every read opens the link and shows the current contents. Copying a value out — into a parameter, or a `const` declared inside the factory — is downloading the document instead: accurate the moment it was saved, and never updated after. Parameters always download: `f(value)` hands over the value as of the call, not a link back to wherever it came from:",
       { code: `let mode = 'draft';
 const live = () => mode;               // reads the binding → tracks updates
 const frozen = ((m) => () => m)(mode); // parameter copied 'draft' → frozen
@@ -69,7 +69,7 @@ frozen(); // → 'draft'   (the copy never hears about updates)` },
         "When a function outlives the scope that made it, the engine keeps that scope's variables alive on the heap as an environment record; the closure holds a reference to the record, not copies of its slots. That is why sharing is the default — two functions from one scope hold the same record.",
         "The `let`-in-loops rule is the spec bending this for ergonomics: each iteration gets a fresh record with the loop variable copied in, which is exactly why `let` callbacks see per-pass values.",
       ] },
-      "So for every captured variable, decide which you mean: live — capture the binding, read late, and the read tracks updates — or frozen — copy the value at creation, and the read never changes again. Most closure bugs are a mismatch between that intent and the mechanism.",
+      "So for every captured variable, decide which you mean. Live: capture the binding, read late, and the read tracks updates. Frozen: copy the value at creation, and the read never changes again.",
       "Every closure bug is the same mix-up: treating a live binding as if it were a frozen value, or a frozen value as if it were still live.",
       "Recap: (1) A closure holds a reference to a binding, not a copy of the value that binding held at some earlier moment. (2) Every function created in the same scope shares the same bindings, which is why two counters from one factory can turn into one counter with two faces. (3) `var` creates one binding for a whole loop, and `let` mints a fresh binding every iteration, which is why their callbacks disagree. (4) A parameter, or a value copied into a `const` inside a factory, downloads the value once and never sees it change again. (5) Deciding live versus frozen for a captured variable, on purpose, is what most closure bugs are actually missing.",
     ]),
@@ -426,7 +426,7 @@ console.log('sum:', sum);` },
       "2. Index `1` is not a valid radix at all, so that call gives `NaN`.",
       "3. Index `2` is binary, and `'10'` read in base 2 is `2`.",
       "Pass a one-argument wrapper instead, `(s) => parseInt(s, 10)`, or use `Number`. One more edge worth knowing: none of the three methods await anything, so an `async` callback handed to `map` produces an array of pending promises, and handed to `forEach` produces nothing you can wait for at all.",
-      "Recap: (1) `map` returns a new array built from your callback's return values, always the same length as the input. (2) `forEach` always returns `undefined`, so assigning its result or expecting it to build a collection is a bug. (3) `reduce` returns whatever the callback returned last, threaded forward as the accumulator — forgetting to return it is the most common `reduce` bug there is. (4) All three call the callback with `(value, index, array)`, which is why `map(parseInt)` misfires: the index rides in as `parseInt`'s radix. (5) None of the three await anything, so an async callback needs `Promise.all` with `map`, or a real loop, rather than `forEach`.",
+      "Recap: (1) `map` returns a new array built from your callback's return values, always the same length as the input. (2) `forEach` always returns `undefined`, so assigning its result or expecting it to build a collection is a bug. (3) `reduce` returns whatever the callback returned last, threaded forward as the accumulator — forgetting to return it is the most common `reduce` bug there is. (4) All three call the callback with `(value, index, array)`, which is why `map(parseInt)` misfires: the index rides in as `parseInt`'s radix. (5) None of the three await anything, so an async callback handed to `map` leaves you an array of pending promises, and one handed to `forEach` leaves you nothing to wait on at all.",
     ]),
     example: `const ns = [3, 1, 4];
 console.log('map:', ns.map((n) => n * 2));
@@ -643,7 +643,7 @@ console.log(counts);`,
     }),
     lessonBody: L([
       { model: "One macrotask runs to completion. Then the microtask queue drains completely. Only then does the next timer get a turn." },
-      "You might expect `setTimeout(fn, 0)` to run before a `.then()` you queue right after it. It doesn't. The `.then()` runs first, every time. Nothing in the syntax announces why: it lands on a different, higher-priority queue than the timer does.",
+      "You might expect `setTimeout(fn, 0)` to run before a `.then()` you queue right after it on an already-resolved promise. It doesn't. That `.then()` runs first, every time. Nothing in the syntax announces why: it lands on a different, higher-priority queue than the timer does. A promise that has not settled yet is a different question — it queues nothing until it does.",
       "Promise reactions — `.then`, `.catch`, `.finally` — and everything after an `await` are microtasks. `setTimeout(fn, 0)` is a macrotask. The zero buys it nothing: a macrotask still waits behind every microtask queued ahead of it, however many that turns out to be.",
       "Now add the two ordering rules, and predict the exact order before revealing:",
       "1. Synchronous code finishes first. An `async` function's body is synchronous too, up to its first `await` — calling the function does not yield by itself.",
@@ -1513,7 +1513,7 @@ if (!value) return 'empty';          // falsy: 0, '', false, NaN included`),
     }),
     lessonBody: L([
       { model: "Every declaration is registered before line one runs. The kinds differ only in the state the name starts in: `var` starts as `undefined`, `let`/`const` start armed to throw, function declarations start whole." },
-      "You might expect a variable to not exist yet, the line before its declaration runs. It does: every declaration in the scope is registered before line one executes, and only the state behind the name differs. `var` hides this, because it starts pre-initialized to `undefined`. An early read hands back a value instead of a crash, so nothing tells you the declaration line has not run yet. `var` is also function-scoped, so a block never contains it — a `var` inside an `if` is the same variable everywhere in the function.",
+      "You might expect a name to come into existence when its declaration line runs. It exists from the top of the scope: every declaration is registered before line one executes, and only the state behind the name differs. `var` hides this, because it starts pre-initialized to `undefined`. An early read hands back a value instead of a crash, so nothing tells you the declaration line has not run yet. `var` is also function-scoped, so a block never contains it — a `var` inside an `if` is the same variable everywhere in the function.",
       "`let` and `const` are registered too — the name is claimed from the top of the block. But they stay uninitialized until their line executes, and that gap is the temporal dead zone. Three early reads, three different outcomes — call them before you look:",
       { code: `try {
   console.log(zone);
@@ -1787,6 +1787,7 @@ try { detached(); } catch (e) { console.log('detached ->', e.name); }
 console.log('with the dot ->', timer.report());`,
         expected: ['detached -> TypeError', 'with the dot -> timer:1'] },
       "Note what the first line proves about the second: `detached()` threw while evaluating `this.label`, which is before `bump()` ever ran — so the counter is still at `0` when the working call increments it to `1`. Two mechanics, and the order they fail in decides the answer.",
+      "Recap: (1) No item names the mechanic it needs, so working out which one applies is part of the problem. (2) The six in play are what a closure captures, what the call-site does to `this`, what each array verb hands back, which queue a callback waits in, what `==` converts before it compares, and what a name is doing before its declaration line. (3) A method pulled off its object loses its receiver, and the call throws while evaluating the receiver, before a line of the body runs. (4) When two mechanics land in one snippet they fail in an order, and that order decides the answer. (5) These items will feel harder than the lessons they came from, and that is the point rather than a side effect.",
     ]),
     example: `const scheduler = [];
 function makeJob(name) {
