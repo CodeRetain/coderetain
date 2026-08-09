@@ -820,7 +820,7 @@ console.log('count =', count);`,
           "B's `tick` pushes a function instead. It never reads the captured `count` at all, so the staleness has nothing to bite on. Processing the queue applies each function to the running result, `0 → 1 → 2 → 3`, and every update contributes.",
           "The last option is the one worth arguing with, because it reaches the right answer through a false mechanism. The updater does not make the closure any less stale. `tick` in version B is exactly as frozen as in version A, captured at the same moment, and if you added `console.log(count)` inside it you would still print `0`. What changed is where the next value comes from: the queue supplies it from the running result, rather than the callback supplying it from a value it captured.",
           "The rule: when the next state depends on the previous state, hand over a function. It is not a style preference and it is not about closures being fresh — it is about moving the read to the only place that knows the current answer.",
-        ], `setCount((c) => c + 1); // the fold supplies c -- staleness has nothing to bite
+        ], `setCount((c) => c + 1); // the queue supplies c -- staleness has nothing to bite
 setCount(count + 1);    // computed here, from whatever this closure captured`),
         tests: [],
         hints: [
@@ -1485,7 +1485,7 @@ peek sees page 1`),
       prerequisites: [],
       objectives: [
         'Explain why three setCount(count + 1) calls advance one step',
-        'Say when React folds a queue of updates into one render',
+        'Say when React batches a queue of updates into one render',
         'Use updater functions when the next state depends on the last',
       ],
       difficulty: 'foundational',
@@ -1591,7 +1591,7 @@ function makeStepper(stats) {
     const addThree = () => {
       setQty(qty + 1); // all three read the same qty --
       setQty(qty + 1); // the queue holds [1, 1, 1],
-      setQty(qty + 1); // and the fold ends at 1
+      setQty(qty + 1); // and the queue lands on 1
     };
     return (
       <p>
@@ -1864,7 +1864,7 @@ console.log('count =', count);`,
           "The `a-loses` option gets A's number right and the reason wrong, which is the misreading worth killing. Nothing is discarded. Try changing A's three calls to `setCount(count + 1)`, `setCount(count + 5)`, `setCount(count + 9)` and the queue lands on `9`, the last one, not on some merged total. \"Last write wins\" is different from \"updates were dropped,\" and only the first explains what you will see.",
           "The practical consequence: you can never read your own update back within the same event, because the value you are reading is this render's snapshot and the render hasn't happened. If the next state depends on the previous one, queue a function and let React supply the value when it processes the queue.",
         ], `setCount(count + 1); // computed now, from this render's snapshot
-setCount((c) => c + 1); // computed during the fold, from the running value`),
+setCount((c) => c + 1); // computed when the queue is processed, from the running value`),
         tests: [],
         hints: [
           H('Nudge', ["Write down the three values that get pushed into `queue` in each version. In one of them all three are the same number."]),
@@ -2256,7 +2256,7 @@ function Gate() {
   press = () => {
     presses.current += 1;
     setOpen(open + 1); // replaces, computed from this render's open
-    setOpen((n) => n + 1); // transforms whatever the fold holds
+    setOpen((n) => n + 1); // transforms the running value
   };
   return <p>{'open ' + open + ' / presses ' + presses.current}</p>;
 }
@@ -2289,7 +2289,7 @@ console.log(r.text());`,
       "Two rules and no labels. The queue decides what a set call is worth, and the box decides who can see it. Every item here fails if you get either one wrong.",
       "Recap: (1) A set call queues an entry and changes nothing you can read in the handler. (2) React walks the queue on the way into the next render, carrying a running value. (3) A plain value replaces that running value, so several plain sets in one event land where one would, and an updater transforms it, which is why updaters compose. (4) A value declared in the body belongs to the render that built it, state survives every render and re-renders when you set it, and a ref survives and schedules nothing. (5) The box and the update style are two separate decisions, answered per value, not per file.",
     ]),
-    example: `// One event, three boxes: what the fold is worth, and what a ref just does.
+    example: `// One event, three boxes: what a set call is worth, and what a ref just does.
 let fire;
 
 function Meter() {
@@ -3484,7 +3484,7 @@ function Counter() {
 }
 
 const r = render(<Counter />);
-await r.act(() => bump()); // four calls, one event, one fold
+await r.act(() => bump()); // four calls, one event, one render
 console.log(r.text());`,
         expected: ['count = 3'] },
       "You might expect `4`. It prints `3`. Walk the queue in the order the calls were made.",
