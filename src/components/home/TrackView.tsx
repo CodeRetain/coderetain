@@ -67,9 +67,12 @@ export function TrackView() {
       >
         {t.blurb}
       </p>
+      {/* the lead reads as the lead by size and position, not by running
+          wider: the same measure as the prose above and below it, because a
+          line that crosses the whole page is the hardest thing here to read */}
       <p
         style={st(
-          "margin:0 0 14px;font-size:14.5px;line-height:1.7;color:var(--body);text-wrap:pretty",
+          "max-width:660px;margin:0 0 14px;font-size:15px;line-height:1.7;color:var(--body);text-wrap:pretty",
         )}
       >
         {t.overview}
