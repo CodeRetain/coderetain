@@ -33,8 +33,8 @@ export const JS_CONCEPTS: Concept[] = [
       ],
     }),
     lessonBody: L([
-      { model: "A closure keeps a reference to the binding a variable is stored in, not a copy of the value that was in it. A parameter copies the value once, at the moment of the call." },
-      "You might expect `speak` below to remember `'hi'`, the value `greeting` held when it was defined. It doesn't. Reading `greeting` inside `speak` reads the binding at call time, so a reassignment that happens before the call is visible from inside:",
+      { model: "A closure keeps a reference to the binding a variable names, not a copy of the value that was in it. A parameter copies the value once, at the moment of the call." },
+      "It's tempting to assume `speak` below remembers `'hi'`, the value `greeting` held when it was defined. It doesn't: reading `greeting` inside `speak` reads the binding at call time, so a reassignment that happens before the call is visible from inside:",
       { code: `let greeting = 'hi';
 const speak = () => console.log(greeting); // captures the binding, not 'hi'
 greeting = 'hello';
@@ -394,13 +394,13 @@ console.log(a.get(), b.get());`,
     }),
     lessonBody: L([
       { model: "`map` hands back a new array. `forEach` hands back nothing. `reduce` hands back whatever your callback returns." },
-      "You might expect `forEach`'s callback to build a result, the way `map`'s does. It doesn't: `forEach` always hands back `undefined`, and whatever the callback returns is thrown away. `map` collects every return value into a new array, always the same length as the input. Watch the two run over the same numbers:",
+      "It would be reasonable to expect `forEach`'s callback to build a result, the way `map`'s does. It isn't: `forEach` always hands back `undefined`, and whatever the callback returns is thrown away. `map` collects every return value into a new array, always the same length as the input. Watch the two run over the same numbers:",
       { code: `const doubled = [1, 2, 3].map((n) => n * 2);
 const nothing = [1, 2, 3].forEach((n) => n * 2);
 console.log(doubled); // → [2, 4, 6]
 console.log(nothing); // → undefined   (always -- forEach has no other answer)` },
       "`map`'s output is always the same length as its input, because it writes `fn(arr[i])` at every index. It cannot filter and it cannot skip an element, so an output shorter than the input came from something other than `map`.",
-      "`const x = arr.forEach(...)` is a bug for the same reason: `x` is `undefined` on the very first line, always. And `return` inside a `forEach` callback only ends that one call — it cannot stop the loop, because `forEach` has no `break`.",
+      "`const x = arr.forEach(...)` is a bug every time: `x` is `undefined` on the very first line. And `return` inside a `forEach` callback only ends that one call — it cannot stop the loop, because `forEach` has no `break`.",
       "`reduce` threads an accumulator. Whatever the callback returns becomes `acc` for the next iteration. Watch the thread run:",
       { run: `const sum = [3, 1, 4].reduce((acc, n) => {
   console.log('acc', acc, '+', n, '->', acc + n);
@@ -643,7 +643,7 @@ console.log(counts);`,
     }),
     lessonBody: L([
       { model: "One macrotask runs to completion. Then the microtask queue drains completely. Only then does the next timer get a turn." },
-      "You might expect `setTimeout(fn, 0)` to run before a `.then()` you queue right after it on an already-resolved promise. It doesn't. That `.then()` runs first, every time. Nothing in the syntax announces why: it lands on a different, higher-priority queue than the timer does. A promise that has not settled yet is a different question — it queues nothing until it does.",
+      "Intuition says `setTimeout(fn, 0)` should run before a `.then()` you queue right after it on an already-resolved promise. It runs after, every time. Nothing in the syntax announces why: it lands on a different, higher-priority queue than the timer does. A promise that has not settled yet is a different question — it queues nothing until it does.",
       "Promise reactions — `.then`, `.catch`, `.finally` — and everything after an `await` are microtasks. `setTimeout(fn, 0)` is a macrotask. The zero buys it nothing: a macrotask still waits behind every microtask queued ahead of it, however many that turns out to be.",
       "Now add the two ordering rules, and predict the exact order before revealing:",
       "1. Synchronous code finishes first. An `async` function's body is synchronous too, up to its first `await` — calling the function does not yield by itself.",
@@ -661,7 +661,7 @@ console.log('end');`,
       "Check your trace against the walk. Four steps, in order:",
       "1. All the synchronous lines run first: `start`, `async body`, `end`.",
       "2. The microtask queue drains next. `then 1` and the resumption after `await null` were both queued during the synchronous code, in that order, so `then 1` runs and then `after await` runs.",
-      "3. Running `then 1` queues `then 2`, so it joins the drain already in progress and runs before the drain ends.",
+      "3. Running `then 1` queues `then 2`, so it joins the drain already in progress, behind the resumption that was already queued — which is why it lands after `after await`.",
       "4. The timer runs last, behind the entire drain, however long that drain turned out to be.",
       "One more rule, and it's the subtle one. The drain is exhaustive: a microtask queued during the drain still runs in that same drain. A promise chain of any length finishes before a zero-delay timer gets a turn. Run it:",
       { run: `setTimeout(() => console.log('timer, at last'), 0);
@@ -980,7 +980,9 @@ for (const label of ['one', 'two']) await job(label); // strictly in order`),
     }),
     lessonBody: L([
       { model: "`this` is an argument the call-site fills in — whatever sits left of the dot. The function never carries its object; the dot supplies it, every call." },
-      "You might expect a method to remember the object it lives on. It doesn't: a function never carries a receiver of its own, only a call-site supplies one. `obj.method()` supplies `obj`, the value left of the dot. A plain `f()` supplies no receiver at all. In strict mode — module code, and this sandbox — that missing receiver is `undefined` rather than the global object, so the first property read explodes instead of quietly reading something wrong. Same function, two call-sites — decide both lines, then reveal:",
+      "A method looks like it should remember the object it lives on. It doesn't — a function never carries a receiver of its own, only a call-site supplies one.",
+      "`obj.method()` supplies `obj`, the value left of the dot. A plain `f()` supplies no receiver at all.",
+      "In strict mode — module code, and this sandbox — that missing receiver is `undefined` rather than the global object, so the first property read explodes instead of quietly reading something wrong. Same function, two call-sites — decide both lines, then reveal:",
       { code: `const counter = { n: 7, get: function () { return this.n; } };
 console.log('with the dot:', counter.get());
 const bare = counter.get;
@@ -1309,7 +1311,7 @@ bus.on((event) => this.record(event)); // the arrow puts the dot back`),
     }),
     lessonBody: L([
       { model: "`===` compares. `==` converts, then compares. `if (x)` asks a third question that agrees with neither." },
-      "You might expect `NaN` to equal itself, the way every other value does. It doesn't: `===` asks two questions, in order — same type? same value? — and it never converts, but `NaN === NaN` is still `false`, because `NaN` is the only value not equal to itself. `Object.is` repairs that (and, separately, tells `0` from `-0`):",
+      "Common sense says `'' == 0` should be false — an empty string and a number share nothing obviously in common. It's `true`, because `==` converts before it compares. `===` asks two questions, in order: same type? same value? It never converts. It has one asterisk: `NaN === NaN` is `false` — `NaN` is the only value not equal to itself. `Object.is` repairs that (and, separately, tells `0` from `-0`):",
       { code: `NaN === NaN;        // → false   (the one value === refuses)
 Object.is(NaN, NaN); // → true
 Object.is(0, -0);    // → false   (=== says true)` },
@@ -1323,7 +1325,12 @@ console.log('null == undefined->', null == undefined);`,
         expected: ['null == 0        -> false', "'' == 0          -> true", "'0' == false     -> true", "'1' == true      -> true", "'true' == true   -> false", 'null == undefined-> true'] },
       "The misses are the rules working: `null` matches only `undefined` — never `0`. `Number('')` is `0`, so `'' == 0` holds. `true` becomes `1` before anything else, so `'1' == true` — and `'true' == true` fails because `Number('true')` is `NaN`. Nobody predicts `==` by intuition, only by the rules.",
       { deepdive: "The algorithm, in the order the spec runs it", paras: [
-        "Same types? `==` behaves exactly as `===`. `null` vs `undefined`? Equal, done. Boolean on either side? Convert that boolean to a number and start the algorithm over. String vs number? Convert the string to a number and start over. Object vs primitive? Ask the object for a primitive (`valueOf`, then `toString`) and start over. Everything else is `false`.",
+        "1. Same types? `==` behaves exactly as `===`.",
+        "2. `null` vs `undefined`? Equal, done.",
+        "3. String vs number? Convert the string to a number and start the algorithm over.",
+        "4. Boolean on either side? Convert that boolean to a number and start the algorithm over.",
+        "5. Object vs primitive? Ask the object for a primitive (`valueOf`, then `toString`) and start over.",
+        "6. Everything else is `false`.",
         "The restarts are why the results cascade: `'1' == true` is really `'1' == 1`, then `1 == 1`.",
       ] },
       "Truthiness is a third question, and it is not equality. `if (x)` runs ToBoolean; the falsy set is exactly `false`, `0`, `-0`, `0n`, `NaN`, `''`, `null`, `undefined`. So `'0'` is truthy even though `'0' == false` — the two tests disagree. `+` has its own trap: one string operand makes it concatenation, so `'2' + 1` is `'21'` while `'2' - 1` is `1`.",
@@ -1513,7 +1520,9 @@ if (!value) return 'empty';          // falsy: 0, '', false, NaN included`),
     }),
     lessonBody: L([
       { model: "Every declaration is registered before line one runs. The kinds differ only in the state the name starts in: `var` starts as `undefined`, `let`/`const` start armed to throw, function declarations start whole." },
-      "You might expect a name to come into existence when its declaration line runs. It exists from the top of the scope: every declaration is registered before line one executes, and only the state behind the name differs. `var` hides this, because it starts pre-initialized to `undefined`. An early read hands back a value instead of a crash, so nothing tells you the declaration line has not run yet. `var` is also function-scoped, so a block never contains it — a `var` inside an `if` is the same variable everywhere in the function.",
+      "A name feels like it shouldn't exist until its declaration line runs. It exists from the top of the scope instead: every declaration is registered before line one executes, and only the state behind the name differs.",
+      "`var` hides this, because it starts pre-initialized to `undefined`. An early read hands back a value instead of a crash, so nothing tells you the declaration line has not run yet.",
+      "`var` is also function-scoped, so a block never contains it — a `var` inside an `if` is the same variable everywhere in the function.",
       "`let` and `const` are registered too — the name is claimed from the top of the block. But they stay uninitialized until their line executes, and that gap is the temporal dead zone. Three early reads, three different outcomes — call them before you look:",
       { code: `try {
   console.log(zone);
@@ -1786,7 +1795,10 @@ const detached = timer.report;
 try { detached(); } catch (e) { console.log('detached ->', e.name); }
 console.log('with the dot ->', timer.report());`,
         expected: ['detached -> TypeError', 'with the dot -> timer:1'] },
-      "Note what the first line proves about the second: `detached()` threw while evaluating `this.label`, which is before `bump()` ever ran — so the counter is still at `0` when the working call increments it to `1`. Two mechanics, and the order they fail in decides the answer.",
+      "Note what the first line proves about the second. Walk the two calls in order:",
+      "1. `detached()` threw while evaluating `this.label`, which is before `bump()` ever ran.",
+      "2. So the counter is still at `0` when the working call increments it to `1`.",
+      "Two mechanics, and the order they fail in decides the answer.",
       "Recap: (1) No item names the mechanic it needs, so working out which one applies is part of the problem. (2) The six in play are what a closure captures, what the call-site does to `this`, what each array verb hands back, which queue a callback waits in, what `==` converts before it compares, and what a name is doing before its declaration line. (3) A method pulled off its object loses its receiver, and the call throws while evaluating the receiver, before a line of the body runs. (4) When two mechanics land in one snippet they fail in an order, and that order decides the answer. (5) These items will feel harder than the lessons they came from, and that is the point rather than a side effect.",
     ]),
     example: `const scheduler = [];
