@@ -215,10 +215,11 @@ function MapNodes({ concepts }: { concepts: Concept[] }) {
                 >
                   {status}
                 </span>
+                {/* stability-in-days reads as a fact about the memory; raw FSRS
+                    difficulty reads as a verdict about the learner, so it stays
+                    in the export and out of the map */}
                 <span className={ui.monoSubtle11}>
-                  {started
-                    ? `stability ${f1(m.stability)}d · difficulty ${m.difficulty.toFixed(2)}`
-                    : "not started"}
+                  {started ? `stability ${f1(m.stability)}d` : "not started"}
                 </span>
                 <span className={ui.monoSubtle11}>
                   {started ? `next review ${fdate(m.dueAt ?? 0)}` : "short refresher"}
