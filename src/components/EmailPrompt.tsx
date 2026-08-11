@@ -22,6 +22,9 @@ export function EmailPrompt() {
   useEffect(() => {
     if (!FORM_URL) return;
     function onMessage(e: MessageEvent) {
+      // Only the embedded form gets to say it was submitted. Without this, any
+      // frame on the page could mark the prompt complete with a crafted string.
+      if (e.origin !== "https://tally.so") return;
       if (typeof e.data !== "string") return;
       let msg: TallyMessage;
       try {

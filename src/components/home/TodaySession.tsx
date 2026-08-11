@@ -93,7 +93,9 @@ function copyFor(
     case "new-only":
       return {
         headline: "Nothing due today",
-        detail: `nothing due${back} — nothing to do is the system working`,
+        // there is something to do — the button right next to this offers a
+        // new concept — so the it's-working line is reserved for caught-up
+        detail: `no reviews due${back} — one new concept is ready when you are`,
         cta: "Start session",
         ctaLabel: learn,
       };

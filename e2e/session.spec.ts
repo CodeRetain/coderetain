@@ -93,7 +93,7 @@ test.describe("today's session card", () => {
     await page.goto("/");
 
     await expect(card(page)).toContainText("Nothing due today");
-    await expect(card(page)).toContainText("nothing to do is the system working");
+    await expect(card(page)).toContainText("one new concept is ready when you are");
     const next = chainedNext(["closures"]);
     await expect(steps(page)).toHaveCount(1);
     await expect(steps(page).first()).toContainText(next.title);

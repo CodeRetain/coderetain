@@ -1230,3 +1230,55 @@ must not slip out from under the header rules.
   overridable by env). A preview deployment therefore emits canonical URLs
   pointing at production, which is the right answer for canonical and the wrong
   one for `og:url` on a preview.
+
+# Session 13 — release hygiene from the second comprehensive review (`claude/new-session-j8v0w7`, 2026-08-11)
+
+The August 11 review was written against a ZIP snapshot older than `main`;
+most of its Phase 0 list was already merged (skill-map focus #41, duration
+claims #42, due-day streak #54, e2e in CI #58, generated README counts). This
+session closed what actually remained in current source.
+
+## What changed
+
+**Tally listener origin check** (`src/components/EmailPrompt.tsx`)
+The `message` handler accepted any frame whose string payload parsed to
+`{ event: "Tally.FormSubmitted" }`. It now returns unless `e.origin` is
+`https://tally.so`, so no other embedded content can mark the email prompt
+complete.
+
+**`new-only` session copy** (`src/components/home/TodaySession.tsx`)
+"nothing to do is the system working" rendered beside a Start session button
+offering a new concept — the copy contradicted the affordance next to it. The
+`new-only` state now says "no reviews due — one new concept is ready when you
+are"; the it's-working line is reserved for the genuinely caught-up state.
+`e2e/session.spec.ts` pins the new wording.
+
+**Raw FSRS difficulty out of the skill map** (`src/components/map/SkillMapDrawer.tsx`)
+"difficulty 6.43" is implementation data that reads as a verdict about the
+learner. The node line now shows stability only; difficulty stays in the
+export and in the lapse debrief, where it names a change with a mechanism
+attached rather than a standing score.
+
+**Privacy doc parity** (`docs/PRIVACY.md`, `src/lib/privacy-doc.test.ts`)
+The doc's event list had drifted seven events behind `EVENTS` (practice_run,
+focus_track_set, cold_attempt_start/result, misconception_matched/practice,
+review_superseded) and still said "hint usage" is never sent when the
+assistance _tier_ is. Rewritten to match the in-app page, which renders the
+array itself, and a new test fails the gate when an event name is missing
+from the doc.
+
+**Engines and audit** (`package.json`, `package-lock.json`)
+`engines.node >= 22`, matching what CI already requires. `npm audit fix`
+took dompurify 3.4.12 → 3.4.13, clearing the one production-reachable
+advisory (GHSA-55q2-fjhq-7xh7, reached through posthog-js). Dev-tree audit
+findings are Vite/Vitest tooling paths and stay a separate triage.
+
+## Deferred (session 13)
+
+- **Skill-map dialog focus management.** `role="dialog"` without moving focus
+  in on open or restoring it on close. Real fix wants a focus trap and its
+  own keyboard spec — a11y work, not copy.
+- **Dev-dependency audit triage** (Vite/Vitest major lines) — its own branch,
+  per the review's own advice.
+- The review's assessment-validity program (Phase 1) is tracked in
+  `docs/post-review-implementation-plan.md`, much of it already merged.
