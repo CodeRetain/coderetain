@@ -55,7 +55,14 @@ import {
   type MisconceptionHit,
 } from "../engine/misconceptions";
 import { unmetPrerequisites } from "../engine/prereqs";
-import { planSession, recommendedNext, type DailySession } from "../engine/session";
+import {
+  applyBound,
+  planSession,
+  recommendedNext,
+  type BoundedSession,
+  type DailySession,
+  type SessionBound,
+} from "../engine/session";
 import { Sandbox } from "../sandbox/runner";
 import {
   RUNTIME_BUDGET_MS,
@@ -76,7 +83,10 @@ export type Mode = "intro" | "practice" | "review";
 
 /** Where a committed result continues to. See Store.continueTarget. */
 export type ContinueTarget =
-  { kind: "review"; due: number } | { kind: "new"; concept: Concept } | { kind: "done" };
+  | { kind: "review"; due: number }
+  | { kind: "new"; concept: Concept }
+  | { kind: "bounded-done"; remaining: number }
+  | { kind: "done" };
 
 export interface AppState {
   ready: boolean;
@@ -89,6 +99,10 @@ export interface AppState {
   focusTrackId: TrackId | null;
   mode: Mode;
   variantIdx: number;
+  /** The catch-up chooser's pick (D12) — 5, 10, or null for "All due", which
+   * is also the untouched default. Per-session UI state only: never
+   * persisted, and it plays no part in the schema. */
+  sessionBound: SessionBound;
   hintTier: number;
   running: boolean;
   results: TestResult[] | null;
@@ -182,6 +196,7 @@ const initial = (): AppState => {
     focusTrackId: null,
     mode: "intro",
     variantIdx: 0,
+    sessionBound: null,
     hintTier: 0,
     running: false,
     results: null,
@@ -373,6 +388,16 @@ export class Store {
   private resetTimer: ReturnType<typeof setTimeout> | undefined;
   private draftTimer: ReturnType<typeof setTimeout> | undefined;
   private session: ItemSession = emptySession();
+  /**
+   * The active catch-up walk's cap, frozen at the click that started it.
+   *
+   * Set once, in `beginBoundedWalk`, from whatever the chooser said at that
+   * moment — never re-derived mid-walk, so continuing into the next review
+   * (still the plain `startReviews`) can't quietly renegotiate what "done"
+   * means. Null for an unbounded session, which is every session before this
+   * feature existed and every one where the chooser never rendered.
+   */
+  private boundedWalk: { reviewsLeft: number; reviewsOnly: boolean } | null = null;
   /** review records buffered when localStorage is blocked, so exports still
    * carry the session's history */
   private volatileLog: ReviewRecord[] = [];
@@ -673,6 +698,12 @@ export class Store {
   }
   sessionPlan = (): DailySession =>
     planSession(this.concepts, this.state.mem, this.now(), this.state.focusTrackId);
+  /** The plan as the chooser's current pick would actually walk it. Built
+   * from sessionPlan rather than a fresh dueList for the same reason
+   * sessionPlan itself is: the card and the button have to agree. */
+  boundedSession = (): BoundedSession =>
+    applyBound(this.sessionPlan(), this.state.sessionBound);
+  setSessionBound = (bound: SessionBound) => this.set({ sessionBound: bound }, false);
   recommendedNext = (): Concept | null =>
     recommendedNext(this.concepts, this.state.mem, this.state.focusTrackId);
   unmetPrerequisites = (c: Concept): Concept[] =>
@@ -1115,6 +1146,7 @@ export class Store {
   startSession = () => {
     const plan = this.sessionPlan();
     if (plan.due.length > 0) {
+      this.beginBoundedWalk(plan);
       this.startReviews();
       return;
     }
@@ -1124,6 +1156,19 @@ export class Store {
     }
     this.set({ mapOpen: true }, false);
   };
+  /** Freeze the chooser's pick for the walk this click is about to start. */
+  private beginBoundedWalk(plan: DailySession) {
+    const bound = this.state.sessionBound;
+    if (bound === null) {
+      this.boundedWalk = null;
+      return;
+    }
+    const bounded = applyBound(plan, bound);
+    this.boundedWalk = {
+      reviewsLeft: bounded.due.length,
+      reviewsOnly: bounded.reviewsOnly,
+    };
+  }
   goHome = () => this.navigateTo(HOME);
   /**
    * What the continue button on a committed result will do. Returned rather
@@ -1139,7 +1184,15 @@ export class Store {
   continueTarget = (): ContinueTarget => {
     if (this.state.mode !== "review") return { kind: "done" };
     const due = this.dueList();
-    if (due.length) return { kind: "review", due: due.length };
+    const walk = this.boundedWalk;
+    if (due.length) {
+      // the bound is spent but the queue isn't — stop here rather than
+      // quietly walking past what the learner chose
+      if (walk && walk.reviewsLeft <= 0)
+        return { kind: "bounded-done", remaining: due.length };
+      return { kind: "review", due: due.length };
+    }
+    if (walk?.reviewsOnly) return { kind: "done" };
     const next = this.recommendedNext();
     return next ? { kind: "new", concept: next } : { kind: "done" };
   };
@@ -1750,6 +1803,15 @@ export class Store {
 
   private commitMem(id: string, m: MemoryState, outcome: Outcome) {
     this.dropCompletedDraft();
+    // a review just resolved, whatever the outcome — count it against the
+    // walk's cap. Intro (new-concept) commits reach here too, but never in
+    // review mode, so they never spend it.
+    if (this.state.mode === "review" && this.boundedWalk) {
+      this.boundedWalk = {
+        ...this.boundedWalk,
+        reviewsLeft: Math.max(0, this.boundedWalk.reviewsLeft - 1),
+      };
+    }
     this.set({
       mem: { ...this.state.mem, [id]: m },
       outcome,

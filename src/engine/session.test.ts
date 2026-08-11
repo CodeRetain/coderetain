@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { planSession, recommendedNext, sessionLength } from "./session";
+import {
+  applyBound,
+  offersBoundChooser,
+  planSession,
+  recommendedNext,
+  sessionLength,
+  type DailySession,
+} from "./session";
 import { DAY, defaultMemory } from "./scheduler";
 import { SYLLABUS_ORDER, trackConcepts } from "../content/concepts";
 import type { Concept, ConceptMeta, MemoryState, TrackId } from "../types";
@@ -157,6 +164,57 @@ describe("planSession", () => {
     const plan = planSession(CURRICULUM, { a: seen({ dueAt: T0 + 1 }) }, T0);
     expect(plan.due).toEqual([]);
     expect(plan.kind).toBe("new-only");
+  });
+});
+
+describe("offersBoundChooser", () => {
+  it("stays hidden at five or fewer, offers once there are six", () => {
+    expect(offersBoundChooser(0)).toBe(false);
+    expect(offersBoundChooser(5)).toBe(false);
+    expect(offersBoundChooser(6)).toBe(true);
+  });
+});
+
+describe("applyBound", () => {
+  // applyBound only reads plan.due, so a flat, prerequisite-free queue is
+  // enough here — the ordering and gating semantics belong to planSession.
+  const manyDue = Array.from({ length: 12 }, (_, i) => concept(`d${i}`, []));
+  const planOf = (due: Concept[]): DailySession => ({
+    kind: "reviews-only",
+    due,
+    newConcept: null,
+    nextDueAt: null,
+    lockedCount: 0,
+  });
+
+  it("no bound walks the whole queue and leaves nothing behind", () => {
+    const b = applyBound(planOf(manyDue), null);
+    expect(b.due).toEqual(manyDue);
+    expect(b.remaining).toBe(0);
+    expect(b.reviewsOnly).toBe(false);
+  });
+
+  it("caps the walk to a prefix, soonest-due order untouched", () => {
+    const b = applyBound(planOf(manyDue), 5);
+    expect(b.due.map((c) => c.id)).toEqual(["d0", "d1", "d2", "d3", "d4"]);
+    expect(b.remaining).toBe(7);
+  });
+
+  it("a bound past the end of the queue caps nothing", () => {
+    const short = manyDue.slice(0, 3);
+    const b = applyBound(planOf(short), 10);
+    expect(b.due).toEqual(short);
+    expect(b.remaining).toBe(0);
+  });
+
+  it("reviews-only fires only once the queue exceeds twice the bound, not at it", () => {
+    expect(applyBound(planOf(manyDue.slice(0, 10)), 5).reviewsOnly).toBe(false); // 10, exactly 2x
+    expect(applyBound(planOf(manyDue.slice(0, 11)), 5).reviewsOnly).toBe(true); // 11 > 10
+    expect(applyBound(planOf(manyDue), 10).reviewsOnly).toBe(false); // 12, under 2x10
+  });
+
+  it("a null bound never triggers reviews-only, however large the queue", () => {
+    expect(applyBound(planOf(manyDue), null).reviewsOnly).toBe(false);
   });
 });
 

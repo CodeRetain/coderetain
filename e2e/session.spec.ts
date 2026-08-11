@@ -279,3 +279,137 @@ test("the session runs the way the card described it: the review, then the new c
   await takeRefresher(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(next.lessonTitle);
 });
+
+// D12: bounded catch-up sessions. The arithmetic (which reviews get walked,
+// when the queue stays reviews-only) is unit-tested in engine/session.test.ts
+// and the store's bookkeeping in state/store-session.test.ts; this is the one
+// pass that drives an actual bounded walk through the real UI.
+test.describe("bounded catch-up sessions", () => {
+  // five gradable now, seven more due but never touched — twelve total, more
+  // than twice the bound of five, so the queue itself stays the reviews-only
+  // reason once it's chosen
+  const COMPLETING = ["closures", "arrays", "promises", "this", "coercion"];
+  const UNTOUCHED = [
+    "tdz",
+    "r-stale",
+    "r-deps",
+    "r-batch",
+    "r-ref",
+    "r-cleanup",
+    "v-ref",
+  ];
+  const ALL = [...COMPLETING, ...UNTOUCHED];
+
+  test("choosing 5 walks only 5, in order, and leaves the rest due untouched", async ({
+    page,
+  }) => {
+    const mem = Object.fromEntries(
+      ALL.map((id, i) => [id, { dueInDays: -(ALL.length - i), vNext: 1 }]),
+    );
+    await seedProgress(page, mem);
+    await page.goto("/");
+
+    await expect(card(page)).toContainText(`Reviews due · ${ALL.length}`);
+    const chooser = card(page).getByRole("radiogroup", { name: "catch up on" });
+    await expect(chooser).toBeVisible();
+    await expect(page.getByTestId("session-bound-5")).toBeVisible();
+    await expect(page.getByTestId("session-bound-10")).toBeVisible();
+    await expect(page.getByTestId("session-bound-all")).toBeVisible();
+
+    await page.getByTestId("session-bound-5").click();
+    await expect(page.getByTestId("session-bound-5")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    // the queue now names exactly the five about to be walked — no new
+    // concept, even though one is unlocked — and says why
+    await expect(steps(page)).toHaveCount(5);
+    for (let i = 0; i < COMPLETING.length; i++) {
+      await expect(steps(page).nth(i)).toContainText(conceptById(COMPLETING[i]).title);
+      await expect(steps(page).nth(i)).toContainText("review");
+    }
+    await expect(card(page)).not.toContainText("new concept");
+    await expect(card(page)).toContainText("more than double the 5 you picked");
+    await expect(card(page)).toContainText("stays reviews only");
+
+    await page.getByTestId("start-reviews").click();
+    for (let i = 0; i < COMPLETING.length; i++) {
+      const id = COMPLETING[i];
+      const item = editorItemByKey(`${id}.v2`);
+      await expect(page.getByTestId("challenge-mode")).toHaveText("review");
+      await replaceEditorCode(page, item.solution);
+      await runAndExpect(page, /tests \d+\/\d+ passing/);
+      await page.getByTestId("rate-easy").click();
+      if (i < COMPLETING.length - 1) {
+        // still inside the bound — the walk keeps going, not to new material
+        await expect(page.getByTestId("outcome-continue")).toContainText("Next review");
+      } else {
+        // the fifth pass spends the bound; the rest stays due, and the
+        // button says so instead of quietly opening the new concept
+        await expect(page.getByTestId("outcome-continue")).toContainText(
+          `${UNTOUCHED.length} still due`,
+        );
+      }
+      await page.getByTestId("outcome-continue").click();
+    }
+
+    // back home: the headline is the true remainder. The chooser's own pick
+    // is sticky, so "All due" is picked again to see the whole queue — every
+    // untouched concept is still named in it, nothing was discarded.
+    await expect(page).toHaveURL("/");
+    await expect(card(page)).toContainText(`Reviews due · ${UNTOUCHED.length}`);
+    await page.getByTestId("session-bound-all").click();
+    for (const id of UNTOUCHED) {
+      await expect(card(page)).toContainText(conceptById(id).title);
+    }
+  });
+
+  test("the chooser is one tab stop, and the arrows choose within it", async ({
+    page,
+  }) => {
+    const mem = Object.fromEntries(
+      ALL.map((id, i) => [id, { dueInDays: -(ALL.length - i), vNext: 1 }]),
+    );
+    await seedProgress(page, mem);
+    await page.goto("/");
+
+    const five = page.getByTestId("session-bound-5");
+    const ten = page.getByTestId("session-bound-10");
+    const all = page.getByTestId("session-bound-all");
+
+    // "All due" is the untouched default, so it is the one option in the tab
+    // order — reaching the group costs one Tab, not three
+    await expect(all).toHaveAttribute("aria-checked", "true");
+    await expect(all).toHaveAttribute("tabindex", "0");
+    await expect(five).toHaveAttribute("tabindex", "-1");
+    await expect(ten).toHaveAttribute("tabindex", "-1");
+
+    // selection follows focus, and the end wraps round to the start
+    await all.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(five).toBeFocused();
+    await expect(five).toHaveAttribute("aria-checked", "true");
+    await expect(all).toHaveAttribute("aria-checked", "false");
+    await expect(all).toHaveAttribute("tabindex", "-1");
+    await expect(five).toHaveAttribute("tabindex", "0");
+    // and the card is showing the choice, not just announcing it
+    await expect(steps(page)).toHaveCount(5);
+
+    await page.keyboard.press("ArrowRight");
+    await expect(ten).toBeFocused();
+    await expect(ten).toHaveAttribute("aria-checked", "true");
+
+    // back the other way, wrapping past the start
+    await page.keyboard.press("ArrowLeft");
+    await expect(five).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(all).toBeFocused();
+    await expect(all).toHaveAttribute("aria-checked", "true");
+
+    await page.keyboard.press("Home");
+    await expect(five).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(all).toBeFocused();
+  });
+});

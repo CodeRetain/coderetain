@@ -96,3 +96,47 @@ export function planSession(
 /** How many items the session contains, reviews plus the new concept. */
 export const sessionLength = (plan: DailySession): number =>
   plan.due.length + (plan.newConcept ? 1 : 0);
+
+/**
+ * The three ways a returning learner can walk a queue that has gotten big.
+ * `null` caps nothing — every due item gets walked, exactly like before this
+ * existed — and is also the chooser's untouched default.
+ */
+export type SessionBound = 5 | 10 | null;
+
+/** Whether the catch-up chooser earns its place. Five or fewer is one sitting
+ * either way, so there is nothing real to choose between yet. */
+export function offersBoundChooser(dueCount: number): boolean {
+  return dueCount > 5;
+}
+
+export interface BoundedSession {
+  /** the reviews this sitting actually walks, dueAt-ascending — the exact
+   * queue startReviews serves. A prefix of the plan's own `due`: never
+   * reordered, never mutated. */
+  due: Concept[];
+  /** how many stay due, untouched, once this sitting is done */
+  remaining: number;
+  /** true when the leftover queue is itself the problem: starting new
+   * material on top of a backlog more than twice the chosen bound would grow
+   * the debt instead of working it down */
+  reviewsOnly: boolean;
+}
+
+/**
+ * Cap a session's review walk at the chosen bound.
+ *
+ * The cap only ever shortens `due` from the end — the soonest-overdue items
+ * are the ones served, and whatever falls past the cut stays exactly as due
+ * as it was: no reordering, no FSRS write, nothing discarded. `reviewsOnly`
+ * is the D12 guardrail: past 2x the bound, the queue outgrowing the session
+ * is the more urgent fact, so new instruction waits.
+ */
+export function applyBound(plan: DailySession, bound: SessionBound): BoundedSession {
+  const due = bound === null ? plan.due : plan.due.slice(0, bound);
+  return {
+    due,
+    remaining: plan.due.length - due.length,
+    reviewsOnly: bound !== null && plan.due.length > bound * 2,
+  };
+}

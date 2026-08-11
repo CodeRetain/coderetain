@@ -53,7 +53,9 @@ export function ResultsDock({ item }: { item: Item }) {
       ? `Next review (${target.due} due)`
       : target.kind === "new"
         ? `Learn ${target.concept.title}`
-        : "Done";
+        : target.kind === "bounded-done"
+          ? `Back to today's session (${target.remaining} still due)`
+          : "Done";
 
   return (
     <div
