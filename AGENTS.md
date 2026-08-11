@@ -64,11 +64,24 @@ Every code change is incomplete until the full gate passes. `src/sandbox/selftes
 calibration net: every stub must fail at least one test, every solution must pass all, and every
 predict's expected output must match real worker execution.
 
-`npm run test:e2e` is **not** in the gate above and **not** in CI. That's deliberate and the
-reasoning is in `.github/workflows/ci.yml`, but it means you have to run it yourself. Do that
-before opening a PR that touches the scheduler, any outcome or affordance copy, or the persisted
-schema. The FSRS migration got called done on a green `vitest` while nine browser specs were
-failing. See `docs/REVIEW-FIXES-LOG.md` session 9.
+`npm run test:e2e` is **not** in the gate above. It does run in CI, in its own workflow
+(`.github/workflows/e2e.yml`) that is deliberately not a required check — the reasoning for both
+halves of that is in `.github/workflows/ci.yml`. A job nobody is required to read still catches
+nothing on its own, so run it yourself before opening a PR that touches the scheduler, any
+outcome or affordance copy, or the persisted schema. The FSRS migration got called done on a
+green `vitest` while nine browser specs were failing. See `docs/REVIEW-FIXES-LOG.md` session 9.
+
+Run it **one worktree at a time, with `CI=1`**:
+
+```bash
+CI=1 npm run test:e2e
+```
+
+`playwright.config.ts` pins the preview server to port 4173 and sets
+`reuseExistingServer: !process.env.CI`. Two worktrees running the suite at once therefore don't
+collide loudly — the second silently reuses the first branch's server and runs its specs against
+the other branch's build, which is a green run that proves nothing about either. `CI=1` makes
+that a port error instead. If you're unsure whether one is already up: `lsof -ti :4173`.
 
 Content on the `dom` runtime is calibrated by `e2e/dom-calibration.spec.ts`, not by the vitest
 selftest (node has no layout). Editing a dom-track concept means running

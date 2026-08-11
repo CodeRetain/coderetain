@@ -1,0 +1,80 @@
+name: e2e
+
+# The Playwright suite, in the separate job ci.yml always said it belonged in.
+#
+# It is kept out of the `check` job rather than out of CI: three browser
+# downloads and a production build are too slow to sit in front of every
+# lint-sized change, and the suite's budgets are wall-clock ones a shared
+# runner can miss (the sandbox terminates worker execution at a hard 2s, and
+# the TypeScript spec fetches and runs a ~4 MB compiler worker). A timing miss
+# on GitHub's hardware must not be able to block a merge.
+#
+# It runs on pull requests anyway, not nightly, because the bugs it catches are
+# the ones a merge introduces: a header change shipped a missing wordmark that
+# only this suite could see, and nothing noticed until it was on main.
+#
+# DO NOT add this job to the required checks until it has a few weeks of
+# history on this hardware. Non-required is the whole point — read it, don't
+# be blocked by it.
+#
+# Retries stay at 0 on purpose. The open question is how flaky these budgets
+# actually are on a shared runner, and a retry would hide the answer. If that
+# proves to be a real problem, the fix is a CI-specific budget or a retry with
+# the flake reported, decided on the evidence rather than in advance.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # Browsers are the expensive part and they only change when the
+      # @playwright/test version does, so the lockfile is the honest key.
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+      # System deps live outside the cached directory, so a cache hit still
+      # needs them.
+      - name: Install system dependencies
+        run: npx playwright install-deps chromium firefox webkit
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+
+      # CI is already set in Actions, so the config's reuseExistingServer is
+      # false here: the suite always builds and serves its own artifact.
+      - name: Run the suite
+        run: npx playwright test --reporter=list,json
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: e2e-report.json
+
+      # A green tick from a suite that skipped its way to the end would be
+      # worse than no job at all. See scripts/check-e2e-skips.ts.
+      - name: Check nothing skipped its way to green
+        if: always()
+        run: npm run check:e2e-skips
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+            e2e-report.json
+          retention-days: 7
