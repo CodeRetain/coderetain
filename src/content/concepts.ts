@@ -38,14 +38,18 @@ export const draftKeyAt = (key: string, version: number): string =>
 export const draftKey = (it: Item): string => draftKeyAt(it.key, itemVersion(it));
 
 /** A track is a course, not a folder: `sections` is its syllabus and its
- * display order, and the three prose fields are what a learner needs before
- * committing to it. `blurb` stays card-level copy; `audience`, `outcomes` and
- * `assumes` are the track page. Backticks do not parse in these fields — they
- * render as plain text, so write the words out. */
+ * display order, and the prose fields are what a learner needs before
+ * committing to it. `blurb` stays card-level copy; `overview`, `audience`,
+ * `outcomes` and `assumes` are the track page. Backticks do not parse in
+ * these fields — they render as plain text, so write the words out. */
 export interface TrackMeta {
   id: TrackId;
   label: string;
   blurb: string;
+  /** The page-level account of the course: what it actually teaches and how
+   * the lessons build on each other. Renders as the lead paragraph on the
+   * track page, between `blurb` and `audience`. */
+  overview: string;
   /** Who this track is for, one sentence. */
   audience: string;
   /** After this track you can … Each carries a stable id that checkpoint
@@ -64,6 +68,7 @@ export const TRACKS: TrackMeta[] = [
   {
     id: 'js', label: 'JavaScript',
     blurb: 'Six mechanics treated in depth — closures, arrays, promises, this, coercion, hoisting — then a checkpoint that mixes them.',
+    overview: 'Six mechanics, one lesson each, in the order they build on each other. Every lesson starts from a case where the obvious reading is wrong, states the rule the engine actually follows, then gives you a challenge graded by tests in your browser. The checkpoint mixes all six, because real code rarely presents them one at a time.',
     audience: 'You write JavaScript regularly but keep re-debugging the same six mechanics.',
     outcomes: [
       { id: 'js.closure-scope', text: 'Read any closure and say what it can see' },
@@ -83,6 +88,7 @@ export const TRACKS: TrackMeta[] = [
   {
     id: 'react', label: 'React',
     blurb: 'Starter set: hooks, renders, and the closure problem in a new outfit, plus a checkpoint across all of it.',
+    overview: 'A starter set built on one idea: each render is a snapshot, and the effects and callbacks it creates keep looking at that snapshot. Batching, refs, stale closures, dependency arrays, cleanup and memoization all follow from it. The checkpoint mixes them the way a real component does.',
     audience: 'You ship React but effects, deps, and stale state still bite.',
     outcomes: [
       { id: 'react.stale-diagnosis', text: 'Diagnose any stale-closure bug' },
@@ -102,6 +108,7 @@ export const TRACKS: TrackMeta[] = [
   {
     id: 'vue', label: 'Vue',
     blurb: 'Starter set: refs, reactivity, and where it silently disconnects — with a checkpoint on the whole chain.',
+    overview: 'A starter set on the one thing that quietly breaks reactivity: taking the value out of the box. Refs, destructuring, computeds, watchers, deep versus shallow tracking and flush timing are the same question asked in different places — what is still connected, and when does it run. The checkpoint follows one change through the whole chain.',
     audience: 'You use the Composition API but reactivity still disconnects silently on you.',
     outcomes: [
       { id: 'vue.reactivity-loss', text: 'Never lose reactivity to a copy-out again' },
@@ -121,6 +128,7 @@ export const TRACKS: TrackMeta[] = [
   {
     id: 'ts', label: 'TypeScript',
     blurb: 'Starter set: what the types actually do at runtime, and a checkpoint where real data arrives.',
+    overview: 'A starter set about the line between the checker and the runtime. Guards, discriminated unions, exhaustiveness, structural typing and unknown all answer one question — what does the checker actually know here, and what did you tell it without evidence. The checkpoint hands you untyped data at a boundary and makes you type it honestly.',
     audience: 'You write TypeScript but runtime data keeps embarrassing your types.',
     outcomes: [
       { id: 'ts.guards-trusted', text: 'Write guards the checker trusts' },

@@ -185,6 +185,81 @@ describe("sectionProgress", () => {
   });
 });
 
+// The home page's track cards. Same two measures as sectionProgress, over
+// the whole track rather than one section, plus a due count of its own.
+describe("trackProgress", () => {
+  const jsTotal = CONCEPTS.filter((c) => c.track === "js").length;
+
+  it("an untouched track is all zeroes but knows its size", () => {
+    const s = makeStore();
+    s.init();
+    expect(s.trackProgress("js")).toEqual({
+      introduced: 0,
+      durable: 0,
+      total: jsTotal,
+      due: 0,
+    });
+  });
+
+  it("counts introduced, durable and due across every section of the track", () => {
+    const jsTrack = TRACKS.find((t) => t.id === "js")!;
+    const [first, second] = jsTrack.sections[0].conceptIds;
+    const [third] = jsTrack.sections[1].conceptIds;
+    seedMem({
+      // completed but still shaky: introduced, not durable
+      [first]: seen({ reps: 1, stability: 2 }),
+      // enough reps and stability to be durable
+      [second]: seen({ reps: 5, stability: 40, dueAt: T0 + 40 * DAY }),
+      // introduced, durable, and overdue — the "1 due" clause reads this
+      [third]: seen({ reps: 5, stability: 40, dueAt: T0 - DAY }),
+    });
+    const s = makeStore();
+    s.init();
+    const p = s.trackProgress("js");
+    expect(p.introduced).toBe(3);
+    expect(p.durable).toBe(2);
+    expect(p.total).toBe(jsTotal);
+    expect(p.due).toBe(1);
+  });
+
+  it("counts only its own track", () => {
+    seedMem({ closures: seen() });
+    const s = makeStore();
+    s.init();
+    expect(s.trackProgress("js").introduced).toBe(1);
+    expect(s.trackProgress("react").introduced).toBe(0);
+  });
+});
+
+// recommendedNext scoped to one track — what the home page's track cards
+// continue into once nothing in the track is due.
+describe("trackRecommendedNext", () => {
+  it("recommends the track's own start-here concept when nothing is started", () => {
+    const s = makeStore();
+    s.init();
+    expect(s.trackRecommendedNext("react")!.id).toBe(
+      TRACKS.find((t) => t.id === "react")!.startHereId,
+    );
+  });
+
+  it("never crosses into another track", () => {
+    const s = makeStore();
+    s.init();
+    for (const t of TRACKS) {
+      expect(s.trackRecommendedNext(t.id)!.track).toBe(t.id);
+    }
+  });
+
+  it("is null once the whole track is completed", () => {
+    const mem: Record<string, MemoryState> = {};
+    for (const c of CONCEPTS.filter((c) => c.track === "ts")) mem[c.id] = seen();
+    seedMem(mem);
+    const s = makeStore();
+    s.init();
+    expect(s.trackRecommendedNext("ts")).toBeNull();
+  });
+});
+
 // Focus is persisted learner state (schema v4). What matters here is that the
 // store's own plan honours it and that it survives a reload — the ranking
 // itself is unit-tested in src/engine/session.test.ts.

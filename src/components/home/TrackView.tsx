@@ -1,9 +1,9 @@
 import { store, useStore } from "../../state/store";
-import { TRACKS, conceptById, trackConcepts } from "../../content/concepts";
+import { TRACKS, trackConcepts } from "../../content/concepts";
 import { HOME } from "../../router/routes";
 import { st, trackVars } from "../../lib/style";
 import { NavLink } from "../NavLink";
-import { ConceptCard } from "./ConceptCard";
+import { TrackSyllabus } from "./TrackSyllabus";
 import ui from "../../styles/ui.module.css";
 
 // One track's slice of the curriculum at its own URL (/javascript etc.) —
@@ -14,10 +14,6 @@ export function TrackView() {
   const t = TRACKS.find((x) => x.id === s.trackId);
   if (!t) return null;
   const list = trackConcepts(t.id);
-  const due = store.dueList();
-  // "start here" is guidance for someone with nothing behind them; once the
-  // track is underway it is noise, and the scheduler is the better guide
-  const started = list.some((c) => (s.mem[c.id]?.reps ?? 0) > 0);
   const isFocus = s.focusTrackId === t.id;
 
   return (
@@ -71,6 +67,16 @@ export function TrackView() {
       >
         {t.blurb}
       </p>
+      {/* the lead reads as the lead by size and position, not by running
+          wider: the same measure as the prose above and below it, because a
+          line that crosses the whole page is the hardest thing here to read */}
+      <p
+        style={st(
+          "max-width:660px;margin:0 0 14px;font-size:15px;line-height:1.7;color:var(--body);text-wrap:pretty",
+        )}
+      >
+        {t.overview}
+      </p>
       <p
         style={st(
           "max-width:660px;margin:0 0 22px;font-size:14px;line-height:1.6;color:var(--muted);text-wrap:pretty",
@@ -106,52 +112,7 @@ export function TrackView() {
         </div>
       </div>
 
-      {t.sections.map((section, i) => {
-        const p = store.sectionProgress(t.id, i);
-        return (
-          <section key={section.title} style={st("margin-bottom:34px")}>
-            <div
-              style={st("display:flex;align-items:baseline;gap:12px;margin-bottom:14px")}
-            >
-              <span className={ui.trackRule} aria-hidden="true" />
-              <div style={st("min-width:0")}>
-                <h2
-                  style={st(
-                    "margin:0;font-size:17px;font-weight:700;letter-spacing:-0.2px",
-                  )}
-                >
-                  {section.title}
-                </h2>
-                <p className={ui.sectionGoal}>{section.goal}</p>
-              </div>
-              <span className={ui.flex1} />
-              {/* the same two measures the skill map reports over the whole
-                curriculum, in the same words, so they cannot disagree */}
-              <span className={ui.monoMuted11Nowrap}>
-                {p.introduced}/{p.total} introduced · {p.durable}/{p.total} durable
-              </span>
-            </div>
-            <div
-              style={st(
-                "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px",
-              )}
-            >
-              {section.conceptIds.map((id) => {
-                const c = conceptById(id);
-                if (!c) return null;
-                return (
-                  <ConceptCard
-                    key={c.id}
-                    concept={c}
-                    isDue={due.some((d) => d.id === c.id)}
-                    startHere={!started && c.id === t.startHereId}
-                  />
-                );
-              })}
-            </div>
-          </section>
-        );
-      })}
+      <TrackSyllabus trackId={t.id} />
     </div>
   );
 }

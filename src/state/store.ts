@@ -706,6 +706,15 @@ export class Store {
   setSessionBound = (bound: SessionBound) => this.set({ sessionBound: bound }, false);
   recommendedNext = (): Concept | null =>
     recommendedNext(this.concepts, this.state.mem, this.state.focusTrackId);
+  /** `recommendedNext`, scoped to one track's own concepts — what the home
+   * page's track cards continue into once nothing in the track is due. Focus
+   * cannot change the answer here (every candidate already shares the same
+   * track), so it isn't threaded through. */
+  trackRecommendedNext = (trackId: TrackId): Concept | null =>
+    recommendedNext(
+      this.concepts.filter((c) => c.track === trackId),
+      this.state.mem,
+    );
   unmetPrerequisites = (c: Concept): Concept[] =>
     unmetPrerequisites(this.concepts, c, this.state.mem);
 
@@ -732,6 +741,27 @@ export class Store {
       introduced: ids.filter((id) => (this.state.mem[id]?.reps ?? 0) > 0).length,
       durable: ids.filter((id) => this.statusOf(this.state.mem[id]) === "durable").length,
       total: ids.length,
+    };
+  };
+
+  /**
+   * How far a whole track has been taken. Same two measures as
+   * `sectionProgress`, over every concept in the track instead of one
+   * section, plus how many of them are due right now — the count the
+   * home page's track cards read. Reviews are still never filtered by
+   * track (see the focus-button comment on the track page); this is a
+   * read of the schedule, not a queue of its own.
+   */
+  trackProgress = (
+    trackId: TrackId,
+  ): { introduced: number; durable: number; total: number; due: number } => {
+    const ids = this.concepts.filter((c) => c.track === trackId).map((c) => c.id);
+    const due = this.dueList().filter((c) => c.track === trackId).length;
+    return {
+      introduced: ids.filter((id) => (this.state.mem[id]?.reps ?? 0) > 0).length,
+      durable: ids.filter((id) => this.statusOf(this.state.mem[id]) === "durable").length,
+      total: ids.length,
+      due,
     };
   };
 

@@ -1,10 +1,11 @@
 import { store, useStore } from "../../state/store";
-import { TRACKS, trackConcepts } from "../../content/concepts";
+import { TRACKS } from "../../content/concepts";
 import { CONTENT_COUNTS } from "../../content/counts.generated";
 import { st, MONO, trackVars } from "../../lib/style";
 import { NavLink } from "../NavLink";
-import { ConceptCard } from "./ConceptCard";
 import { TodaySession } from "./TodaySession";
+import { TrackCard } from "./TrackCard";
+import { TrackSyllabus } from "./TrackSyllabus";
 import ui from "../../styles/ui.module.css";
 
 // Five steps, stated plainly. The claim we can defend is "shaky concepts come
@@ -103,9 +104,21 @@ function Hero() {
 export function HomeView() {
   const s = useStore();
   const concepts = store.concepts;
-  const due = store.dueList();
 
   const anyReps = concepts.some((c) => (s.mem[c.id]?.reps ?? 0) > 0);
+
+  // Which track's syllabus shows below the cards: the learner's own focus
+  // choice outranks everything, then the one track they've actually started
+  // (nothing to disambiguate when there's only one), then course order. A
+  // fresh visit falls all the way through to TRACKS[0], which is why "Learn:
+  // Closures" is reachable from a first visit to "/" — see routing.spec.ts.
+  const startedTrackIds = new Set(
+    concepts.filter((c) => (s.mem[c.id]?.reps ?? 0) > 0).map((c) => c.track),
+  );
+  const syllabusTrackId =
+    s.focusTrackId ??
+    (startedTrackIds.size === 1 ? [...startedTrackIds][0] : TRACKS[0].id);
+  const syllabusTrack = TRACKS.find((t) => t.id === syllabusTrackId) ?? TRACKS[0];
 
   return (
     <div style={st("max-width:1180px;margin:0 auto;padding:36px 32px 56px")}>
@@ -115,50 +128,54 @@ export function HomeView() {
 
       <TodaySession />
 
-      {TRACKS.map((t) => {
-        // syllabus order, the same order the track page teaches in
-        const list = trackConcepts(t.id);
-        if (list.length === 0) return null;
-        const started = list.some((c) => (s.mem[c.id]?.reps ?? 0) > 0);
-        return (
-          <div key={t.id} style={{ ...st("margin-bottom:34px"), ...trackVars(t.id) }}>
-            <div
-              style={st("display:flex;align-items:baseline;gap:12px;margin-bottom:14px")}
+      {/* the first-run question only; a returning learner already knows what
+          they're doing and the cards need no introduction */}
+      {!anyReps && (
+        <h2
+          style={st(
+            "margin:0 0 14px;font-size:15px;font-weight:700;letter-spacing:-0.2px",
+          )}
+        >
+          What do you want to retain?
+        </h2>
+      )}
+      <div
+        style={st(
+          "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px;margin-bottom:34px",
+        )}
+      >
+        {TRACKS.map((t) => (
+          <TrackCard key={t.id} track={t} />
+        ))}
+      </div>
+
+      {/* the one real path into a concept from home — see routing.spec.ts,
+          which opens a lesson from here and expects the back control to
+          return to "/" */}
+      <div style={{ ...st("margin-bottom:34px"), ...trackVars(syllabusTrack.id) }}>
+        <div style={st("display:flex;align-items:baseline;gap:12px;margin-bottom:14px")}>
+          <span className={ui.trackRule} aria-hidden="true" />
+          {/* the link's own aria-label would otherwise leak "track" into the
+              heading's computed name ("JavaScript track syllabus") — this
+              keeps the accessible name matching what's on screen */}
+          <h2
+            aria-label={`${syllabusTrack.label} syllabus`}
+            style={st("margin:0;font-size:17px;font-weight:700;letter-spacing:-0.2px")}
+          >
+            <NavLink
+              route={{ kind: "track", trackId: syllabusTrack.id }}
+              className="hcardtitle"
+              ariaLabel={`${syllabusTrack.label} track`}
+              style={st("color:var(--ink);text-decoration:none")}
             >
-              <span className={ui.trackRule} aria-hidden="true" />
-              <h2
-                style={st(
-                  "margin:0;font-size:17px;font-weight:700;letter-spacing:-0.2px",
-                )}
-              >
-                <NavLink
-                  route={{ kind: "track", trackId: t.id }}
-                  className="hcardtitle"
-                  ariaLabel={`${t.label} track`}
-                  style={st("color:var(--ink);text-decoration:none")}
-                >
-                  {t.label}
-                </NavLink>
-              </h2>
-              <div className={ui.monoMuted11}>{t.blurb}</div>
-            </div>
-            <div
-              style={st(
-                "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px",
-              )}
-            >
-              {list.map((c) => (
-                <ConceptCard
-                  key={c.id}
-                  concept={c}
-                  isDue={due.some((d) => d.id === c.id)}
-                  startHere={!started && c.id === t.startHereId}
-                />
-              ))}
-            </div>
-          </div>
-        );
-      })}
+              {syllabusTrack.label}
+            </NavLink>{" "}
+            syllabus
+          </h2>
+          <div className={ui.monoMuted11}>{syllabusTrack.blurb}</div>
+        </div>
+        <TrackSyllabus trackId={syllabusTrack.id} />
+      </div>
     </div>
   );
 }
