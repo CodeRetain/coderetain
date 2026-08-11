@@ -5,6 +5,7 @@ import { backLabel } from "../../router/routes";
 import { TRACKS, lessonPos } from "../../content/concepts";
 import { st, MONO, trackVars } from "../../lib/style";
 import { NavLink } from "../NavLink";
+import { ResumeBanner } from "../ResumeBanner";
 import { RichText } from "./RichText";
 import { Orientation } from "./Orientation";
 import { ExampleRunner } from "./ExampleRunner";
@@ -94,6 +95,15 @@ export function LessonView() {
   const pos = lessonPos(c);
   const track = TRACKS.find((t) => t.id === c.track);
   const revealed = store.lessonRevealed(c);
+  // A review's resume offer lives on home (enterItem keeps a review at "/");
+  // a practice or intro record's browse challenge shares this concept's own
+  // URL, so its offer belongs here instead — and only for this concept, since
+  // that is the one page it would otherwise never be seen from.
+  const openRecord = store.openRecord();
+  const resumable =
+    openRecord && openRecord.mode !== "review" && openRecord.conceptId === c.id
+      ? openRecord
+      : null;
 
   return (
     <div
@@ -116,6 +126,7 @@ export function LessonView() {
           {track ? track.label : c.track} · Lesson {pos.i} of {pos.n}
         </span>
       </div>
+      {resumable && <ResumeBanner record={resumable} title={c.title} />}
       {!revealed && <FirstContact title={c.title} />}
       {revealed && (
         <>

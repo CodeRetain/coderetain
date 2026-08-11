@@ -29,6 +29,13 @@ export function ResultsDock({ item }: { item: Item }) {
           ? "correct — the expert read is open above"
           : "not it yet"
         : `tests ${passN}/${res.length} passing`;
+  } else if (s.passed) {
+    // A restored review: the pass happened before a reload and the results
+    // that proved it are gone, but the pass itself isn't in question — a
+    // rerun would only repeat it. The rate bar below is waiting on the
+    // rating, not on a fresh grade, so "not run yet" would read as a lie.
+    head = "passed before the reload — rate it below";
+    headColor = "var(--pass)";
   } else {
     head = isPredict
       ? "output check"
@@ -39,7 +46,7 @@ export function ResultsDock({ item }: { item: Item }) {
   }
 
   const showRate = s.passed && s.mode === "review" && !s.sessionDone && !s.outcome;
-  const noRun = !res && !s.fatal;
+  const noRun = !res && !s.fatal && !s.passed;
   const noRunText = isPredict
     ? "type your prediction, then Check output (⌘/Ctrl ↩) — it runs the code once in the worker and compares line by line"
     : isCompare

@@ -8,6 +8,7 @@ import {
 } from "../types";
 import { DAY, migrateStreakToLocalDays } from "../engine/scheduler";
 import { clamp, S_MAX, S_MIN } from "../engine/fsrs";
+import type { MisconceptionHit } from "../engine/misconceptions";
 
 // localStorage persistence. The key is kept compatible with the prototype so
 // an existing user's progress survives the migration untouched; the shape is
@@ -20,11 +21,52 @@ export const STORAGE_KEY = "coderetain-v1";
  * stability and difficulty are FSRS-6 quantities, difficulty moved from a 0–1
  * scale to 1–10, and records carry `lastReview` and `updatedAt`. v4: the
  * learner can name a focus track, which steers new instruction. v5: practice
- * runs remember which item they served. */
-export const SCHEMA_VERSION = 5;
+ * runs remember which item they served. v6: the challenge currently open —
+ * position, hint tier, and the session's own measurements — persists too, so
+ * a reload between an all-green run and its hard/easy rating can't lose the
+ * review, and a mid-item crash can't lose the attempt count either. */
+export const SCHEMA_VERSION = 6;
+
+/**
+ * The challenge one tab currently has open, if any — enough of ItemSession
+ * (store.ts) and the view state around it to pick a review back up exactly
+ * where a reload, close, or crash interrupted it.
+ *
+ * Exists for one specific hole: a normal review's pass commits nothing until
+ * the hard/easy rating (see `finishReview`/`rate` in store.ts), so a reload in
+ * that window used to lose the review outright — no mem advance, no
+ * ReviewRecord — while the passing draft survived and handed the learner
+ * their own solution back the next time the item rotated round. `passed` is
+ * what closes that hole: a restored record with it true reopens straight on
+ * the rate prompt instead of asking for a rerun that would just repeat it.
+ *
+ * `results` and `outcome` are deliberately absent — a re-run reproduces them,
+ * and nothing here is graded evidence in its own right.
+ */
+export interface OpenItem {
+  conceptId: string;
+  mode: "intro" | "practice" | "review";
+  variantIdx: number;
+  hintTier: number;
+  coldAttempt: boolean;
+  /** Content revision of the item this session is grading, from itemVersion()
+   * — the same discipline `staleDraftFor` uses to keep a rewritten challenge
+   * from loading a draft that no longer means the same thing. A live item at
+   * a different revision makes the whole record stale. */
+  itemVersion: number;
+  /** True once an all-green run is waiting on the hard/easy rating. */
+  passed: boolean;
+  startedAt: number;
+  attempts: number;
+  firstResult: "pass" | "fail" | null;
+  assistAtPass: AssistanceLevel;
+  prevDueAt: number | null;
+  revision: { conceptId: string; reps: number; vNext: number } | null;
+  misconception: MisconceptionHit | null;
+}
 
 export interface Persisted {
-  v: 5;
+  v: 6;
   mem: Record<string, MemoryState>;
   clockOffset: number;
   streak: Streak;
@@ -51,6 +93,17 @@ export interface Persisted {
    * Bounded by the number of items in the curriculum. Absent means none.
    */
   practicedAt: Record<string, number>;
+  /** The challenge this tab currently has open, if any — restores a running
+   * review or practice session across a reload. Absent means nothing is
+   * open, which is also what every snapshot before v6 reads as. See
+   * OpenItem. */
+  openItem?: OpenItem;
+  /** When `openItem` was last set OR cleared — the same role `focusSetAt`
+   * plays and for the same reason: the record is tab-local, so "I just
+   * finished it" and "I never opened one" are both absent, and only the
+   * stamp tells a cross-tab merge which one it is looking at. See
+   * `laterOpenItem`. */
+  openItemAt?: number;
   /** epoch ms of the last successful write; drives the "saved locally" line */
   savedAt?: number;
 }
@@ -144,6 +197,80 @@ export function asTrackId(v: unknown): TrackId | null {
     : null;
 }
 
+const OPEN_ITEM_MODES = ["intro", "practice", "review"] as const;
+
+/** True when a hint-ladder assistance level is one of the four the app can
+ * actually produce. Shared by the review-log validator further down and by
+ * `asOpenItem` — both are reading the same enum off disk. */
+function isAssistanceLevel(v: unknown): v is AssistanceLevel {
+  return ASSISTANCE_LEVELS.includes(v as AssistanceLevel);
+}
+
+function isOpenItemRevision(v: unknown): v is OpenItem["revision"] {
+  if (v === null) return true;
+  if (!v || typeof v !== "object") return false;
+  const r = v as Record<string, unknown>;
+  return (
+    typeof r.conceptId === "string" &&
+    typeof r.reps === "number" &&
+    typeof r.vNext === "number"
+  );
+}
+
+function isMisconceptionHit(v: unknown): v is MisconceptionHit {
+  if (!v || typeof v !== "object") return false;
+  const m = v as Record<string, unknown>;
+  return (
+    typeof m.id === "string" &&
+    typeof m.note === "string" &&
+    typeof m.fix === "string" &&
+    typeof m.confident === "boolean"
+  );
+}
+
+/** A persisted or imported open-item record, or undefined. Validated as
+ * defensively as everything else here: a malformed record loads as absent
+ * rather than throwing, or, worse, resuming into a session it cannot
+ * honestly reconstruct. */
+export function asOpenItem(v: unknown): OpenItem | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const r = v as Record<string, unknown>;
+  const num = (k: string) => typeof r[k] === "number" && Number.isFinite(r[k] as number);
+  const ok =
+    typeof r.conceptId === "string" &&
+    typeof r.mode === "string" &&
+    (OPEN_ITEM_MODES as readonly string[]).includes(r.mode) &&
+    num("variantIdx") &&
+    num("hintTier") &&
+    typeof r.coldAttempt === "boolean" &&
+    num("itemVersion") &&
+    typeof r.passed === "boolean" &&
+    num("startedAt") &&
+    num("attempts") &&
+    (r.firstResult === "pass" || r.firstResult === "fail" || r.firstResult === null) &&
+    isAssistanceLevel(r.assistAtPass) &&
+    (r.prevDueAt === null || num("prevDueAt")) &&
+    isOpenItemRevision(r.revision) &&
+    (r.misconception === null || isMisconceptionHit(r.misconception));
+  if (!ok) return undefined;
+  return {
+    conceptId: r.conceptId as string,
+    mode: r.mode as OpenItem["mode"],
+    variantIdx: r.variantIdx as number,
+    hintTier: r.hintTier as number,
+    coldAttempt: r.coldAttempt as boolean,
+    itemVersion: r.itemVersion as number,
+    passed: r.passed as boolean,
+    startedAt: r.startedAt as number,
+    attempts: r.attempts as number,
+    firstResult: r.firstResult as OpenItem["firstResult"],
+    assistAtPass: r.assistAtPass as AssistanceLevel,
+    prevDueAt: r.prevDueAt as number | null,
+    revision: r.revision as OpenItem["revision"],
+    misconception: r.misconception as OpenItem["misconception"],
+  };
+}
+
 export function load(): Snapshot | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -161,6 +288,9 @@ export function load(): Snapshot | null {
       focusTrackId: asTrackId(s.focusTrackId),
       focusSetAt: typeof s.focusSetAt === "number" ? s.focusSetAt : undefined,
       practicedAt: numberMap(s.practicedAt),
+      // absent in snapshots written before v6, which is exactly "nothing open"
+      openItem: asOpenItem(s.openItem),
+      openItemAt: typeof s.openItemAt === "number" ? s.openItemAt : undefined,
       savedAt: s.savedAt,
     };
   } catch {
@@ -240,6 +370,25 @@ function laterFocus(
   return { focusTrackId: pick.focusTrackId, focusSetAt: pick.focusSetAt };
 }
 
+/**
+ * Whichever side's open item is more recent.
+ *
+ * Same shape as `laterFocus` and for the same reason: the record names the
+ * one challenge THIS tab currently has open, so "I just finished it" and "I
+ * never opened one" are both absent, and an unstamped merge would resurrect a
+ * record this tab just cleared — on a reload, that is the passing draft's
+ * solution handed back on the item's next rotation, exactly the corruption
+ * the whole feature exists to stop. An unstamped side is older than any
+ * stamped one; nothing written before v6 could have set one at all.
+ */
+function laterOpenItem(
+  a: Snapshot,
+  b: Snapshot,
+): Pick<Snapshot, "openItem" | "openItemAt"> {
+  const pick = (b.openItemAt ?? -Infinity) > (a.openItemAt ?? -Infinity) ? b : a;
+  return { openItem: pick.openItem, openItemAt: pick.openItemAt };
+}
+
 /** Union of two practice histories, keeping the later show per item. An item
  * shown in either tab has been shown; there is no way to un-see one. */
 function laterShown(
@@ -274,6 +423,9 @@ function laterStreak(a: Streak, b: Streak): Streak {
  * - `focusTrackId` keeps whichever side named it last, stamp and all
  * - `practicedAt` keeps the later show per item; an item shown in either tab
  *   has been shown, so the union is the honest answer
+ * - `openItem` keeps whichever side set OR cleared it more recently, stamp
+ *   and all — it is tab-local, so the other side's is never adopted on its
+ *   own merit, only kept from being clobbered by a stale write
  * - `clockOffset` stays local: the demo clock is per-tab tooling
  */
 export function mergeSnapshots(local: Snapshot, incoming: Snapshot): Snapshot {
@@ -289,6 +441,7 @@ export function mergeSnapshots(local: Snapshot, incoming: Snapshot): Snapshot {
     drafts: { ...incoming.drafts, ...local.drafts },
     ...laterFocus(local, incoming),
     practicedAt: laterShown(local.practicedAt, incoming.practicedAt),
+    ...laterOpenItem(local, incoming),
     savedAt: Math.max(local.savedAt ?? 0, incoming.savedAt ?? 0) || undefined,
   };
 }
