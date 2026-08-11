@@ -33,13 +33,13 @@ export const JS_CONCEPTS: Concept[] = [
       ],
     }),
     lessonBody: L([
-      { model: "A captured variable is a live wire back to its binding. A parameter is a photocopy. Every closure bug is using one where you meant the other." },
-      "So the useful question is never what a variable held when you wrote the function. It is what the binding holds at the moment you call it, and anything that reassigns in between is visible from inside:",
+      { model: "A closure keeps a reference to the binding a variable names, not a copy of the value that was in it. A parameter copies the value once, at the moment of the call." },
+      "It's tempting to assume `speak` below remembers `'hi'`, the value `greeting` held when it was defined. It doesn't: reading `greeting` inside `speak` reads the binding at call time, so a reassignment that happens before the call is visible from inside:",
       { code: `let greeting = 'hi';
 const speak = () => console.log(greeting); // captures the binding, not 'hi'
 greeting = 'hello';
 speak(); // → hello   (the read happens now, at call time)` },
-      "And every function created in the same scope shares the same bindings. That's the first classic failure mode: state declared in a shared scope leaks — two counters closing over one `count` are one counter with two faces:",
+      "Every function created in the same scope shares the same bindings, and that sharing is the first classic failure mode. Two counters built from the same factory, closing over one `count`, are not two independent counters — they are one counter with two faces:",
       { code: `let count = 0; // one binding…
 const makeCounter = () => ({ inc: () => ++count });
 const a = makeCounter();
@@ -55,7 +55,7 @@ const gns = [];
 for (let j = 0; j < 3; j++) gns.push(() => j);
 console.log('let:', gns.map((g) => g()));`,
         expected: ['var: [3, 3, 3]', 'let: [0, 1, 2]'] },
-      "The inverse bug is the stale snapshot: copy a value out of a binding once — into a parameter, or a `const` inside a factory — and you keep serving the copy while the source moves on. Parameters always snapshot: `f(value)` hands over the value as of the call:",
+      "The inverse bug is the stale snapshot. Holding a variable is like holding a link to a shared document: every read opens the link and shows the current contents. Copying a value out — into a parameter, or a `const` declared inside the factory — is downloading the document instead: accurate the moment it was saved, and never updated after. Parameters always download: `f(value)` hands over the value as of the call, not a link back to wherever it came from:",
       { code: `let mode = 'draft';
 const live = () => mode;               // reads the binding → tracks updates
 const frozen = ((m) => () => m)(mode); // parameter copied 'draft' → frozen
@@ -69,7 +69,9 @@ frozen(); // → 'draft'   (the copy never hears about updates)` },
         "When a function outlives the scope that made it, the engine keeps that scope's variables alive on the heap as an environment record; the closure holds a reference to the record, not copies of its slots. That is why sharing is the default — two functions from one scope hold the same record.",
         "The `let`-in-loops rule is the spec bending this for ergonomics: each iteration gets a fresh record with the loop variable copied in, which is exactly why `let` callbacks see per-pass values.",
       ] },
-      "So for every captured variable, decide which you mean: live (capture the binding, read late — reads track updates) or frozen (copy at creation — reads are stable). Most closure bugs are a mismatch between that intent and the mechanism. Run the combined example below, then go fix a real one:",
+      "So for every captured variable, decide which you mean. Live: capture the binding, read late, and the read tracks updates. Frozen: copy the value at creation, and the read never changes again.",
+      "Every closure bug is the same mix-up: treating a live binding as if it were a frozen value, or a frozen value as if it were still live.",
+      "Recap: (1) A closure holds a reference to a binding, not a copy of the value that binding held at some earlier moment. (2) Every function created in the same scope shares the same bindings, which is why two counters from one factory can turn into one counter with two faces. (3) `var` creates one binding for a whole loop, and `let` mints a fresh binding every iteration, which is why their callbacks disagree. (4) A parameter, or a value copied into a `const` inside a factory, downloads the value once and never sees it change again. (5) Deciding live versus frozen for a captured variable, on purpose, is what most closure bugs are actually missing.",
     ]),
     example: `function build() {
   const fns = [];
@@ -288,10 +290,10 @@ console.log(a.get(), b.get());`,
           O('tdz', "B throws: the arrows read `n` while it is still uninitialized, which is a temporal dead zone error."),
         ],
         explain: D([
-          "The difference is one keyword, and it decides how many bindings exist. A declares `let n` **inside** the factory, so every call allocates a fresh binding and the two arrows returned by that call are the only things that can reach it. B declares `n` once at module scope; `n = start` is an assignment to that single binding, not a declaration, so the second `makeCounter` call reset the counter the first one was already using.",
+          "The difference is one keyword, and it decides how many bindings exist. A declares `let n` inside the factory, so every call allocates a fresh binding and the two arrows returned by that call are the only things that can reach it. B declares `n` once at module scope; `n = start` is an assignment to that single binding, not a declaration, so the second `makeCounter` call reset the counter the first one was already using.",
           "That is why B prints `13 13` and not `12 11`. There is no per-counter state to keep — `a.get` and `b.get` are two functions reading the same slot, so after three increments off a base of `10` they agree, and they will keep agreeing forever.",
           "The dead-zone reading is the tempting one because `let n;` looks unfinished. It isn't: a `let` with no initializer is initialized to `undefined` the moment the declaration executes, and that happens on line 1, long before any arrow runs. TDZ would only bite if a call reached `n` from above its declaration.",
-          "The transferable rule: count the bindings before you reason about the values. State that must be per-instance has to be *declared* inside the factory — assigning to an outer name from inside one is the same shared-state bug wearing a factory's clothes.",
+          "The transferable rule: count the bindings before you reason about the values. State that must be per-instance has to be declared inside the factory — assigning to an outer name from inside one is the same shared-state bug wearing a factory's clothes.",
         ], `function makeCounter(start) {
   let n = start; // declaration inside the factory -> one binding per call
   return { inc: () => ++n, get: () => n };
@@ -307,7 +309,7 @@ console.log(a.get(), b.get());`,
         key: 'closures.v5', kind: 'write', kindLabel: 'implement', title: 'Write: once, from spec', fileLabel: 'once.js',
         paras: P([
           "Implement `once(fn)`: it returns a wrapper that calls `fn` on the first invocation and, from then on, hands back that first result without calling `fn` again.",
-          "Later arguments are ignored — the wrapper is not a cache keyed by input, it is a latch. Two wrappers built from the same function are independent. And `undefined` is a real result: a `fn` that returns nothing must still be called exactly once.",
+          "Later arguments are ignored — the wrapper is a latch, not a cache keyed by input. Two wrappers built from the same function are independent. And `undefined` is a real result: a `fn` that returns nothing must still be called exactly once.",
           "That last clause is what rules out the shortest implementation. Decide what you are actually remembering: that a value arrived, or that the call happened.",
         ]),
         stub: `function once(fn) {
@@ -391,14 +393,15 @@ console.log(a.get(), b.get());`,
       ],
     }),
     lessonBody: L([
-      { model: "Three verbs, one question each: `map` hands back a new array, `forEach` hands back nothing, `reduce` hands back whatever your callback returns." },
-      "Same length, always: `map` writes `fn(arr[i])` at index `i`, so it cannot filter and it cannot skip. An output shorter than its input means something other than `map` did that. `forEach` walks the identical loop and keeps nothing from it:",
+      { model: "`map` hands back a new array. `forEach` hands back nothing. `reduce` hands back whatever your callback returns." },
+      "It would be reasonable to expect `forEach`'s callback to build a result, the way `map`'s does. It doesn't: `forEach` always hands back `undefined`, and whatever the callback returns is thrown away. `map` collects every return value into a new array, always the same length as the input. Watch the two run over the same numbers:",
       { code: `const doubled = [1, 2, 3].map((n) => n * 2);
 const nothing = [1, 2, 3].forEach((n) => n * 2);
 console.log(doubled); // → [2, 4, 6]
 console.log(nothing); // → undefined   (always -- forEach has no other answer)` },
-      "So `const x = arr.forEach(...)` is a bug every time. And `return` inside the callback only ends that one invocation and moves on to the next element — it cannot stop the loop, because `forEach` has no `break`.",
-      "`reduce` threads an accumulator: whatever the callback returns becomes `acc` for the next iteration. Watch the thread run:",
+      "`map`'s output is always the same length as its input, because it writes `fn(arr[i])` at every index. It cannot filter and it cannot skip an element, so an output shorter than the input came from something other than `map`.",
+      "`const x = arr.forEach(...)` is a bug every time: `x` is `undefined` on the very first line. And `return` inside a `forEach` callback only ends that one call — it cannot stop the loop, because `forEach` has no `break`.",
+      "`reduce` threads an accumulator. Whatever the callback returns becomes `acc` for the next iteration. Watch the thread run:",
       { run: `const sum = [3, 1, 4].reduce((acc, n) => {
   console.log('acc', acc, '+', n, '->', acc + n);
   return acc + n;
@@ -418,7 +421,12 @@ console.log('sum:', sum);` },
       "One sharper edge: callbacks receive `(value, index, array)` — all three arguments, whether you wanted them or not. Predict this one, then reveal:",
       { code: `console.log(['10', '10', '10'].map(parseInt));`,
         expected: ['[10, NaN, 2]'] },
-      "`map` calls `parseInt(value, index)`, so the index rides in as the radix. Index `0` means 'no radix given', which `parseInt` treats as base 10 — hence `10`. Index `1` is not a valid radix at all, so that call gives `NaN`. Index `2` is binary, and `'10'` in base 2 is `2`. Pass a one-argument wrapper, `(s) => parseInt(s, 10)`, or `Number`. And none of the three methods await anything: an `async` callback gives `map` an array of promises, and gives `forEach` nothing you can wait for.",
+      "`map` calls `parseInt(value, index)`, so the index rides along as `parseInt`'s radix argument. Walk the three calls in order:",
+      "1. Index `0` means no radix was given, and `parseInt` treats a missing radix as base 10 — `parseInt('10', 0)` is `10`.",
+      "2. Index `1` is not a valid radix at all, so that call gives `NaN`.",
+      "3. Index `2` is binary, and `'10'` read in base 2 is `2`.",
+      "Pass a one-argument wrapper instead, `(s) => parseInt(s, 10)`, or use `Number`. One more edge worth knowing: none of the three methods await anything, so an `async` callback handed to `map` produces an array of pending promises, and handed to `forEach` produces nothing you can wait for at all.",
+      "Recap: (1) `map` returns a new array built from your callback's return values, always the same length as the input. (2) `forEach` always returns `undefined`, so assigning its result or expecting it to build a collection is a bug. (3) `reduce` returns whatever the callback returned last, threaded forward as the accumulator — forgetting to return it is the most common `reduce` bug there is. (4) All three call the callback with `(value, index, array)`, which is why `map(parseInt)` misfires: the index rides in as `parseInt`'s radix. (5) None of the three await anything, so an async callback handed to `map` leaves you an array of pending promises, and one handed to `forEach` leaves you nothing to wait on at all.",
     ]),
     example: `const ns = [3, 1, 4];
 console.log('map:', ns.map((n) => n * 2));
@@ -430,7 +438,7 @@ console.log('parseInt trap:', ['10', '10', '10'].map(parseInt));`,
       paras: P([
         "Implement `groupBy(arr, fn)`: an object mapping `String(fn(item))` to the array of items that produced that key, in input order.",
         "Use the `reduce` with the object seed already in place. The contract the tests enforce: empty input gives `{}`, the input array is not mutated, keys are stringified.",
-        "The classic failure here is not the bucketing — it is what your callback hands to the next iteration.",
+        "The classic failure here is what your callback hands to the next iteration, not the bucketing itself.",
       ]),
       stub: `function groupBy(arr, fn) {
   return arr.reduce((acc, item) => {
@@ -634,9 +642,12 @@ console.log(counts);`,
       ],
     }),
     lessonBody: L([
-      { model: "One macrotask runs to completion, then the microtask queue drains completely, and only then does the next timer get a turn." },
-      "Which queue a callback lands on is the part worth memorising, because nothing in the syntax announces it. Promise reactions — `.then`, `.catch`, `.finally` — and everything after an `await` are microtasks. `setTimeout(fn, 0)` is a macrotask, and the zero buys nothing: it still waits behind every microtask queued ahead of it, however many that turns out to be.",
-      "Rule one: synchronous code finishes first — and an `async` function's body is synchronous up to its first `await`; calling one does not yield. Rule two: `await x` always suspends, even when `x` is not a promise; the rest of the function queues as a microtask. Now earn the model — write down the exact order before revealing:",
+      { model: "One macrotask runs to completion. Then the microtask queue drains completely. Only then does the next timer get a turn." },
+      "Intuition says `setTimeout(fn, 0)` should run before a `.then()` you queue right after it on an already-resolved promise. It runs after, every time. Nothing in the syntax announces why: it lands on a different, higher-priority queue than the timer does. A promise that has not settled yet is a different question — it queues nothing until it does.",
+      "Promise reactions — `.then`, `.catch`, `.finally` — and everything after an `await` are microtasks. `setTimeout(fn, 0)` is a macrotask. The zero buys it nothing: a macrotask still waits behind every microtask queued ahead of it, however many that turns out to be.",
+      "Now add the two ordering rules, and predict the exact order before revealing:",
+      "1. Synchronous code finishes first. An `async` function's body is synchronous too, up to its first `await` — calling the function does not yield by itself.",
+      "2. `await x` always suspends the function, even when `x` is not a promise. Everything after it queues as a microtask.",
       { code: `console.log('start');
 setTimeout(() => console.log('timer'), 0);
 Promise.resolve().then(() => console.log('then 1')).then(() => console.log('then 2'));
@@ -647,8 +658,12 @@ Promise.resolve().then(() => console.log('then 1')).then(() => console.log('then
 })();
 console.log('end');`,
         expected: ['start', 'async body', 'end', 'then 1', 'after await', 'then 2', 'timer'] },
-      "Walk it: all sync lines first (`start`, `async body`, `end`). Then the drain — `then 1` and the `await` resumption were queued during sync code, in that order; `then 2` only joins the queue once `then 1` resolves, so it lands after `after await`. The timer goes last, behind the whole drain.",
-      "Rule three: that drain is exhaustive. Microtasks queued *during* the drain run in the same drain — a promise chain of any length beats a zero-delay timer. Run it:",
+      "Check your trace against the walk. Four steps, in order:",
+      "1. All the synchronous lines run first: `start`, `async body`, `end`.",
+      "2. The microtask queue drains next. `then 1` and the resumption after `await null` were both queued during the synchronous code, in that order, so `then 1` runs and then `after await` runs.",
+      "3. Running `then 1` queues `then 2`, so it joins the drain already in progress, behind the resumption that was already queued — which is why it lands after `after await`.",
+      "4. The timer runs last, behind the entire drain, however long that drain turned out to be.",
+      "One more rule, and it's the subtle one. The drain is exhaustive: a microtask queued during the drain still runs in that same drain. A promise chain of any length finishes before a zero-delay timer gets a turn. Run it:",
       { run: `setTimeout(() => console.log('timer, at last'), 0);
 Promise.resolve()
   .then(() => console.log('microtask 1'))
@@ -661,6 +676,8 @@ Promise.resolve()
         "An `async` function is one function cut into pieces at every `await`. Each piece after an `await` is registered as a reaction on the awaited promise — the same machinery as `.then` — which is why resumption queues as a microtask even when the value is already known: `await null` first wraps the value in a resolved promise, then schedules the rest of the body on it.",
         "Awaiting a native promise reuses it directly, so `await p` resumes one microtask after `p` settles. Awaiting a hand-rolled thenable goes through the wrap instead, and the resumption lands a tick later — same-looking code, visibly different ordering.",
       ] },
+      "Every ordering puzzle here reduces to the same three-way sort: run the synchronous code, drain the microtask queue completely, then let a timer through — in that order, every time.",
+      "Recap: (1) Synchronous code always finishes first, including an `async` function's body up to its first `await`. (2) `.then` callbacks and the code after an `await` are microtasks, and the entire microtask queue drains before the next timer runs. (3) `setTimeout(fn, 0)` is a macrotask no matter how small the delay, so it waits behind every microtask queued ahead of it. (4) A microtask queued during the drain still runs in that same drain, which is why a long promise chain finishes before a zero-delay timer. (5) `forEach` cannot wait for the promises its callbacks return, so collect them with `Promise.all` or await them one at a time in a real loop.",
     ]),
     example: `console.log('A: sync');
 setTimeout(() => console.log('E: timer - macrotask'), 0);
@@ -874,13 +891,13 @@ console.log('after the calls');`,
         explain: D([
           "Both versions call the same function; only the caller differs. A calls `job` twice without awaiting, so each call runs its body up to the first `await` and returns a pending promise on the spot. Two `start` lines land synchronously, `after the calls` follows them, and only when the script yields do the two queued resumptions print their `end` lines — in the order they were suspended.",
           "B awaits each call, which suspends the arrow's body until `job('one')`'s promise settles. Nothing else in that function runs in the meantime, so the jobs are strictly serialized and `after the calls` prints last.",
-          "The `identical` option is the one worth naming, because it states a true fact and draws the wrong conclusion from it. `await` really does not change what happens *inside* `job` — the body is identical in both versions. What it changes is whether the caller proceeds to its next statement while that body is suspended, and that is what reorders the output.",
+          "The `identical` option is the one worth naming, because it states a true fact and draws the wrong conclusion from it. `await` really does not change what happens inside `job` — the body is identical in both versions. What it changes is whether the caller proceeds to its next statement while that body is suspended, and that is what reorders the output.",
           "The rule: a call without `await` starts the work and moves on; a call with `await` starts the work and waits. Neither is the right default. Fan out with `Promise.all` when the jobs are independent, serialize with `await` in a loop when each one depends on the last — and never let the choice be an accident of where you did or didn't type the keyword.",
         ], `await Promise.all([job('one'), job('two')]); // fan out, then join
 for (const label of ['one', 'two']) await job(label); // strictly in order`),
         tests: [],
         hints: [
-          H('Nudge', ["An async function body is synchronous up to its first `await`. In each version, ask what the *caller* does at that moment — keep going, or stop?"]),
+          H('Nudge', ["An async function body is synchronous up to its first `await`. In each version, ask what the caller does at that moment — keep going, or stop?"]),
           H('Approach', ["In A nothing awaits the two calls, so both bodies reach their `await null` and park, and the script keeps running. In B the arrow awaits each call in turn, so `job('two')` cannot start until `job('one')`'s promise has settled. Write out the five lines for each."]),
           H('Solution', ["The claim that holds is the first one: A interleaves the two jobs and prints `after the calls` before either `end`, while B serializes them and prints it last."]),
         ],
@@ -888,7 +905,7 @@ for (const label of ['one', 'two']) await job(label); // strictly in order`),
       {
         key: 'promises.v5', kind: 'write', kindLabel: 'implement', title: 'Write: inSeries, from spec', fileLabel: 'in-series.js',
         paras: P([
-          "Implement `async function inSeries(tasks)`, where `tasks` is an array of zero-argument functions that each return a promise. Run them **one at a time, in order**, and resolve to the array of their results in that same order.",
+          "Implement `async function inSeries(tasks)`, where `tasks` is an array of zero-argument functions that each return a promise. Run them one at a time, in order, and resolve to the array of their results in that same order.",
           "Strictly sequential: task `n + 1` must not start until task `n` has settled. Empty input resolves to `[]`. If a task rejects, `inSeries` rejects and the remaining tasks never run.",
           "`Promise.all` is the wrong tool here — it starts everything at once. The tests watch for overlap.",
         ]),
@@ -923,7 +940,7 @@ for (const label of ['one', 'two']) await job(label); // strictly in order`),
 }`),
         ],
         debrief: D([
-          "The same sequencing falls out of a `reduce` that threads a promise instead of an array. Each step chains onto the previous promise, so the next task is only called inside a `.then` that runs after the last one settled — the chain *is* the ordering, and there is no mutable array and no loop.",
+          "The same sequencing falls out of a `reduce` that threads a promise instead of an array. Each step chains onto the previous promise, so the next task is only called inside a `.then` that runs after the last one settled — the chain is the ordering, and there is no mutable array and no loop.",
           "It is worth being able to read, because the shape shows up wherever tasks are built dynamically. It is not worth preferring: it allocates a promise per task, the accumulator's type (`Promise<T[]>`) is a step removed from what the function returns, and a stack trace from the middle of the chain names the reducer rather than a line you wrote. The `for...of` version says 'in order' out loud.",
           "Both versions get rejection handling for free — an unhandled rejection anywhere short-circuits the rest, because in one case the `await` throws and in the other the chain adopts the rejected state. Neither needs a `try`/`catch` to satisfy the spec.",
         ], `async function inSeries(tasks) {
@@ -963,7 +980,9 @@ for (const label of ['one', 'two']) await job(label); // strictly in order`),
     }),
     lessonBody: L([
       { model: "`this` is an argument the call-site fills in — whatever sits left of the dot. The function never carries its object; the dot supplies it, every call." },
-      "Which means you cannot read a function and know the answer — only a call-site has one. `obj.method()` supplies `obj`, the value left of the dot. A plain `f()` supplies no receiver at all, and in strict mode — module code, and this sandbox — that is `undefined` rather than the global object, so the first property read explodes instead of quietly reading something wrong. Same function, two call-sites — decide both lines, then reveal:",
+      "A method looks like it should remember the object it lives on. It doesn't — a function never carries a receiver of its own, only a call-site supplies one.",
+      "`obj.method()` supplies `obj`, the value left of the dot. A plain `f()` supplies no receiver at all.",
+      "In strict mode — module code, and this sandbox — that missing receiver is `undefined` rather than the global object, so the first property read explodes instead of quietly reading something wrong. Same function, two call-sites — decide both lines, then reveal:",
       { code: `const counter = { n: 7, get: function () { return this.n; } };
 console.log('with the dot:', counter.get());
 const bare = counter.get;
@@ -980,7 +999,7 @@ pinned();                      // → 7   (welded -- works at any call-site)
 const wrapped = () => counter.get();
 wrapped();                     // → 7   (the arrow restores the dot inside)` },
       { pitfall: "An arrow is the wrong syntax for a method", paras: [
-        "Arrows read the *enclosing scope's* `this` — and at the top level of a module there is no useful one. An arrow as an object-literal method never sees the object it lives on:",
+        "Arrows read the enclosing scope's `this` — and at the top level of a module there is no useful one. An arrow as an object-literal method never sees the object it lives on:",
       ], code: `const greeter = { who: 'crew', greet: () => 'hello, ' + this.who };
 greeter.greet();
 // → TypeError: Cannot read properties of undefined (reading 'who')` },
@@ -989,6 +1008,7 @@ greeter.greet();
         "Outside strict mode the lost receiver used to be papered over — a plain call boxed `this` to the global object. Module code is strict, so the papering is gone and the `TypeError` surfaces at the call-site where the hand-off bug always was.",
       ] },
       "For every function that reads `this`, find its call-site and name the receiver. If you cannot — you handed the function away as a bare value — supply one at the hand-off: wrap it in an arrow, or `bind` it once.",
+      "Recap: (1) `this` is supplied by the call-site, not carried by the function — the value left of the dot decides it, every call. (2) A plain call supplies no receiver at all, and in strict mode that leaves `this` as `undefined`, so the first property read throws. (3) Extracting a method into a variable or passing it as a callback strips the dot away, which is why a hand-off is the most common way to lose `this`. (4) `bind` welds a receiver on permanently and survives any later call-site, while `call` and `apply` choose one for a single invocation. (5) An arrow has no `this` of its own — it reads the enclosing scope's, fixed at creation, which is why it makes a poor object-literal method but a good hand-off wrapper.",
     ]),
     example: `const greeter = {
   who: 'crew',
@@ -1204,7 +1224,7 @@ console.log(render(() => wallet.show()));`,
         explain: D([
           "`wallet.show` is a property read that evaluates to a plain function value. The dot supplied a receiver at the moment of the call in `wallet.show()` — it does not staple `wallet` onto the function for later. So by the time `render` runs `fn()`, there is no dot and no receiver, and strict mode leaves `this` as `undefined` rather than papering over it.",
           "The `undefined` reading is the pre-strict-mode answer, and it is worth knowing why it is wrong now. Sloppy-mode code boxed a missing receiver to the global object, so `this.balance` quietly read `undefined` and the bug surfaced somewhere downstream. Module code is strict, so the failure lands at the call-site where the hand-off actually went wrong — which is the improvement.",
-          "The second call is in both versions to rule out the last option. An arrow does not have a `this` of its own; it re-creates the dot *inside* its body by calling `wallet.show()` there. That works no matter where the arrow is invoked from, which is why the control line prints cleanly in A and would have printed cleanly in B too, had the first line not thrown first.",
+          "The second call is in both versions to rule out the last option. An arrow does not have a `this` of its own; it re-creates the dot inside its body by calling `wallet.show()` there. That works no matter where the arrow is invoked from, which is why the control line prints cleanly in A and would have printed cleanly in B too, had the first line not thrown first.",
           "The rule: pin the receiver at the hand-off, not at the definition. `fn.bind(obj)` welds one on permanently; an arrow wrapper restores the dot at call time. Both are fine. Passing `obj.method` bare and hoping is the move that breaks.",
         ], `bus.on(this.record.bind(this));      // welded once, survives any call-site
 bus.on((event) => this.record(event)); // the arrow puts the dot back`),
@@ -1291,7 +1311,7 @@ bus.on((event) => this.record(event)); // the arrow puts the dot back`),
     }),
     lessonBody: L([
       { model: "`===` compares. `==` converts, then compares. `if (x)` asks a third question that agrees with neither." },
-      "`===` asks two questions, in order: same type? same value? It never converts. It has one asterisk: `NaN === NaN` is `false` — `NaN` is the only value not equal to itself. `Object.is` repairs that (and, separately, tells `0` from `-0`):",
+      "Common sense says `'' == 0` should be false — an empty string and a number share nothing obviously in common. It's `true`, because `==` converts before it compares. `===` asks two questions, in order: same type? same value? It never converts. It has one asterisk: `NaN === NaN` is `false` — `NaN` is the only value not equal to itself. `Object.is` repairs that (and, separately, tells `0` from `-0`):",
       { code: `NaN === NaN;        // → false   (the one value === refuses)
 Object.is(NaN, NaN); // → true
 Object.is(0, -0);    // → false   (=== says true)` },
@@ -1305,7 +1325,12 @@ console.log('null == undefined->', null == undefined);`,
         expected: ['null == 0        -> false', "'' == 0          -> true", "'0' == false     -> true", "'1' == true      -> true", "'true' == true   -> false", 'null == undefined-> true'] },
       "The misses are the rules working: `null` matches only `undefined` — never `0`. `Number('')` is `0`, so `'' == 0` holds. `true` becomes `1` before anything else, so `'1' == true` — and `'true' == true` fails because `Number('true')` is `NaN`. Nobody predicts `==` by intuition, only by the rules.",
       { deepdive: "The algorithm, in the order the spec runs it", paras: [
-        "Same types? `==` behaves exactly as `===`. `null` vs `undefined`? Equal, done. Boolean on either side? Convert that boolean to a number and start the algorithm over. String vs number? Convert the string to a number and start over. Object vs primitive? Ask the object for a primitive (`valueOf`, then `toString`) and start over. Everything else is `false`.",
+        "1. Same types? `==` behaves exactly as `===`.",
+        "2. `null` vs `undefined`? Equal, done.",
+        "3. String vs number? Convert the string to a number and start the algorithm over.",
+        "4. Boolean on either side? Convert that boolean to a number and start the algorithm over.",
+        "5. Object vs primitive? Ask the object for a primitive (`valueOf`, then `toString`) and start over.",
+        "6. Everything else is `false`.",
         "The restarts are why the results cascade: `'1' == true` is really `'1' == 1`, then `1 == 1`.",
       ] },
       "Truthiness is a third question, and it is not equality. `if (x)` runs ToBoolean; the falsy set is exactly `false`, `0`, `-0`, `0n`, `NaN`, `''`, `null`, `undefined`. So `'0'` is truthy even though `'0' == false` — the two tests disagree. `+` has its own trap: one string operand makes it concatenation, so `'2' + 1` is `'21'` while `'2' - 1` is `1`.",
@@ -1317,6 +1342,7 @@ if ([]) { }   // runs -- [] is truthy
 [1] == true;  // → true    ('1' -> 1)
 [2] == true;  // → false   ('2' -> 2, and 2 != 1)` },
       "Default to `===`. Allow yourself exactly one loose idiom: `x == null`, the terse null-or-undefined check. And when `NaN` can flow through a comparison, use `Object.is` — or the self-inequality test it formalizes.",
+      "Recap: (1) `===` never converts and compares type then value directly, except for `NaN === NaN`, which is `false` because `NaN` is the one value not equal to itself. (2) `==` runs a conversion algorithm first: `null` and `undefined` equal only each other, and any other type mismatch pushes both sides toward numbers. (3) Truthiness is a third, separate question — `if (x)` runs ToBoolean against a short, fixed falsy list, and it can disagree with what `==` says about the same value. (4) `+` concatenates the moment either operand is a string, while `-` always forces both sides numeric, which is why the same two operands answer differently under each operator. (5) Default to `===`, reserve `==` for the `x == null` idiom, and reach for `Object.is` when `NaN` might flow through a comparison.",
     ]),
     example: `console.log('1 == "1" ->', 1 == '1', '| 1 === "1" ->', 1 === '1');
 console.log('null == undefined ->', null == undefined, '| null == 0 ->', null == 0);
@@ -1451,7 +1477,7 @@ console.log(inputs.map(classify).join(' '));`,
           O('b-numeric', "B differs from A on `0` alone. `''` and `false` are objects of a different kind to the falsy numbers, so `!value` leaves them as `kept`."),
         ],
         explain: D([
-          "These are two different questions wearing similar syntax. `value == null` is the one loose comparison worth keeping: by the `==` algorithm, `null` and `undefined` equal each other and nothing else, so it means exactly \"this field never arrived.\" `!value` runs ToBoolean, whose falsy set is `false`, `0`, `-0`, `0n`, `NaN`, `''`, `null` and `undefined` — it means \"this field is empty *or* is one of several perfectly good answers.\"",
+          "These are two different questions wearing similar syntax. `value == null` is the one loose comparison worth keeping: by the `==` algorithm, `null` and `undefined` equal each other and nothing else, so it means exactly \"this field never arrived.\" `!value` runs ToBoolean, whose falsy set is `false`, `0`, `-0`, `0n`, `NaN`, `''`, `null` and `undefined` — it means \"this field is empty, or it is one of several perfectly good answers.\"",
           "So A prints `missing missing kept kept kept kept` and B prints `missing missing missing missing missing kept`. The three inputs where they diverge — `0`, `''`, `false` — are precisely the values a form legitimately submits: a quantity of zero, a cleared text box, an unchecked box. B reports all three as absent, which is how a saved `0` turns back into a default on the next load.",
           "The `a-broader` option inverts the two. It is tempting because `==` is the operator with a reputation for converting, so it feels like the promiscuous one — but here the conversion rules are narrow and it is truthiness, which converts nothing and just consults a list, that casts the wide net.",
           "The rule: `x == null` is the null-or-undefined idiom and the only loose equality worth writing. Reach for truthiness when you genuinely mean \"empty or falsy,\" and never as a shorthand for \"absent\" on data where `0`, `''` or `false` can legally show up.",
@@ -1494,8 +1520,10 @@ if (!value) return 'empty';          // falsy: 0, '', false, NaN included`),
     }),
     lessonBody: L([
       { model: "Every declaration is registered before line one runs. The kinds differ only in the state the name starts in: `var` starts as `undefined`, `let`/`const` start armed to throw, function declarations start whole." },
-      "`var` is the keyword that hides all of this, because it is pre-initialized to `undefined`: an early read hands back a value rather than a crash, so nothing tells you the declaration line has not run yet. It is also function-scoped, which means a block does not contain it — a `var` inside an `if` is the same variable everywhere in the function.",
-      "`let` and `const` are registered too — the name is claimed from the top of the block — but stay uninitialized until their line executes. That gap is the temporal dead zone. Three early reads, three different outcomes — call them before you look:",
+      "A name feels like it shouldn't exist until its declaration line runs. It exists from the top of the scope instead: every declaration is registered before line one executes, and only the state behind the name differs.",
+      "`var` hides this, because it starts pre-initialized to `undefined`. An early read hands back a value instead of a crash, so nothing tells you the declaration line has not run yet.",
+      "`var` is also function-scoped, so a block never contains it — a `var` inside an `if` is the same variable everywhere in the function.",
+      "`let` and `const` are registered too — the name is claimed from the top of the block. But they stay uninitialized until their line executes, and that gap is the temporal dead zone. Three early reads, three different outcomes — call them before you look:",
       { code: `try {
   console.log(zone);
 } catch (e) {
@@ -1521,6 +1549,7 @@ var notYet = function () {};` },
         "The engine implements it as a poisoned slot: the binding is allocated at scope entry holding a marker, and every read checks for the marker until the declaration executes. `typeof` performs an ordinary read, which is exactly why it throws inside the zone but stays quiet on names no scope ever registered.",
       ] },
       "In loops, `var` means one binding for the whole loop, leaking past it; `let` mints a fresh binding per iteration and stays inside. Write `const` by default, `let` when you reassign, `var` never — then every dead-zone throw reads as what it is: a use-before-declaration bug, visible top to bottom.",
+      "Recap: (1) Every declaration in a scope is registered before the first line of that scope runs — the keywords differ only in the state the name starts in. (2) `var` starts pre-initialized to `undefined`, so an early read returns a value instead of throwing, and it is function-scoped, so a block never contains it. (3) `let` and `const` are registered too but stay uninitialized until their declaration line runs — that gap is the temporal dead zone, and even `typeof` throws inside it. (4) A function declaration hoists whole, body included, so it can be called above its own line; a function expression assigned to a variable follows that variable's rules instead. (5) `let` mints a fresh binding every loop iteration while `var` shares one binding for the whole loop, which is why `var` state leaks past the loop and `let` state doesn't.",
     ]),
     example: `console.log('var read early:', early);
 var early = 'ready';
@@ -1755,8 +1784,8 @@ read c threw: ReferenceError`),
     }),
     lessonBody: L([
       { model: "Every earlier lesson told you which mechanic you were about to use. Here nothing does — naming it is the work." },
-      "There is nothing new below. Each item in this checkpoint deliberately crosses two of the mechanics you have already practised, because that is the part practice normally skips: when you work through one lesson's variants in a row, the hardest step — deciding *which* rule applies — has already been taken for you by the page you are on.",
-      "That is the difference between blocked and mixed practice. Blocked practice feels smoother and measures worse: the fluency belongs to the block, not to you, because the page already named the rule before you read the question. Mixing takes that name away, so retrieval has to start with identification — which is where a real bug starts too, since none of them announce which lesson they came from. Expect these to be harder than the items they are built from. That is the instrument working.",
+      "Nothing below introduces a new mechanic. Each item deliberately crosses two of the mechanics you have already practised, because that is the part practice normally skips. When you work through one lesson's variants in a row, the hardest step — deciding which rule applies — has already been taken for you by the page you are on.",
+      "That is the difference between blocked and mixed practice. Blocked practice feels smoother and measures worse. The fluency belongs to the block, not to you, because the page already named the rule before you read the question. Mixing takes that name away, so retrieval has to start with identification. That is where a real bug starts too, since none of them announce which lesson they came from. Expect these to be harder than the items they are built from. That is the instrument working.",
       "One warm-up, spanning two lessons at once — a detached method and a counter that lives in a closure. Decide both lines before you reveal:",
       { code: `let count = 0;
 const bump = () => ++count;
@@ -1766,7 +1795,11 @@ const detached = timer.report;
 try { detached(); } catch (e) { console.log('detached ->', e.name); }
 console.log('with the dot ->', timer.report());`,
         expected: ['detached -> TypeError', 'with the dot -> timer:1'] },
-      "Note what the first line proves about the second: `detached()` threw while evaluating `this.label`, which is *before* `bump()` ever ran — so the counter is still at `0` when the working call increments it to `1`. Two mechanics, and the order they fail in decides the answer.",
+      "Note what the first line proves about the second. Walk the two calls in order:",
+      "1. `detached()` threw while evaluating `this.label`, which is before `bump()` ever ran.",
+      "2. So the counter is still at `0` when the working call increments it to `1`.",
+      "Two mechanics, and the order they fail in decides the answer.",
+      "Recap: (1) No item names the mechanic it needs, so working out which one applies is part of the problem. (2) The six in play are what a closure captures, what the call-site does to `this`, what each array verb hands back, which queue a callback waits in, what `==` converts before it compares, and what a name is doing before its declaration line. (3) A method pulled off its object loses its receiver, and the call throws while evaluating the receiver, before a line of the body runs. (4) When two mechanics land in one snippet they fail in an order, and that order decides the answer. (5) These items will feel harder than the lessons they came from, and that is the point rather than a side effect.",
     ]),
     example: `const scheduler = [];
 function makeJob(name) {
@@ -1849,7 +1882,7 @@ function makeTicker(label) {
 }`),
       ],
       debrief: D([
-        "There is a version of this with no `this` in it at all. Close over `count` *and* `ticks` in the factory, define `tick` as an arrow, and expose that same function on the object: the receiver question stops existing, because nothing in the implementation ever reads `this`. `register` can then hand `tick` over bare and it still works — there is no dot to lose.",
+        "There is a version of this with no `this` in it at all. Close over `count` and `ticks` in the factory, define `tick` as an arrow, and expose that same function on the object: the receiver question stops existing, because nothing in the implementation ever reads `this`. `register` can then hand `tick` over bare and it still works — there is no dot to lose.",
         "The trade-off is what the object means afterwards. In the bound version, `t.tick` is a method of `t` and reassigning `t.label` changes what later ticks record; in the closure version the label was captured at construction and the object's properties are a read-only view of state that lives somewhere else. Neither is more correct — but the second one quietly stops being an object with behaviour and becomes a record beside a function, and the tests cannot tell you which you wanted.",
         "The rule worth taking: `this` is a feature you opt into. If a factory closes over everything anyway, methods that read `this` add a call-site requirement — every hand-off must preserve the dot — in exchange for nothing.",
       ], `// Minimal scheduler: run() invokes each callback as a plain call. Do not edit.
@@ -1881,7 +1914,7 @@ function makeTicker(label) {
         key: 'js-checkpoint.v1', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: loadSummary, order and tally in one pass', fileLabel: 'load-summary.js',
         assesses: ['js.async-order', 'js.array-verbs'],
         paras: P([
-          "Implement `async function loadSummary(ids, load)`. `load(id)` returns a promise for a record shaped `{ name, status }`. Resolve to `{ names, byStatus }`: `names` is every record's `name` in **input order**, and `byStatus` counts how many records carried each status.",
+          "Implement `async function loadSummary(ids, load)`. `load(id)` returns a promise for a record shaped `{ name, status }`. Resolve to `{ names, byStatus }`: `names` is every record's `name` in input order, and `byStatus` counts how many records carried each status.",
           "The loads are independent, so run them concurrently — but the delays are uneven on purpose and the tests check that `names` still follows the order of `ids`, not the order the promises settled in.",
           "Empty input resolves to `{ names: [], byStatus: {} }`. A status nobody has must not appear as a key.",
         ]),
@@ -1908,7 +1941,7 @@ function makeTicker(label) {
         ],
         hints: [
           H('Nudge', ["Two lessons meet here. One decides how the loads are started and how order survives them; the other decides how a list becomes a tally."]),
-          H('Approach', ["`ids.map((id) => load(id))` starts every load immediately and gives you an array of promises; `Promise.all` resolves them **in input order** regardless of which settled first. Then it is ordinary array work over the settled records: `map` for the names, `reduce` with an object seed for the counts — and the accumulator has to be returned."]),
+          H('Approach', ["`ids.map((id) => load(id))` starts every load immediately and gives you an array of promises; `Promise.all` resolves them in input order regardless of which settled first. Then it is ordinary array work over the settled records: `map` for the names, `reduce` with an object seed for the counts — and the accumulator has to be returned."]),
           H('Solution', ["`Promise.all` over a `map` is the concurrency and the ordering in one move. The tally is the standard count-by reduce; the `|| 0` covers a status's first sighting and `return acc` is the line that keeps it alive."],
             `async function loadSummary(ids, load) {
   const records = await Promise.all(ids.map((id) => load(id)));
@@ -1957,7 +1990,7 @@ console.log('sync end');`,
         expected: ['sync end', 'var i = 2', 'var i = 2', 'let j = 0', 'let j = 1'],
         tests: [],
         hints: [
-          H('Nudge', ["Nothing in either loop runs when the loop runs — `.then` only queues. So ask what `i` and `j` hold *after* both loops have finished, which is when every callback finally reads them."]),
+          H('Nudge', ["Nothing in either loop runs when the loop runs — `.then` only queues. So ask what `i` and `j` hold after both loops have finished, which is when every callback finally reads them."]),
           H('Approach', ["`var i` is one function-scoped binding that ends at `2`, and both its callbacks read that same one. `let j` mints a fresh binding per iteration, so each callback kept its own `0` and `1`. All four callbacks were queued as microtasks during synchronous code, so `sync end` prints first and the four drain in the order they were queued."]),
           H('Solution', ["Synchronous code finishes first. Then the microtask queue drains FIFO: the two `var` callbacks — both reading the single `i`, now `2` — then the two `let` callbacks with their per-iteration snapshots."],
             `sync end
@@ -2010,7 +2043,7 @@ console.log(read('retries', 3), read('timeout', 3), read('nope', 3));`,
         ],
         explain: D([
           "`||` asks whether the left side is truthy. `0` is not, so `hit.value || fallback` discards a setting somebody deliberately configured and hands back `3` instead — the reader is now lying about the state of the system, and every test that uses a non-zero value passes. `??` asks a narrower question, whether the left side is `null` or `undefined`, which is the question a fallback actually wants to ask.",
-          "The missing key behaves identically in both, and that is worth noticing rather than skipping past. `find` returns `undefined` when nothing matches — that is its whole contract for a miss, not an error condition — so A's ternary and B's `?.` are two spellings of the same guard. `undefined?.value` is `undefined`, not a throw, because optional chaining short-circuits the *member access* and yields `undefined`; the `??` to its right still runs on that `undefined` and supplies the fallback.",
+          "The missing key behaves identically in both, and that is worth noticing rather than skipping past. `find` returns `undefined` when nothing matches — that is its whole contract for a miss, not an error condition — so A's ternary and B's `?.` are two spellings of the same guard. `undefined?.value` is `undefined`, not a throw, because optional chaining short-circuits the member access and yields `undefined`; the `??` to its right still runs on that `undefined` and supplies the fallback.",
           "The failure mode is worth naming because it is silent. Nothing throws, nothing logs, and the only symptom is a system that quietly refuses to use a value you configured — usually `0`, sometimes `''`, occasionally `false`. Those are exactly the values a config file is most likely to hold on purpose.",
           "The transferable rule: reach for `??` when you mean \"if this was not provided\", and keep `||` for when you genuinely mean \"if this is falsy\". They are different questions and only one of them is usually the one you meant.",
         ], `function read(key, fallback) {
