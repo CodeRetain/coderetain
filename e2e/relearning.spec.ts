@@ -116,7 +116,7 @@ test("a corrective completion the day after a lapse puts the concept back on sch
   await page.getByTestId("outcome-continue").click();
   await expect(page).toHaveURL(`${conceptPath(chainedNext([CONCEPT]))}?demo=1`);
   await page.goto("/?demo=1");
-  await expect(page.getByText(/nothing due · next review/)).toBeVisible();
+  await expect(page.getByText(/no reviews due · next review/)).toBeVisible();
 
   // tomorrow: the lapse comes back due, and the variant has rotated
   await page.getByRole("button", { name: "+1 day" }).click();
