@@ -135,3 +135,51 @@ test("an unassisted predict pass earns the full interval, and whitespace is forg
   expect(grown.after).toBeGreaterThan(grown.before);
   await expect(page.getByText(/^\+[\d.]+d stability$/)).toBeVisible();
 });
+
+// The code under test is the exercise, so a short window must not be able to
+// squeeze it away. It once could: everything beside it in that column is a
+// fixed height, so on a 660px-tall window the source box came out 87px — two
+// lines of a twenty-three line program — and the item read as if it were
+// showing no code at all. The dock now answers to the window's height instead.
+test.describe("a short window still shows the code", () => {
+  // the shortest of the three dock steps that is still a plausible desktop
+  test.use({ viewport: { width: 1400, height: 660 } });
+
+  test("the source box keeps a readable window of code, above the dock", async ({
+    page,
+  }) => {
+    await seedReviewDue(page, CONCEPT, { vNext: 0, stability: 4 });
+    await startDueReview(page);
+
+    const geometry = await page.evaluate(() => {
+      const shell = document.querySelector('[class*="paneShell"]')!;
+      const dock = document.querySelector(".crResultsDock")!;
+      const ta = document.querySelector(
+        'textarea[aria-label="Your predicted console output"]',
+      )!;
+      const pane = shell.getBoundingClientRect();
+      const fullyVisible = [...shell.querySelectorAll('[class*="codeRow"]')].filter(
+        (row) => {
+          const r = row.getBoundingClientRect();
+          return r.top >= pane.top - 1 && r.bottom <= pane.bottom + 1;
+        },
+      ).length;
+      return {
+        visibleLines: fullyVisible,
+        paneBottom: pane.bottom,
+        textareaTop: ta.getBoundingClientRect().top,
+        textareaBottom: ta.getBoundingClientRect().bottom,
+        dockTop: dock.getBoundingClientRect().top,
+        pageOverflow: document.body.scrollHeight - window.innerHeight,
+      };
+    });
+
+    // four is the floor that makes the box worth reading at all; it was two
+    expect(geometry.visibleLines).toBeGreaterThanOrEqual(4);
+    // and the three panes stay stacked rather than painting over each other,
+    // which is how the first attempt at this fix failed
+    expect(geometry.paneBottom).toBeLessThanOrEqual(geometry.textareaTop + 1);
+    expect(geometry.textareaBottom).toBeLessThanOrEqual(geometry.dockTop + 1);
+    expect(geometry.pageOverflow).toBeLessThanOrEqual(0);
+  });
+});

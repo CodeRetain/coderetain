@@ -57,12 +57,10 @@ export function ResultsDock({ item }: { item: Item }) {
           ? `Back to today's session (${target.remaining} still due)`
           : "Done";
 
+  // The dock's height lives in globals.css, not here: it answers to the
+  // window's height, and an inline style cannot carry a media query.
   return (
-    <div
-      style={st(
-        "flex:none;height:252px;display:flex;flex-direction:column;border-top:1px solid var(--line-soft);background:var(--surface-2)",
-      )}
-    >
+    <div className="crResultsDock">
       <div
         style={st(
           "flex:none;display:flex;align-items:center;gap:12px;padding:8px 16px;border-bottom:1px solid var(--line-soft)",

@@ -156,6 +156,38 @@ button {
   border-bottom: 1px solid var(--line, #e2e8ee);
   background: var(--surface, #fff);
 }
+/*
+ * The results dock, sized against the window's height rather than fixed.
+ *
+ * Everything else in that column is a fixed height — this dock, and on a
+ * predict item the prediction box — so the code pane is the only thing that
+ * can absorb a short window, and it absorbed all of it: at 660px tall the
+ * pane came out 87px, about two lines of a twenty-three line program, and the
+ * item read as though it were showing no code at all.
+ *
+ * The dock gives that space back because it is the one that can afford to.
+ * Its rows already scroll, so a shorter dock costs a little scrolling, where
+ * a shorter code pane costs the exercise. Two steps rather than a ramp, so the
+ * height is always one of three known values and a spec can pin it.
+ */
+.crResultsDock {
+  flex: none;
+  height: 252px;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line-soft, #eef2f6);
+  background: var(--surface-2, #f7f9fb);
+}
+@media (max-height: 800px) {
+  .crResultsDock {
+    height: 180px;
+  }
+}
+@media (max-height: 620px) {
+  .crResultsDock {
+    height: 132px;
+  }
+}
 .crChallengeBar {
   flex: none;
   display: flex;
