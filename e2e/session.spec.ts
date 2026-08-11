@@ -310,9 +310,7 @@ test.describe("bounded catch-up sessions", () => {
     await page.goto("/");
 
     await expect(card(page)).toContainText(`Reviews due · ${ALL.length}`);
-    const chooser = card(page).getByRole("radiogroup", {
-      name: "How many reviews to walk this sitting",
-    });
+    const chooser = card(page).getByRole("radiogroup", { name: "catch up on" });
     await expect(chooser).toBeVisible();
     await expect(page.getByTestId("session-bound-5")).toBeVisible();
     await expect(page.getByTestId("session-bound-10")).toBeVisible();
@@ -365,5 +363,53 @@ test.describe("bounded catch-up sessions", () => {
     for (const id of UNTOUCHED) {
       await expect(card(page)).toContainText(conceptById(id).title);
     }
+  });
+
+  test("the chooser is one tab stop, and the arrows choose within it", async ({
+    page,
+  }) => {
+    const mem = Object.fromEntries(
+      ALL.map((id, i) => [id, { dueInDays: -(ALL.length - i), vNext: 1 }]),
+    );
+    await seedProgress(page, mem);
+    await page.goto("/");
+
+    const five = page.getByTestId("session-bound-5");
+    const ten = page.getByTestId("session-bound-10");
+    const all = page.getByTestId("session-bound-all");
+
+    // "All due" is the untouched default, so it is the one option in the tab
+    // order — reaching the group costs one Tab, not three
+    await expect(all).toHaveAttribute("aria-checked", "true");
+    await expect(all).toHaveAttribute("tabindex", "0");
+    await expect(five).toHaveAttribute("tabindex", "-1");
+    await expect(ten).toHaveAttribute("tabindex", "-1");
+
+    // selection follows focus, and the end wraps round to the start
+    await all.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(five).toBeFocused();
+    await expect(five).toHaveAttribute("aria-checked", "true");
+    await expect(all).toHaveAttribute("aria-checked", "false");
+    await expect(all).toHaveAttribute("tabindex", "-1");
+    await expect(five).toHaveAttribute("tabindex", "0");
+    // and the card is showing the choice, not just announcing it
+    await expect(steps(page)).toHaveCount(5);
+
+    await page.keyboard.press("ArrowRight");
+    await expect(ten).toBeFocused();
+    await expect(ten).toHaveAttribute("aria-checked", "true");
+
+    // back the other way, wrapping past the start
+    await page.keyboard.press("ArrowLeft");
+    await expect(five).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(all).toBeFocused();
+    await expect(all).toHaveAttribute("aria-checked", "true");
+
+    await page.keyboard.press("Home");
+    await expect(five).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(all).toBeFocused();
   });
 });

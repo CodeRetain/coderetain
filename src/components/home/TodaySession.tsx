@@ -1,3 +1,4 @@
+import { useRef, type KeyboardEvent } from "react";
 import { store, useStore } from "../../state/store";
 import { fdate } from "../../engine/scheduler";
 import { DURABLE_STABILITY_DAYS } from "../../engine/tiers";
@@ -31,6 +32,10 @@ const BOUND_CHOICES: { value: SessionBound; label: string }[] = [
   { value: 10, label: "10" },
   { value: null, label: "All due" },
 ];
+
+/** The visible "catch up on" text names the radio group, rather than a
+ * separate aria-label saying something the learner cannot see. */
+const BOUND_LABEL_ID = "session-bound-label";
 
 function copyFor(
   plan: DailySession,
@@ -125,6 +130,38 @@ export function TodaySession() {
     allDurable,
     bounded,
   );
+  const choiceRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  /**
+   * Arrow keys move the choice inside the group, wrapping at both ends, with
+   * Home and End going straight to the ends.
+   *
+   * Selection follows focus, which is the radio-group rule rather than a
+   * shortcut: for a control whose whole job is picking one of three, landing
+   * on an option and choosing it are the same act, and requiring a second
+   * keypress to confirm would make the keyboard slower than the mouse.
+   */
+  const onChoiceKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const last = BOUND_CHOICES.length - 1;
+    const to =
+      e.key === "ArrowRight" || e.key === "ArrowDown"
+        ? i === last
+          ? 0
+          : i + 1
+        : e.key === "ArrowLeft" || e.key === "ArrowUp"
+          ? i === 0
+            ? last
+            : i - 1
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? last
+              : null;
+    if (to === null) return;
+    // the arrows belong to the group here, not to the page's scroll
+    e.preventDefault();
+    store.setSessionBound(BOUND_CHOICES[to].value);
+    choiceRefs.current[to]?.focus();
+  };
   // D12: five or fewer due is one sitting either way — the chooser only earns
   // its place once there is a real backlog to split up.
   const showChooser = offersBoundChooser(plan.due.length);
@@ -178,28 +215,44 @@ export function TodaySession() {
       </div>
 
       {showChooser && (
-        <div
-          role="radiogroup"
-          aria-label="How many reviews to walk this sitting"
-          style={st("display:flex;align-items:center;gap:8px;margin-top:12px")}
-        >
-          <span className={ui.monoMuted105}>catch up on</span>
-          {BOUND_CHOICES.map((choice) => {
-            const active = s.sessionBound === choice.value;
-            return (
-              <button
-                key={choice.label}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                data-testid={`session-bound-${choice.value ?? "all"}`}
-                className={active ? `hbright ${ui.accentBtn}` : `hbtn ${ui.ghostBtn}`}
-                onClick={() => store.setSessionBound(choice.value)}
-              >
-                {choice.label}
-              </button>
-            );
-          })}
+        <div style={st("display:flex;align-items:center;gap:8px;margin-top:12px")}>
+          <span id={BOUND_LABEL_ID} className={ui.monoMuted105}>
+            catch up on
+          </span>
+          {/* A real radio group, so it is one tab stop and the arrows move
+              within it: Tab reaches the chosen option, the arrows choose,
+              Tab leaves. Three separate tab stops would make the keyboard
+              user page through every option to get past a control they may
+              not want to touch. */}
+          <div
+            role="radiogroup"
+            aria-labelledby={BOUND_LABEL_ID}
+            style={st("display:flex;align-items:center;gap:8px")}
+          >
+            {BOUND_CHOICES.map((choice, i) => {
+              const active = s.sessionBound === choice.value;
+              return (
+                <button
+                  key={choice.label}
+                  ref={(el) => {
+                    choiceRefs.current[i] = el;
+                  }}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  // roving: only the chosen option is in the tab order, and
+                  // one of the three always is, since null is a real choice
+                  tabIndex={active ? 0 : -1}
+                  data-testid={`session-bound-${choice.value ?? "all"}`}
+                  className={active ? `hbright ${ui.accentBtn}` : `hbtn ${ui.ghostBtn}`}
+                  onClick={() => store.setSessionBound(choice.value)}
+                  onKeyDown={(e) => onChoiceKey(e, i)}
+                >
+                  {choice.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
