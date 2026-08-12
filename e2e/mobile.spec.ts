@@ -66,7 +66,7 @@ test("rating and outcome bars wrap at 320px without horizontal overflow", async 
   await startDueReview(page);
 
   await replaceEditorCode(page, item.solution);
-  await runAndExpect(page, /tests 4\/4 passing/);
+  await runAndExpect(page, /4\/4 tests passing/);
   await expect(page.getByTestId("rate-bar")).toBeVisible();
 
   await page.setViewportSize({ width: 320, height: 700 });
@@ -179,9 +179,9 @@ test.describe("a phone that never sees a wider viewport", () => {
     // it. Assert the whole Run button is on screen, not merely tappable.
     await expectFits(page.getByTestId("run-tests"), "run-tests");
 
-    await runAndExpect(page, /tests 1\/4 passing/);
+    await runAndExpect(page, /1\/4 tests passing/);
     await expectFits(page.getByTestId("results-head"), "results-head");
-    await expect(page.getByText("✕").first()).toBeVisible();
+    await expect(page.locator("[data-result='fail']").first()).toBeVisible();
 
     // ---- fix it in the real buffer and pass
     //
@@ -191,7 +191,7 @@ test.describe("a phone that never sees a wider viewport", () => {
     // Focus is where a real tap ends up anyway; every keystroke after it is
     // identical, so the run below is still graded from the editor's buffer.
     await replaceEditorCode(page, item.solution, { focusOnly: true });
-    await runAndExpect(page, /tests 4\/4 passing/);
+    await runAndExpect(page, /4\/4 tests passing/);
 
     // ---- the bars, laid out at 320 from the start rather than resized into it
     await expectBarsFitAt320(page);

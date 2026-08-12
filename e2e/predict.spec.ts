@@ -37,7 +37,7 @@ test("a predict item presents source and a prediction box, never an editor", asy
   // the source is shown read-only, and the answer goes in a labelled textarea
   await expect(page.getByText(item.code.split("\n")[0], { exact: true })).toBeVisible();
   await expect(page.getByLabel("Your predicted console output")).toBeVisible();
-  await expect(page.getByTestId("results-head")).toHaveText("output check");
+  await expect(page.getByTestId("results-head")).toHaveText("output not checked yet");
   await expect(page.getByText(/type your prediction, then Check output/)).toBeVisible();
 
   // checking with nothing typed grades every line against silence rather than
@@ -78,7 +78,7 @@ test("a wrong predicted line is diffed, and the corrected pass is scheduled as r
   await fillPrediction(page, item.expected);
   await checkPredictionAndExpect(
     page,
-    new RegExp(`output matches · ${item.expected.length}/${item.expected.length} lines`),
+    new RegExp(`${item.expected.length}/${item.expected.length} lines match`),
   );
 
   await expect(page.getByTestId("rate-note")).toHaveText(
@@ -117,7 +117,7 @@ test("an unassisted predict pass earns the full interval, and whitespace is forg
   await fillPrediction(page, sloppy);
   await checkPredictionAndExpect(
     page,
-    new RegExp(`output matches · ${item.expected.length}/${item.expected.length} lines`),
+    new RegExp(`${item.expected.length}/${item.expected.length} lines match`),
   );
 
   await expect(page.getByTestId("rate-note")).toHaveText(

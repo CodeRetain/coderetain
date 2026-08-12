@@ -14,18 +14,28 @@
 html[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #0f171f;
-  --surface: #17222c;
-  --surface-2: #1c2833;
-  --ink: #ecf2f7;
-  --body: #aab8c2;
+  --bg: #0e161e;
+  --surface: #16212b;
+  --surface-2: #1b2733;
+  --ink: #eaf1f8;
+  --body: #a8b6c4;
   /* same correction as the light tiers, in the other direction: lightened
      until each clears its threshold on the surfaces it sits on */
-  --muted: #8897a3;
-  --faint: #81909b;
-  --line: #263340;
-  --line-soft: #202c38;
-  --line-strong: #627381;
+  --muted: #8695a5;
+  --faint: #7f8e9e;
+  --line: #2c3a47;
+  --line-soft: #22303c;
+  --line-strong: #68798b;
+
+  /* the chrome band stays the darkest tier rather than inverting to a bright
+     rectangle: dark mode is a tonal ramp, and a light band would read as a
+     hole in it. Same role, one step further down instead of across. */
+  --chrome: #070d14;
+  --chrome-ink: #eaf1f8;
+  --chrome-faint: #79899b;
+  --chrome-line: #1c2836;
+  --focus: oklch(0.72 0.13 80);
+  --evidence-bg: #101a23;
 
   --ac: oklch(0.72 0.13 80);
   --ac-ink: oklch(0.8 0.1 80);

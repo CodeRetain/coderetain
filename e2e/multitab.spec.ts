@@ -40,7 +40,7 @@ test("a tab open since before another tab's session does not revert it", async (
   await takeRefresher(page);
   await page.getByTestId("start-challenge").click();
   await replaceEditorCode(page, item.solution);
-  await runAndExpect(page, /tests \d+\/\d+ passing/);
+  await runAndExpect(page, /\d+\/\d+ tests passing/);
   await expect(page.getByTestId("outcome-bar")).toBeVisible();
 
   const earned = await page.evaluate((k) => localStorage.getItem(k), STORAGE_KEY);
@@ -77,7 +77,7 @@ test("a tab picks up another tab's completed review without reloading", async ({
   await page.getByTestId("start-reviews").click();
   await expect(page.getByTestId("challenge-mode")).toHaveText("review");
   await replaceEditorCode(page, item.solution);
-  await runAndExpect(page, /tests 4\/4 passing/);
+  await runAndExpect(page, /4\/4 tests passing/);
   await page.getByTestId("rate-easy").click();
   await expect(page.getByTestId("outcome-title")).toHaveText("Retained.");
 
@@ -102,7 +102,7 @@ test("a reset in one tab is not undone by the other tab's shadow", async ({
   await page.goto("/");
   await page.getByTestId("start-reviews").click();
   await replaceEditorCode(page, item.solution);
-  await runAndExpect(page, /tests 4\/4 passing/);
+  await runAndExpect(page, /4\/4 tests passing/);
   await page.getByTestId("rate-easy").click();
   await expect(page.getByTestId("outcome-title")).toHaveText("Retained.");
   await page.getByTestId("outcome-continue").click();

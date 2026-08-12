@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "4.0.0",
+  "generatedAt": "2026-08-11T15:20:15.507Z",
+  "selection": {
+    "agent": "claude",
+    "grammar": "technical-instrument",
+    "grammarSource": "built-in:technical-instrument",
+    "fallback": "technical-instrument",
+    "adapter": "product-ui",
+    "domain": "education",
+    "page": "detail",
+    "recipe": "developer-platform",
+    "recipeSelection": "developer-platform",
+    "palette": "cobalt-instrument",
+    "paletteSelection": "cobalt-instrument",
+    "profile": "none"
+  },
+  "bundle": {
+    "path": ".styleseed/effective-rules.md",
+    "sha256": "4effd9152748db8f3613dcb5569a65693d1960ac3f34b948fc09513b397ed779",
+    "bytes": 17108
+  },
+  "sources": [
+    {
+      "id": "agent-execution",
+      "sha256": "5706f16dd770b76a5e92216812c29f69de43b3d6d3ead1e26f8d2b09a3209cc9",
+      "bytes": 283
+    },
+    {
+      "id": "core",
+      "sha256": "ed1cd2f73c34c197de665cb89d23f4b9e0753a8ff13c6a816f517a7cb0c32987",
+      "bytes": 4637
+    },
+    {
+      "id": "grammar",
+      "sha256": "d1c0daadd01bb0bd9c507edf377ecf1c5a1f906132711752557ed1318cf83dee",
+      "bytes": 903
+    },
+    {
+      "id": "adapter",
+      "sha256": "7b5b5c34b0b235dca329e6384ccb94c66ee65a348bbe7142277ae7bbda3c13b0",
+      "bytes": 714
+    },
+    {
+      "id": "domain",
+      "sha256": "8192f7a04edd7ea2466685e4418cbbde7913f77bd7237f78ac4fcd11436bd8a4",
+      "bytes": 951
+    },
+    {
+      "id": "page",
+      "sha256": "0b4321abc5e338d444ee8ac569f6d03059e33eae2a70bfc5502876cf48b15fc7",
+      "bytes": 679
+    },
+    {
+      "id": "recipe",
+      "sha256": "69854f65ad674e20973e08c03f95aaf6fe5a794a9c6fb6f696f6a9bd57a87053",
+      "bytes": 1216
+    },
+    {
+      "id": "palette",
+      "sha256": "e9a1750ec88b96138a8930210f4c1d03d4398a53ffebde13599a8f02547dcf77",
+      "bytes": 980
+    },
+    {
+      "id": "lock",
+      "sha256": "cc8bb3b44af5ba58ea4b626e73a48aee87d36a2b8d428709d1c5071316bf1cb5",
+      "bytes": 2413
+    },
+    {
+      "id": "craft",
+      "sha256": "9f8b9c38d3ec1dc6d476a149b7c3502b27c51cbb55bce397a696b44335a22d21",
+      "bytes": 3564
+    }
+  ]
+}

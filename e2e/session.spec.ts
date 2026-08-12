@@ -267,7 +267,7 @@ test("the session runs the way the card described it: the review, then the new c
   await page.getByTestId("start-reviews").click();
   await expect(page.getByTestId("challenge-mode")).toHaveText("review");
   await replaceEditorCode(page, item.solution);
-  await runAndExpect(page, /tests 4\/4 passing/);
+  await runAndExpect(page, /4\/4 tests passing/);
   await page.getByTestId("rate-easy").click();
 
   // the continue button names the destination, and goes there — no trip back
@@ -339,7 +339,7 @@ test.describe("bounded catch-up sessions", () => {
       const item = editorItemByKey(`${id}.v2`);
       await expect(page.getByTestId("challenge-mode")).toHaveText("review");
       await replaceEditorCode(page, item.solution);
-      await runAndExpect(page, /tests \d+\/\d+ passing/);
+      await runAndExpect(page, /\d+\/\d+ tests passing/);
       await page.getByTestId("rate-easy").click();
       if (i < COMPLETING.length - 1) {
         // still inside the bound — the walk keeps going, not to new material

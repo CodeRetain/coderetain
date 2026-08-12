@@ -70,8 +70,8 @@ test("fail, hint, fix, pass: capped rating, relearn scheduling surfaced", async 
   await expect(editor).toContainText("// first try");
 
   // run the (still broken) code: graded, failing, no eval/CSP fatality
-  await runAndExpect(page, /tests 1\/4 passing/);
-  await expect(page.getByText("✕").first()).toBeVisible();
+  await runAndExpect(page, /1\/4 tests passing/);
+  await expect(page.locator("[data-result='fail']").first()).toBeVisible();
 
   // one conceptual hint
   await page.getByTestId("hint-reveal").click();
@@ -79,7 +79,7 @@ test("fail, hint, fix, pass: capped rating, relearn scheduling surfaced", async 
 
   // fix with the calibrated solution from the registry, pass
   await replaceEditorCode(page, item.solution);
-  await runAndExpect(page, /tests 4\/4 passing/);
+  await runAndExpect(page, /4\/4 tests passing/);
 
   // rating bar shows up and is capped, so no promise of a longer interval
   const rateBar = page.getByTestId("rate-bar");
@@ -138,7 +138,7 @@ test("solution-revealed pass is scheduled as a lapse, never the long interval", 
 
   // first graded attempt passes — but only after reading the answer
   await replaceEditorCode(page, item.solution);
-  await runAndExpect(page, /tests 4\/4 passing/);
+  await runAndExpect(page, /4\/4 tests passing/);
 
   await expect(page.getByTestId("rate-note")).toHaveText(/assisted recall/);
   await expect(page.getByTestId("rate-easy")).not.toContainText("longer");
@@ -181,7 +181,7 @@ test("practice again serves an unseen variant and leaves the schedule alone", as
   // this walks the pane rather than replacing code
   const predicted = predictItemByKey(c.variants[0].key);
   await fillPrediction(page, predicted.expected);
-  await checkPredictionAndExpect(page, /output matches/);
+  await checkPredictionAndExpect(page, /\d+\/\d+ lines match/);
 
   // graded, debriefed, and the scheduler never heard about it
   await expect(page.getByTestId("outcome-detail")).toContainText("schedule unchanged");
@@ -203,7 +203,7 @@ test("unassisted first-attempt pass earns the full interval", async ({ page }) =
   await startDueReview(page);
 
   await replaceEditorCode(page, item.solution);
-  await runAndExpect(page, /tests 4\/4 passing/);
+  await runAndExpect(page, /4\/4 tests passing/);
 
   // uncapped: the bar advertises what easy will do
   await expect(page.getByTestId("rate-note")).toHaveText(

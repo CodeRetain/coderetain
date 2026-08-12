@@ -73,7 +73,7 @@ test("a clean cold pass books its first review further out than a read-then-pass
   await page.goto("/javascript/closures");
   await page.getByTestId("test-what-i-remember").click();
   await replaceEditorCode(page, item.solution);
-  await runAndExpect(page, /tests \d+\/\d+ passing/);
+  await runAndExpect(page, /\d+\/\d+ tests passing/);
   await expect(page.getByTestId("outcome-title")).toHaveText("Learned.");
   await expect(page.locator("#main")).toContainText("without the lesson");
   const cold = await memOf(page, CONCEPT);
@@ -85,7 +85,7 @@ test("a clean cold pass books its first review further out than a read-then-pass
   await page.getByTestId("start-challenge").click();
   await expect(page.getByTestId("challenge-mode")).toHaveText("first pass");
   await replaceEditorCode(page, item.solution);
-  await runAndExpect(page, /tests \d+\/\d+ passing/);
+  await runAndExpect(page, /\d+\/\d+ tests passing/);
   const warm = await memOf(page, CONCEPT);
 
   expect(cold!.stability).toBeGreaterThan(warm!.stability);
@@ -100,7 +100,7 @@ test("a cold miss opens the refresher and does not hand back the same item", asy
   await page.getByTestId("test-what-i-remember").click();
 
   // submit the stub: it fails its own suite by construction
-  await runAndExpect(page, /tests \d+\/\d+ passing/);
+  await runAndExpect(page, /\d+\/\d+ tests passing/);
   await expect(page.getByTestId("cold-miss")).toBeVisible();
 
   await page.getByTestId("open-refresher").click();

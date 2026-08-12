@@ -14,3 +14,11 @@ playwright-report/
 playwright/.cache/
 # the json report the e2e workflow's skip guard reads
 e2e-report.json
+
+# The StyleSeed install itself, the way node_modules is the npm install:
+# `skills-lock.json` is committed, the ~29 vendored skill files it resolves to
+# are not. Reinstall with `npx skills add bitjaru/styleseed`. What IS committed
+# is the project's own output: STYLESEED.md (the design lock) and .styleseed/
+# (the rule bundle the lock compiles to).
+.agents/
+.claude/skills/

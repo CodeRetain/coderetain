@@ -90,7 +90,7 @@ test("a durable review arrives blind, and is told what it was afterwards", async
   await expect(page.getByTestId("cue-reveal")).toHaveCount(0);
 
   await replaceEditorCode(page, item.solution);
-  await runAndExpect(page, /tests \d+\/\d+ passing/);
+  await runAndExpect(page, /\d+\/\d+ tests passing/);
 
   // the exchange for hiding it: now it says what it was
   await expect(page.getByTestId("cue-reveal")).toHaveText(`This tested ${c.title}.`);

@@ -21,3 +21,12 @@ docs/counts.generated.md
 # `npm run format`.
 src/content/tracks/
 src/content/concepts.ts
+
+# Vendored and generated, neither of them ours to reformat. `.agents/skills/`
+# is the StyleSeed install (`npx skills add bitjaru/styleseed`) and is
+# overwritten wholesale by `/ss-update`; `.styleseed/` is the compiled rule
+# bundle, hash-verified against its own manifest by the resolver.
+.agents/
+.claude/skills/
+.styleseed/
+skills-lock.json
