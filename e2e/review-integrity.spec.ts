@@ -67,7 +67,7 @@ test("a run does not land on the item that replaced it", async ({ page }) => {
   await expect(
     page.getByTestId("results-head"),
     "the previous item's run must not report on this one",
-  ).toHaveText("tests — not run yet");
+  ).toHaveText("tests not run yet");
   await expect(
     page.getByTestId("rate-bar"),
     "a review nobody has run must not be ratable",
@@ -95,7 +95,7 @@ test("a finished item does not hand the learner their own answer back", async ({
   await expect(page.getByTestId("challenge-mode")).toHaveText("first pass");
 
   await replaceEditorCode(page, `${marker}\n${item.solution}`);
-  await runAndExpect(page, /tests \d+\/\d+ passing/);
+  await runAndExpect(page, /\d+\/\d+ tests passing/);
   await expect(page.getByTestId("outcome-bar")).toBeVisible();
 
   // the draft is what the next visit would be served, so assert on the draft

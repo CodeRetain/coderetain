@@ -34,7 +34,7 @@ test("a pass survives a reload and lands back on the rate prompt for the same it
   await expect(page.getByTestId("challenge-mode")).toHaveText("review");
 
   await replaceEditorCode(page, item.solution);
-  await runAndExpect(page, /tests \d+\/\d+ passing/);
+  await runAndExpect(page, /\d+\/\d+ tests passing/);
   await expect(page.getByTestId("rate-bar")).toBeVisible();
 
   // the bug this closes: nothing is recorded yet, on purpose
@@ -70,7 +70,7 @@ test("the resume banner re-enters the same pass directly", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("start-reviews").click();
   await replaceEditorCode(page, item.solution);
-  await runAndExpect(page, /tests \d+\/\d+ passing/);
+  await runAndExpect(page, /\d+\/\d+ tests passing/);
   await expect(page.getByTestId("rate-bar")).toBeVisible();
 
   await page.reload();
@@ -95,7 +95,7 @@ test("dismissing the resume banner discards the pass — it does not resurface",
   await page.goto("/");
   await page.getByTestId("start-reviews").click();
   await replaceEditorCode(page, item.solution);
-  await runAndExpect(page, /tests \d+\/\d+ passing/);
+  await runAndExpect(page, /\d+\/\d+ tests passing/);
 
   await page.reload();
   await expect(page.getByTestId("resume-banner")).toBeVisible();
@@ -108,7 +108,7 @@ test("dismissing the resume banner discards the pass — it does not resurface",
   await page.getByTestId("start-reviews").click();
   await expect(page.getByTestId("challenge-mode")).toHaveText("review");
   await expect(page.getByTestId("rate-bar")).toBeHidden();
-  await expect(page.getByTestId("results-head")).toHaveText("tests — not run yet");
+  await expect(page.getByTestId("results-head")).toHaveText("tests not run yet");
   await expect(page.locator(".cm-content")).toContainText(
     item.stub.split("\n").filter(Boolean)[0].trim().slice(0, 40),
   );

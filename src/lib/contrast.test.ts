@@ -95,6 +95,10 @@ function color(theme: Record<string, string>, name: string): Rgb {
 
 const APP_SURFACES = ["bg", "surface", "surface-2"];
 const EDITOR = ["ed-bg"];
+// the run-status band is the one dark tier on the light ramp (and one step
+// further down on the dark one), so its text is checked against itself, not
+// against the app surfaces it never sits on
+const CHROME = ["chrome"];
 
 // [token, min ratio, the surfaces it actually sits on, what it is]
 const PAIRS: [string, number, string[], string][] = [
@@ -121,8 +125,13 @@ const PAIRS: [string, number, string[], string][] = [
   ["ed-comment", 4.5, EDITOR, "comments"],
   ["ed-punct", 4.5, EDITOR, "punctuation"],
   ["ed-gutter", 4.5, EDITOR, "line numbers"],
+  ["chrome-ink", 4.5, CHROME, "status band text"],
+  ["chrome-faint", 4.5, CHROME, "status band secondary text"],
+  ["pass-on-chrome", 4.5, CHROME, "passing run count"],
+  ["fail-on-chrome", 4.5, CHROME, "failing run count"],
   // non-text: control boundaries and the status dots, 1.4.11
   ["line-strong", 3, APP_SURFACES, "interactive border"],
+  ["focus", 3, APP_SURFACES, "focus ring"],
   ["st-fragile", 3, APP_SURFACES, "fragile dot"],
   ["st-learning", 3, APP_SURFACES, "learning dot"],
   ["st-durable", 3, APP_SURFACES, "durable dot"],

@@ -18,7 +18,7 @@ async function runAndSettle(page: Page, timeoutMs: number): Promise<"graded" | s
   const head = page.getByTestId("results-head");
   const alert = page.getByRole("alert");
   await expect(async () => {
-    if (/tests \d+\/\d+ passing/.test((await head.textContent()) ?? "")) return;
+    if (/\d+\/\d+ tests passing/.test((await head.textContent()) ?? "")) return;
     if ((await alert.count()) > 0) return;
     throw new Error("still running");
   }).toPass({ timeout: timeoutMs });
@@ -67,7 +67,7 @@ test("the react runtime transpiles JSX and grades against real React", async ({
   // that needs a second one does not. A worker or CSP regression would show
   // up here as a fatal instead of rows.
   skipIfWorkerMissing(await runAndSettle(page, 120_000), "react");
-  await expect(page.getByTestId("results-head")).toHaveText(/tests 3\/5 passing/);
+  await expect(page.getByTestId("results-head")).toHaveText(/3\/5 tests passing/);
   await expect(page.locator("body")).not.toContainText("EvalError");
 
   // JSX that will not parse is refused before anything mounts, with an
@@ -80,7 +80,7 @@ test("the react runtime transpiles JSX and grades against real React", async ({
 
   await replaceEditorCode(page, intro.solution);
   expect(await runAndSettle(page, 60_000)).toBe("graded");
-  await expect(page.getByTestId("results-head")).toHaveText(/tests 5\/5 passing/);
+  await expect(page.getByTestId("results-head")).toHaveText(/5\/5 tests passing/);
   await expect(page.getByTestId("outcome-title")).toHaveText("Learned.");
 });
 
@@ -96,10 +96,10 @@ test("the vue runtime grades against real Vue, with no compiler chunk needed", a
   await expect(page.locator(".cm-content")).toContainText("useCounter");
 
   skipIfWorkerMissing(await runAndSettle(page, 60_000), "vue");
-  await expect(page.getByTestId("results-head")).toHaveText(/tests 2\/5 passing/);
+  await expect(page.getByTestId("results-head")).toHaveText(/2\/5 tests passing/);
 
   await replaceEditorCode(page, intro.solution);
   expect(await runAndSettle(page, 60_000)).toBe("graded");
-  await expect(page.getByTestId("results-head")).toHaveText(/tests 5\/5 passing/);
+  await expect(page.getByTestId("results-head")).toHaveText(/5\/5 tests passing/);
   await expect(page.getByTestId("outcome-title")).toHaveText("Learned.");
 });

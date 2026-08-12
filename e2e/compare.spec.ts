@@ -52,12 +52,12 @@ test("the check is unavailable until a claim is picked", async ({ page }) => {
 
   const check = page.getByRole("button", { name: /Check answer/ });
   await expect(check).toBeDisabled();
-  await expect(page.getByTestId("results-head")).toHaveText("answer check");
+  await expect(page.getByTestId("results-head")).toHaveText("answer not checked yet");
 
   // picking one enables it, and nothing has been graded yet
   await page.getByRole("radio", { name: optionLabel(item.options[0].text) }).check();
   await expect(check).toBeEnabled();
-  await expect(page.getByTestId("results-head")).toHaveText("answer check");
+  await expect(page.getByTestId("results-head")).toHaveText("answer not checked yet");
   await expect(page.getByTestId("rate-bar")).toHaveCount(0);
 });
 
@@ -80,10 +80,10 @@ test("a wrong claim fails without revealing the right one, and the debrief stays
   await expect(page.getByTestId("debrief")).toHaveCount(0);
   // and nothing the failure rendered may name the right claim. The option list
   // itself still shows every claim, so this checks the results dock's own text
-  // rather than the page: the assertion is that the grader stayed quiet.
-  const dockText = await page
-    .locator("[data-testid='results-head'] ~ *, [data-testid='results-head']")
-    .allInnerTexts();
+  // rather than the page: the assertion is that the grader stayed quiet. Read
+  // the whole dock, not the verdict's siblings — the verdict now sits inside a
+  // status band, and a sibling walk would only cover that band.
+  const dockText = await page.getByTestId("results-dock").allInnerTexts();
   expect(dockText.join(" ")).not.toContain(optionLabel(right.text));
   expect(dockText.join(" ")).not.toContain(right.id);
 

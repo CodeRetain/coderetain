@@ -20,7 +20,7 @@ const intro = () => {
 test("the untouched stub matches two beliefs at once, so it hedges", async ({ page }) => {
   await page.goto(`/react/${CONCEPT}`);
   await page.getByTestId("test-what-i-remember").click();
-  await runAndExpect(page, /tests \d+\/\d+ passing/);
+  await runAndExpect(page, /\d+\/\d+ tests passing/);
 
   const note = page.getByTestId("misconception-note");
   await expect(note).toBeVisible();
@@ -48,7 +48,7 @@ test("fixing one of the two bugs narrows it to the other, confidently", async ({
   await page.goto(`/react/${CONCEPT}`);
   await page.getByTestId("test-what-i-remember").click();
   await replaceEditorCode(page, halfFixed);
-  await runAndExpect(page, /tests \d+\/\d+ passing/);
+  await runAndExpect(page, /\d+\/\d+ tests passing/);
 
   const note = page.getByTestId("misconception-note");
   await expect(note).toContainText("This looks like");
@@ -60,7 +60,7 @@ test("a pass says nothing about beliefs at all", async ({ page }) => {
   await page.goto(`/react/${CONCEPT}`);
   await page.getByTestId("test-what-i-remember").click();
   await replaceEditorCode(page, item.solution);
-  await runAndExpect(page, /tests \d+\/\d+ passing/);
+  await runAndExpect(page, /\d+\/\d+ tests passing/);
 
   await expect(page.getByTestId("misconception-note")).toHaveCount(0);
 });

@@ -65,7 +65,7 @@ test("progress survives export, reset, and re-import", async ({ page }) => {
   // a log record, and a streak day
   await startDueReview(page);
   await replaceEditorCode(page, review.solution);
-  await runAndExpect(page, /tests 4\/4 passing/);
+  await runAndExpect(page, /4\/4 tests passing/);
   await page.getByTestId("rate-easy").click();
   await expect(page.getByTestId("outcome-title")).toHaveText("Retained.");
   // the drained queue continues into the day's new concept; this spec is

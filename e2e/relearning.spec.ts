@@ -46,7 +46,7 @@ test("give up is offered only after a failed attempt, and writes a lapse", async
   await expect(giveUpButton(page)).toHaveCount(0);
 
   // run the stub as it ships — it fails on the merits
-  await runAndExpect(page, /tests 1\/4 passing/);
+  await runAndExpect(page, /1\/4 tests passing/);
   await expect(giveUpButton(page)).toBeVisible();
   await expect(
     page.getByText(/counts as a failed review: stability shortens in proportion/),
@@ -128,7 +128,7 @@ test("a corrective completion the day after a lapse puts the concept back on sch
   // commits at pass time — a relearning item is never rated, because the
   // schedule wouldn't bend to the rating anyway.
   await replaceEditorCode(page, editor.solution);
-  await runAndExpect(page, /tests 4\/4 passing/);
+  await runAndExpect(page, /4\/4 tests passing/);
   await expect(page.getByTestId("rate-bar")).toHaveCount(0);
   await expect(page.getByTestId("outcome-title")).toHaveText("Back on schedule.");
   const detail = page.getByTestId("outcome-detail");
@@ -168,7 +168,7 @@ test("reading the solution during relearning does not clear the relearning flag"
   await expect(page.getByTestId("hint-reveal")).toHaveCount(0);
 
   await replaceEditorCode(page, item.solution);
-  await runAndExpect(page, /tests 4\/4 passing/);
+  await runAndExpect(page, /4\/4 tests passing/);
 
   await expect(page.getByTestId("rate-bar")).toHaveCount(0);
   await expect(page.getByTestId("outcome-title")).toHaveText("Still relearning.");

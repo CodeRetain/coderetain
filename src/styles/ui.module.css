@@ -81,6 +81,182 @@
   display: inline-block;
   min-width: 104px;
 }
+
+/* ---- run status band + evidence table (STYLESEED technical-instrument) ----
+   The band is the screen's focal point: it is the only place the dark chrome
+   tier is used, and it carries the count, the state, and a jump to the first
+   failing assertion. The rows below it are a status-aware table, not cards —
+   failures get a rail and a tint, passes recede. */
+.runBand {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 42px;
+  padding: 0 16px 0 0;
+  background: var(--chrome);
+  color: var(--chrome-ink);
+  border-bottom: 1px solid var(--chrome-line);
+}
+.runRail {
+  flex: none;
+  align-self: stretch;
+  width: 3px;
+  background: var(--rail, var(--chrome-faint));
+}
+/* the only animation on the screen, and it exists because "is it still
+   running" is a question the surface has to answer without being asked. The
+   global reduced-motion rule collapses it to a static rail. */
+.runRailLive {
+  animation: runPulse 1100ms ease-in-out infinite;
+}
+@keyframes runPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+/* inline rather than flex on purpose: the count and the state are one
+   sentence, and a flex row would join them in the DOM with no space —
+   "2/5tests passing" is what both Playwright and a screen reader would read */
+.runHead {
+  flex: none;
+  padding-left: 12px;
+  line-height: 1.2;
+}
+.runCount {
+  display: inline-block;
+  margin-right: 4px;
+  font-family: var(--mono);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.4px;
+  color: var(--rail, var(--chrome-ink));
+}
+.runState {
+  font-size: 12.5px;
+  color: var(--chrome-ink);
+}
+/* the same two steps the dock takes in globals.css: at 132px of dock a 42px
+   band is a third of it, and the evidence is what the height is for */
+@media (max-height: 800px) {
+  .runBand {
+    min-height: 36px;
+  }
+  .runCount {
+    font-size: 17px;
+  }
+}
+@media (max-height: 620px) {
+  .runBand {
+    min-height: 30px;
+  }
+  .runCount {
+    font-size: 15px;
+  }
+  .runNote {
+    display: none;
+  }
+}
+.runNote {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--chrome-faint);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the tie from status to the one assertion that explains it */
+.runJump {
+  min-width: 0;
+  background: transparent;
+  border: 1px solid var(--chrome-line);
+  border-radius: 4px;
+  padding: 4px 9px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--chrome-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    color 120ms ease-out,
+    border-color 120ms ease-out;
+}
+.runJump:hover {
+  color: var(--chrome-ink);
+  border-color: var(--chrome-faint);
+}
+.runJump b {
+  font-weight: 500;
+  color: var(--chrome-ink);
+}
+
+.resultRow {
+  display: flex;
+  gap: 8px;
+  padding: 8px 16px 8px 12px;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--line-soft);
+}
+.resultRowFail {
+  border-left-color: var(--fail);
+  background: var(--fail-wash);
+}
+.resultRowFail:target,
+.resultRowFocus {
+  background: var(--fail-wash);
+  box-shadow: inset 0 0 0 1px var(--fail-border);
+}
+.resultIcon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-top: 2px;
+}
+.resultName {
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ed-ink);
+}
+.resultNamePass {
+  color: var(--muted);
+}
+/* the aligned numeric evidence the grammar reserves mono for */
+.evidence {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  background: var(--evidence-bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.evidenceKey {
+  display: inline-block;
+  min-width: 96px;
+  color: var(--muted);
+}
+.evidenceWant {
+  color: var(--pass);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.evidenceGot {
+  color: var(--fail);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .checkRow {
   display: flex;
   align-items: flex-start;

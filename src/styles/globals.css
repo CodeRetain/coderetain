@@ -30,7 +30,7 @@ a:hover {
   background: oklch(0.62 0.13 80 / 0.3);
 }
 :focus-visible {
-  outline: 2px solid var(--ac, oklch(0.62 0.13 80));
+  outline: 2px solid var(--focus, oklch(0.45 0.12 80));
   outline-offset: 1px;
   border-radius: 4px;
 }

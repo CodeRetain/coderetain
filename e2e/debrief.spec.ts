@@ -30,9 +30,9 @@ test("the expert solution stays sealed until the item is passed", async ({ page 
 
   // a failing attempt is still an attempt: nothing opens
   await replaceEditorCode(page, item.stub);
-  await runAndExpect(page, new RegExp(`tests \\d+/${item.tests.length} passing`));
+  await runAndExpect(page, new RegExp(`\\d+/${item.tests.length} tests passing`));
   await expect(page.getByTestId("results-head")).not.toHaveText(
-    `tests ${item.tests.length}/${item.tests.length} passing`,
+    `${item.tests.length}/${item.tests.length} tests passing`,
   );
   await expect(page.getByTestId("debrief")).toHaveCount(0);
 });
@@ -49,7 +49,7 @@ test("passing opens the expert solution, with the expert's code in it", async ({
   await replaceEditorCode(page, item.solution);
   await runAndExpect(
     page,
-    new RegExp(`tests ${item.tests.length}/${item.tests.length} passing`),
+    new RegExp(`${item.tests.length}/${item.tests.length} tests passing`),
   );
 
   const panel = page.getByTestId("debrief");
