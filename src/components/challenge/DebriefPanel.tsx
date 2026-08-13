@@ -2,10 +2,12 @@ import type { Debrief } from "../../types";
 import { st, MONO } from "../../lib/style";
 import { RichText } from "../lesson/RichText";
 
-// The post-pass expert read. One component, two mouths: an editor item's
-// `debrief` ("compare with an expert solution") and a compare item's `explain`
-// both render through it. Only ever mounted after a pass — showing it earlier
-// would hand the answer over.
+// The expert read. One component, two mouths: an editor item's `debrief`
+// ("compare with an expert solution") and a compare item's `explain` both
+// render through it. An editor item mounts it only after a pass, since
+// there's always another attempt to spoil. A compare item mounts it after
+// any real check, pass or fail, because the item locks the moment it does —
+// there is no later attempt left for it to spoil.
 export function DebriefPanel({ title, d }: { title: string; d: Debrief }) {
   return (
     <div

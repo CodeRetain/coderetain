@@ -8,7 +8,10 @@ import { DebriefPanel } from "./DebriefPanel";
 
 // Two versions of the same code plus claims about them. The learner commits to
 // the one claim that holds; grading is a local comparison against the keyed
-// option, and the expert explanation stays sealed until the answer is right.
+// option, and the expert explanation stays sealed until a real pick is
+// checked — right or wrong. Either way the pane locks: a wrong pick already
+// named the right answer in the debrief, so a second guess would be reading
+// comprehension, not recall.
 // The selection persists under the item's versioned draft key like any draft —
 // completion drops it, so a later cycle can't hand the answer back.
 
@@ -61,7 +64,10 @@ export function ComparePane({ item }: { item: CompareItem }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.key, s.editorEpoch]);
 
-  const locked = s.passed || s.sessionDone;
+  // `graded` covers both outcomes of a real check, but it isn't persisted the
+  // way `passed` is (see enterItem), so a restored pass still needs `passed`
+  // named here too — a resumed pass would otherwise read as unlocked.
+  const locked = s.passed || s.graded || s.sessionDone;
   const choose = (id: string) => {
     if (locked) return;
     setSelected(id);
@@ -125,7 +131,9 @@ export function ComparePane({ item }: { item: CompareItem }) {
         </div>
       </fieldset>
 
-      {s.passed && <DebriefPanel title="why — the expert read" d={item.explain} />}
+      {(s.passed || s.graded) && (
+        <DebriefPanel title="why — the expert read" d={item.explain} />
+      )}
     </div>
   );
 }

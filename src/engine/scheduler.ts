@@ -184,6 +184,10 @@ export type OutcomeKind =
   | "corrective"
   | "relearn"
   | "lapsed"
+  /** A locked compare item's serving ended on a miss outside review — see
+   * `missedOutcome`. Not a scheduling outcome: intro and practice never touch
+   * the schedule on this path either. */
+  | "missed"
   /** Not a scheduling outcome: another tab graded this revision first, so this
    * one was refused rather than counted twice. Never reaches the review log. */
   | "superseded";
@@ -241,6 +245,23 @@ export function applyIntro(m: MemoryState, now: number, grade: Grade = Good): Ap
 export function practiceOutcome(m: MemoryState): Outcome {
   return {
     kind: "practice",
+    detail: `schedule unchanged · next review ${m.dueAt !== null ? fdate(m.dueAt) : "—"}`,
+  };
+}
+
+/**
+ * A locked compare item ends its serving without a pass, outside review.
+ *
+ * Every other kind can keep retrying in place until it passes; a locked,
+ * revealed wrong claim can't honestly offer that, and neither intro nor
+ * practice has a fail grade to record — `applyIntro` only ever grades a
+ * pass, and practice never touches the schedule either way. So the miss
+ * resolves the same schedule-neutral way `practiceOutcome` does, just
+ * labelled as what it is.
+ */
+export function missedOutcome(m: MemoryState): Outcome {
+  return {
+    kind: "missed",
     detail: `schedule unchanged · next review ${m.dueAt !== null ? fdate(m.dueAt) : "—"}`,
   };
 }

@@ -49,6 +49,17 @@ const dueMem = (vNext: number, over: Partial<MemoryState> = {}): MemoryState => 
   ...over,
 });
 
+/** Started and not due — the state "practice again" serves out of. */
+const seenMem = (vNext: number, over: Partial<MemoryState> = {}): MemoryState => ({
+  stability: 4,
+  difficulty: 3.7,
+  dueAt: T0 + 4 * DAY,
+  reps: 2,
+  lapses: 0,
+  vNext,
+  ...over,
+});
+
 /** The first concept holding a compare variant, with that variant's index. */
 function compareVariant(s: Store): { c: Concept; index: number; it: CompareItem } {
   for (const c of s.concepts) {
@@ -60,6 +71,24 @@ function compareVariant(s: Store): { c: Concept; index: number; it: CompareItem 
 
 const correctId = (it: CompareItem) => it.options.find((o) => o.correct)!.id;
 const wrongId = (it: CompareItem) => it.options.find((o) => !o.correct)!.id;
+
+function seedLog(records: ReviewRecord[]) {
+  map.set(LOG_KEY, JSON.stringify({ v: 1, epoch: "seed", records }));
+}
+
+const reviewOf = (conceptId: string, variantId: string, ts: number): ReviewRecord => ({
+  ts,
+  conceptId,
+  variantId,
+  firstAttemptResult: "pass",
+  attempts: 1,
+  assistanceLevel: "none",
+  rating: "easy",
+  elapsedMs: 1000,
+  scheduledIntervalDays: 4,
+  actualDelayDays: 0,
+  provenance: "verified",
+});
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -238,5 +267,116 @@ describe("compare items in the editor-shaped parts of the store", () => {
     // the selection is a draft like any other, and reset clears the slot
     // rather than writing a stub into it
     expect(s.draftFor(it)).toBe("");
+  });
+});
+
+// `graded` is what the option lock and the debrief gate on (ComparePane) —
+// it is true the moment a real pick is checked, pass or fail, and only an
+// empty submit or a fresh entry leaves it false.
+describe("the `graded` signal", () => {
+  it("stays false before any check, and an empty submit does not set it", async () => {
+    const s = makeStore();
+    const { c, index } = compareVariant(s);
+    seed({ [c.id]: dueMem(index) });
+    s.init();
+    s.reviewNow(c.id);
+
+    expect(s.state.graded).toBe(false);
+    await s.runTests(); // nothing selected
+    expect(s.state.graded).toBe(false);
+  });
+
+  it("is set by a wrong pick, exactly like a correct one", async () => {
+    const s = makeStore();
+    const { c, index, it } = compareVariant(s);
+    seed({ [c.id]: dueMem(index) });
+    s.init();
+    s.reviewNow(c.id);
+
+    s.setDraft(s.draftKeyOf(it), wrongId(it));
+    await s.runTests();
+    expect(s.state.passed).toBe(false);
+    expect(s.state.graded).toBe(true);
+  });
+
+  it("resets wherever `passed` resets: resetCode and a fresh entry", async () => {
+    const s = makeStore();
+    const { c, index, it } = compareVariant(s);
+    seed({ [c.id]: dueMem(index) });
+    s.init();
+    s.reviewNow(c.id);
+    s.setDraft(s.draftKeyOf(it), wrongId(it));
+    await s.runTests();
+    expect(s.state.graded).toBe(true);
+
+    s.resetCode();
+    expect(s.state.graded).toBe(false);
+
+    s.setDraft(s.draftKeyOf(it), wrongId(it));
+    await s.runTests();
+    expect(s.state.graded).toBe(true);
+
+    // leaving and coming back is a fresh serving — the item unlocks again,
+    // it does not stay revealed for a later attempt
+    s.goHome();
+    s.reviewNow(c.id);
+    expect(s.state.graded).toBe(false);
+  });
+});
+
+// A locked compare item offers no retry, so a miss has to resolve some other
+// way. Review already had one — "give up", offered the moment `results`
+// holds a failure (ChallengeView), unaffected by any of this. Intro and
+// practice never had a fail path for any kind: nothing there locks, so a
+// miss just stays open for another attempt. Compare can't do that once the
+// debrief is open, so a miss outside review ends the serving instead —
+// schedule-neutral, the same way a practice pass already is.
+describe("a locked compare miss outside review", () => {
+  it("ends the serving without touching the schedule, in practice mode", async () => {
+    const s = makeStore();
+    const { c, it } = compareVariant(s);
+    seed({ [c.id]: seenMem(0) });
+    // every other item in the pool has to be "seen" already, or the rotation
+    // picks one of those instead of the compare variant
+    seedLog(
+      c.variants
+        .filter((v) => v.key !== it.key)
+        .map((v, i) => reviewOf(c.id, v.key, T0 - (i + 1) * DAY)),
+    );
+    s.init();
+    // captured post-init: the v2 seed above is rewritten in FSRS quantities on
+    // load, and this asserts nothing here moved it further, not that it
+    // matches the pre-migration literal
+    const before = s.state.mem[c.id];
+    s.practiceRun(c.id);
+    expect(s.item()?.key).toBe(it.key);
+    expect(s.state.mode).toBe("practice");
+
+    s.setDraft(s.draftKeyOf(it), wrongId(it));
+    await s.runTests();
+
+    expect(s.state.passed).toBe(false);
+    expect(s.state.graded).toBe(true);
+    expect(s.state.sessionDone).toBe(true);
+    expect(s.state.outcome?.kind).toBe("missed");
+    expect(s.state.outcome?.detail).toContain("schedule unchanged");
+    expect(s.state.mem[c.id]).toEqual(before);
+    // completed either way, so the next rotation can't hand the pick back
+    expect(s.draftFor(it)).toBe("");
+  });
+
+  it("does not auto-resolve in review mode — give up stays a deliberate choice", async () => {
+    const s = makeStore();
+    const { c, index, it } = compareVariant(s);
+    seed({ [c.id]: dueMem(index) });
+    s.init();
+    s.reviewNow(c.id);
+
+    s.setDraft(s.draftKeyOf(it), wrongId(it));
+    await s.runTests();
+
+    expect(s.state.graded).toBe(true);
+    expect(s.state.sessionDone).toBe(false);
+    expect(s.state.outcome).toBeNull();
   });
 });
