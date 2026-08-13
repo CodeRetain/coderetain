@@ -87,6 +87,14 @@ export type ContinueTarget =
   | { kind: "review"; due: number }
   | { kind: "new"; concept: Concept }
   | { kind: "bounded-done"; remaining: number }
+  /** A "test what I know" walk is active and this cold pass was not its last
+   * eligible concept — the next one to chain into. See Store.startTestWalk. */
+  | { kind: "cold-next"; concept: Concept }
+  /** The walk's last eligible concept just passed cold. `tested` and `clean`
+   * are the walk's own running tallies (`clean` counts unhinted
+   * first-attempt passes), not the frozen starting count — every concept the
+   * walk actually served has, by construction, passed. */
+  | { kind: "walk-done"; trackId: TrackId; tested: number; clean: number }
   | { kind: "done" };
 
 export interface AppState {
@@ -418,6 +426,29 @@ export class Store {
    * feature existed and every one where the chooser never rendered.
    */
   private boundedWalk: { reviewsLeft: number; reviewsOnly: boolean } | null = null;
+  /**
+   * The active "test what I know" walk's frozen scope, set by `startTestWalk`
+   * — the same idiom as `boundedWalk` above, one track instead of one review
+   * queue.
+   *
+   * `total` is frozen at the click that started the walk: how many concepts
+   * in the track were unstarted and unlocked right then. The walk itself
+   * never reads it back to decide what to serve next — `nextColdTarget`
+   * recomputes from `mem` after every step, so a concept that unlocks
+   * mid-walk (passing one often clears another's prerequisite) still gets
+   * served — `total` exists only for the "N of M" progress indicator, which
+   * is why `completed` can run past it. `clean` is the subset of `completed`
+   * passed without a hint, for the walk-done summary. Not in AppState: a
+   * reload mid-walk drops the chain the same way it drops the OpenItem
+   * record's context, and re-clicking "Test what I know" resumes cleanly
+   * anyway, because the driver skips every concept already introduced.
+   */
+  private coldWalk: {
+    trackId: TrackId;
+    total: number;
+    completed: number;
+    clean: number;
+  } | null = null;
   /** review records buffered when localStorage is blocked, so exports still
    * carry the session's history */
   private volatileLog: ReviewRecord[] = [];
@@ -785,6 +816,23 @@ export class Store {
     );
   unmetPrerequisites = (c: Concept): Concept[] =>
     unmetPrerequisites(this.concepts, c, this.state.mem);
+
+  /**
+   * The next concept a "test what I know" walk should serve: the reps===0
+   * variant of `recommendedNext`, scoped to one track. First match in
+   * syllabus order wins — same tiebreak, same unlock predicate
+   * (`unmetPrerequisites`) — but ranked by nothing else, since every
+   * candidate already shares the walk's one track. Null once the track has
+   * no unstarted concept left that a completed prerequisite doesn't still
+   * gate.
+   */
+  nextColdTarget = (trackId: TrackId): Concept | null =>
+    this.concepts.find(
+      (c) =>
+        c.track === trackId &&
+        memOf(this.state.mem, c.id).reps === 0 &&
+        this.unmetPrerequisites(c).length === 0,
+    ) ?? null;
 
   /**
    * How far one section of a track has been taken.
@@ -1359,6 +1407,61 @@ export class Store {
     };
   }
   goHome = () => this.navigateTo(HOME);
+
+  /**
+   * Start a "test what I know" walk over one track: chain its cold challenges
+   * concept to concept, from the track page, instead of testing out one at a
+   * time from each lesson. The Test entry path — docs/audience-expansion-plan.md
+   * E2/E10 — orchestrated over D7's cold-attempt machinery, untouched here.
+   *
+   * A no-op with nothing eligible: the track page only shows the affordance
+   * that calls this when `nextColdTarget` is non-null, but a second click
+   * racing a just-finished walk must not restart one over an empty track.
+   */
+  startTestWalk = (trackId: TrackId) => {
+    const first = this.nextColdTarget(trackId);
+    if (!first) return;
+    const total = this.concepts.filter(
+      (c) =>
+        c.track === trackId &&
+        memOf(this.state.mem, c.id).reps === 0 &&
+        this.unmetPrerequisites(c).length === 0,
+    ).length;
+    this.coldWalk = { trackId, total, completed: 0, clean: 0 };
+    trackEvent("test_walk_start", { track: trackId });
+    this.enterColdWalkTarget(first.id);
+  };
+  /** Navigate to a walk target's own URL, then go straight to its cold
+   * challenge — the chooser LessonView shows on a manual visit never
+   * renders, because measuring what is still there is the entire point of
+   * the walk clicking through it. */
+  private enterColdWalkTarget(id: string) {
+    const route = conceptRoute(id);
+    if (!route) return;
+    this.navigateTo(route);
+    this.startCold();
+  }
+  /** End a finished walk and land back on the track page it walked — the
+   * ResultsDock outcome bar was the completion state (its continue label
+   * carries the clean count); this only clears the state and navigates. */
+  private finishTestWalk(trackId: TrackId) {
+    trackEvent("test_walk_complete", { track: trackId });
+    this.coldWalk = null;
+    this.openTrack(trackId);
+  }
+  /** The active walk's live position, for the challenge screen's small "N of
+   * M" indicator — null whenever no walk is on screen. `n` counts the item
+   * on screen as already "in", the same way a lesson's own "Lesson N of M"
+   * does; clamped to `m` so a concept that unlocked past the frozen starting
+   * count (see `coldWalk`) can't show a position past the total next to it. */
+  testWalkProgress = (): { n: number; m: number } | null => {
+    const walk = this.coldWalk;
+    if (!walk || !this.state.coldAttempt) return null;
+    if (this.concept()?.track !== walk.trackId) return null;
+    const m = Math.max(walk.total, walk.completed);
+    return { n: Math.min(walk.completed + 1, m), m };
+  };
+
   /**
    * What the continue button on a committed result will do. Returned rather
    * than acted on so the button's label is derived from the same answer:
@@ -1369,8 +1472,32 @@ export class Store {
    * then the one new concept the prerequisite graph has cleared — instead of
    * dropping the learner on home to press Start session again. A practice run
    * or a first pass was never part of a planned session, so those still end.
+   *
+   * A "test what I know" walk is the same idea, one track at a time: while
+   * one is active and the item just committed was that walk's own cold pass,
+   * the destination is the driver's next pick rather than "done" — checked
+   * first and independently of `mode !== "review"` below, since a walk lives
+   * entirely in intro mode.
    */
   continueTarget = (): ContinueTarget => {
+    const testWalk = this.coldWalk;
+    if (
+      testWalk &&
+      this.state.mode === "intro" &&
+      this.state.coldAttempt &&
+      this.state.passed &&
+      this.concept()?.track === testWalk.trackId
+    ) {
+      const next = this.nextColdTarget(testWalk.trackId);
+      return next
+        ? { kind: "cold-next", concept: next }
+        : {
+            kind: "walk-done",
+            trackId: testWalk.trackId,
+            tested: testWalk.completed,
+            clean: testWalk.clean,
+          };
+    }
     if (this.state.mode !== "review") return { kind: "done" };
     const due = this.dueList();
     const walk = this.boundedWalk;
@@ -1389,6 +1516,8 @@ export class Store {
     const target = this.continueTarget();
     if (target.kind === "review") this.startReviews();
     else if (target.kind === "new") this.openLesson(target.concept.id);
+    else if (target.kind === "cold-next") this.enterColdWalkTarget(target.concept.id);
+    else if (target.kind === "walk-done") this.finishTestWalk(target.trackId);
     else this.goHome();
   };
 
@@ -1699,6 +1828,16 @@ export class Store {
       // finished, because the gap is the reason to read it.
       if (!passed && this.state.coldAttempt && c) {
         this.set({ refreshChosen: c.id }, false);
+        // Cold-fail mid-walk ends it: the walk chains clean passes, and a
+        // miss is the signal to read the refresher, not to keep marching
+        // cold. Nothing is lost — re-clicking "Test what I know" later
+        // resumes exactly where things stand, because `nextColdTarget` skips
+        // every concept already introduced, this one included once its
+        // refresher pass lands.
+        if (this.coldWalk && this.coldWalk.trackId === c.track) {
+          trackEvent("test_walk_abandon", { track: c.track });
+          this.coldWalk = null;
+        }
       }
     }
     // Why, not just whether. Re-run on every miss, because narrowing is useful:
@@ -1788,6 +1927,18 @@ export class Store {
         cleanCold ? Easy : Good,
       );
       this.commitMem(c.id, mem, outcome);
+      // The walk's own tally, so continueTarget and the walk-done summary
+      // can read it without re-deriving "clean" from the session that just
+      // ended. Scoped to this concept's own track: a manual cold test taken
+      // elsewhere while a walk sits idle in another track must not count
+      // against it.
+      if (this.state.coldAttempt && this.coldWalk && this.coldWalk.trackId === c.track) {
+        this.coldWalk = {
+          ...this.coldWalk,
+          completed: this.coldWalk.completed + 1,
+          clean: this.coldWalk.clean + (cleanCold ? 1 : 0),
+        };
+      }
     } else if (this.state.mode === "practice") {
       // no schedule change, but it is still a finished answer
       this.dropCompletedDraft();

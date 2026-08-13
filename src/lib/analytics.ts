@@ -32,6 +32,13 @@ export const EVENTS = [
   // finds anything, is the whole question the feature exists to answer
   "cold_attempt_start",
   "cold_attempt_result",
+  // "test what I know": a whole-track chain of cold attempts, launched from
+  // the track page (audience-expansion-plan.md E2/E10). Track id only —
+  // start, a clean finish, and a cold fail cutting it short, so whether the
+  // Test path is used at all is answerable without touching per-concept data
+  "test_walk_start",
+  "test_walk_complete",
+  "test_walk_abandon",
   // a miss matched an authored misconception. The concept, the item kind, and
   // whether the evidence was decisive or hedged — never the belief's own id,
   // which would say what the learner got wrong rather than that they did

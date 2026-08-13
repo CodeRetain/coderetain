@@ -123,7 +123,11 @@ export function ResultsDock({ item }: { item: Item }) {
         ? `Learn ${target.concept.title}`
         : target.kind === "bounded-done"
           ? `Back to today's session (${target.remaining} still due)`
-          : "Done";
+          : target.kind === "cold-next"
+            ? `Test ${target.concept.title}`
+            : target.kind === "walk-done"
+              ? `Finish testing out (${target.clean}/${target.tested} clean)`
+              : "Done";
 
   // The dock's height lives in globals.css, not here: it answers to the
   // window's height, and an inline style cannot carry a media query.

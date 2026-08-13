@@ -15,6 +15,11 @@ export function TrackView() {
   if (!t) return null;
   const list = trackConcepts(t.id);
   const isFocus = s.focusTrackId === t.id;
+  // Test entry path (audience-expansion-plan.md E2/E10): a learner who
+  // already knows the technology walks its cold challenges concept to
+  // concept instead of one at a time from each lesson. Hidden once nothing
+  // is left eligible, the same way the affordance it launches would end.
+  const testTarget = store.nextColdTarget(t.id);
 
   return (
     <div
@@ -44,6 +49,19 @@ export function TrackView() {
           {t.label}
         </h1>
         <span className={ui.flex1} />
+        {testTarget && (
+          <button
+            data-testid="test-track"
+            className="hbright"
+            aria-label={`Test what I know: ${t.label}`}
+            onClick={() => store.startTestWalk(t.id)}
+            style={st(
+              "background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:8px;padding:5px 14px;font-size:12.5px;font-weight:650",
+            )}
+          >
+            Test what I know
+          </button>
+        )}
         {/* Focus steers which track NEW lessons come from. Reviews are never
             filtered by it, so this can't hide work the learner has earned. */}
         <button
