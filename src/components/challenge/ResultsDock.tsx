@@ -71,7 +71,7 @@ export function ResultsDock({ item }: { item: Item }) {
       : isCompare
         ? allPass
           ? "correct — the expert read is open above"
-          : "not it yet"
+          : "not it — the expert read is open above"
         : "tests passing";
   } else if (s.passed) {
     // A restored review: the pass happened before a reload and the results
@@ -162,7 +162,7 @@ export function ResultsDock({ item }: { item: Item }) {
         ) : (
           <span className={ui.runNote}>
             {isCompare
-              ? "graded locally · one claim is correct · wrong picks stay wrong, not explained"
+              ? "graded locally · one claim is correct · the first check locks it, right or wrong"
               : "isolated Web Worker · 2s execution timeout · console captured"}
           </span>
         )}

@@ -311,22 +311,35 @@ Targeted practice reuses `practiceRun`. The answer to "you keep believing this"
 is an item built to catch it, and a practice run still moves nothing in the
 scheduler — a session the scheduler did not ask for must not be able to move it.
 
-## A wrong compare answer is never told what the right one was
+## A wrong compare answer locks the item instead of naming the right one
 
 Compare items grade locally: the selection is a draft, checked against the
-keyed option, no sandbox run. Three rules follow from the fact that the answer
-is a choice among options already on screen.
+keyed option, no sandbox run. Several rules follow from the fact that the
+answer is a choice among options already on screen.
 
-A wrong check says "not it yet" and nothing else. Naming the correct option
-would turn the retry into reading comprehension, and the review log cannot tell
-a recalled answer from a re-read one. An empty check is explained but is _not_
-counted as an attempt — submitting nothing is not a failed recall, and counting
-it would corrupt the first-attempt measurement the scheduler runs on. And a
-completed compare drops its selection like any other draft, so a later rotation
-cannot hand the answer back.
+An empty check is explained but is _not_ counted as an attempt — submitting
+nothing is not a failed recall, and counting it would corrupt the
+first-attempt measurement the scheduler runs on. Nothing unlocks or reveals
+on an empty check. And a completed compare drops its selection like any other
+draft, so a later rotation cannot hand the answer back.
 
-The expert explanation renders only after a correct answer, through the same
-`DebriefPanel` an editor item's `debrief` uses.
+A real check, right or wrong, is a different story from an empty one:
+grading it locks the item for that serving and opens the expert explanation,
+through the same `DebriefPanel` an editor item's `debrief` uses. This
+originally ran only on a correct answer — a wrong check said "not it yet" and
+nothing else, so the retry couldn't become reading comprehension. That held
+only while a retry was still on offer. Locking the moment a real pick is
+graded removes the retry instead, so revealing the answer alongside it no
+longer hands anything to a second guess — there isn't one. Every other kind
+gets there by staying editable until it passes; a compare item can't offer
+that once the debrief has said which claim was right, so it resolves the
+serving instead. Review mode already had a resolution for a graded miss —
+"give up" (`store.giveUp`), visible the moment a result fails — so a locked
+compare miss there uses it unchanged. Intro and practice have no fail grade
+to record (`applyIntro` only ever grades a pass, and practice never touches
+the schedule regardless of outcome), so a locked miss there ends the serving
+the same schedule-neutral way a practice pass already does, through the new
+`missedOutcome`.
 
 ## Debrief code must pass the item's own suite
 

@@ -11,13 +11,14 @@ const TITLE: Record<Outcome["kind"], string> = {
   corrective: "Back on schedule.",
   relearn: "Still relearning.",
   lapsed: "Lapsed.",
+  missed: "Not it.",
   superseded: "Already done.",
 };
 
-// The result of a committed attempt. Lapsed/still-relearning are red + a ghost
-// continue; the rest are green with the stability gain floating up. Layout
-// comes from ui.reviewBar so the detail line and the continue button reflow
-// instead of clipping on a phone.
+// The result of a committed attempt. Lapsed/still-relearning/missed are red +
+// a ghost continue; the rest are green with the stability gain floating up.
+// Layout comes from ui.reviewBar so the detail line and the continue button
+// reflow instead of clipping on a phone.
 export function OutcomeBar({
   outcome,
   continueLabel,
@@ -25,7 +26,8 @@ export function OutcomeBar({
   outcome: Outcome;
   continueLabel: string;
 }) {
-  const bad = outcome.kind === "lapsed" || outcome.kind === "relearn";
+  const bad =
+    outcome.kind === "lapsed" || outcome.kind === "relearn" || outcome.kind === "missed";
   const wrap = bad
     ? "background:var(--fail-wash);border-bottom:1px solid var(--fail-border)"
     : "background:var(--pass-wash);border-bottom:1px solid var(--pass-border)";

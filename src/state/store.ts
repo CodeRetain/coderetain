@@ -41,6 +41,7 @@ import {
   dueList,
   localDayNumber,
   memOf,
+  missedOutcome,
   nextStreak,
   practiceOutcome,
   resolveReview,
@@ -112,6 +113,12 @@ export interface AppState {
   fatal: string | null;
   timedOut: boolean;
   passed: boolean;
+  /** A compare item has been checked against a real selection, pass or fail —
+   * unlike `passed`, this stays true on a wrong pick. It gates the debrief
+   * and the option lock on a miss; an empty submit never sets it, so "nothing
+   * picked yet" and "checked and wrong" stay distinguishable. Reset wherever
+   * `passed` resets, for a fresh attempt. */
+  graded: boolean;
   outcome: Outcome | null;
   exampleOut: { text: string; color: string }[] | null;
   exampleRunning: boolean;
@@ -204,6 +211,7 @@ const initial = (): AppState => {
     fatal: null,
     timedOut: false,
     passed: false,
+    graded: false,
     outcome: null,
     exampleOut: null,
     exampleRunning: false,
@@ -872,6 +880,7 @@ export class Store {
       results: null,
       diagnostics: [],
       passed: false,
+      graded: false,
       timedOut: false,
       editorEpoch: this.state.editorEpoch + 1,
     });
@@ -891,6 +900,7 @@ export class Store {
       results: null,
       diagnostics: [],
       passed: false,
+      graded: false,
       outcome: null,
       fatal: null,
       timedOut: false,
@@ -1122,6 +1132,11 @@ export class Store {
       fatal: null,
       timedOut: false,
       passed: restoring ? disk!.passed : false,
+      // Not part of OpenItem: a locked-but-failed compare item that survives
+      // only in memory re-opens unlocked, the same way a mid-run editor
+      // draft re-opens un-graded — `results`/`diagnostics` don't survive a
+      // reload either, and this is the same kind of transient grading state.
+      graded: false,
       outcome: null,
       sessionDone: false,
       running: false,
@@ -1598,9 +1613,10 @@ export class Store {
   /** Compare items grade locally — the selection either names the one correct
    * claim or it doesn't. Synchronous, so it can never go stale the way a
    * worker run can. A check with nothing selected explains itself but is NOT
-   * an attempt: no recall measurement is recorded for an empty submit. A
-   * wrong check deliberately doesn't say which option was right — that would
-   * hand the retry its answer. */
+   * an attempt: no recall measurement is recorded for an empty submit, and
+   * `graded` stays false so nothing unlocks or reveals. A real pick, right or
+   * wrong, grades once and locks — the debrief is the expert read either way,
+   * not a reward reserved for a pass. */
   private gradeCompare(it: Item): boolean {
     if (it.kind !== "compare") return false;
     const chosen = this.drafts[draftKey(it)] || "";
@@ -1627,19 +1643,37 @@ export class Store {
       fatal: null,
       timedOut: false,
       passed,
+      graded: true,
       results: [
         {
           name: "your call",
           pass: passed,
-          ...(passed
-            ? {}
-            : { error: "not this one — walk both versions again, then commit again" }),
+          ...(passed ? {} : { error: "not this one — the expert read above says why" }),
         },
       ],
     });
     this.trackOutcome(passed);
     if (passed) this.onPass();
+    // Locked and revealed, so there is no retry to offer. Review mode already
+    // has one — "give up" — the moment `results` holds a miss (ChallengeView).
+    // Intro and practice have no fail grade to record (applyIntro only ever
+    // grades a pass, and practice never touches the schedule either way), so
+    // the miss ends the serving the same schedule-neutral way a practice pass
+    // already does, rather than stranding the learner on a pane with nothing
+    // left to click.
+    else if (this.state.mode !== "review") this.resolveCompareMiss();
     return true;
+  }
+
+  /** Ends a locked compare item's serving on a miss, outside review — see
+   * gradeCompare. Mirrors the practice-pass branch of onPass exactly, except
+   * for the outcome it commits: `missedOutcome` reads as a miss, not a pass. */
+  private resolveCompareMiss() {
+    const c = this.concept();
+    if (!c) return;
+    this.dropCompletedDraft();
+    this.clearOpenItem();
+    this.set({ outcome: missedOutcome(memOf(this.state.mem, c.id)), sessionDone: true });
   }
 
   // Every graded run lands here: session measurement first, then the pass/fail
@@ -2168,6 +2202,7 @@ export class Store {
       trackId: null,
       results: null,
       passed: false,
+      graded: false,
       outcome: null,
       lastGain: null,
       importError: null,
@@ -2214,6 +2249,7 @@ export class Store {
       outcome: null,
       results: null,
       passed: false,
+      graded: false,
       conceptId: null,
       trackId: null,
       lastGain: null,
