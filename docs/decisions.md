@@ -152,8 +152,8 @@ the comparison is exact.
 ## Prerendering is per route, and stops at the head
 
 `scripts/prerender.ts` runs as `postbuild` and writes one directory index per
-shareable route — 33 of them: home, privacy, four tracks, 27 concepts. Each is
-the built SPA with its own head swapped in.
+shareable route — 37 of them: home, privacy, topics, four tracks, 30 concepts.
+Each is the built SPA with its own head swapped in.
 
 Nothing is server-rendered. The body stays the empty shell React mounts into,
 because everything the app would render is derived from a memory state that

@@ -14,7 +14,7 @@ _Goal: maximum initial adoption at $0 spend → email list + traction signals + 
 
 ## Phase 0 — Make it advertisable (Week 1, ~3 hrs)
 
-The app is local-only with no public URL. Nothing can be promoted until this exists. (Content is ready: 23 concepts / 100 graded items across 4 tracks — six JS mechanics in depth plus React/Vue/TS starters — all machine-validated by the self-test suite; `docs/counts.generated.md` is generated from the registry and is the number to copy from.)
+The app is local-only with no public URL. Nothing can be promoted until this exists. (Content is ready: 30 concepts / 152 graded items across 4 tracks — six JS mechanics in depth plus React/Vue/TS starters — all machine-validated by the self-test suite; `docs/counts.generated.md` is generated from the registry and is the number to copy from.)
 
 - [ ] Create GitHub account + push the repo (history is clean and each commit builds; check `LICENSE` reads right on the GitHub landing page before making it public)
 - [ ] Deploy Part A to a free static host — it has no backend, so hosting is $0: Vercel Hobby, Cloudflare Pages, or Netlify. Free subdomain (coderetain.vercel.app) is acceptable for HN/PH; a custom domain (~$10/yr) is the only unavoidable spend if you want one
@@ -25,8 +25,8 @@ The app is local-only with no public URL. Nothing can be promoted until this exi
 - [x] README rewritten for four tracks, with the licence split and the env vars
 - [x] Landing page carries the 5-step how-it-works (learn → write code → test
       feedback → rate → variant returns), the per-track counts, and the honesty
-      note: "Early experiment; scheduler is SM-2-inspired and will evolve with
-      real learning data"
+      note: "Early experiment; the scheduler is FSRS-based and will keep being
+      tuned against real usage"
 
 **Definition of done: a URL a stranger can use in 10 seconds with no signup.** (That no-signup, local-first, free property is itself your best marketing hook — lead with it everywhere.)
 
