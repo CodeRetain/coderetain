@@ -11,6 +11,7 @@ import {
   topicIndex,
   trackConcepts,
 } from "./concepts";
+import { resolveTopic } from "./topics";
 import {
   CUMULATIVE_FLOOR,
   INSTRUCTIONAL_BUCKETS,
@@ -515,24 +516,42 @@ describe("topic index", () => {
     const topics = topicIndex();
     expect(topics.length).toBeGreaterThan(0);
     const ids = new Set(CONCEPTS.map((c) => c.id));
-    for (const { topic, conceptIds } of topics) {
-      expect(topic.trim().length, "empty topic").toBeGreaterThan(0);
-      expect(conceptIds.length, `topic "${topic}" lists nothing`).toBeGreaterThan(0);
-      expect(new Set(conceptIds).size, `topic "${topic}" repeats a concept`).toBe(
+    for (const { id, label, conceptIds } of topics) {
+      expect(id.trim().length, "empty topic id").toBeGreaterThan(0);
+      expect(label.trim().length, "empty topic label").toBeGreaterThan(0);
+      expect(conceptIds.length, `topic "${id}" lists nothing`).toBeGreaterThan(0);
+      expect(new Set(conceptIds).size, `topic "${id}" repeats a concept`).toBe(
         conceptIds.length,
       );
-      for (const id of conceptIds)
-        expect(ids.has(id), `unknown concept "${id}"`).toBe(true);
+      for (const cid of conceptIds)
+        expect(ids.has(cid), `unknown concept "${cid}"`).toBe(true);
     }
-    const sorted = [...topics].sort((a, b) => a.topic.localeCompare(b.topic));
-    expect(topics.map((t) => t.topic)).toEqual(sorted.map((t) => t.topic));
+    const sorted = [...topics].sort((a, b) => a.label.localeCompare(b.label));
+    expect(topics.map((t) => t.label)).toEqual(sorted.map((t) => t.label));
   });
 
-  it("covers every tag in the curriculum", () => {
-    const topics = new Set(topicIndex().map((t) => t.topic));
+  // Every authored tag and orientation term must resolve through the topic
+  // registry (src/content/topics.ts). A string the registry doesn't cover
+  // silently vanishes from the index rather than erroring, so this is the one
+  // place a forgotten alias or a genuinely new topic gets caught — content
+  // cannot mint a near-duplicate of an existing topic without this failing.
+  it("resolves every tag and orientation term to a canonical topic", () => {
+    const ids = new Set(topicIndex().map((t) => t.id));
     for (const c of CONCEPTS) {
-      for (const tag of c.meta.tags)
-        expect(topics.has(tag), `tag "${tag}" missing`).toBe(true);
+      for (const tag of c.meta.tags) {
+        const topic = resolveTopic(tag);
+        expect(topic, `tag "${tag}" on ${c.id} has no registry entry`).toBeDefined();
+        expect(ids.has(topic!.id), `tag "${tag}" resolved to an unindexed topic`).toBe(
+          true,
+        );
+      }
+      for (const { term } of c.orientation.terms) {
+        const topic = resolveTopic(term);
+        expect(topic, `term "${term}" on ${c.id} has no registry entry`).toBeDefined();
+        expect(ids.has(topic!.id), `term "${term}" resolved to an unindexed topic`).toBe(
+          true,
+        );
+      }
     }
   });
 });

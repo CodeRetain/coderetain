@@ -41,18 +41,18 @@ export function TopicsView() {
       </p>
 
       <div>
-        {topics.map(({ topic, conceptIds }) => (
-          <div key={topic} className={ui.topicRow}>
-            <span className={ui.topicName}>{topic}</span>
+        {topics.map(({ id, label, conceptIds }) => (
+          <div key={id} className={ui.topicRow}>
+            <span className={ui.topicName}>{label}</span>
             <span className={ui.topicLessons}>
-              {conceptIds.map((id) => {
-                const c = conceptById(id);
+              {conceptIds.map((conceptId) => {
+                const c = conceptById(conceptId);
                 const route = c ? conceptRoute(c.id) : null;
                 if (!c || !route) return null;
                 const track = TRACKS.find((t) => t.id === c.track);
                 return (
                   <span
-                    key={id}
+                    key={conceptId}
                     style={{ ...st("white-space:nowrap"), ...trackVars(c.track) }}
                   >
                     <NavLink route={route}>{c.title}</NavLink>{" "}
