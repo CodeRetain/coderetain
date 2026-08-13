@@ -7,6 +7,14 @@ open decision is already decided below. Companion file for future tracks:
 repo root at `/Users/randallwhitlock/coderetain-app/` — referenced below as
 "the companion file"._
 
+> **Historical note (2026-08-12).** This work order is executed. Its counts
+> (23–27 concepts, 131 items) are frozen at the time of writing — current
+> numbers are generated into `docs/counts.generated.md`. Its checkpoint
+> contract (2–4 hard prerequisites) and §8 future-track slates are
+> superseded: final checkpoints now gate on every non-checkpoint concept
+> with 6–8 cumulative items, and slates live in `docs/curriculum-roadmap.md`.
+> The structural schemas and test contracts it defines remain accurate.
+
 ---
 
 ## 0. Reconciliation with `feat/item-mix` (read this first)

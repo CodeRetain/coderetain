@@ -9,35 +9,50 @@ is the file to read, and the file to amend if the plan changes.
 - `docs/runtime-completion-plan.md` §4 (Phase C) — the runtime draft, kept as
   history
 
-Written 2026-08-08, after the second pedagogical audit.
+Written 2026-08-08, after the second pedagogical audit. Amended 2026-08-12
+for the audience expansion (`docs/audience-expansion-plan.md`): two new
+sections inside shipped tracks (§10, §11) now come first, and the Phase C
+tracks follow the pilot.
 
 ---
 
 ## 1. Shipped
 
-Launch scope, frozen July 2026. Four tracks, 27 concepts.
+Launch scope frozen July 2026; React gained three section checkpoints in
+August (#44). Four tracks, 30 concepts — `docs/counts.generated.md` is
+generated and outranks this table.
 
-| Track | Concepts       | Runtime      |
-| ----- | -------------- | ------------ |
-| js    | 6 + checkpoint | `worker-js`  |
-| react | 6 + checkpoint | `react`      |
-| vue   | 6 + checkpoint | `vue`        |
-| ts    | 5 + checkpoint | `typescript` |
+| Track | Concepts                               | Runtime      |
+| ----- | -------------------------------------- | ------------ |
+| js    | 6 + checkpoint                         | `worker-js`  |
+| react | 6 + 3 section checkpoints + checkpoint | `react`      |
+| vue   | 6 + checkpoint                         | `vue`        |
+| ts    | 5 + checkpoint                         | `typescript` |
 
 Nothing here is open. Changes to a shipped track are content work, not
 roadmap work.
 
 ## 2. What comes next, in order
 
-1. **dom** — slate fixed, see §3. The `dom` runtime shipped in PR #20 and has
-   no content on it yet, which makes this the track that proves the runtime.
-2. **css** — slate recommended in §4, needs Randall's sign-off before
-   authoring.
-3. **html-a11y** — slate recommended in §5, needs Randall's sign-off before
-   authoring.
-4. **motion** — after css, since it assumes css sections 1 and 2. Slate in §6.
-5. **ts deepening** — a new SECTION inside the existing ts track, not a new
-   track. §7.
+1. **js bridge** — a new SECTION at the head of the existing js track, for
+   programmers arriving from another language. Slate in §10. The pilot's
+   front door (`audience-expansion-plan.md` §5, Wave 3).
+2. **react foundations** — a new SECTION at the head of the existing react
+   track. Slate in §11. Pilot Wave 4.
+3. **dom** — slate fixed, see §3. The `dom` runtime shipped in PR #20; its
+   first content is the js bridge's browser lessons (§10), and this track
+   then deepens it.
+4. **css** — slate signed off (D14, 2026-08-08), see §4.
+5. **html-a11y** — slate PARKED on a real conflict, see §5. Resolve with
+   Randall before authoring.
+6. **motion** — after css, since it assumes css sections 1 and 2. Slate in §6.
+7. **ts deepening** — a new SECTION inside the existing ts track, not a new
+   track. §7. Sequenced alongside the ts foundations work after the pilot
+   verdict.
+
+Vue and ts foundations sections (same model as §10 and §11) are adopted in
+direction but deliberately not slated here until the pilot verdict
+(`audience-expansion-plan.md` §6).
 
 Deferred with no date: `nextjs`, build tooling. Neither can be graded honestly
 in a browser sandbox today, which is the whole reason they are deferred.
@@ -64,7 +79,11 @@ no layout, so a dom-track concept is only calibrated in a real browser. Run
 `npm run test:e2e -- dom-calibration` while authoring and the full suite before
 merge.
 
-## 4. css — CSS and layout (drafted, reconfirm before authoring)
+## 4. css — CSS and layout (signed off — D14, 2026-08-08)
+
+The recommendation below was signed off by Randall on 2026-08-08 as decision
+D14 (recorded in the retired post-review plan, carried forward by
+`audience-expansion-plan.md` E13). It is the slate.
 
 ### The two existing drafts
 
@@ -128,7 +147,16 @@ Why:
 
 Pin the 800x600 viewport in the prose of any item where the number matters.
 
-## 5. html-a11y — semantic HTML and accessibility (drafted, reconfirm)
+## 5. html-a11y — semantic HTML and accessibility (PARKED — sign-off conflict)
+
+A conflict exists and is deliberately unresolved. Decision D15 (Randall,
+2026-08-08) signed off an eight-item sequence — accessible naming, labels,
+native controls, headings/landmarks/structure, keyboard/focus, state
+semantics, bounded live regions, auditing — while the recommendation below
+argues six concepts, folds ARIA states into `h-names`, and sends live regions
+to backlog on harness-honesty grounds. Both cannot be the slate. Resolve with
+Randall before a11y authoring begins (`audience-expansion-plan.md` E13);
+nothing sequenced earlier depends on the answer.
 
 ### The two existing drafts
 
@@ -238,6 +266,16 @@ between.
   never gates.
 - **A final Checkpoint section** holding exactly one `checkpoint: true`
   concept, gated on every non-checkpoint concept of the track.
+- **6–8 cumulative items on that final checkpoint**, each integrating at
+  least two of the track's concepts where reasonable, and mechanism names
+  kept out of cumulative item titles. Six excellent items beat ten
+  repetitive ones; grow to eight only when genuinely strong items emerge.
+- **A section checkpoint in every section** (standard as of 2026-08-12,
+  `audience-expansion-plan.md` E5): at least two cumulative items,
+  prerequisites = every other concept in its section, `assesses` carried,
+  appearing last in its section. It never replaces the final track
+  checkpoint. Existing js/vue/ts sections get theirs as retrofit riding
+  with each track's expansion branch.
 - **`TrackObjective` ids** (`<trackId>.<slug>`, stable forever) on every
   outcome, and `assesses` on every checkpoint item. The union of the
   checkpoint's `assesses` must cover every track objective. A track objective
@@ -294,5 +332,66 @@ branch that first uses it, not before.
 
 ## 9. Open, and blocking
 
-- **css slate** (§4) and **html-a11y slate** (§5) need Randall's sign-off
-  before authoring begins. Neither blocks anything currently in flight.
+- **html-a11y slate** (§5) is parked on the D15 conflict described there. It
+  blocks only a11y authoring, which is sequenced after the pilot, dom, and
+  css.
+- The **css slate** is signed off (§4) and no longer blocks anything.
+- The **js bridge** and **react foundations** slates (§10, §11) are adopted
+  working slates: author against them, and surface material deviations to
+  Randall rather than improvising.
+
+## 10. js bridge — JavaScript for programmers (adopted 2026-08-12)
+
+A new section at the head of the js track for programmers arriving from
+another language. The existing lessons become the deeper "JavaScript
+Mechanics" section. Contrastive register throughout
+(`audience-expansion-plan.md` E11): explain against what a Python, Java, or
+C# programmer already knows, never from zero.
+
+1. JavaScript runtimes — browser, Node, call stack, and console
+2. Values, primitive types, references, and equality
+3. Bindings, scope, and `let`/`const`
+4. Functions, callbacks, lexical scope, and closures
+5. Arrays, objects, destructuring, spread, and iteration
+6. Mutation, identity, and immutable transformations
+7. Modules, errors, and basic debugging
+8. Promises, `async`/`await`, and browser scheduling
+9. DOM events, `fetch`, and browser APIs — runtime `dom`
+10. Cumulative browser application — runtime `dom`
+
+Lessons 9 and 10 are the first `dom`-runtime content in the product and
+un-skip `e2e/dom-calibration.spec.ts`; author them with
+`npm run test:e2e -- dom-calibration` per §3's calibration note. Overlap with
+the existing mechanics — closures appear in lesson 4 and again in depth in
+the mechanics section — is deliberate: first exposure here, depth there, and
+each lesson must earn its own retrieval outcome rather than restate the
+other. Whether lesson 10 doubles as the section checkpoint or sits beside
+one is an authoring-time call; the section-checkpoint contract (§8) applies
+either way. The integration tax (§7's list: mix bands, final-checkpoint
+prerequisites, objective and `assesses` coverage) is planned in the same
+branch.
+
+## 11. react foundations (adopted 2026-08-12)
+
+A new section at the head of the react track. The existing six mechanics
+become the deeper section; a React newcomer meets the render model before
+being asked why a render captures a stale value.
+
+1. Components, JSX, and the render model
+2. Props, children, and composition
+3. State, events, and rerendering
+4. Lists, keys, and identity
+5. Forms and controlled inputs
+6. Derived state and one-way data flow
+7. Effects as synchronization with external systems
+8. Data loading, loading/error states, and cancellation
+9. Context and custom hooks
+10. Guided React application
+
+The mechanics then re-gate on the foundations they assume. The stale-closure
+teaching progression the mechanics inherit: a render produces a snapshot → a
+callback closes over that snapshot → a delayed callback still sees it later →
+the learner predicts the result → fixes it with an updater, dependency, or
+ref → a later unlabeled problem requires choosing the correct strategy. Same
+integration tax as §10, and the react mix bands already carry three section
+checkpoints — recompute with `npm run generate:counts`, don't assume.

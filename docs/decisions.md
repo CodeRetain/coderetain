@@ -404,3 +404,16 @@ are. The pin is a calibration decision, not a hygiene one — an axe or
 accname upgrade can legitimately change verdicts, so upgrading either package
 is a calibration event: run the dom-calibration suite and re-derive any
 expected output that moved, in the same commit.
+
+## The audience broadened before the curriculum did
+
+2026-08-12: CodeRetain now targets programmers learning a new language or
+framework, not only developers refreshing one — complete beginners stay
+explicitly unsupported. One curriculum, three entry paths (Learn / Refresh /
+Test), verified by short runnable placement questions that route but never
+write memory state: FSRS state comes only from real graded challenges, so a
+guided completion reads as introduced, never retained. The pilot is js bridge
+→ react foundations → react mechanics re-gate; vue, ts, and the Phase C
+tracks wait for its verdict. The full ledger is
+`docs/audience-expansion-plan.md`, which retires
+`docs/post-review-implementation-plan.md`.

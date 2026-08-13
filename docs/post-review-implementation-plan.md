@@ -2,7 +2,9 @@
 
 **Version:** 3 (merged: post-review checklist + evaluation addendum + decision ledger)
 **Date:** 2026-08-08
-**Status:** AUTHORITATIVE. Supersedes `coderetain-opus-handoff-plan.md` and item C of `docs/runtime-completion-plan.md` (items A and B of that plan are DONE; its §7 runtime-architecture decisions remain binding for runtime architecture only). This is the single implementation handoff for the next development model.
+**Status:** EXECUTED / HISTORICAL (2026-08-12). Waves 1–4 merged (#41–#48, #54–#56). Superseded by `docs/audience-expansion-plan.md`, which re-sequences the remainder — Phase C now follows the audience-expansion pilot — and carries this ledger forward: D1–D17 remain binding except as amended there (E5 closes D16's Randall gate; E6 amends D17). Sections 1, 24, 26, 27, 28 and 29 remain active standards, incorporated by reference. One correction of record: the "untracked phase-c-\* specs" referenced below never existed as files anywhere; the only Phase C draft is `runtime-completion-plan.md` §4, already historical.
+
+Superseded original status line, kept for the record: AUTHORITATIVE. Supersedes `coderetain-opus-handoff-plan.md` and item C of `docs/runtime-completion-plan.md` (items A and B of that plan are DONE; its §7 runtime-architecture decisions remain binding for runtime architecture only).
 
 Status markers used throughout: **DONE** (merged — verify, never redo), **NEXT**, **BLOCKED**, **BACKLOG**, **SUPERSEDED**.
 
