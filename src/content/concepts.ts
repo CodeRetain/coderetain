@@ -15,6 +15,8 @@ import { JS_CONCEPTS } from './tracks/js';
 import { REACT_CONCEPTS } from './tracks/react';
 import { VUE_CONCEPTS } from './tracks/vue';
 import { TS_CONCEPTS } from './tracks/ts';
+import type { Topic } from './topics';
+import { resolveTopic } from './topics';
 
 /** Global curriculum revision. Bumped when the shipped content changes in a
  * way worth naming — v1 was the launch set; v2 adds concept metadata and the
@@ -272,27 +274,31 @@ const OBJECTIVES = new Map(TRACKS.flatMap((t) => t.outcomes.map((o) => [o.id, t.
 /** Which track an objective id belongs to, or undefined if nothing owns it. */
 export const objectiveTrack = (id: string): TrackId | undefined => OBJECTIVES.get(id);
 
-// Every tag plus every orientation term, each carrying the concepts that use
-// it. Terms are lowercased so a sentence-cased definition and a mid-sentence
-// mention are one topic; tags are left as authored, because 'useEffect' is a
-// name and 'useeffect' is not.
-const TOPIC_INDEX: { topic: string; conceptIds: string[] }[] = (() => {
-  const byTopic = new Map<string, string[]>();
+// Every tag plus every orientation term, canonicalized through the topic
+// registry (./topics) so a tag's plural and a term's singular — or any other
+// spelling variant an author reaches for, like 'event-loop' vs 'event loop' —
+// land on one row instead of two. A string the registry doesn't recognize is
+// dropped here rather than thrown on; the structure test in meta.test.ts is
+// what makes an unregistered tag or term a build-breaking bug instead of a
+// silently minted near-duplicate.
+const TOPIC_INDEX: { id: string; label: string; conceptIds: string[] }[] = (() => {
+  const byId = new Map<string, { label: string; conceptIds: string[] }>();
   for (const c of CONCEPTS) {
-    const topics = [
-      ...c.meta.tags,
-      ...c.orientation.terms.map((t) => t.term.toLowerCase()),
-    ].map((t) => t.trim());
-    for (const topic of new Set(topics)) {
-      const list = byTopic.get(topic);
-      if (list) list.push(c.id);
-      else byTopic.set(topic, [c.id]);
+    const raw = [...c.meta.tags, ...c.orientation.terms.map((t) => t.term)];
+    const topics = new Set(
+      raw.map(resolveTopic).filter((t): t is Topic => t !== undefined),
+    );
+    for (const topic of topics) {
+      const entry = byId.get(topic.id);
+      if (entry) entry.conceptIds.push(c.id);
+      else byId.set(topic.id, { label: topic.label, conceptIds: [c.id] });
     }
   }
-  return [...byTopic]
-    .map(([topic, conceptIds]) => ({ topic, conceptIds }))
-    .sort((a, b) => a.topic.localeCompare(b.topic));
+  return [...byId]
+    .map(([id, { label, conceptIds }]) => ({ id, label, conceptIds }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 })();
 
 /** The alphabetized topic index behind `/topics`. */
-export const topicIndex = (): { topic: string; conceptIds: string[] }[] => TOPIC_INDEX;
+export const topicIndex = (): { id: string; label: string; conceptIds: string[] }[] =>
+  TOPIC_INDEX;
