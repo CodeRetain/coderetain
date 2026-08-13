@@ -58,7 +58,7 @@ test("give up is offered only after a failed attempt, and writes a lapse", async
   await expect(page.getByTestId("rate-bar")).toHaveCount(0);
   await expect(page.getByTestId("outcome-title")).toHaveText("Lapsed.");
   const detail = page.getByTestId("outcome-detail");
-  await expect(detail).toContainText(/difficulty [\d.]+ → [\d.]+/);
+  await expect(detail).toContainText(/stability [\d.]+d → [\d.]+d/);
   await expect(detail).toContainText("shortened, not reset");
   await expect(detail).toContainText("pass it once to rejoin the schedule");
 

@@ -280,14 +280,13 @@ export function applyReviewPass(
  */
 export function applyLapse(m: MemoryState, now: number): Applied {
   const before = m.stability;
-  const beforeD = m.difficulty;
   const mem = { ...advance({ ...m, vNext: m.vNext + 1 }, Again, now), relearn: true };
   return {
     mem,
     outcome: {
       kind: "lapsed",
       detail:
-        `stability ${f1(before)}d → ${f1(mem.stability)}d · difficulty ${f1(beforeD)} → ${f1(mem.difficulty)} · ` +
+        `stability ${f1(before)}d → ${f1(mem.stability)}d · ` +
         `due tomorrow — shortened, not reset · pass it once to rejoin the schedule`,
     },
   };
