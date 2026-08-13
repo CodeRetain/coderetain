@@ -3,9 +3,9 @@
 _Name is final: CodeRetain. Replace [URL] before posting. Italic notes are instructions to you, not copy._
 
 **One hierarchy, used everywhere — don't improvise synonyms:** CodeRetain has 4
-**tracks** (JavaScript 6, React 6, Vue 6, TypeScript 5) holding 23 **concepts**.
-Each concept is a lesson, one intro **challenge**, and 3–4 review **variants** —
-100 graded items in all. Counts are generated from the content registry
+**tracks** (JavaScript 7, React 10, Vue 7, TypeScript 6) holding 30 **concepts**.
+Each concept is a lesson, one intro **challenge**, and 2–6 review **variants** —
+152 graded items in all. Counts are generated from the content registry
 (`docs/counts.generated.md`) — copy numbers from there, never from memory.
 State the per-track counts when you state the total; it stops the thing reading
 as bigger than it is.
@@ -42,7 +42,7 @@ accessibility tracks do not exist and must not be mentioned anywhere.
 
 > I've "learned" closures probably four or five times now. Every time an interview or some weird stale-value bug comes up, I read the same articles, it all makes sense again, and a few weeks later it's gone again. At some point I stopped blaming myself and started blaming the fact that nothing ever made me come back to the material.
 >
-> So I built the thing I wanted. You read a short lesson on one concept, then you write actual code for it, and a test harness in an isolated web worker grades it (fresh worker per run, 2-second timeout). Later the concept comes back as a slightly different challenge — sooner while it's shaky, with longer gaps as it holds. It's classic spaced repetition (an SM-2-inspired scheduler for now; FSRS is the plan), except you're producing code instead of flipping cards.
+> So I built the thing I wanted. You read a short lesson on one concept, then you write actual code for it, and a test harness in an isolated web worker grades it (fresh worker per run, 2-second timeout). Later the concept comes back as a slightly different challenge — sooner while it's shaky, with longer gaps as it holds. It's classic spaced repetition (an FSRS scheduler under the hood), except you're producing code instead of flipping cards.
 >
 > No account needed. Your code and your progress stay in your browser (localStorage) — the only thing that leaves is a small set of anonymous usage events, with a visible opt-out. It's free.
 >
@@ -97,17 +97,17 @@ _(Tue–Thu, 9–11am ET. Stay in the comments 4–6 hrs. If it gets little trac
 >
 > No account. Your code and progress stay in your browser (localStorage); the only telemetry is a few anonymous usage events with an opt-out. Free: [URL]
 >
-> Four tracks at launch: deep JavaScript (closures, array methods, promises, this, coercion, hoisting), plus React, Vue, and TypeScript starters — 23 concepts total, each with a graded challenge and scheduled review variants. Real question for the thread: what do you keep re-learning? I'm collecting the concepts people say they've learned three times and still lose.
+> Four tracks at launch: deep JavaScript (closures, array methods, promises, this, coercion, hoisting), plus React, Vue, and TypeScript starters — 30 concepts total, each with a graded challenge and scheduled review variants. Real question for the thread: what do you keep re-learning? I'm collecting the concepts people say they've learned three times and still lose.
 
 **r/javascript / r/webdev (Showoff Saturday):**
 
 > **Title:** [Showoff Saturday] CodeRetain — spaced repetition where you write real JS instead of flipping flashcards (free, no signup)
-> **Body:** _(same as above, plus:)_ For the technical folks: it's Vite + React 18 + TypeScript, your code runs in an isolated Web Worker with a test harness and a 2-second execution timeout, and the scheduler is SM-2-inspired with FSRS on the roadmap. Happy to get into the weeds on running and grading code in a worker if anyone's curious — the timeout and teardown were more interesting than I expected.
+> **Body:** _(same as above, plus:)_ For the technical folks: it's Vite + React 18 + TypeScript, your code runs in an isolated Web Worker with a test harness and a 2-second execution timeout, and the scheduler is FSRS-based. Happy to get into the weeds on running and grading code in a worker if anyone's curious — the timeout and teardown were more interesting than I expected.
 
 **r/Anki:**
 
 > **Title:** I took the Anki idea and applied it to writing code instead of reviewing cards — would love feedback from people who know spaced-repetition scheduling deeply
-> **Body:** Big believer in SRS. My problem: recognizing a concept on a card never translated to producing it in an editor. So I built a trainer where the "card" is a real coding challenge graded by tests, and each review is a _variant_ of the challenge rather than a repeat, so you can't pattern-match. Scheduler is SM-2-inspired right now, FSRS planned. If anyone here has opinions on how interval math should change when the reviewed item mutates each time — that's the question I'm wrestling with. [URL], free. No account, and your code and progress stay in your browser — there's a small set of anonymous usage events with an opt-out, and nothing else leaves.
+> **Body:** Big believer in SRS. My problem: recognizing a concept on a card never translated to producing it in an editor. So I built a trainer where the "card" is a real coding challenge graded by tests, and each review is a _variant_ of the challenge rather than a repeat, so you can't pattern-match. Scheduler is FSRS-based. If anyone here has opinions on how interval math should change when the reviewed item mutates each time — that's the question I'm wrestling with. [URL], free. No account, and your code and progress stay in your browser — there's a small set of anonymous usage events with an opt-out, and nothing else leaves.
 
 **r/learnjavascript:** _no launch post — answer questions well and mention the tool only when it actually answers the question._
 
@@ -128,7 +128,7 @@ _(Tue–Thu, 9–11am ET. Stay in the comments 4–6 hrs. If it gets little trac
 2. It works like this: short lesson, then you write real code that gets graded by tests right in your browser. Then the concept comes back later as a slightly different challenge — sooner while it's shaky, later as it sticks.
 3. [demo gif]
 4. No account. Nothing to install. Your code and progress stay in your browser, and the whole thing is free.
-5. Four tracks at launch: six JavaScript mechanics in depth, plus React, Vue, and TypeScript starters — 23 concepts, every one with a graded challenge and review variants that come back on schedule. Which track goes deeper first is decided by what people tell me they keep forgetting.
+5. Four tracks at launch: six JavaScript mechanics in depth, plus React, Vue, and TypeScript starters — 30 concepts, every one with a graded challenge and review variants that come back on schedule. Which track goes deeper first is decided by what people tell me they keep forgetting.
 6. It's here if you want to try it: [URL]. And seriously — reply with the JS concept that refuses to stay in your head. I'm collecting them.
 
 **Quiz post template (2–3×/wk):**
