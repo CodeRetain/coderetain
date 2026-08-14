@@ -34,6 +34,9 @@ export function ChallengeView() {
   // how much this challenge is allowed to say about itself, decided in one
   // place (content/concepts) from one tier (engine/tiers) — never here
   const cue = challengeCue(c, it, store.cueTier(c));
+  // "test what I know": non-null only while a walk's own cold item is on
+  // screen (Store.testWalkProgress)
+  const walkProgress = store.testWalkProgress();
 
   return (
     <div style={st("height:100%;display:flex;flex-direction:column")}>
@@ -88,6 +91,11 @@ export function ChallengeView() {
         )}
         {s.mode === "review" && (
           <span className={ui.monoSubtle11}>queue: {due.length} due</span>
+        )}
+        {walkProgress && (
+          <span data-testid="test-walk-progress" className={ui.monoSubtle11}>
+            testing out · {walkProgress.n} of {walkProgress.m}
+          </span>
         )}
       </div>
 

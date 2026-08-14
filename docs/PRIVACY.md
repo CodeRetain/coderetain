@@ -22,7 +22,8 @@ is the list the app itself renders, so this stays honest by construction:
 
 `visit`, `lesson_open`, `challenge_start`, `challenge_pass`, `challenge_fail`,
 `review_return`, `practice_run`, `focus_track_set`, `email_submit`,
-`cold_attempt_start`, `cold_attempt_result`, `misconception_matched`,
+`cold_attempt_start`, `cold_attempt_result`, `test_walk_start`,
+`test_walk_complete`, `test_walk_abandon`, `misconception_matched`,
 `misconception_practice`, `first_attempt_success`, `attempt_count`,
 `assistance_level`, `review_rating`, `lapse_corrective_completion`,
 `overdue_delay`, `review_superseded`, `review_session_completed`,
