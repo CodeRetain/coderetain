@@ -3,6 +3,13 @@
 React 18 + Vite 5 + TypeScript (strict), Vitest for unit, Playwright for e2e. npm, no other
 package manager.
 
+## Session start
+
+Read `docs/SESSION-STATE.md` before planning any work. It is the 30-second index of what is
+done, in flight, and next, and it names the one authoritative plan — read that index first and
+you skip re-deriving project state from the logs. If your change alters what it says, update it
+in the same PR.
+
 ## Commands
 
 ```bash
