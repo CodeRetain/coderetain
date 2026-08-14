@@ -2,6 +2,27 @@
 
 _Goal: maximum initial adoption at $0 spend → email list + traction signals + stacked free credits that fund the Part B backend (Neon / Vercel-Fly / Stripe / Resend / Sentry)._
 
+**Repositioning ahead, publish-gated (E14, `docs/audience-expansion-plan.md`
+§1):** the product is broadening from "refresher for developers who already
+know this" to programmers learning a new language or framework too. The
+go-forward message:
+
+> **Learn it. Practice it. Keep it.**
+> Guided frontend courses for programmers — plus adaptive review that keeps
+> the knowledge available when you need it.
+
+Alternate framing: "Frontend knowledge that sticks. New to React, Vue,
+TypeScript, or modern JavaScript? Learn through executable practice. Already
+experienced? Test out and review only what you're forgetting."
+
+That message describes guided foundations that don't exist yet — they're the
+pilot, Waves 3–4 of `docs/audience-expansion-plan.md` §5, gated on a Randall
+verdict at §6. Everything in this plan — the launch-week posts, the weekly
+article cadence, the templates in `coderetain-launch-assets.md` — stays on
+today's true claim, retention practice plus the Test path, until that
+verdict lands. Don't fold "learn it" or "guided courses" language into any
+post before then.
+
 ---
 
 ## Blockers before launch prep

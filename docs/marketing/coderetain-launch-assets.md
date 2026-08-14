@@ -19,6 +19,27 @@ introductions. Never "learn to code", never complete-instruction framing
 JavaScript mechanics treated in depth — not as broad coverage. CSS, HTML, and
 accessibility tracks do not exist and must not be mentioned anywhere.
 
+**Go-forward positioning, post-pilot (E14, `docs/audience-expansion-plan.md`
+§1):** the product direction is broadening to programmers learning a new
+language or framework, not just people refreshing what they already know. The
+message to carry into copy once that ships:
+
+> **Learn it. Practice it. Keep it.**
+> Guided frontend courses for programmers — plus adaptive review that keeps
+> the knowledge available when you need it.
+
+Alternate framing: "Frontend knowledge that sticks. New to React, Vue,
+TypeScript, or modern JavaScript? Learn through executable practice. Already
+experienced? Test out and review only what you're forgetting."
+
+**Do not publish any of this yet.** The guided foundations it promises —
+"guided courses," "new to React? learn it here" — don't exist. They're the
+pilot, Waves 3–4 of `docs/audience-expansion-plan.md` §5, gated on a Randall
+verdict at §6. Until that verdict lands, every template below stays on the
+positioning above it (settled 2026-07): retention for developers who've
+already learned the material, plus the Test path for people testing out.
+Nothing below gets rewritten to promise instruction the product doesn't ship.
+
 ---
 
 ## How you describe it out loud (reuse everywhere)
