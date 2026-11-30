@@ -1,5 +1,6 @@
 import { store, useStore } from "../../state/store";
 import { st, MONO } from "../../lib/style";
+import { Inline } from "../lesson/RichText";
 import ui from "../../styles/ui.module.css";
 
 /**
@@ -43,14 +44,14 @@ export function MisconceptionNote() {
           "margin:5px 0 0;font-size:13.5px;font-weight:650;line-height:1.5;text-wrap:pretty",
         )}
       >
-        {hit.note}
+        <Inline text={hit.note} />
       </p>
       <p
         style={st(
           "margin:6px 0 0;font-size:13px;line-height:1.6;color:var(--body);text-wrap:pretty",
         )}
       >
-        {hit.fix}
+        <Inline text={hit.fix} />
       </p>
       {seen >= 1 && (
         <div
