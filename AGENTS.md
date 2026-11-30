@@ -20,6 +20,7 @@ npx vitest run src/sandbox/selftest.test.ts              # content calibration n
 npm run test:e2e                                         # playwright on chromium/firefox/webkit; builds itself
 npx playwright install chromium firefox webkit           # once per machine, before the first e2e run
 npm run generate:counts                                  # regenerates content counts (runs on prebuild)
+npm run generate:share-image                             # re-renders public/og.png; not part of the build
 npm run format                                           # prettier, write
 npm run format:check                                     # prettier, in the gate
 ```

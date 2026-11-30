@@ -11,6 +11,7 @@ import { CONCEPTS, TRACKS } from "../content/concepts";
 import {
   HOME,
   PRIVACY,
+  SHARE_IMAGE,
   TOPICS,
   backLabel,
   backRouteFor,
@@ -299,6 +300,35 @@ describe("per-route metadata", () => {
   it("index.html's head block is exactly what the generator renders", () => {
     const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
     expect(extractHead(html)).toBe(renderHead(HOME));
+  });
+
+  // A link unfurler reads the tags and fetches the file; nothing checks that
+  // the two agree. A relative og:image is ignored outright, a card told the
+  // wrong size is laid out for it and then cropped, and a tag pointing at a
+  // file that was never committed is a broken image on every shared link.
+  it("every route's share image is absolute, sized, and the file it names", () => {
+    const png = readFileSync(new URL(`../../public${SHARE_IMAGE.path}`, import.meta.url));
+    // PNG signature, then IHDR: width and height are its first two fields
+    expect(png.subarray(1, 4).toString("latin1")).toBe("PNG");
+    expect(png.readUInt32BE(16)).toBe(SHARE_IMAGE.width);
+    expect(png.readUInt32BE(20)).toBe(SHARE_IMAGE.height);
+
+    const url = `${SITE_ORIGIN}${SHARE_IMAGE.path}`;
+    for (const route of staticRoutes()) {
+      const head = renderHead(route);
+      expect(head).toContain(`<meta property="og:image" content="${url}" />`);
+      expect(head).toContain(`<meta name="twitter:image" content="${url}" />`);
+      expect(head).toContain(
+        `<meta property="og:image:width" content="${SHARE_IMAGE.width}" />`,
+      );
+      expect(head).toContain(
+        `<meta property="og:image:height" content="${SHARE_IMAGE.height}" />`,
+      );
+      // the large card is only honest once there is an image to fill it
+      expect(head).toContain(
+        '<meta name="twitter:card" content="summary_large_image" />',
+      );
+    }
   });
 
   it("every shareable route is prerendered, and no other route is", () => {

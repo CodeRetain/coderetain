@@ -85,7 +85,14 @@ test("each route carries its own title, description, and Open Graph tags", async
   expect(await meta('property="og:url"')).toBe(`${origin}/javascript/closures`);
   expect(await meta('name="description"')).toContain(c.short);
   expect(await meta('property="og:description"')).toContain(c.short);
-  expect(await meta('name="twitter:card"')).toBe("summary");
+  expect(await meta('name="twitter:card"')).toBe("summary_large_image");
+  // the share image is absolute and is a file this origin actually serves
+  const image = await meta('property="og:image"');
+  expect(image).toBe(`${origin}/og.png`);
+  expect(await meta('name="twitter:image"')).toBe(image);
+  const served = await page.request.get(image!);
+  expect(served.status()).toBe(200);
+  expect(served.headers()["content-type"]).toBe("image/png");
 
   await page.getByRole("link", { name: "← back to JavaScript" }).click();
   expect(await meta('property="og:title"')).toBe("JavaScript · CodeRetain");
