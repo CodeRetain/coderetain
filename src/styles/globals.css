@@ -149,12 +149,42 @@ button {
 .crHeader {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 6px 14px;
   min-height: 52px;
-  padding: 0 20px;
+  padding: 7px 20px;
   border-bottom: 1px solid var(--line, #e2e8ee);
   background: var(--surface, #fff);
+}
+/*
+ * The header wraps on its content, not on a width: the row is a count pill, a
+ * streak and four controls, and their combined width moves with the due count
+ * and the fonts. A breakpoint tuned to one of those is wrong for the others,
+ * and the failure is silent because the shell clips. Wrapping is the floor;
+ * the compact layout below is what a phone should actually get.
+ */
+.crHeaderActions {
+  flex-wrap: wrap;
+}
+/*
+ * Compact header. Under ~780px the full row no longer fits, so the tagline,
+ * the divider and the keyboard hint go, and the actions join the header's own
+ * line so they can wrap one at a time rather than as a single 460px block.
+ * That is two rows on a phone, where wrapping the block whole took three.
+ */
+@media (max-width: 820px) {
+  .crHeader {
+    gap: 6px 12px;
+  }
+  .crHeader .crHeaderActions {
+    display: contents;
+  }
+  .crHeader .crHeaderTag,
+  .crHeader .crHeaderRule,
+  .crHeader .crHeaderKbd {
+    display: none;
+  }
 }
 /*
  * The results dock, sized against the window's height rather than fixed.
@@ -191,29 +221,28 @@ button {
 .crChallengeBar {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
   min-height: 42px;
-  padding: 0 20px;
+  padding: 6px 20px;
   border-bottom: 1px solid var(--line, #e2e8ee);
   background: var(--surface, #fff);
 }
-@media (max-width: 359px) {
+@media (max-width: 480px) {
   .crHeader {
-    flex-wrap: wrap;
-    gap: 6px 12px;
     padding: 7px 12px;
   }
-  .crHeaderActions {
-    flex-wrap: wrap;
+  .crChallengeBar {
+    padding: 6px 12px;
   }
-  .crHeaderRule {
-    display: none;
+}
+@media (max-width: 359px) {
+  .crHeader {
+    column-gap: 6px;
   }
   .crChallengeBar {
-    flex-wrap: wrap;
-    gap: 6px 10px;
-    padding: 6px 12px;
+    column-gap: 10px;
   }
 }
 

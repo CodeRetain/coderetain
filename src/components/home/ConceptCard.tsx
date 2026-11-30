@@ -87,7 +87,7 @@ export function ConceptCard({
         className="hcardtitle"
         onClick={openLesson}
         style={st(
-          "background:none;border:none;padding:0;text-align:left;font-size:16.5px;font-weight:650;color:var(--ink);letter-spacing:-0.2px;line-height:1.3",
+          "background:none;border:none;padding:0;text-align:left;font-size:16.5px;font-weight:650;color:var(--ink);letter-spacing:-0.2px;line-height:1.3;white-space:normal",
         )}
       >
         {concept.title}

@@ -24,26 +24,32 @@ export function TrackSyllabus({ trackId }: { trackId: TrackId }) {
         const p = store.sectionProgress(t.id, i);
         return (
           <section key={section.title} style={st("margin-bottom:34px")}>
-            <div
-              style={st("display:flex;align-items:baseline;gap:12px;margin-bottom:14px")}
-            >
+            <div style={st("display:flex;gap:12px;margin-bottom:14px")}>
               <span className={ui.trackRule} aria-hidden="true" />
-              <div style={st("min-width:0")}>
-                <h2
-                  style={st(
-                    "margin:0;font-size:17px;font-weight:700;letter-spacing:-0.2px",
-                  )}
-                >
-                  {section.title}
-                </h2>
-                <p className={ui.sectionGoal}>{section.goal}</p>
+              {/* title and counts share a wrapping row inside the rule's
+                column: on a phone the counts drop under the goal instead of
+                squeezing it into a strip, and the rule still spans both */}
+              <div
+                style={st(
+                  "flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px",
+                )}
+              >
+                <div style={st("flex:1 1 240px;min-width:0")}>
+                  <h2
+                    style={st(
+                      "margin:0;font-size:17px;font-weight:700;letter-spacing:-0.2px",
+                    )}
+                  >
+                    {section.title}
+                  </h2>
+                  <p className={ui.sectionGoal}>{section.goal}</p>
+                </div>
+                {/* the same two measures the skill map reports over the whole
+                  curriculum, in the same words, so they cannot disagree */}
+                <span className={ui.monoMuted11Nowrap}>
+                  {p.introduced}/{p.total} introduced · {p.durable}/{p.total} durable
+                </span>
               </div>
-              <span className={ui.flex1} />
-              {/* the same two measures the skill map reports over the whole
-                curriculum, in the same words, so they cannot disagree */}
-              <span className={ui.monoMuted11Nowrap}>
-                {p.introduced}/{p.total} introduced · {p.durable}/{p.total} durable
-              </span>
             </div>
             <div
               style={st(
