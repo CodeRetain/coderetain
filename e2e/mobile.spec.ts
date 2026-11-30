@@ -145,6 +145,24 @@ test.describe("a phone that never sees a wider viewport", () => {
     await expectFits(page.getByText("queue: 1 due"), "queue count");
   });
 
+  // Every lesson in the topic index is a title plus its track label. As a
+  // nowrap pair the longest ones are wider than this row, and the tail went
+  // past the edge.
+  test("topic index titles wrap instead of running past the edge", async ({ page }) => {
+    await page.goto("/topics");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Topics");
+    const pastEdge = await page
+      .locator("#main a")
+      .evaluateAll(
+        (links, vw) =>
+          links
+            .filter((a) => a.getBoundingClientRect().right > vw + 1)
+            .map((a) => a.textContent),
+        PHONE.width,
+      );
+    expect(pastEdge, "topic links laid out past the right edge").toEqual([]);
+  });
+
   test("the whole review loop works at 320px: home, lesson, editor, run, dock, rating", async ({
     page,
   }) => {
