@@ -336,6 +336,77 @@ for (const width of [360, 390, 430]) {
   });
 }
 
+// The code under test is the exercise. In the stacked layout the work column
+// was a flat 320px, and its toolbar and results dock are fixed heights that
+// fill it: at 360x780 the editor came out 37px, and on any phone taller than
+// 800px, where the dock takes its full height, 0px. The challenge showed a
+// Run button and no code. Nothing failed, because the editor is still in the
+// DOM and still takes keystrokes; the 320x700 loop above types into a pane
+// two lines tall and passes. So these measure the pane.
+for (const [width, height] of [
+  [360, 780],
+  [390, 844],
+  [430, 932],
+] as const) {
+  test.describe(`a ${width}x${height} phone's challenge`, () => {
+    test.use({ viewport: { width, height } });
+
+    test("an editor item shows its code, with the run button and the dock", async ({
+      page,
+    }) => {
+      await page.goto(conceptPath(conceptById("closures")));
+      await page.getByTestId("test-what-i-remember").click();
+      await expect(page.locator(".cm-content")).toBeVisible();
+
+      const run = page.getByTestId("run-tests");
+      await run.scrollIntoViewIfNeeded();
+      const geometry = await page.evaluate(() => {
+        const pane = document.querySelector(".cm-scroller")!.getBoundingClientRect();
+        const dock = document.querySelector(".crResultsDock")!.getBoundingClientRect();
+        const lines = [...document.querySelectorAll(".cm-line")].filter((line) => {
+          const r = line.getBoundingClientRect();
+          return r.top >= pane.top - 1 && r.bottom <= pane.bottom + 1;
+        }).length;
+        return { paneHeight: pane.height, lines, paneBottom: pane.bottom, dock };
+      });
+      // the closures stub is nine lines; all of it, not a slit
+      expect(geometry.lines).toBeGreaterThanOrEqual(9);
+      expect(geometry.paneHeight).toBeGreaterThanOrEqual(200);
+      // and the pane sits above the dock rather than under it
+      expect(geometry.paneBottom).toBeLessThanOrEqual(geometry.dock.top + 1);
+
+      // toolbar, code and dock fit the screen together: run, then read the
+      // result, without scrolling between the two
+      await runAndExpect(page, /\d+\/\d+ tests passing/);
+      await expect(run).toBeInViewport();
+      await expect(page.getByTestId("results-head")).toBeInViewport();
+    });
+
+    test("a predict item shows its source above the prediction box", async ({ page }) => {
+      await seedReviewDue(page, "closures", { vNext: 0, stability: 4 });
+      await startDueReview(page);
+
+      const box = page.getByRole("textbox", { name: "Your predicted console output" });
+      await box.scrollIntoViewIfNeeded();
+      const geometry = await page.evaluate(() => {
+        const shell = document.querySelector('[class*="paneShell"]')!;
+        const pane = shell.getBoundingClientRect();
+        const lines = [...shell.querySelectorAll('[class*="codeRow"]')].filter((row) => {
+          const r = row.getBoundingClientRect();
+          return r.top >= pane.top - 1 && r.bottom <= pane.bottom + 1;
+        }).length;
+        const ta = document
+          .querySelector('textarea[aria-label="Your predicted console output"]')!
+          .getBoundingClientRect();
+        return { lines, paneBottom: pane.bottom, textareaTop: ta.top };
+      });
+      // the same floor the short desktop window is held to in predict.spec.ts
+      expect(geometry.lines).toBeGreaterThanOrEqual(4);
+      expect(geometry.paneBottom).toBeLessThanOrEqual(geometry.textareaTop + 1);
+    });
+  });
+}
+
 // Between the phone layout and the full row there is a band where the full
 // header is too wide. It used to absorb that by shrinking the home link under
 // its own text, which the header's scrollWidth never registers: the tagline

@@ -133,10 +133,17 @@ button {
   gap: 4px;
   background: var(--surface, #fff);
 }
+/*
+ * Stacked layout. The work column — toolbar, code, dock — is as tall as the
+ * grid's own visible area, between 320 and 560px, so scrolling past the brief
+ * brings all three on screen together. It was a flat 320px, which the toolbar
+ * and the dock fill by themselves: on any phone taller than 800px the dock
+ * took its full 252px and the code pane came out 0px high.
+ */
 @media (max-width: 700px) {
   .crChallengeGrid {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(320px, 1fr);
+    grid-template-rows: auto minmax(clamp(320px, 100%, 560px), 1fr);
     overflow-y: auto;
   }
   .crChallengeBrief {
@@ -144,6 +151,12 @@ button {
     border-bottom: 1px solid var(--line, #e2e8ee);
     overflow-y: visible;
     padding: 18px 16px 22px;
+  }
+}
+/* a run brings the dock into view (ResultsDock); glide there, don't jump */
+@media (max-width: 700px) and (prefers-reduced-motion: no-preference) {
+  .crChallengeGrid {
+    scroll-behavior: smooth;
   }
 }
 .crHeader {
@@ -207,6 +220,17 @@ button {
   flex-direction: column;
   border-top: 1px solid var(--line-soft, #eef2f6);
   background: var(--surface-2, #f7f9fb);
+}
+/*
+ * In the stacked layout the window's height says nothing about the code
+ * pane's: the column is capped, so a tall phone has no spare height to give
+ * the dock. It takes the middle step there, and the short-window step below
+ * still applies on top of it.
+ */
+@media (max-width: 700px) {
+  .crResultsDock {
+    height: 180px;
+  }
 }
 @media (max-height: 800px) {
   .crResultsDock {

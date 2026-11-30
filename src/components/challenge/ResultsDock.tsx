@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { store, useStore } from "../../state/store";
 import type { Item } from "../../types";
 import { st, MONO } from "../../lib/style";
@@ -41,6 +42,15 @@ export function ResultsDock({ item }: { item: Item }) {
   const isPredict = item.kind === "predict";
   const isCompare = item.kind === "compare";
   const res = s.results;
+
+  // In the stacked layout the dock sits below the code, and on a phone that
+  // is usually below the fold: Run was pressed and nothing on screen changed.
+  // Bring the dock up when a run starts and again when its rows land. Side by
+  // side the dock is always in view, and "nearest" then scrolls nothing.
+  const dock = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (s.running || res) dock.current?.scrollIntoView({ block: "nearest" });
+  }, [s.running, res]);
 
   const passN = res ? res.filter((r) => r.pass).length : 0;
   const allPass = !!res && passN === res.length;
@@ -132,7 +142,7 @@ export function ResultsDock({ item }: { item: Item }) {
   // The dock's height lives in globals.css, not here: it answers to the
   // window's height, and an inline style cannot carry a media query.
   return (
-    <div className="crResultsDock" data-testid="results-dock">
+    <div ref={dock} className="crResultsDock" data-testid="results-dock">
       <div className={ui.runBand} style={st(`--rail:${rail}`)} aria-busy={s.running}>
         <span className={`${ui.runRail} ${s.running ? ui.runRailLive : ""}`} />
         {/* count and state are one live region: a screen reader should hear
