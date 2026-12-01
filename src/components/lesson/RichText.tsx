@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import type { Paragraph } from "../../types";
+import { P } from "../../content/parse";
 import { st } from "../../lib/style";
 import ui from "../../styles/ui.module.css";
 
@@ -19,6 +20,14 @@ export function Parts({ para }: { para: Paragraph }) {
       )}
     </>
   );
+}
+
+/** An authored string that never went through the content parser — a callout
+ * heading, a misconception's correction — with its backtick spans rendered as
+ * code rather than printed. Authors write backticks wherever they name code;
+ * a field that prints them verbatim shows the reader the markup. */
+export function Inline({ text }: { text: string }) {
+  return <Parts para={P([text])[0] ?? []} />;
 }
 
 // Renders the {plain|code} part arrays the content parser produces. Shared by

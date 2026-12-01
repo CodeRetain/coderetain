@@ -332,7 +332,7 @@ describe("per-route metadata", () => {
   });
 
   it("a title with markup characters in it is escaped, not emitted raw", () => {
-    // `this` & call-sites, == vs === & coercion: ampersands are ordinary in
+    // this & call-sites, == vs === & coercion: ampersands are ordinary in
     // this curriculum, and an unescaped one is an invalid attribute value
     const block = renderHead(conceptRoute("this")!);
     expect(block).toContain("&amp;");

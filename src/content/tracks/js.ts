@@ -954,7 +954,7 @@ for (const label of ['one', 'two']) await job(label); // strictly in order`),
   },
   // ── 04 · this & call-sites ────────────────────────────────────
   {
-    id: 'this', num: '04', track: 'js', title: '`this` & call-sites',
+    id: 'this', num: '04', track: 'js', title: 'this & call-sites',
     short: 'The receiver is chosen at the call-site — extraction loses it; bind and arrows pin it down.',
     meta: {
       prerequisites: ['closures'],

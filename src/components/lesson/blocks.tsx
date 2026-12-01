@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { LessonBlock } from "../../types";
 import { store } from "../../state/store";
 import { st, MONO } from "../../lib/style";
-import { RichText } from "./RichText";
+import { Inline, RichText } from "./RichText";
 import ui from "../../styles/ui.module.css";
 
 // Renderers for the interactive lesson-body blocks. Prose and plain snippets
@@ -185,7 +185,7 @@ export function CalloutBlock({ b }: { b: Extract<LessonBlock, { kind: "callout" 
           {pit ? label : `${open ? "▾" : "▸"} ${label}`}
         </span>
         <span style={st("font-size:13.5px;font-weight:600;color:var(--ink)")}>
-          {b.title}
+          <Inline text={b.title} />
         </span>
       </button>
       {open && (

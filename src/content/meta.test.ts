@@ -456,6 +456,53 @@ describe("the challenge heading", () => {
 // actually memoize" and its checkpoint is not even gated on r-ref or r-memo.
 // It lands per track alongside the content that satisfies it, so the gate
 // stays green at every merge.
+// Prose that goes through the content parser (lesson paragraphs, hints,
+// instructions) gets its backtick spans turned into code. These fields do
+// not: the UI prints them as written — into a card, a heading, a tab title,
+// an aria-label. A backtick here reaches the reader as a backtick, which is
+// how "`this` & call-sites" sat on a card and in a <title> for months. The
+// habit of marking code with backticks is the right one everywhere else, so
+// the place to stop it is here rather than in review.
+describe("fields printed verbatim carry no markup", () => {
+  const offenders = (pairs: [string, string][]): string[] =>
+    pairs.filter(([, text]) => text.includes("`")).map(([where]) => where);
+
+  it("concept titles, lesson titles, summaries and objectives", () => {
+    const pairs = CONCEPTS.flatMap((c): [string, string][] => [
+      [`${c.id}.title`, c.title],
+      [`${c.id}.lessonTitle`, c.lessonTitle],
+      [`${c.id}.short`, c.short],
+      ...c.meta.objectives.map((ob, i): [string, string] => [
+        `${c.id}.objectives[${i}]`,
+        ob,
+      ]),
+    ]);
+    expect(offenders(pairs)).toEqual([]);
+  });
+
+  it("item titles and kind labels", () => {
+    const pairs = CONCEPTS.flatMap((c) =>
+      [c.intro, ...c.variants].flatMap((it): [string, string][] => [
+        [`${it.key}.title`, it.title],
+        [`${it.key}.kindLabel`, it.kindLabel],
+      ]),
+    );
+    expect(offenders(pairs)).toEqual([]);
+  });
+
+  it("track and section headings", () => {
+    const pairs = TRACKS.flatMap((t): [string, string][] => [
+      [`${t.id}.label`, t.label],
+      [`${t.id}.blurb`, t.blurb],
+      ...t.sections.flatMap((sec, i): [string, string][] => [
+        [`${t.id}.sections[${i}].title`, sec.title],
+        [`${t.id}.sections[${i}].goal`, sec.goal],
+      ]),
+    ]);
+    expect(offenders(pairs)).toEqual([]);
+  });
+});
+
 describe("track objectives", () => {
   const ids = new Set(TRACKS.flatMap((t) => t.outcomes.map((o) => o.id)));
 
