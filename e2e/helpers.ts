@@ -77,7 +77,13 @@ export function variantIndexOf(key: string): { conceptId: string; index: number 
  */
 export async function takeRefresher(page: Page): Promise<void> {
   const refresh = page.getByTestId("refresh-first");
-  if ((await refresh.count()) > 0) await refresh.click();
+  // A lesson page renders one of two things: the choice, or the lesson with
+  // its challenge button. Wait for either before asking which. count() does
+  // not wait, and on a slow engine it ran before the first render: it saw
+  // nothing, took the no-op branch on a concept that was not started, and
+  // the spec then waited out its timeout for a lesson that was never opened.
+  await expect(refresh.or(page.getByTestId("start-challenge")).first()).toBeVisible();
+  if (await refresh.isVisible()) await refresh.click();
 }
 
 /** A concept's canonical URL path, from the router rather than a copy of it. */
