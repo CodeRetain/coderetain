@@ -1,5 +1,12 @@
 import { CONCEPTS, TRACKS } from "../src/content/concepts";
-import { HOME, PRIVACY, TOPICS, metaFor, type Route } from "../src/router/routes";
+import {
+  HOME,
+  PRIVACY,
+  SHARE_IMAGE,
+  TOPICS,
+  metaFor,
+  type Route,
+} from "../src/router/routes";
 
 // The document head, rendered as HTML text at build time.
 //
@@ -68,11 +75,18 @@ export function renderHead(route: Route, origin: string = SITE_ORIGIN): string {
     tag(`<meta property="og:description" content="${attr(m.description)}" />`),
     tag(`<meta property="og:url" content="${attr(m.url)}" />`),
     tag(`<meta property="og:type" content="${m.type}" />`),
-    // summary, not summary_large_image: there is no share image to point at
-    // yet, and claiming one produces a broken card. Mirrors src/lib/head.ts.
-    tag(`<meta name="twitter:card" content="summary" />`),
+    // The size is declared so a card can be laid out before the image is
+    // fetched; some unfurlers skip an image that does not say. Mirrors
+    // src/lib/head.ts.
+    tag(`<meta property="og:image" content="${attr(m.image)}" />`),
+    tag(`<meta property="og:image:width" content="${SHARE_IMAGE.width}" />`),
+    tag(`<meta property="og:image:height" content="${SHARE_IMAGE.height}" />`),
+    tag(`<meta property="og:image:alt" content="${attr(SHARE_IMAGE.alt)}" />`),
+    tag(`<meta name="twitter:card" content="summary_large_image" />`),
     tag(`<meta name="twitter:title" content="${attr(m.shareTitle)}" />`),
     tag(`<meta name="twitter:description" content="${attr(m.description)}" />`),
+    tag(`<meta name="twitter:image" content="${attr(m.image)}" />`),
+    tag(`<meta name="twitter:image:alt" content="${attr(SHARE_IMAGE.alt)}" />`),
     `    ${HEAD_END}`,
   ].join("\n");
 }

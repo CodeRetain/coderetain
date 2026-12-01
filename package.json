@@ -10,6 +10,7 @@
     "dev": "vite",
     "prepare": "git config core.hooksPath .githooks || true",
     "generate:counts": "vite-node scripts/generate-counts.ts",
+    "generate:share-image": "vite-node scripts/share-image.ts",
     "prebuild": "npm run generate:counts",
     "build": "tsc -b && vite build",
     "postbuild": "vite-node scripts/prerender.ts",

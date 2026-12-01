@@ -209,6 +209,19 @@ export function descriptionFor(route: Route): string {
   }
 }
 
+/**
+ * The image a shared link unfurls with. One picture for every route: it says
+ * what the product is, and the title and description beside it say which page.
+ * scripts/share-image.ts renders the file; the size here is what the head
+ * declares, and routes.test.ts reads the PNG's own header against it.
+ */
+export const SHARE_IMAGE = {
+  path: "/og.png",
+  width: 1200,
+  height: 630,
+  alt: "CodeRetain: a short refresher, real code graded in your browser, and a review timed for when you'd forget.",
+} as const;
+
 /** Everything the document head needs for one route. */
 export interface RouteMeta {
   /** the tab title */
@@ -220,6 +233,8 @@ export interface RouteMeta {
   type: "website" | "article";
   /** absolute og:url and canonical, against the origin the app is served from */
   url: string;
+  /** absolute og:image; unfurlers do not resolve a relative one */
+  image: string;
 }
 
 export function metaFor(route: Route, origin: string): RouteMeta {
@@ -233,5 +248,6 @@ export function metaFor(route: Route, origin: string): RouteMeta {
     // lesson pages are the only routes with a body of writing behind them
     type: route.kind === "concept" ? "article" : "website",
     url: origin + pathFor(route),
+    image: origin + SHARE_IMAGE.path,
   };
 }

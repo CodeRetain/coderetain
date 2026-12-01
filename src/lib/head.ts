@@ -1,4 +1,4 @@
-import { metaFor, titleFor, type Route } from "../router/routes";
+import { SHARE_IMAGE, metaFor, titleFor, type Route } from "../router/routes";
 
 // Per-route document head, applied to a live document once the app has
 // booted. That covers browsers and JS-executing crawlers.
@@ -47,10 +47,14 @@ export function applyHead(route: Route): void {
   setMeta("property", "og:description", m.description);
   setMeta("property", "og:url", m.url);
   setMeta("property", "og:type", m.type);
-  // summary, not summary_large_image: there is no share image to point at yet,
-  // and claiming one produces a broken card
-  setMeta("name", "twitter:card", "summary");
+  setMeta("property", "og:image", m.image);
+  setMeta("property", "og:image:width", String(SHARE_IMAGE.width));
+  setMeta("property", "og:image:height", String(SHARE_IMAGE.height));
+  setMeta("property", "og:image:alt", SHARE_IMAGE.alt);
+  setMeta("name", "twitter:card", "summary_large_image");
   setMeta("name", "twitter:title", m.shareTitle);
   setMeta("name", "twitter:description", m.description);
+  setMeta("name", "twitter:image", m.image);
+  setMeta("name", "twitter:image:alt", SHARE_IMAGE.alt);
   setCanonical(m.url);
 }
