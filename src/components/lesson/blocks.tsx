@@ -174,7 +174,7 @@ export function CalloutBlock({ b }: { b: Extract<LessonBlock, { kind: "callout" 
         disabled={pit}
         onClick={() => setOpen(!open)}
         style={st(
-          `display:flex;align-items:baseline;gap:10px;width:100%;text-align:left;background:transparent;border:none;padding:10px 14px ${open ? "2px" : "10px"};cursor:${pit ? "default" : "pointer"}`,
+          `display:flex;align-items:baseline;gap:10px;width:100%;text-align:left;white-space:normal;background:transparent;border:none;padding:10px 14px ${open ? "2px" : "10px"};cursor:${pit ? "default" : "pointer"}`,
         )}
       >
         <span

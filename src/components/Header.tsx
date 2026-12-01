@@ -36,6 +36,7 @@ export function Header() {
           CodeRetain
         </div>
         <div
+          className="crHeaderTag"
           style={st(
             `font-family:${MONO};font-size:10.5px;color:var(--muted);margin-top:1px`,
           )}
@@ -93,7 +94,7 @@ export function Header() {
             "display:inline-flex;align-items:center;gap:7px;background:var(--surface-2);border:1px solid var(--line-strong);color:var(--ink);border-radius:6px;padding:5px 12px;font-size:12.5px;font-weight:500",
           )}
         >
-          Skill map <span className={ui.kbdGh}>m</span>
+          Skill map <span className={`crHeaderKbd ${ui.kbdGh}`}>m</span>
         </button>
         <button
           className="hicon"

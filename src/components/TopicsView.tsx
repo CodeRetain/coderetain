@@ -51,14 +51,15 @@ export function TopicsView() {
                 if (!c || !route) return null;
                 const track = TRACKS.find((t) => t.id === c.track);
                 return (
-                  <span
-                    key={conceptId}
-                    style={{ ...st("white-space:nowrap"), ...trackVars(c.track) }}
-                  >
-                    <NavLink route={route}>{c.title}</NavLink>{" "}
+                  // The title may wrap; a nowrap pair wider than a phone's
+                  // row was clipped at the edge instead. The non-breaking
+                  // space keeps the track label on the title's last word.
+                  <span key={conceptId} style={trackVars(c.track)}>
+                    <NavLink route={route}>{c.title}</NavLink>
+                    {"\u00a0"}
                     <span
                       style={st(
-                        `font-family:${MONO};font-size:10.5px;color:var(--muted)`,
+                        `font-family:${MONO};font-size:10.5px;color:var(--muted);white-space:nowrap`,
                       )}
                     >
                       {track ? track.label : c.track}
