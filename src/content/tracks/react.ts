@@ -1644,9 +1644,10 @@ const addThree = () => {
     },
     variants: [
       {
-        key: 'r-batch.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the bump button', fileLabel: 'read-only',
+        key: 'r-batch.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict the result of batched state updates', fileLabel: 'read-only',
         paras: P([
-          "One click on the button. Type the two lines this prints, in order.",
+          "The cart starts with one item. Its click handler queues three state updates. After one click, what quantity does the handler read, and what quantity does React render?",
+          "Predict both values before checking your answer.",
         ]),
         version: 3,
         code: `function Cart() {
@@ -1666,9 +1667,9 @@ console.log('cart shows', r.text());`,
         expected: ['handler sees 1', 'cart shows 6'],
         tests: [],
         hints: [
-          H('Nudge', ["Nothing inside `bump` can see a new `qty` yet. And the queue is walked in order: what does a plain value do to everything queued before it?"]),
-          H('Approach', ["The two updaters take 1 to 3. Then `setQty(qty + 5)` is a plain value, computed from this render's `qty`, which is still 1. A plain value replaces whatever the queue built."]),
-          H('Solution', ["The handler logs the `qty` it was rendered with. The plain `1 + 5` wipes both updaters, so the cart lands on 6, not 8."],
+          H('Nudge', ["Two separate questions: which `qty` the handler can see while it is still running, and what value the queued updates produce when React processes them."]),
+          H('Approach', ["The handler reads `qty` from the render that created it. React then processes the queue in order: an updater function receives the result so far, and a plain value replaces it. Work out what `qty + 5` evaluated to at the moment it was queued."]),
+          H('Solution', ["The handler reads `qty` from the render in which it was created, so it logs `1`. React processes the queued updates in order: the two updater functions produce `2` and then `3`. The final update replaces that result with `6`, because `qty + 5` was evaluated using the original value of `1`."],
             `handler sees 1
 cart shows 6`),
         ],
