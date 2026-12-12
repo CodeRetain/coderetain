@@ -171,6 +171,16 @@ deliberate open decision, resolved by Randall when a11y authoring approaches.
 `chore/marketing-count-drift` merges — facts first, message second, and no
 same-file conflict between the two.
 
+**E15. Editorial overhaul before expansion** (Randall, 2026-12-12). The
+shipped curriculum's prose substitutes clever phrasing for instruction, and a
+review found technical claims that are wrong for the shipped runtimes
+(TypeScript narrowing, Vue ref unwrapping, JavaScript argument passing,
+React batching). Expansion would multiply both. `docs/EDITORIAL-STANDARD.md`
+is mandatory for all learner-facing text; Wave E below rewrites the four
+shipped tracks to it before any new curriculum is authored. Concept ids, item
+keys, objective ids, scheduler state, and learner progress are preserved
+throughout; item versions bump where a rewrite changes what a draft means.
+
 ## 4. Curriculum slates
 
 Slate content lives in `docs/curriculum-roadmap.md` (§10 js bridge, §11 react
@@ -188,12 +198,31 @@ generate:counts`).
 
 ## 5. Sequence
 
-**Wave 1 — remainder of the retired plan (IN FLIGHT):** the four branches in
-§2, this plan PR, then the E14 positioning follow-up.
+**Wave 1 — remainder of the retired plan: DONE** (#63–#68).
 
 **Wave 2 — entry modes and placement (NEXT):** track-level Learn/Refresh/Test
 choice (E2), the two-axis diagnostic (E4), routing with no memory writes (E3).
 Build against the js track first since it is the pilot's front door.
+
+**Wave E — editorial overhaul (E15, NEXT for content):** in order, each
+step its own reviewable pull requests:
+
+1. The standard, rubric, glossary, and `npm run audit:content` (the candidate
+   report the rewrites are measured against).
+2. Reference lessons, one per track, fixing the verified technical errors:
+   React batching, JavaScript closures, Vue refs, TypeScript narrowing.
+   **GATED, Randall:** no bulk rewrite starts until these are approved as the
+   model.
+3. React (the reference track), then JavaScript, Vue, TypeScript: every
+   lesson, objective, title, brief, hint, and debrief.
+4. Track, section, and application copy; README and contributor docs.
+5. Independent validation: editorial review per the rubric, learner sessions,
+   and the calibration and browser suites.
+
+Wave 2 is interface and engineering work and may continue alongside Wave E;
+any learner-facing text it adds (entry-mode questions, placement items) is
+written to the standard from the first draft. Waves 3 onward author new
+curriculum and wait for Wave E.
 
 **Wave 3 — JavaScript bridge section** (roadmap §10): foundations for
 programmers new to JS, placed before the existing mechanics section. Lessons 9
@@ -223,8 +252,9 @@ contracts.
    developer on the same track still tests out cleanly with no added friction.
    Both halves measured, not assumed. No Wave 7 before this verdict.
 2. **A11y slate resolution** (E13) before a11y authoring begins.
-3. Reopening any D- or E-ledger decision.
-4. Payments, domains, npm org, trademark, external accounts — out of
+3. **Reference lessons** (E15, Wave E step 2) approved before bulk rewrites.
+4. Reopening any D- or E-ledger decision.
+5. Payments, domains, npm org, trademark, external accounts — out of
    engineering scope.
 
 Everything else is autonomous under the repository rules.
@@ -241,4 +271,5 @@ zero (E11); do not let placement or self-report create memory state (E3); do
 not expand vue, ts, or Phase C before the pilot verdict (E12); do not fork the
 curriculum into separate beginner and review courses (E1); do not make a
 guided completion look like retention — independent later success is the only
-evidence of that (E3).
+evidence of that (E3); do not author new curriculum before Wave E completes, or
+treat a passing calibration suite as evidence of content quality (E15).

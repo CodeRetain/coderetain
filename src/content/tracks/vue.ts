@@ -164,8 +164,6 @@ console.log('one ref, two variables:', count.value);`,
       {
         key: 'v-ref.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: boxes and snapshots', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "This is real Vue. The effect is declared `flush: 'sync'`, so it re-runs on the write itself; default Vue batches effects to the microtask — that story is concept 18.",
         ]),
         version: 2,
@@ -233,8 +231,6 @@ function statusLine(session) {
       {
         key: 'v-ref.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the box printed vs the number read', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "A ref is an object, not a number — and dropping one straight into arithmetic does not throw, it just does the wrong thing quietly.",
         ]),
         version: 2,
@@ -499,8 +495,6 @@ function useBadge(inbox) {
       {
         key: 'v-destructure.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: what survives a destructure', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "This is real Vue. Track each name to its source: a get through the proxy, or a copy taken at one moment.",
         ]),
         version: 2,
@@ -787,8 +781,6 @@ console.log('n flipped to -4: runs =', runs, '| the subscriber saw', JSON.string
       {
         key: 'v-computed.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: when does the getter run?', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare.",
           "This is real Vue. Track one thing: the exact moments the getter runs. Creation, reads, and writes are three different events.",
         ]),
         version: 2,
@@ -865,8 +857,6 @@ read: 10 | runs = 2`),
       {
         key: 'v-computed.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: three reads, one evaluation, one never touched', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare.",
           "This is real Vue. `double` gets read three times. `triple` shares the same dependency but is never read at all.",
         ]),
         version: 2,
@@ -1079,8 +1069,6 @@ await nextTick(); // both watchers run on the microtask, not on the write`,
         key: 'v-watch.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: who fires, and when', fileLabel: 'read-only',
         version: 2,
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Every watcher here opts into synchronous flush — `watchSyncEffect`, and `{ flush: 'sync' }` on the two `watch` calls — so each one runs on the write itself and the only thing ordering them is the order they subscribed. Default Vue queues the callbacks to the microtask instead, which is concept 18's story, not this one's.",
         ]),
         code: `const a = ref(1);
@@ -1392,8 +1380,6 @@ shallow.value = { n: 3 }; // replacement: the one visible write`,
         key: 'v-deep.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: which writes notify?', fileLabel: 'read-only',
         version: 2,
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Both effects are `watchSyncEffect`, so each one runs on the write itself and every line sits next to the write that caused it. Default Vue batches effects to the microtask instead, which is concept 18's story. What is being asked here is which writes are visible at all, not when.",
         ]),
         code: `const deep = ref({ n: 1 });
@@ -1473,8 +1459,6 @@ done`),
         key: 'v-deep.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: mutating an array vs swapping it out', fileLabel: 'read-only',
         version: 2,
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Both effects are `watchSyncEffect`, so a re-run lands before the line that reports it — default Vue would batch them to the microtask, which is concept 18's story. Three writes happen here: an element write inside a deep array, the same kind of write inside a shallow ref's array, and a whole-array replace on the shallow ref.",
         ]),
         code: `const deep = ref([1, 2]);
@@ -1701,8 +1685,6 @@ async function incrementTwice(app) {
         key: 'v-flush.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: writes now, renders later', fileLabel: 'read-only',
         version: 2,
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Work it like the microtask lesson: all synchronous output first, then the microtask drain — the flush and the awaited resumption are both in there, in a definite order.",
         ]),
         code: `const n = ref(0);
@@ -2143,8 +2125,6 @@ function useSearch(rows) {
         assesses: ['vue.reactivity-loss', 'vue.derived-timing', 'vue.dom-read-timing'],
         version: 2,
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Three rules at once: a value copied out of its box, a computed that is lazy and cached, and an effect that only runs on the microtask flush. Work out each independently before combining them.",
         ]),
         code: `const n = ref(1);
@@ -2287,8 +2267,6 @@ box.value = { ...box.value, font: { ...box.value.font, size: 20 } }; // the only
         key: 'vue-checkpoint.v5', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: two watchers and one busy tick', fileLabel: 'read-only',
         assesses: ['vue.derived-timing', 'vue.dom-read-timing'],
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Four questions at once: which of the two watchers runs before anything is written, how many times each runs for three writes in one tick, what order they run in once the flush arrives, and what a read taken between the writes and the flush is allowed to see.",
         ]),
         code: `const n = ref(0);

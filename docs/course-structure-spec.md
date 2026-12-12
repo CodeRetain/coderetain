@@ -263,8 +263,9 @@ Authoring rules for orientation copy:
 
 ## 6. Work orders — all 27 lessons (23 shipped + 4 checkpoints)
 
-Copy below is directive, not final prose: Opus writes the actual sentences in
-the house voice (match the model lines' register), but every listed term must
+Copy below is directive, not final prose: the actual sentences follow
+`docs/EDITORIAL-STANDARD.md` (which replaced the "house voice" this line
+used to point at), but every listed term must
 appear and every listed link must exist. `recommends` additions are schema
 edits in the same content branch.
 

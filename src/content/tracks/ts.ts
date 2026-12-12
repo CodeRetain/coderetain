@@ -148,8 +148,6 @@ console.log('head(42) ->', head(42));`,
       {
         key: 't-narrow.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: typeof tells its lies', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Booleans and numbers print bare: `console.log('x', true)` prints `x true`.",
           "This is TypeScript, compiled for real under `strict` before it runs. It compiles clean — note the `selfEqual` detour: the checker refuses a literal `NaN === NaN` outright (error TS2845, 'this condition will always return false'), so the code has to ask the question through a function to even get it past the compiler.",
         ]),
         code: `console.log('typeof "hi" ->', typeof 'hi');
@@ -231,8 +229,6 @@ narrowed, safe to read length: 5`),
       {
         key: 't-narrow.v3', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: guards beyond typeof', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Booleans and strings print bare.",
           "`typeof` is not the only guard the checker trusts — `instanceof`, `in`, and a `typeof` check against `'function'` all narrow too. This is compiled TypeScript: line 2 needs its `as unknown` cast because the checker refuses an `instanceof` whose left side could never be an object — the cast is the price of even asking. Inside `describe`, `x.id` is still `unknown` after the `in` guard, hence the `String(...)`.",
         ]),
         code: `console.log('err instanceof Error ->', new Error('bad') instanceof Error);
@@ -458,8 +454,6 @@ function area(shape: Shape) {
       {
         key: 't-union.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: fields off the wrong variant', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "This is compiled TypeScript. The events come off an untyped bus — `any[]` — which is the only reason the two reads on `click` compile at all; typed as `UiEvent` the checker would reject both by name. In `label`'s `default` the union is exhausted, so `event` is `never` there and the cast is what lets it be printed.",
           "Remember what reading a missing property does — and what it does not do.",
         ]),
@@ -569,8 +563,6 @@ function reducer(state: CounterState, action: CounterAction): CounterState {
       {
         key: 't-union.v3', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: a second union, a default that returns undefined', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "The switch below handles every known variant — but its `default` does not throw. Track what an unhandled `kind` actually returns, and what happens when that value gets printed and then concatenated.",
           "This is compiled TypeScript, so the leak is half-visible up front: the checker infers `string | undefined` for `paymentLabel` and then refuses `'total: ' + leaked` outright. The `String(...)` is the price of keeping the demonstration compiling — and it changes nothing about what arrives.",
         ]),
@@ -889,8 +881,6 @@ function statusLabel(status: OrderStatus): string {
       {
         key: 't-exhaust.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: the missing default', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "This compiles clean, and that is the interesting part: because the switch covers every member of `Plan`, the checker decides `fee` returns `number` — not `number | undefined`. The `asPlan` cast is how a string from a URL becomes a `Plan` the checker will accept, and it is the only lie in the file.",
           "One call throws — the `catch` decides what that prints.",
         ]),
@@ -1226,8 +1216,6 @@ function hasShape(obj: unknown, spec: Spec): boolean {
       {
         key: 't-structural.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: if it quacks', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log('n:', 5)` prints `n: 5`.",
           "This is compiled TypeScript and it type-checks clean — including `magnitude(enemy)`, where `enemy` carries two members `magnitude` never asked for. Extra members via a variable are exactly what structural typing allows.",
         ]),
         code: `function magnitude(p: { x: number; y: number }) {
@@ -1560,8 +1548,6 @@ function parseConfig(json: string): Config {
       {
         key: 't-unknown.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: where bad data crashes', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Compiled TypeScript, and it compiles clean — including `totalAny`, whose parameter is `any`. That is the whole demonstration: the checker had nothing to say about the line that crashes.",
           "One call throws — the `catch` decides what that prints.",
         ]),
@@ -1648,8 +1634,6 @@ crashed deep: TypeError`),
       {
         key: 't-unknown.v3', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: the wrong parsed shape, two ways to fail', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Compiled TypeScript. The two blind functions type-check because `JSON.parse` returns `any`; the two guarded ones name the parsed value `unknown` and narrow it first. Not every wrong shape crashes — track which is which.",
         ]),
         code: `function priceBlind(json: string) {
@@ -2121,8 +2105,6 @@ function route(input: unknown): string {
         key: 'ts-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: guards, discriminants, and an unchecked boundary', fileLabel: 'read-only',
         assesses: ['ts.guards-trusted', 'ts.discriminated-unions', 'ts.boundary-quarantine'],
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Compiled TypeScript, so the types are gone by the time any of this runs. `asShape` is the cast that lets an unlisted variant through the front door — everything after it is code that believes the annotation.",
         ]),
         code: `type Shape =

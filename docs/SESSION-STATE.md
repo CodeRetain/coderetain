@@ -11,34 +11,29 @@ authority and a hard size cap, so it cannot quietly grow into a second plan.
 ## Authority
 
 - Plan: `docs/audience-expansion-plan.md` — the one AUTHORITATIVE plan.
-  Ledgers D1–D17 (carried from the retired plan) and E1–E14 bind; closed
-  decisions are implemented, not relitigated.
+  Ledgers D1–D17 and E1–E15 bind; closed decisions are implemented, not
+  relitigated.
+- Writing: `docs/EDITORIAL-STANDARD.md` — mandatory for all learner-facing
+  text, with the review rubric. `npm run audit:content` lists candidates.
 - Slates: `docs/curriculum-roadmap.md` is the only authority on what
   concepts a track contains.
 - Numbers: `docs/counts.generated.md` outranks any hand-written count.
 - Workflow: `AGENTS.md` — branching, the gate, e2e discipline.
-- History, when needed: `docs/REVIEW-FIXES-LOG.md` (session notes),
-  `docs/decisions.md`.
 
 ## Ground truth
 
-Verified against main @ 7e40539 (2026-08-13). 4 tracks, 30 concepts,
+Verified against main @ 41ca574 (2026-12-12). 4 tracks, 30 concepts,
 152 graded items.
 
 Merged — verify, never redo: retired plan Waves 1–4 (#41–#48, #54–#56);
-release hygiene from the 2026-08-11 external review (#61, log session 13);
-expansion plan Wave 1 complete — adoption (#63), marketing count drift
-(#64), topic canonicalization (#65), E6 compare reveal-on-fail (#66),
-lapse difficulty leak (#67), E14 positioning (#68).
+expansion Wave 1 (#63–#68); track test walk (#70); session-state index
+(#73); fixes #74–#77.
 
 ## Now
 
-Expansion plan Wave 2 — entry modes and placement. Design doc:
-`docs/entry-modes-and-placement.md`. Build order is serialized there:
+Content: Wave E, the editorial overhaul (E15, plan §5). Order: standard and
+audit, then reference lessons (Randall gate), then React, JS, Vue, TS, then
+app copy. No new curriculum until it completes.
 
-1. Track test walk — **DONE (#70)**
-2. Entry-mode ask on the track page (E2, schema v7) — **NEXT**
-3. Placement diagnostic, routing with no memory writes (E3/E4, schema v8)
-   — after 2
-
-Then Waves 3–7 per the plan §5. Randall-only gates: plan §6.
+Engineering, alongside: Wave 2 per `docs/entry-modes-and-placement.md` —
+entry-mode ask (E2, schema v7) NEXT, then the placement diagnostic.

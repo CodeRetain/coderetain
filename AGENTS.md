@@ -95,6 +95,15 @@ Content on the `dom` runtime is calibrated by `e2e/dom-calibration.spec.ts`, not
 selftest (node has no layout). Editing a dom-track concept means running
 `npm run test:e2e -- dom-calibration` while authoring and the full suite before merge.
 
+## Content quality
+
+Every change to learner-facing text follows `docs/EDITORIAL-STANDARD.md`, which is mandatory, not
+advice. A content change is not done when it calibrates: it also needs every technical claim
+checked against the shipped runtime versions (the standard's §3 table), a review against the
+rubric by someone other than the author with the scores in the pull request, and the before and
+after counts from `npm run audit:content`. Technical inaccuracy, or an independent item whose
+brief gives away its solution, blocks the merge whatever the score.
+
 ## Layout
 
 | Path                                           | Holds                                              |
