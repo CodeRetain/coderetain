@@ -655,8 +655,6 @@ function makeCounter(ticker) {
       {
         key: 'r-stale.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the frozen subscriber', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
           "This is real React. Effects run after the render that scheduled them, `[]` means the effect never re-runs, and `await r.act(fn)` flushes the state updates `fn` queues; `r.text()` is what the component rendered.",
         ]),
         version: 2,
@@ -743,8 +741,6 @@ function makePresence(registry) {
       {
         key: 'r-stale.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the frozen mount log', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
           "The `[]` effect below runs exactly once, right after the mount render, and stashes a closure in `captured` for later. Nothing ever runs that effect body again — watch what its stashed closure still says after the state moves on.",
         ]),
         version: 2,
@@ -998,8 +994,6 @@ function Profile({ api, id, plan, theme }) {
       {
         key: 'r-deps.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: which effects re-fire', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
           "This is real React. Two `Object.is` probes run first, then `Panel` mounts and two state changes re-render it; each effect re-runs only if a dep slot fails `Object.is` against the previous render. `r.text()` is what the component rendered.",
         ]),
         version: 2,
@@ -1371,8 +1365,6 @@ function Watcher({ ticker, room }) {
           },
         ],
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
           "This is real React. Two effects with two different arrays, one update from the parent, and a callback the second effect leaves behind for the script to call afterwards. A component logs from its body before either of its effects runs, and `r.update(Feed, props)` re-renders the same instance with new props.",
         ]),
         code: `let peek;
@@ -1752,8 +1744,6 @@ function makeTally(stats) {
       {
         key: 'r-batch.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: one event, two update styles', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
           "This is real React. One click queues six updates across two pieces of state: three plain values for `a`, three updaters for `b`. A single `act` call processes all of it in one render.",
         ]),
         version: 2,
@@ -1977,8 +1967,6 @@ function Clicks() {
       {
         key: 'r-ref.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: three boxes, one component', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
           "This is real React. `useRef` hands back the same `{ current }` box on every render. `r.update(<Widget />)` is a parent-driven re-render with nothing changed, so the same component instance runs again and its hooks survive. Watch which numbers survive, and which writes cause a render at all.",
         ]),
         version: 2,
@@ -2067,8 +2055,6 @@ function Tracker({ stats, n }) {
       {
         key: 'r-ref.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: a poke and a bump', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
           "This is real React. `Panel` logs a line every time its body runs, and it publishes its ref and its two handlers so the script can reach them. `poke` mutates the ref directly. `bump` goes through `setState`. Watch which one adds a new render line, and what `r.text()`, the rendered output, says in the meantime.",
         ]),
         version: 2,
@@ -2400,8 +2386,6 @@ function makeMeter(stats) {
         key: 'r-state-check.v1', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: what moved during the event', fileLabel: 'read-only',
         assesses: ['react.storage-choice'],
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
           "This is real React. One handler writes both boxes twice: the ref by assignment, the state by one plain set and one updater. The script fires that handler twice, in two separate events. The question is which of those writes the handler can see the result of.",
         ]),
         code: `let fire;
@@ -2645,8 +2629,6 @@ function Chat({ hub, room }) {
       {
         key: 'r-cleanup.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: setup and cleanup, interleaved', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "This is real React. There are two effects: one keyed to `ch`, and one mount-only. When something changes, every due cleanup runs first, each closing over its own render, and then the new setups run in hook order. Unmount runs every cleanup that is still live.",
         ]),
         version: 2,
@@ -2970,8 +2952,6 @@ function Report({ stats, rows, theme }) {
       {
         key: 'r-memo.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: cache hits and identity churn', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
           "This is real React. `big` depends on a primitive. `label` depends on `style`, an object rebuilt every render. A memo logs only when its function actually runs.",
         ]),
         version: 2,
@@ -3295,8 +3275,6 @@ function Roster({ hub, names, query, tick }) {
         key: 'r-identity-check.v1', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: compute, close, open', fileLabel: 'read-only',
         assesses: ['react.memo-real'],
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
           "This is real React. The memo logs only when it actually computes; the effect logs both its setup and its cleanup, each closing over the summary its own render was given. One of the two updates moves a prop neither hook reads.",
         ]),
         code: `function Panel({ rows, theme }) {
@@ -3654,8 +3632,6 @@ function SearchBox({ api, query }) {
         key: 'react-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: a queue, a capture, and a teardown', fileLabel: 'read-only',
         assesses: ['react.stale-diagnosis'],
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
           "This is real React, and three rules are in play at once. One handler queues two updates of different kinds. One effect depends on the result and logs both its setup and its cleanup, and each of those closes over its own render.",
         ]),
         version: 2,

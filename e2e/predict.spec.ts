@@ -40,6 +40,17 @@ test("a predict item presents source and a prediction box, never an editor", asy
   await expect(page.getByTestId("results-head")).toHaveText("output not checked yet");
   await expect(page.getByText(/type your prediction, then Check output/)).toBeVisible();
 
+  // the output format rules live in the pane, once, rather than in every brief:
+  // closed by default, but always the textarea's accessible description
+  const answer = page.getByLabel("Your predicted console output");
+  await expect(answer).toHaveAccessibleDescription(/One line per console\.log call/);
+  const format = page.getByRole("button", { name: "output format" });
+  await expect(format).toHaveAttribute("aria-expanded", "false");
+  await format.click();
+  await expect(page.getByText(/strings without quotes/)).toBeVisible();
+  await format.click();
+  await expect(page.getByText(/strings without quotes/)).toBeHidden();
+
   // checking with nothing typed grades every line against silence rather than
   // waving it through: one failing row per line the program actually printed
   await checkPredictionAndExpect(
