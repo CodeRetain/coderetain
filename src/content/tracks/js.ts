@@ -135,8 +135,7 @@ function makeCounter() {
       {
         key: 'closures.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: bindings and snapshots', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
+          "The file runs three short programs, one after another. Type everything it prints, in order.",
         ]),
         code: `function counterPair() {
   let n = 0;
@@ -227,8 +226,6 @@ function makePoller(store) {
       {
         key: 'closures.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: var vs let in a loop of arrow closures', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Two loops, two binding rules. Count how many `i` bindings `var` creates for the whole loop, and how many `j` bindings `let` mints — one per iteration — before you read what each closure sees.",
         ]),
         code: `const closuresVar = [];
@@ -546,8 +543,6 @@ return acc;`),
       {
         key: 'arrays.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: what forEach, map, and reduce hand back', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Arrays print like `[10, 20, 30]`.",
           "All three methods run the same callback shape over the same array. Only their contract for the return value differs — that is the whole puzzle here.",
         ]),
         code: `const nums = [1, 2, 3];
@@ -740,8 +735,6 @@ async function hydrate(ids) {
       {
         key: 'promises.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: sync, micro, macro', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Work it in three passes: all synchronous output first, then one exhaustive microtask drain — watch what the drain itself enqueues — then timers.",
         ]),
         code: `console.log('start');
@@ -828,8 +821,6 @@ async function getProfile(id) {
       {
         key: 'promises.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: two timers, two microtasks', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "No async functions this time — just synchronous code, two `Promise.resolve().then` calls, and two zero-delay timers. Both queues are first-in-first-out: work out what gets queued, in what order, before anything runs.",
         ]),
         code: `console.log('1: sync start');
@@ -1088,8 +1079,6 @@ function makeStats(label) {
       {
         key: 'this.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: receivers at the call-site', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "This sandbox is strict mode, like all module code: a plain call leaves `this` as `undefined`. For every line, ask what stands left of the dot at the call-site — and whether `bind` or an arrow overrides it.",
         ]),
         code: `const account = {
@@ -1386,8 +1375,6 @@ console.log('NaN === NaN ->', NaN === NaN, '| Object.is ->', Object.is(NaN, NaN)
       {
         key: 'coercion.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: seven comparisons', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Booleans print bare: `console.log('A:', true)` prints `A: true`.",
           "Take each operand pair on its own terms: `==` follows its algorithm, `===` never converts, `+` concatenates the moment either side is a string, and the ternary asks ToBoolean — a different question entirely.",
         ]),
         code: `console.log('A:', 1 == '1', 1 === '1');
@@ -1622,8 +1609,6 @@ console.log('loop var leaked:', i);`,
       {
         key: 'tdz.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: before the first line runs', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Every risky read is wrapped in `try`/`catch`, and the catch blocks log lines like `read threw: ReferenceError` — an error's name, never its message. Sort each touch into: hoisted-as-`undefined`, dead zone, or hoisted whole.",
         ]),
         code: `console.log('undeclared:', typeof ghost);
@@ -1717,8 +1702,6 @@ late call: hi`),
       {
         key: 'tdz.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: caught in the dead zone', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Every risky read is wrapped in `try`/`catch`, and the catch logs the error's name only. Sort each read into hoisted-as-`undefined` (no throw) or dead zone (`ReferenceError`) before you trace the sequence.",
         ]),
         code: `function inspect() {
@@ -1974,8 +1957,6 @@ function makeTicker(label) {
         key: 'js-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: loop bindings meet the microtask queue', fileLabel: 'read-only',
         assesses: ['js.closure-scope', 'js.async-order'],
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored.",
           "Two questions at once, and they are independent: which binding each callback reads, and when each callback runs. Settle the binding count for both loops first, then sort the six lines into sync and microtask.",
         ]),
         code: `for (var i = 0; i < 2; i++) {
