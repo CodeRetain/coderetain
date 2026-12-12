@@ -287,43 +287,14 @@ between.
   every debrief's expert code passes the item's own suite. `worker-js`,
   `typescript`, `react` and `vue` calibrate in `src/sandbox/selftest.test.ts`;
   `dom` calibrates in `e2e/dom-calibration.spec.ts`.
-- **Prose in the teaching register**, from the first draft. The four shipped
-  tracks were written expert-to-expert and had to be converted concept by
-  concept; a Phase C track that arrives in the old register is buying the same
-  work again. The rules, in full:
-  1. One idea per sentence in the first two paragraphs of every lesson.
-     Density may rise after the first predict-reveal, never before.
-  2. The model line states the mechanism in plain words. The aphorism version
-     goes at the end of the lesson, where it reads as a payoff.
-  3. Open the body with the learner's expectation and break it: you might
-     expect X, it does Y, here is why.
-  4. No invented load-bearing nouns. Use the word the ecosystem already uses,
-     or introduce the new one in a sentence of its own first.
-  5. An analogy earns its place only if every part of it maps onto a part of
-     the mechanism. No scenario colour: no waiters, tellers, receptionists.
-  6. Live-read versus snapshot is always link versus downloaded copy. Holding
-     the variable is holding a link to a shared document, and every open shows
-     the current contents; copying the value out is downloading it, accurate
-     when saved and never updated after. Reintroduce it in one line per lesson
-     so the lesson stands alone, and never invent a second analogy for it.
-  7. Anything sequential gets a numbered replay, one step per line. The lesson
-     renderer parses no markdown, so numbered steps are consecutive prose
-     strings each beginning "1. ", "2. " — never one string with the numbers
-     inside it, and never a markdown table.
-  8. Rhetorical negation is not explanation. State it directly first; the
-     sharp inversion may follow.
-  9. Cross-lesson and cross-track references are optional enrichment, phrased
-     "if you've done X". Review sessions and search arrivals do not come in
-     track order, and cue removal strips the surrounding context on purpose.
-  10. Every lesson ends with a recap: three to five plain restatements, as a
-      final `Recap: (1) … (2) …` prose string.
-  11. Plain word before term of art in the body. The orientation terms list is
-      where the precise word gets defined.
-  12. No duration claims, anywhere. `src/copy.test.ts` fails the gate on them.
-
-  Checkpoint items are the exception to nothing above except naming: their
-  prose must not gain a mechanism name or concept label, because working out
-  which rule applies is the item.
+- **Prose to the editorial standard**, from the first draft:
+  `docs/EDITORIAL-STANDARD.md` governs voice, technical accuracy, lesson
+  structure, item design, hints, terminology, and the review rubric. It
+  superseded the twelve "teaching register" rules that used to be listed here
+  (2026-12-12); the ones that still hold are carried in its §10. In
+  particular, the rule that live-versus-snapshot is always explained as "link
+  versus downloaded copy" is withdrawn — that analogy breaks for object
+  references.
 
 New item kinds need a `mixBucket` mapping in `scripts/counts-lib.ts` before
 they can ship. The `choose` kind sketched for html-a11y maps to the
