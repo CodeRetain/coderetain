@@ -1644,62 +1644,33 @@ const addThree = () => {
     },
     variants: [
       {
-        key: 'r-batch.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the update queue', fileLabel: 'read-only',
+        key: 'r-batch.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the bump button', fileLabel: 'read-only',
         paras: P([
-          "Read the code. Type the exact console output — one line per `console.log` call, in order; the top line of the box is the first line printed.",
-          "Whitespace is normalized (trimmed, runs collapsed) and blank lines are ignored. Numbers print bare: `console.log(2, 1)` prints `2 1`.",
-          "This is real React. Each `click` fires one button's handler inside a single `act()`, so everything that handler queues is one event; the component logs every time it runs, and `r.text()` is what it rendered.",
+          "One click on the button. Type the two lines this prints, in order.",
         ]),
-        version: 2,
-        code: `function Counter() {
-  const [n, setN] = React.useState(0);
-  console.log('render, n =', n);
-  const three = () => {
-    setN(n + 1);
-    setN(n + 1);
-    setN(n + 1);
-    console.log('inside the event, n is still', n);
+        version: 3,
+        code: `function Cart() {
+  const [qty, setQty] = React.useState(1);
+  const bump = () => {
+    setQty((q) => q + 1);
+    setQty((q) => q + 1);
+    setQty(qty + 5);
+    console.log('handler sees', qty);
   };
-  const updaters = () => {
-    setN((x) => x + 1);
-    setN((x) => x + 1);
-  };
-  const mixed = () => {
-    setN(10);
-    setN((x) => x + 1);
-  };
-  return (
-    <p>
-      n = {n}
-      <button name="three" onClick={three} />
-      <button name="updaters" onClick={updaters} />
-      <button name="mixed" onClick={mixed} />
-    </p>
-  );
+  return <p>{qty}<button name="bump" onClick={bump} /></p>;
 }
 
-const r = render(<Counter />);
-const click = (name) => r.act(() => r.root.findByProps({ name: name }).props.onClick());
-await click('three');
-console.log('after:', r.text());
-await click('updaters');
-console.log('after updaters:', r.text());
-await click('mixed');
-console.log('replace then transform:', r.text());`,
-        expected: ['render, n = 0', 'inside the event, n is still 0', 'render, n = 1', 'after: n = 1', 'render, n = 3', 'after updaters: n = 3', 'render, n = 11', 'replace then transform: n = 11'],
+const r = render(<Cart />);
+await r.act(() => r.root.findByProps({ name: 'bump' }).props.onClick());
+console.log('cart shows', r.text());`,
+        expected: ['handler sees 1', 'cart shows 6'],
         tests: [],
         hints: [
-          H('Nudge', ["Count the `render, n =` lines: one per event, not one per `setN`. And the log at the end of `three` reads the `n` its own render handed it — has anything replaced that yet?"]),
-          H('Approach', ["Event one queues `1, 1, 1`: three replacements, all computed from `n = 0`, and one render lands them on 1. The handler's own log runs before that render. Event two queues two transforms: 3. Event three queues a replacement, then a transform: 10, then 11."]),
-          H('Solution', ["Three events, three renders — never one per `setN`. Values replace, updaters transform, and the `n` a handler can see stays this render's until the next one commits."],
-            `render, n = 0
-inside the event, n is still 0
-render, n = 1
-after: n = 1
-render, n = 3
-after updaters: n = 3
-render, n = 11
-replace then transform: n = 11`),
+          H('Nudge', ["Nothing inside `bump` can see a new `qty` yet. And the queue is walked in order: what does a plain value do to everything queued before it?"]),
+          H('Approach', ["The two updaters take 1 to 3. Then `setQty(qty + 5)` is a plain value, computed from this render's `qty`, which is still 1. A plain value replaces whatever the queue built."]),
+          H('Solution', ["The handler logs the `qty` it was rendered with. The plain `1 + 5` wipes both updaters, so the cart lands on 6, not 8."],
+            `handler sees 1
+cart shows 6`),
         ],
       },
       {
