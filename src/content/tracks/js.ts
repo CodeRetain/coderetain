@@ -9,12 +9,13 @@ export const JS_CONCEPTS: Concept[] = [
   // ── 01 · Closures ─────────────────────────────────────────────
   {
     id: 'closures', num: '01', track: 'js', title: 'Closures & stale values',
-    short: 'Bindings vs. values — why state leaks across instances and snapshots go stale.',
+    short: 'A closure reads variables, not saved values. What changes later depends on whether code reassigns a variable or mutates an object.',
     meta: {
       prerequisites: [],
       objectives: [
-        'Tell a live captured binding from a copied-out snapshot',
-        'Explain why var loops share one binding and let loops mint one per pass',
+        'Explain why a closure sees a reassignment that happens after it was created',
+        'Distinguish reassigning a variable, copying a primitive and copying an object reference',
+        'Explain why var loops share one binding and let loops create one per iteration',
         'Give each factory call its own state instead of a shared module binding',
       ],
       difficulty: 'foundational',
@@ -23,30 +24,32 @@ export const JS_CONCEPTS: Concept[] = [
     },
     lessonTitle: 'Closures capture bindings, not values',
     orientation: ORI({
-      hook: 'You built two counters from the same factory and they turned out to be one counter with two faces. Or a callback fired later and logged a value from a loop that finished long ago.',
-      what: 'A closure is a function that keeps access to the variables of the place it was created in, even after that place has finished running. Which variables, and whether they are shared or fresh, is what decides the two bugs above.',
+      hook: 'You built two counters from the same factory, and incrementing one also incremented the other. Or a callback ran later and logged the value a loop variable had when the loop ended.',
+      what: 'A closure is a function that can still use the variables of the scope it was created in, after that scope has finished running. Both bugs above come from which variables a function can use, and whether other functions share them.',
       terms: [
-        ['closure', 'A function plus the surrounding variables it can still reach.'],
-        ['binding', 'The storage slot a declared name points at. Two names can share one slot, and that is usually the bug.'],
-        ['capture', 'Keeping a reference to a binding rather than copying its value at the time.'],
-        ['factory function', 'A function whose job is to return a new object or function, usually with its own private state.'],
+        ['closure', 'A function together with the variables of the scope it was created in.'],
+        ['binding', 'The association between a declared name and its current value. Reassigning the name changes the binding.'],
+        ['capture', 'A closure keeping access to a binding from an outer scope. The closure reads the binding when it runs, not when it was created.'],
+        ['object reference', 'The value a variable holds when it refers to an object. Copying it gives a second reference to the same object.'],
+        ['factory function', 'A function whose job is to create and return a new object or function, usually with its own private state.'],
       ],
     }),
     lessonBody: L([
-      { model: "A closure keeps a reference to the binding a variable names, not a copy of the value that was in it. A parameter copies the value once, at the moment of the call." },
-      "It's tempting to assume `speak` below remembers `'hi'`, the value `greeting` held when it was defined. It doesn't: reading `greeting` inside `speak` reads the binding at call time, so a reassignment that happens before the call is visible from inside:",
+      { model: "A closure keeps access to the outer variable itself, not to the value it held when the closure was created. Passing a variable as an argument copies its current value into the parameter, and for an object that value is a reference to the same object." },
+      "In the code below, `speak` does not save `'hi'`. It reads `greeting` each time it runs, so a reassignment before the call is visible inside it:",
       { code: `let greeting = 'hi';
-const speak = () => console.log(greeting); // captures the binding, not 'hi'
+const speak = () => console.log(greeting);
 greeting = 'hello';
-speak(); // → hello   (the read happens now, at call time)` },
-      "Every function created in the same scope shares the same bindings, and that sharing is the first classic failure mode. Two counters built from the same factory, closing over one `count`, are not two independent counters — they are one counter with two faces:",
-      { code: `let count = 0; // one binding…
+speak(); // logs: hello` },
+      "Functions created in the same scope share that scope's bindings. If a factory's state is declared outside the factory, every object it returns uses the same variable:",
+      { code: `let count = 0; // declared once, outside the factory
 const makeCounter = () => ({ inc: () => ++count });
 const a = makeCounter();
 const b = makeCounter();
 a.inc(); a.inc();
-b.inc(); // → 3   (…so b picks up where a left off)` },
-      "The same sharing hides in loops. `var` creates a single binding for the whole loop; `let` mints a fresh one per iteration. Decide what each line logs before you look:",
+b.inc(); // returns 3, because a and b increment the same count` },
+      "Declaring `count` inside `makeCounter` fixes it, because each call then creates a new scope with its own `count`.",
+      "Loops follow the same rule. A `var` loop has one binding for the whole loop. A `let` loop creates a new binding for each iteration and copies the current value into it. Predict both lines, then reveal them:",
       { code: `const fns = [];
 for (var i = 0; i < 3; i++) fns.push(() => i);
 console.log('var:', fns.map((f) => f()));
@@ -55,23 +58,35 @@ const gns = [];
 for (let j = 0; j < 3; j++) gns.push(() => j);
 console.log('let:', gns.map((g) => g()));`,
         expected: ['var: [3, 3, 3]', 'let: [0, 1, 2]'] },
-      "The inverse bug is the stale snapshot. Holding a variable is like holding a link to a shared document: every read opens the link and shows the current contents. Copying a value out — into a parameter, or a `const` declared inside the factory — is downloading the document instead: accurate the moment it was saved, and never updated after. Parameters always download: `f(value)` hands over the value as of the call, not a link back to wherever it came from:",
-      { code: `let mode = 'draft';
-const live = () => mode;               // reads the binding → tracks updates
-const frozen = ((m) => () => m)(mode); // parameter copied 'draft' → frozen
-mode = 'published';
-live();   // → 'published'
-frozen(); // → 'draft'   (the copy never hears about updates)` },
-      { pitfall: "const does not freeze what it captures", paras: [
-        "`const` stops reassignment of the name it declares — it does nothing to names captured from outside. A `const speak = () => greeting` still reads `greeting` live. The only ways to freeze a value into a closure are a parameter or a fresh per-call binding; `const` on the function is not one of them.",
+      "Passing a value as an argument is different from capturing a variable. JavaScript copies the argument's current value into the parameter. A closure that reads the parameter does not see later reassignments of the original variable. What the copy means depends on the kind of value:",
+      "1. A primitive, such as a string or a number, is copied. Nothing done to the original variable afterwards affects the parameter.",
+      "2. An object is not copied. The parameter receives a copy of the reference, so it refers to the same object. Changing a property of that object is visible through both names. Reassigning the original variable to a different object is not.",
+      "The program below captures one variable directly and passes two others as arguments. Predict both lines, then reveal them:",
+      { code: `let label = 'draft';
+let settings = { mode: 'draft' };
+
+const readSettings = () => settings.mode;           // reads the variable when called
+const keepLabel = ((l) => () => l)(label);          // parameter holds a copy of the string
+const keepObject = ((s) => () => s.mode)(settings); // parameter holds a reference to the object
+
+label = 'review';
+settings.mode = 'review'; // changes the object both names refer to
+console.log(readSettings(), keepLabel(), keepObject());
+
+settings = { mode: 'published' }; // binds the variable to a new object
+console.log(readSettings(), keepObject());`,
+        expected: ['review draft review', 'published review'] },
+      "Check each value against the three cases. `readSettings` reads the variable `settings` when it runs, so it follows both the mutation and the reassignment. `keepLabel` holds its own copy of the string `'draft'`. `keepObject` holds a reference to the original object, so it sees the property change, and it keeps referring to that object after `settings` is reassigned.",
+      { pitfall: "const on the function does not fix the captured value", paras: [
+        "`const` prevents reassigning the name it declares. It has no effect on the variables a function reads. `const speak = () => greeting` still reads `greeting` each time it runs. To keep a value from one moment, copy it into a parameter or into a variable declared inside the scope that creates the function. If that value is an object, remember that you copied a reference, not the object.",
       ] },
-      { deepdive: "Where do closed-over variables live?", paras: [
-        "When a function outlives the scope that made it, the engine keeps that scope's variables alive on the heap as an environment record; the closure holds a reference to the record, not copies of its slots. That is why sharing is the default — two functions from one scope hold the same record.",
-        "The `let`-in-loops rule is the spec bending this for ergonomics: each iteration gets a fresh record with the loop variable copied in, which is exactly why `let` callbacks see per-pass values.",
+      { deepdive: "How the specification describes closures", paras: [
+        "The language specification models each scope as an Environment Record. A function object stores a reference to the Environment Record that was current when the function was created, and reading a variable looks it up there when the function runs. Two functions created in the same scope evaluation store the same record, which is why they share bindings.",
+        "For a `let` loop, the specification creates a new Environment Record for each iteration and copies the loop variable's value into it. That is why each callback in the `let` loop sees its own value.",
+        "Where an engine stores these records is not part of the language. An engine might keep captured variables in a heap-allocated object and leave the others on the stack, and that choice can change between engine versions. The behavior you can rely on is the one the specification defines.",
       ] },
-      "So for every captured variable, decide which you mean. Live: capture the binding, read late, and the read tracks updates. Frozen: copy the value at creation, and the read never changes again.",
-      "Every closure bug is the same mix-up: treating a live binding as if it were a frozen value, or a frozen value as if it were still live.",
-      "Recap: (1) A closure holds a reference to a binding, not a copy of the value that binding held at some earlier moment. (2) Every function created in the same scope shares the same bindings, which is why two counters from one factory can turn into one counter with two faces. (3) `var` creates one binding for a whole loop, and `let` mints a fresh binding every iteration, which is why their callbacks disagree. (4) A parameter, or a value copied into a `const` inside a factory, downloads the value once and never sees it change again. (5) Deciding live versus frozen for a captured variable, on purpose, is what most closure bugs are actually missing.",
+      "For each variable a function uses, decide which behavior you need. If it should see later changes, read the outer variable. If it should keep the value from one moment, copy the value into a parameter or a local variable, and copy the object as well if later mutations must not show through.",
+      "Recap: (1) A closure reads an outer variable when it runs, so it sees reassignments made before that call. (2) Functions created in the same scope share its bindings, which is how two counters from one factory can share one `count`. (3) A `var` loop has one binding, and a `let` loop creates a new binding for each iteration. (4) An argument copies the current value into a parameter. A primitive is copied, and an object reference still refers to the same object, so later mutations show through it. (5) How an engine stores captured variables is an implementation detail. Rely on the behavior the specification defines.",
     ]),
     example: `function build() {
   const fns = [];
@@ -82,11 +97,11 @@ frozen(); // → 'draft'   (the copy never hears about updates)` },
 build().forEach((f) => f());
 
 let mode = 'draft';
-const live = () => console.log('live reads:', mode);
-const frozen = ((m) => () => console.log('frozen reads:', m))(mode);
+const readMode = () => console.log('reads the variable:', mode);
+const keepMode = ((m) => () => console.log('reads the parameter:', m))(mode);
 mode = 'published';
-live();
-frozen();`,
+readMode();
+keepMode();`,
     intro: {
       key: 'closures.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the counter factory', fileLabel: 'counter.js',
       paras: P([
