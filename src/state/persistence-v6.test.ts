@@ -135,6 +135,18 @@ describe("asOpenItem defensiveness", () => {
       { ...openItem(), firstResult: "maybe" },
       { ...openItem(), revision: { conceptId: "closures" } }, // missing reps/vNext
       { ...openItem(), misconception: { id: "m1" } }, // missing note/fix/confident
+      // counters index or count things: the hint ladder offers the next hint
+      // where hintTier === i, so -1 or 1.5 matches no rung and the reveal
+      // button never shows
+      { ...openItem(), hintTier: -1 },
+      { ...openItem(), hintTier: 1.5 },
+      { ...openItem(), variantIdx: -1 },
+      { ...openItem(), variantIdx: 0.5 },
+      { ...openItem(), attempts: -2 },
+      { ...openItem(), itemVersion: 0 }, // versions start at 1
+      { ...openItem(), itemVersion: 1.5 },
+      { ...openItem(), revision: { conceptId: "closures", reps: -1, vNext: 0 } },
+      { ...openItem(), revision: { conceptId: "closures", reps: 2, vNext: 0.5 } },
     ]) {
       expect(asOpenItem(junk), `should reject ${JSON.stringify(junk)}`).toBeUndefined();
     }

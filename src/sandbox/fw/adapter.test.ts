@@ -254,6 +254,26 @@ describe("vue runtime", () => {
     ).toEqual(["mounted", "hidden", "visible"]);
   });
 
+  it("leaves a style entry bound to null or undefined out, the way Vue's DOM renderer does", async () => {
+    expect(
+      await logs(
+        "vue",
+        `const App = {
+           template: '<p :style="{ color: on ? \\'red\\' : null, margin: undefined, fontSize: \\'12px\\' }">x</p>',
+           setup() { return { on: ref(false) }; },
+         };
+         const app = mount(App);
+         console.log(app.html());
+         app.vm.on = true;
+         await nextTick();
+         console.log(app.html());`,
+      ),
+    ).toEqual([
+      '<p style="fontSize: 12px">x</p>',
+      '<p style="color: red; fontSize: 12px">x</p>',
+    ]);
+  });
+
   it("needs no transpiler: the template compiler ships inside the runtime", async () => {
     const transpile = vi.fn();
     const a = new FrameworkAdapter("vue", { run: runFramework });
