@@ -352,7 +352,13 @@ describe("per-route metadata", () => {
     const home = renderHead(HOME);
     const concept = renderHead(conceptRoute("closures")!);
     expect(concept).not.toBe(home);
-    expect(concept).toContain("<title>Closures &amp; stale values · CodeRetain</title>");
+    expect(concept).toContain(
+      "<title>Understanding closures and captured variables · CodeRetain</title>",
+    );
+    // a title with markup characters in it reaches the head escaped
+    expect(renderHead(conceptRoute("promises")!)).toContain(
+      "<title>Promises &amp; the microtask queue · CodeRetain</title>",
+    );
     expect(concept).toContain('content="article"');
     expect(concept).toContain(`href="${SITE_ORIGIN}/javascript/closures"`);
     expect(concept).not.toContain("stop relearning");

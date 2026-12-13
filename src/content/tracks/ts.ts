@@ -12,52 +12,56 @@ import { D, H, L, O, ORI, P, T } from '../parse';
 export const TS_CONCEPTS: Concept[] = [
   // ── 19 · Narrowing ────────────────────────────────────────────
   {
-    id: 't-narrow', num: '19', track: 'ts', title: 'Narrowing is runtime code',
-    short: 'The checker narrows a union only through checks that run: typeof, Array.isArray, equality, in, and type predicates.',
+    id: 't-narrow', num: '19', track: 'ts', title: 'Type narrowing and type guards',
+    short: 'The checker narrows a union by analyzing your code: the runtime checks it understands, assignments and control flow. Helpers and callbacks keep a narrowing only under specific conditions.',
     meta: {
       prerequisites: [],
       recommends: ['coercion'],
       objectives: [
         'Write the runtime checks that TypeScript uses to narrow a union',
         "Explain why typeof x === 'object' admits null and arrays",
-        'Predict when a helper function narrows its argument, including predicates inferred since TypeScript 5.5',
-        'Predict when narrowing survives into a callback, as TypeScript 5.4 and later allow',
+        'Predict when a helper function narrows its argument, including the conditions for predicates inferred since TypeScript 5.5',
+        'Predict when narrowing survives into a callback since TypeScript 5.4, including the cases where it does not',
       ],
       difficulty: 'foundational',
       runtime: 'typescript',
       tags: ['typescript', 'narrowing', 'type-guards', 'strict'],
     },
-    lessonTitle: 'The runtime checks the checker uses',
+    lessonTitle: 'How the checker narrows a type through your code',
     orientation: ORI({
       hook: 'The code compiled without errors and still failed on real API data. The type said the field was a string, and the response contained null.',
-      what: 'TypeScript removes all types before your code runs, so at runtime the only checks are the ones you wrote. Narrowing is the checker reading those checks and treating a value as the more specific type on the paths where a check has passed.',
+      what: 'TypeScript removes all types before your code runs, so at runtime the only checks are the ones you wrote. Narrowing is static analysis: the checker follows your code and works out a more specific type at each point, from the runtime checks it understands, assignments and the paths the code can take.',
       terms: [
         ['union type', 'A type such as `string | null` that allows a value to be any one of several types.'],
-        ['narrowing', 'The checker treating a union-typed value as one specific member on a path where your code has checked which member it is.'],
-        ['type guard', 'A runtime check that narrows: `typeof`, `Array.isArray`, an equality test, `in`, `instanceof` or a type predicate.'],
+        ['narrowing', 'The checker treating a value as a more specific type at one point in the code, from what it has worked out about the paths that reach that point.'],
+        ['type guard', 'A runtime check that the checker understands and uses to narrow, such as `typeof`, `Array.isArray`, an equality test, `in`, `instanceof`, a truthiness check or a call to a type predicate.'],
         ['type predicate', 'A return type such as `x is string`, which tells the checker what a `true` result proves about the argument.'],
         ['control-flow analysis', 'The checker following branches, returns and assignments to work out the type of a value at each point in the code.'],
         ['type erasure', 'The compiler removing all type information from the output. None of it exists at runtime.'],
       ],
     }),
     lessonBody: L([
-      { model: "The checker narrows a union only where your code performs a runtime check that it understands. The types do not exist at runtime, so that check is the only thing that examines real data." },
-      "Control-flow analysis follows your code as it runs: branches, early returns, `&&` and `||`, and assignments. After `if (typeof x === 'string')`, `x` has type `string` inside the branch. After an assignment, the variable has the type of what was assigned.",
+      { model: "Narrowing is the checker's static analysis of your code. Runtime checks it understands are one input, along with assignments and control flow. The types do not exist at runtime, so only your runtime checks examine real data." },
+      "Control-flow analysis follows the paths through your code: branches, early returns, `&&` and `||`, and assignments. After `if (typeof x === 'string')`, `x` has type `string` inside the branch. After `x = 5`, a variable declared as `string | number` has type `number` until it is assigned again. The checker reads code that is already there and adds nothing to the output.",
       "The `typeof` operator has results that you need to know exactly, because the checker uses them exactly. Predict all three lines, then reveal them:",
       { code: `console.log('typeof null ->', typeof null);
 console.log('typeof []   ->', typeof []);
 console.log('typeof NaN  ->', typeof NaN);`,
         expected: ['typeof null -> object', 'typeof [] -> object', 'typeof NaN -> number'] },
       "`typeof null` is `'object'`, a behavior JavaScript has kept for compatibility since its first version. A `typeof x === 'object'` branch therefore admits `null`, and TypeScript narrows `x` to `object | null`, not to `object`. Arrays are objects too, so use `Array.isArray` to check for an array. `typeof NaN` is `'number'`, so finding `NaN` takes `Number.isNaN`.",
-      "Each narrowing construct is ordinary runtime code: `typeof` for primitives, `Array.isArray` for arrays, `in` for properties, `instanceof` for classes and `===` for literal values. A type predicate such as `function isUser(x: unknown): x is User` is a function returning a boolean whose `true` result the checker accepts as proof. The checker does not verify the body, so a predicate with a wrong body makes the types wrong too.",
-      "Moving a check into a helper function changes what the checker can see. Since TypeScript 5.5, a function with no return type annotation that returns a check on its parameter gets an inferred type predicate. Annotating the return type as `boolean` removes it. These messages come from TypeScript 5.9.3:",
+      { pitfall: "Check in the right order", paras: [
+        "Rule out `null` before any `typeof x === 'object'` check, because `null` passes it. Check `Array.isArray` before a general object check, because arrays pass that too. Then use `typeof` for the primitive cases. A wrong order still compiles, and the value takes the wrong branch at runtime.",
+      ] },
+      "The runtime checks the checker understands include `typeof` for primitives, `Array.isArray` for arrays, `in` for properties, `instanceof` for classes, `===` for literal values, and a truthiness check such as `if (name)`, which rules out `null` and `undefined`. A type predicate such as `function isUser(x: unknown): x is User` is a function returning a boolean whose `true` result the checker accepts as proof. The checker does not verify the body, so a predicate with a wrong body makes the types wrong too.",
+      "Moving a check into a helper function changes what the checker can see, because a call returns a boolean and nothing more unless the function's type says what that boolean proves. Since TypeScript 5.5, the checker can infer a type predicate for a function that has no return type annotation, so `isText` below gets `x is string`. Annotating the return type as `boolean` removes it. In these blocks, a `// type:` comment gives the type TypeScript 5.9.3 infers for a declaration, written on the declaration's line or alone on the line after it, and an `// error` comment gives the error it reports:",
       { code: `const isText = (x: unknown) => typeof x === 'string';
-// inferred return type: x is string
+// type: (x: unknown) => x is string
 const isTextBoolean = (x: unknown): boolean => typeof x === 'string';
+// type: (x: unknown) => boolean
 
 function first(input: string | number) {
-  if (isText(input)) return input.toUpperCase(); // OK: input is string here
-  return input.toFixed(1);                       // OK: input is number here
+  if (isText(input)) return input.toUpperCase(); // input is a string here
+  return input.toFixed(1);                       // input is a number here
 }
 
 function second(input: string | number) {
@@ -65,24 +69,54 @@ function second(input: string | number) {
   // error TS2339: Property 'toUpperCase' does not exist on type 'string | number'.
   return '';
 }` },
-      { pitfall: "Check in the right order", paras: [
-        "Rule out `null` before any `typeof x === 'object'` check, because `null` passes it. Check `Array.isArray` before a general object check, because arrays pass that too. Then use `typeof` for the primitive cases. A wrong order still compiles, and the value takes the wrong branch at runtime.",
-      ] },
-      "A callback can run long after the check that narrowed a variable, so the checker keeps the narrowing only when nothing can change the variable in between. A `const` keeps its narrowing in every callback, because it cannot be reassigned. Since TypeScript 5.4, a `let` variable or a parameter also keeps its narrowing inside a callback created after the last assignment to it. If the function assigns the variable again after creating the callback, the callback gets the declared type back. TypeScript 5.9.3 reports the second function below:",
-      { code: `function later(name: string | null) {
+      "The checker infers a predicate only when all of these hold: the function has no return type annotation, it has a single return statement and no implicit returns, it does not reassign its parameter, and it returns a boolean expression that checks the parameter. The predicate must also hold in both directions. A `true` result must mean the parameter has the narrower type, and a `false` result must mean it does not. Neither function below gets a predicate:",
+      { code: `const isSmallNumber = (x: unknown) => typeof x === 'number' && x < 10;
+// type: (x: unknown) => boolean
+
+function isTextInSteps(x: unknown) { // type: (x: unknown) => boolean
+  if (typeof x === 'string') return true;
+  return false;
+}` },
+      "`isSmallNumber(20)` returns `false` although 20 is a number, so a `false` result cannot mean that `x` is not a number. `isTextInSteps` makes the same check as `isText`, but with two return statements. When a helper should narrow and inference does not apply, write the predicate yourself, such as `(x: unknown): x is string`, and keep its body correct, because the checker will not verify it. Do not write one for a check that holds in only one direction: annotating `isSmallNumber` as `x is number` would tell the checker that a `false` result means `x` is not a number. For an argument of type `string | number`, the `else` branch would then have type `string`, even when the value is 20.",
+      "A callback can run long after the check that narrowed a variable, so the checker keeps the narrowing only where it can tell that nothing changes the variable in between. A `const` cannot be reassigned, so it keeps its narrowing in an arrow function or function expression created after the check. Since TypeScript 5.4, a `let` variable or a parameter also keeps its narrowing inside an arrow function or function expression created after the last assignment to it. If the function assigns the variable after creating the callback, the callback gets the declared type back:",
+      { code: `function createdAfter(name: string | null) {
   if (name === null) return;
-  return () => name.length; // OK: no assignment to name after this callback
+  return () => name.length; // no assignment to name after this callback
 }
 
-function reassigned(name: string | null) {
+function assignedAfter(name: string | null) {
   if (name === null) return;
   const read = () => name.length; // error TS18047: 'name' is possibly 'null'.
   name = null;
   return read;
 }` },
-      "If a callback must use a variable that is assigned later, copy the narrowed value into a `const` before creating the callback.",
-      "For each union, decide the order of your checks before you write the branches. Check for `null` before any object check, and use `Array.isArray` for arrays.",
-      "Recap: (1) Types are removed before your code runs, so narrowing depends on runtime checks that you write. (2) `typeof null` and `typeof []` are both `'object'`, so a `typeof x === 'object'` check admits `null` and arrays. (3) A type predicate is a promise the checker accepts without verifying the body. (4) Since TypeScript 5.5, an unannotated helper that returns a check on its parameter gets an inferred predicate, and a `: boolean` annotation removes it. (5) Since TypeScript 5.4, narrowing of a `let` or a parameter reaches callbacks created after the last assignment to it.",
+      "Some cases lose the narrowing even though the callback comes after the last assignment in the code. Here are two of them. If any nested function assigns the variable, the checker cannot tell when that assignment runs. A function declaration is hoisted, so it can be called before the check has run, and this applies to a `const` as well:",
+      { code: `function assignedInCallback(name: string | null) {
+  if (name === null) return;
+  const reset = () => { name = null; };
+  const read = () => name.length; // error TS18047: 'name' is possibly 'null'.
+  return [read, reset];
+}
+
+function declaredFunction(input: string | null) {
+  const name = input;
+  if (name === null) return;
+  function read() {
+    return name.length; // error TS18047: 'name' is possibly 'null'.
+  }
+  return read;
+}` },
+      "When a callback loses the narrowing, copy the narrowed value into a new `const` before creating the callback. The `const` is declared from a value whose type is already `string`, so its own type is `string` and no callback needs to narrow it, not even a function declaration:",
+      { code: `function copied(name: string | null) {
+  if (name === null) return;
+  const current = name; // declared from the narrowed value
+  name = null;
+  function read() {
+    return current.length;
+  }
+  return read;
+}` },
+      "Recap: (1) Narrowing is the checker's static analysis of your code. Runtime checks are one input, along with assignments and control flow. (2) `typeof null` and `typeof []` are both `'object'`, so a `typeof x === 'object'` check admits `null` and arrays. (3) A type predicate is a promise the checker accepts without verifying the body. (4) Since TypeScript 5.5, the checker infers a predicate for an unannotated helper with a single return that checks its parameter, only when a `false` result rules the narrower type out. (5) Since TypeScript 5.4, an arrow function or function expression created after a variable's last assignment keeps the narrowing, unless a nested function assigns the variable. A function declaration does not keep it.",
     ]),
     example: `console.log('typeof null ->', typeof null);
 console.log('typeof [] ->', typeof [], '| Array.isArray([]) ->', Array.isArray([]));
@@ -1157,7 +1191,7 @@ console.log('typeof s.move    ->', typeof s.move);`,
 type PostId = string & { readonly __brand: 'post' };
 declare const uid: UserId;
 const pid: PostId = uid;
-// ⛔ Type 'UserId' is not assignable to type 'PostId'` },
+// error TS2322: Type 'UserId' is not assignable to type 'PostId'.` },
     ]),
     example: `function area(rect) { return rect.width * rect.height; }
 

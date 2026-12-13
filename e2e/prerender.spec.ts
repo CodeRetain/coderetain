@@ -24,7 +24,9 @@ test("a shared concept URL serves that concept's head, not home's", async ({
   // the whole generated block, so the served artifact and the generator can't
   // drift apart quietly
   expect(html).toContain(renderHead(route));
-  expect(html).toContain(`<title>Closures &amp; stale values · CodeRetain</title>`);
+  expect(html).toContain(
+    `<title>Understanding closures and captured variables · CodeRetain</title>`,
+  );
   expect(html).toContain(`content="${SITE_ORIGIN}/javascript/closures"`);
   // the bug, stated directly
   expect(html).not.toContain(metaFor(HOME, SITE_ORIGIN).shareTitle);

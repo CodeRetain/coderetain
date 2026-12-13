@@ -3,17 +3,19 @@ import { CONCEPTS } from "./concepts";
 import { gradeTs } from "../sandbox/ts/grade";
 import type { TsCheck } from "../types";
 
-// A display-only `code` block in a typescript-runtime lesson is not executed by
-// the selftest, so a claim it makes about the compiler — this line is an error,
-// that helper's inferred type is a predicate — would otherwise rest on whatever
-// the author saw in a scratch project once. docs/EDITORIAL-STANDARD.md §3 rule 6
-// makes those claims annotations, and this file holds every block to them
-// against the compiler the runtime ships, with the runtime's own options:
+// A display-only `code` block in a typescript-runtime lesson, or the code in a
+// callout, is not type-checked by the selftest, so a claim it makes about the
+// compiler — this line is an error, that helper's inferred type is a predicate
+// — would otherwise rest on whatever the author saw in a scratch project once.
+// docs/EDITORIAL-STANDARD.md §3 rule 6 makes those claims annotations, and this
+// file holds every block to them against the compiler the runtime ships, with
+// the runtime's own options:
 //
 //   // error TS2339               this line produces TS2339
 //   // error TS2339: Property 'x'  …and its message starts with that text
 //   // type: (x: unknown) => x is string
-//                                  the declaration on this line has that type
+//                                  the const, let, var or function declared
+//                                  on this line has that type
 //
 // An annotation alone on its line applies to the code line above it. Every
 // diagnostic the block produces must be annotated, so a block with no
@@ -29,7 +31,7 @@ interface Claim {
 
 const ERROR = /\/\/\s*error TS(\d+)(?::\s*(.*))?$/;
 const TYPE = /\/\/\s*type:\s*(.+)$/;
-const DECL = /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)/;
+const DECL = /^\s*(?:export\s+)?(?:const|let|var|function)\s+([A-Za-z_$][\w$]*)/;
 
 export function claimsOf(code: string): Claim[] {
   const lines = code.split("\n");
@@ -59,7 +61,9 @@ export function claimsOf(code: string): Claim[] {
 
 const blocks = CONCEPTS.filter((c) => c.meta.runtime === "typescript").flatMap((c) =>
   c.lessonBody.flatMap((b, i) =>
-    b.kind === "code" ? [{ where: `${c.id}.lesson[${i}]`, code: b.code }] : [],
+    b.kind === "code" || (b.kind === "callout" && b.code)
+      ? [{ where: `${c.id}.lesson[${i}]`, code: b.code! }]
+      : [],
   ),
 );
 
@@ -114,6 +118,19 @@ describe("claimsOf", () => {
     expect(claims).toEqual([
       { line: 1, kind: "type", text: "(x: unknown) => x is string", decl: "isText" },
       { line: 2, kind: "error", code: 2345, text: "Argument of type" },
+    ]);
+  });
+
+  it("names the function a type annotation sits on", () => {
+    const claims = claimsOf(
+      [
+        "function isText(x: unknown) { // type: (x: unknown) => boolean",
+        "  return true;",
+        "}",
+      ].join("\n"),
+    );
+    expect(claims).toEqual([
+      { line: 1, kind: "type", text: "(x: unknown) => boolean", decl: "isText" },
     ]);
   });
 });

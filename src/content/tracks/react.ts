@@ -1469,14 +1469,14 @@ peek sees page 1`),
       },
     ],
   },
-  // ── 09 · State updates are queued ─────────────────────────────
+  // ── 09 · State updates and batching ───────────────────────────
   {
-    id: 'r-batch', num: '09', track: 'react', title: 'State updates are queued',
-    short: 'A set call queues an update for the next render. A value replaces the pending result, and an updater function computes from it.',
+    id: 'r-batch', num: '09', track: 'react', title: 'State updates and batching in React',
+    short: 'A set call queues an update for a later render. A value replaces the result so far, and an updater function computes the next result from it.',
     meta: {
       prerequisites: [],
       objectives: [
-        'Explain why a handler still reads the old state value after it calls a set function',
+        'Explain why a handler keeps reading the old state value after it calls a set function, even after the component renders again',
         'Predict the result of a queue that mixes plain values and updater functions',
         'Distinguish rendering, where queued updates are applied, from committing, where the DOM changes',
         'Use an updater function when the next state depends on the previous state',
@@ -1488,21 +1488,21 @@ peek sees page 1`),
     lessonTitle: 'How React applies queued state updates',
     orientation: ORI({
       hook: 'A handler calls `setCount(count + 1)` three times, and the count increases by one. A `console.log(count)` placed after the three calls still prints the old value.',
-      what: 'Calling a set function does not change the state variable your handler is reading. It queues an update and asks React to render the component again. During that render, React applies the queued updates in order to calculate the new state.',
+      what: 'React stores each component\'s state and passes the current values to every render. A set call adds an update to a queue, and a later render applies the queue to calculate the new state.',
       terms: [
-        ['render', 'React calling your component function to calculate what the UI should show. Queued state updates are applied at the start of it.'],
+        ['render', 'React calling your component function to calculate what the UI should show. React applies queued state updates while rendering.'],
         ['commit', 'React applying the result of a render to the DOM. The screen changes here, after the render has finished.'],
-        ['snapshot', 'The state values one render received. Every handler created during that render reads those values for as long as it runs.'],
+        ['snapshot', 'The state values one render received. Handlers created during that render keep reading those values, even after later renders.'],
         ['updater function', 'A function such as `(c) => c + 1` passed to a set call. React calls it with the result of the updates queued before it.'],
-        ['batching', 'Applying several queued updates in one render instead of rendering after each set call.'],
+        ['batching', 'Processing several queued updates in one render instead of rendering after each set call.'],
       ],
     }),
     lessonBody: L([
-      { model: "A set call queues an update. React applies the queue during the next render, so a handler keeps reading the state value from the render that created it." },
-      "Two facts combine to produce the result above, where three `setCount(count + 1)` calls increase the count by one.",
-      "1. Each render receives its own state values. Inside one call of the component function, `count` is a constant, and a handler created during that render reads that constant. A set call cannot change it, so all three calls compute `0 + 1` and each one queues the value `1`.",
-      "2. React applies queued updates later, during the next render, in the order they were queued. A plain value replaces the result so far. An updater function receives the result so far and returns the next one.",
-      "The program below logs from the component body, which runs once per render, and from the handler. Predict the four lines, then reveal them:",
+      { model: "Calling a state setter schedules an update. It does not change the state variable captured by an existing event handler. A subsequent render receives the updated state." },
+      "Two facts produce the result above, where three `setCount(count + 1)` calls increase the count by one.",
+      "1. Each render receives its own state values. Inside one call of the component function, `count` is a constant, and a handler created during that render reads that constant for as long as it exists. A set call cannot change it, so all three calls compute `0 + 1` and each one queues the value `1`.",
+      "2. React applies queued updates during a later render, in the order they were queued. A plain value replaces the result so far. An updater function receives the result so far and returns the next one.",
+      "The component below logs from its body, which runs on every render, and from its click handler, once straight away and once from a timeout that fires after the next render. The last three lines are a test harness that mounts the component, clicks the button once and waits for the timeout. Predict the four lines, then reveal them:",
       { code: `function Counter() {
   const [count, setCount] = React.useState(0);
   console.log('render with count', count);
@@ -1511,79 +1511,70 @@ peek sees page 1`),
     setCount(count + 1);
     setCount(count + 1);
     console.log('handler reads count', count);
+    setTimeout(() => console.log('timeout reads count', count), 0);
   };
   return <button onClick={addThree}>{count}</button>;
 }
 
+// harness: mount Counter, click once, then let the timeout fire
 const r = render(<Counter />);
 await r.act(() => r.find('button').props.onClick());
-console.log('screen shows', r.text());`,
-        expected: ['render with count 0', 'handler reads count 0', 'render with count 1', 'screen shows 1'] },
-      "The handler finishes before React renders again, so its log shows the value it started with. The queue holds three replacements, each with the value `1`, and the next render receives `1`. React did not discard any update. All three ran, and they produced the same number.",
-      "Next, the rule for queues that mix the two kinds of update. `replay` below queues the updates it is given inside one call to `act` and returns what the next render shows. Predict all three lines, then reveal them:",
-      { code: `const replay = async (updates) => {
-  let set;
-  function Counter() {
-    const [n, setN] = React.useState(0);
-    set = setN;
-    return <p>{n}</p>;
-  }
-  const r = render(<Counter />);
-  await r.act(() => updates.forEach((u) => set(u)));
-  return r.text();
-};
-console.log('three values   ->', await replay([1, 1, 1]));
-console.log('three updaters ->', await replay([(c) => c + 1, (c) => c + 1, (c) => c + 1]));
-console.log('value, updater ->', await replay([5, (c) => c + 1]));`,
-        expected: ['three values -> 1', 'three updaters -> 3', 'value, updater -> 6'] },
-      "React works through the third queue in two steps, starting from the current state, 0:",
-      "1. `5` is a plain value, so the result becomes 5. Nothing queued before it affects the result any more.",
-      "2. `(c) => c + 1` is an updater function. React calls it with 5, and it returns 6.",
-      "Applying the queue is part of rendering. Rendering means React calls your component function to calculate the next UI. Committing means React then applies any changes to the DOM, and only at that point does the screen show the new value. Between your set call and the commit, nothing you can read in the handler reflects the update.",
-      { pitfall: "Strict Mode calls updater functions twice in development", paras: [
-        "An updater function should only compute the next state from the previous one. In development, Strict Mode calls each updater twice to expose updaters that do anything else. An updater that mutates its argument, increments an outside counter or sends a request does that work twice. Move that code into the event handler or an effect.",
-      ] },
-      { deepdive: "When React processes several updates in one render", paras: [
-        "In React 18 with `createRoot`, updates queued during the same synchronous run of code are applied in one render. That holds in event handlers, and also in timeout callbacks and promise callbacks, which React 17 did not batch. Code after an `await` runs later, in a separate microtask. By then React has usually rendered the updates queued before the `await`, so the updates after it usually cause another render.",
-        "How many times a component renders is React's decision, not part of your component's contract. Strict Mode in development renders components twice to expose impure code, and React can discard a render and start it again. Write components that produce the same result however many times they render.",
-        "`flushSync(() => setCount(5))` makes React render and commit the update before the next line runs. It exists for cases such as measuring the DOM right after an update. It does not change the `count` variable in the running handler, which still holds the value from its own render.",
-      ] },
-      "Choose the form for each set call. If the next state is calculated from the previous state, pass an updater function. If the new state does not depend on the old one, such as clearing an input, a plain value is correct. In both cases, the variable the handler reads does not change until the next render.",
-      "Recap: (1) A set call queues an update and requests a render. It does not change the state variable the running handler reads. (2) During the next render, React applies the queued updates in order. (3) A plain value replaces the result so far, and an updater function receives the result so far and returns the next one. (4) Rendering calculates the new UI, and committing applies it to the DOM. (5) In React 18, updates queued in the same synchronous run of code are usually applied in one render, but the number of renders is React's decision. (6) When the next state depends on the previous state, pass an updater function.",
-    ]),
-    example: `let set;
-
-function Counter() {
+await new Promise((done) => setTimeout(done, 10));`,
+        expected: ['render with count 0', 'handler reads count 0', 'render with count 1', 'timeout reads count 0'] },
+      "The handler finishes before React renders again, so its first log shows the value it started with. The next render receives `1`, and the button shows it. The timeout runs after that render, but it was created by the handler from the first render, so it still reads that render's `count`, which is 0. The new render created a new `addThree` with its own `count`. The old handler does not see it.",
+      "The output also shows batching. The three set calls produced one render, not three, because React processed the updates queued during the click together. That is the usual behavior, not a guaranteed number of renders, and the deep dive below explains why.",
+      "When a queue mixes plain values and updater functions, React works through it in order. Predict what the button shows after one click, then reveal it:",
+      { code: `function Counter() {
   const [count, setCount] = React.useState(0);
-  set = setCount;
-  console.log('render, count =', count);
-  return <p>{count}</p>;
+  const update = () => {
+    setCount((c) => c + 1);
+    setCount((c) => c + 1);
+    setCount(10);
+    setCount((c) => c + 1);
+  };
+  return <button onClick={update}>{count}</button>;
 }
 
+// harness: mount Counter, click once, print the button's text
 const r = render(<Counter />);
+await r.act(() => r.find('button').props.onClick());
+console.log(r.text());`,
+        expected: ['11'] },
+      { table: "How React processes the queue, starting from the current state, 0", head: ['Queued update', 'State before', 'State after'], rows: [
+        ['`(c) => c + 1`', '0', '1'],
+        ['`(c) => c + 1`', '1', '2'],
+        ['`10`', '2', '10'],
+        ['`(c) => c + 1`', '10', '11'],
+      ] },
+      "The plain value `10` discards the result of everything queued before it, and the updater after it starts from 10. The next render receives the final result, 11.",
+      "Applying the queue is part of rendering, which means calling your component function to calculate the next UI. React then commits the result to the DOM, and the screen shows the new value only after the commit.",
+      { pitfall: "Strict Mode can call updater functions twice in development", paras: [
+        "An updater function should only compute the next state from the previous one. In development, Strict Mode can call an updater twice to expose updaters that do anything else. An updater that mutates its argument, increments an outside counter or sends a request can do that work twice. Move that code into the event handler or an effect.",
+      ] },
+      { deepdive: "Batching, and why render counts are not guaranteed", paras: [
+        "React 18 with `createRoot` batches updates wherever they are queued: in event handlers, timeouts, promise callbacks and native event listeners. React 17 batched only inside React event handlers. Updates queued during the same synchronous run of code are usually processed in one render.",
+        "Treat that as the usual case, not a count you can rely on. React gives updates different priorities, so an update inside `startTransition` can be rendered after more urgent updates, and a render in progress can be interrupted and started again. When an update leaves the state equal under `Object.is`, React can skip re-rendering, although it may still call your component once before it bails out. In development, Strict Mode calls your component function twice for each render. How many times your component function runs is not part of its contract, so write components that produce the same result however many times they render.",
+        "`flushSync(() => setCount(5))` makes React render and commit the update before the next line runs. It exists for cases such as measuring the DOM right after an update. It does not change the `count` variable in the running handler, which still holds the value from its own render.",
+      ] },
+      "Choose the form for each set call. If the next state is calculated from the previous state, pass an updater function. If the new state does not depend on the old one, such as clearing an input, pass the value.",
+      "Recap: (1) A set call schedules an update. A handler keeps the state values of the render that created it, even after later renders. (2) A later render applies the queue in order: a value replaces the result so far, and an updater function computes the next result from it. (3) The screen changes when React commits that render. (4) When the next state depends on the previous state, pass an updater function.",
+    ]),
+    example: `function Counter() {
+  const [count, setCount] = React.useState(1);
+  console.log('render, count =', count);
 
-console.log('-- three plain values, all computed from count = 0 --');
-await r.act(() => {
-  set(0 + 1);
-  set(0 + 1);
-  set(0 + 1);
-});
-console.log('one render later, count =', r.text());
+  const update = () => {
+    setCount(count + 10);
+    setCount((c) => c * 2);
+  };
 
-console.log('-- three updaters, each transforming the last --');
-await r.act(() => {
-  set((c) => { console.log('  updater got', c); return c + 1; });
-  set((c) => { console.log('  updater got', c); return c + 1; });
-  set((c) => { console.log('  updater got', c); return c + 1; });
-});
-console.log('one render later, count =', r.text());
+  return <button onClick={update}>{count}</button>;
+}
 
-console.log('-- replace, then transform --');
-await r.act(() => {
-  set(5);
-  set((c) => { console.log('  updater got', c); return c + 1; });
-});
-console.log('one render later, count =', r.text());`,
+// harness: mount Counter, then click its button twice
+const r = render(<Counter />);
+await r.act(() => r.find('button').props.onClick());
+await r.act(() => r.find('button').props.onClick());`,
     intro: {
       key: 'r-batch.intro', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the add-three button', fileLabel: 'stepper.jsx',
       version: 2,
@@ -1655,7 +1646,7 @@ const addThree = () => {
     },
     variants: [
       {
-        key: 'r-batch.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict the result of batched state updates', fileLabel: 'read-only',
+        key: 'r-batch.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict the cart quantity', fileLabel: 'read-only',
         paras: P([
           "The cart starts with one item. Its click handler queues three state updates. After one click, what quantity does the handler read, and what quantity does React render?",
           "Predict both values before checking your answer.",

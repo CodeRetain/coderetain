@@ -70,10 +70,10 @@ notes.
 Rules:
 
 1. **Demonstrate before asserting.** Any claim about what code does belongs in
-   a calibrated lesson block (`reveal` with `expected`) or an item, so the
-   selftest checks it against the real runtime. A claim that cannot be
-   demonstrated gets a source: link the official documentation in the pull
-   request.
+   a calibrated lesson block (a `reveal`, or a `pitfall` or `deepdive` with
+   `expected`) or an item, so the selftest checks it against the real runtime.
+   A claim that cannot be demonstrated gets a source: link the official
+   documentation in the pull request.
 2. **Separate the kinds of claim.** Say which one you are making: a documented
    guarantee ("React passes each updater the result of the previous one"),
    observed behavior in a particular setup ("in this exercise, one click
@@ -90,16 +90,17 @@ Rules:
 5. **Distinguish value, reference, and binding.** Reassigning a variable,
    copying a primitive, and copying an object reference are three different
    events. Lessons that touch any of them must not blur them.
-6. **Compiler claims are tested, not observed once.** A lesson `code` block in
-   a `typescript` concept is not executed, so what it says about the compiler
-   is written as an annotation that `src/content/compiler-claims.test.ts`
-   checks against the shipped compiler with the runtime's own options:
-   `// error TS2339` (optionally followed by `:` and the start of the message)
-   on the line that produces the error, or alone on the line below it, and
-   `// type: <type>` on a declaration whose inferred type the lesson states.
-   Every diagnostic must be annotated, so an unannotated block is a claim that
-   it compiles cleanly. Write examples as complete programs the compiler can
-   check, not fragments.
+6. **Compiler claims are tested, not observed once.** A lesson `code` block, or
+   the code in a callout, in a `typescript` concept is not type-checked by the
+   selftest, so what it says about the compiler is written as an annotation
+   that `src/content/compiler-claims.test.ts` checks against the shipped
+   compiler with the runtime's own options: `// error TS2339` (optionally
+   followed by `:` and the start of the message) on the line that produces the
+   error, or alone on the line below it, and `// type: <type>` on a `const`,
+   `let`, `var` or `function` declaration whose inferred type the lesson
+   states. Every diagnostic must be annotated, so an unannotated block is a
+   claim that it compiles cleanly. Write examples as complete programs the
+   compiler can check, not fragments.
 
 ## 4. What each kind of content is for
 
@@ -144,7 +145,11 @@ Rules:
   the first reveal.
 - Do not introduce APIs, framework internals, or test-harness details that the
   concept does not need. If an example needs a helper such as `render` or
-  `act`, say once what it stands for and move on.
+  `act`, write the code a developer would write first and put the harness
+  last, under a `// harness:` comment that says what it does.
+- When the learner has to follow a value through several steps, lay the steps
+  out in a `table` block, one row per step, after the reveal that asks for the
+  result. `r-batch`'s queue walk is the model.
 - A lesson's reveal examples are teaching. Review variants must not re-ask
   them: a variant that repeats the lesson's case tests memory of the page, not
   understanding.
@@ -324,7 +329,7 @@ From the roadmap's register, still binding:
 
 1. The lesson renderer parses no Markdown. Sequential steps are consecutive
    prose strings each beginning "1. ", "2. ", never one string with the
-   numbers inside it, and never a Markdown table.
+   numbers inside it, and never a Markdown table: rows go in a `table` block.
 2. Every lesson ends with a recap: three to five plain restatements as a
    final `Recap: (1) … (2) …` string.
 3. Cross-lesson and cross-track references are optional enrichment, phrased
