@@ -150,3 +150,26 @@ generate:share-image`, which reads `tokens.css`) follow the light palette.
   lifts, within the contrast test.
 - Whether the four code-font options and editor size controls need any
   visual change at all.
+
+## Calls made while building
+
+A builder check raised these; each was settled by the builder, not the owner.
+
+- The primary button follows a chosen highlight color. The contrast test now resolves teal, violet
+  and rose in both themes and holds accent text, the focus ring and button text to AA.
+- Three palette values missed AA on the raised fill and were nudged: light control border
+  `#86868E`, light pass `#15793A`, dark control border `#6B7580`.
+- Small functional tints stay: the faint failing-row tint (under its solid left rail), the
+  selected option in a compare item, editor selection and the buggy-line highlight. Panels lose
+  their tint and take a 3px accent edge instead.
+- Labels change case only. Lowercase strings are capitalised with `::first-letter`; the settings
+  headings typed in capitals became sentence case. The default swatch is named "Default".
+- The challenge screen keeps its compact sizes and dock height budget; home, track and lesson
+  headings get the larger type.
+- The challenge breadcrumb is restyled, not reworded: no track name is added.
+- The logo mark is a filled square in the primary-action color, so it follows the theme and a
+  chosen highlight.
+- The track-card bar shows concepts introduced out of total in the track's color. It is
+  decorative; the line under it says the same in words.
+- StyleSeed: `STYLESEED.md` is rewritten as the new lock. The compiled bundle in `.styleseed/`
+  still describes the old one and needs regenerating with `ss-resolve`.
