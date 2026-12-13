@@ -229,6 +229,22 @@ describe("chaining through a walk", () => {
     expect(s.testWalkProgress()).toEqual({ n: 4, m: 4 });
   });
 
+  it("the indicator stays on the concept just passed until continuing moves on", async () => {
+    const s = makeStore();
+    started(s);
+    s.openTrack("js");
+    s.startTestWalk("js");
+    expect(s.testWalkProgress()).toEqual({ n: 1, m: 4 });
+
+    await s.runTests();
+    expect(s.state.passed).toBe(true);
+    // still looking at the first concept's result, so still "1 of 4"
+    expect(s.testWalkProgress()).toEqual({ n: 1, m: 4 });
+
+    s.continueAfter();
+    expect(s.testWalkProgress()).toEqual({ n: 2, m: 4 });
+  });
+
   it("walk-done once the whole chain has passed, with the tally to show for it", async () => {
     const s = makeStore();
     started(s);
@@ -336,6 +352,25 @@ describe("a walk left active interferes with nothing else", () => {
     expect(s.continueTarget().kind).not.toBe("cold-next");
   });
 
+  it("walking away from a walk ends it: a later cold test in that track is just a cold test", async () => {
+    const s = makeStore();
+    started(s);
+    s.openTrack("js");
+    s.startTestWalk("js");
+    expect(s.state.conceptId).toBe("closures");
+    s.goHome(); // esc, mid-walk
+
+    // another concept in the same track, tested cold from its own lesson
+    // some time later
+    s.openLesson("arrays");
+    s.startCold();
+    await s.runTests();
+    expect(s.state.passed).toBe(true);
+
+    expect(s.testWalkProgress()).toBeNull();
+    expect(s.continueTarget()).toEqual({ kind: "done" });
+  });
+
   it("a bounded catch-up session is unaffected by a walk left mid-chain", () => {
     seedMem({ closures: review({ dueAt: T0 - DAY }) });
     const s = makeStore();
@@ -350,5 +385,35 @@ describe("a walk left active interferes with nothing else", () => {
     expect(s.state.sessionDone).toBe(true);
     expect(s.continueTarget().kind).not.toBe("bounded-done");
     expect(s.continueTarget().kind).not.toBe("cold-next");
+  });
+
+  it("a catch-up session's spent cap does not cut short a review started later on its own", () => {
+    const ids = [
+      "closures",
+      "this",
+      "arrays",
+      "promises",
+      "coercion",
+      "tdz",
+      "js-checkpoint",
+    ];
+    seedMem(Object.fromEntries(ids.map((id) => [id, review({ dueAt: T0 - DAY })])));
+    const s = makeStore();
+    started(s);
+
+    s.setSessionBound(5);
+    s.startSession();
+    for (let i = 0; i < 5; i++) {
+      s.giveUp();
+      if (i < 4) s.continueAfter();
+    }
+    expect(s.continueTarget().kind).toBe("bounded-done");
+    s.continueAfter(); // home, two reviews still due
+
+    const left = s.dueList();
+    expect(left).toHaveLength(2);
+    s.reviewNow(left[0].id);
+    s.giveUp();
+    expect(s.continueTarget()).toEqual({ kind: "review", due: 1 });
   });
 });

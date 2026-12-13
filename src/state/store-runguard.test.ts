@@ -294,3 +294,70 @@ describe("a run that outlives its item", () => {
     expect(logRecords()).toHaveLength(1);
   });
 });
+
+describe("a lesson example that outlives its lesson", () => {
+  const jsLessons = (s: Store) =>
+    s.concepts.filter((x) => x.meta.runtime === "worker-js" && x.example);
+
+  it("never prints one lesson's output on the next, and never strands its Run button", async () => {
+    const s = makeStore();
+    const [a, b] = jsLessons(s);
+    s.init();
+    s.openLesson(a.id);
+
+    const run = s.runExample();
+    await reachSandbox();
+    expect(s.state.exampleRunning).toBe(true);
+    s.openLesson(b.id);
+    // the run belonged to a's lesson: b's own Run button is free at once
+    expect(s.state.exampleRunning).toBe(false);
+    expect(held?.signal?.aborted).toBe(true);
+    release({ ok: true, logs: ["from a"] });
+    await run;
+
+    expect(s.state.conceptId).toBe(b.id);
+    expect(s.state.exampleOut).toBeNull();
+    expect(s.state.exampleRunning).toBe(false);
+  });
+
+  it("still prints the output of an example the learner stayed for", async () => {
+    const s = makeStore();
+    const [a] = jsLessons(s);
+    s.init();
+    s.openLesson(a.id);
+
+    const run = s.runExample();
+    await reachSandbox();
+    release({ ok: true, logs: ["hello"] });
+    await run;
+
+    expect(s.state.exampleRunning).toBe(false);
+    expect(s.state.exampleOut).toEqual([{ text: "hello", color: "var(--ed-ink)" }]);
+  });
+});
+
+describe("a run that hits its budget", () => {
+  it("names the budget of the runtime it ran on, not the JS sandbox's", async () => {
+    const timedOut: RuntimeAdapter = {
+      id: "react",
+      prepare: async () => undefined,
+      execute: async () => ({ timeout: true }),
+      dispose: () => undefined,
+    };
+    const s = new Store(
+      () => ({ run: async () => pass(), probe: async () => true }),
+      undefined,
+      async () => timedOut,
+    );
+    const c = s.concepts.find(
+      (x) => x.meta.runtime === "react" && x.intro.kind !== "predict",
+    )!;
+    s.init();
+    s.openLesson(c.id);
+    s.startChallenge();
+    await s.runTests();
+
+    expect(s.state.timedOut).toBe(true);
+    expect(s.state.results?.[0].error).toBe("not run — execution terminated at 4s");
+  });
+});

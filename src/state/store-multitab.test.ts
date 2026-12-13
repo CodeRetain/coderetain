@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Store } from "./store";
-import { STORAGE_KEY, LOG_KEY } from "./persistence";
+import { STORAGE_KEY, LOG_KEY, toEnvelope } from "./persistence";
 import { DAY } from "../engine/scheduler";
 import type { MemoryState, ReviewRecord } from "../types";
 
@@ -160,7 +160,81 @@ describe("a second tab writing the snapshot", () => {
 
     expect(s.state.mem).toEqual({});
     expect(s.state.streak).toEqual({ count: 0, last: null });
+    // adopted in memory only: writing even an empty snapshot back would fire
+    // a storage event at the tab that reset, for nothing
+    expect(map.has(STORAGE_KEY)).toBe(false);
+  });
+
+  it("a reset here leaves nothing on disk for another open tab to merge its old progress into", () => {
+    map.set(
+      STORAGE_KEY,
+      JSON.stringify({
+        v: 3,
+        mem: { closures: mem() },
+        clockOffset: 0,
+        streak: { count: 3, last: 10 },
+        drafts: {},
+        savedAt: T0,
+      }),
+    );
+    const resetting = makeStore();
+    const other = makeStore();
+    resetting.init();
+    other.init();
+
+    resetting.resetProgress();
+    resetting.resetProgress(); // armed, then confirmed
+    // the snapshot has to stay absent until a real action here saves again:
+    // a present-but-empty one reads to the other tab as progress to merge
+    // over, not as a reset to adopt
+    expect(map.has(STORAGE_KEY)).toBe(false);
+
+    other.applyExternalWrite(STORAGE_KEY);
+    expect(other.state.mem).toEqual({});
+    expect(other.state.streak).toEqual({ count: 0, last: null });
+
+    // and the other tab's next save carries the reset, not its old state
+    other.setDraft("closures.v1", "x");
+    other.flushPendingSaves();
     expect(diskMem()).toEqual({});
+  });
+
+  it("an import replaces what is on disk instead of folding the old progress back in", () => {
+    map.set(
+      STORAGE_KEY,
+      JSON.stringify({
+        v: 3,
+        mem: { closures: mem({ reps: 9 }), arrays: mem({ reps: 4 }) },
+        clockOffset: 0,
+        streak: { count: 30, last: 10 },
+        drafts: {},
+        savedAt: T0,
+      }),
+    );
+    const s = makeStore();
+    s.init();
+
+    const backup = toEnvelope(
+      {
+        mem: { closures: mem({ reps: 1 }) },
+        clockOffset: 0,
+        streak: { count: 2, last: 5 },
+        drafts: {},
+        focusTrackId: null,
+        practicedAt: {},
+      },
+      T0,
+    );
+    expect(s.importProgress(JSON.stringify(backup))).toBe(true);
+
+    expect(Object.keys(diskMem())).toEqual(["closures"]);
+    expect(diskMem().closures.reps).toBe(1);
+    expect(JSON.parse(map.get(STORAGE_KEY)!).streak).toEqual({ count: 2, last: 5 });
+
+    // the next ordinary save does not bring the replaced progress back either
+    s.setDraft("closures.v1", "x");
+    s.flushPendingSaves();
+    expect(Object.keys(diskMem())).toEqual(["closures"]);
   });
 
   it("does not mistake a tab that has never saved for a reset", () => {

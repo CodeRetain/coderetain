@@ -124,7 +124,9 @@ test("progress survives export, reset, and re-import", async ({ page }) => {
   await reset.click();
   await expect(page.getByText("Progress reset.")).toBeVisible();
 
-  expect((await readSnapshot(page))?.mem).toEqual({});
+  // no snapshot at all until the next real save: an empty one left behind
+  // would read to another open tab as progress to merge into, not a reset
+  expect(await readSnapshot(page)).toBeNull();
   expect(await readLog(page)).toEqual([]);
   await expect(page.getByText("streak 0d")).toBeVisible();
 
