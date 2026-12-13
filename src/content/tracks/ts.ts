@@ -34,7 +34,7 @@ export const TS_CONCEPTS: Concept[] = [
       terms: [
         ['union type', 'A type such as `string | null` that allows a value to be any one of several types.'],
         ['narrowing', 'The checker treating a value as a more specific type at one point in the code, from what it has worked out about the paths that reach that point.'],
-        ['type guard', 'A runtime check that the checker understands and uses to narrow: `typeof`, `Array.isArray`, an equality test, `in`, `instanceof` or a call to a type predicate.'],
+        ['type guard', 'A runtime check that the checker understands and uses to narrow, such as `typeof`, `Array.isArray`, an equality test, `in`, `instanceof`, a truthiness check or a call to a type predicate.'],
         ['type predicate', 'A return type such as `x is string`, which tells the checker what a `true` result proves about the argument.'],
         ['control-flow analysis', 'The checker following branches, returns and assignments to work out the type of a value at each point in the code.'],
         ['type erasure', 'The compiler removing all type information from the output. None of it exists at runtime.'],
@@ -49,8 +49,11 @@ console.log('typeof []   ->', typeof []);
 console.log('typeof NaN  ->', typeof NaN);`,
         expected: ['typeof null -> object', 'typeof [] -> object', 'typeof NaN -> number'] },
       "`typeof null` is `'object'`, a behavior JavaScript has kept for compatibility since its first version. A `typeof x === 'object'` branch therefore admits `null`, and TypeScript narrows `x` to `object | null`, not to `object`. Arrays are objects too, so use `Array.isArray` to check for an array. `typeof NaN` is `'number'`, so finding `NaN` takes `Number.isNaN`.",
-      "The runtime checks the checker understands are `typeof` for primitives, `Array.isArray` for arrays, `in` for properties, `instanceof` for classes and `===` for literal values. A type predicate such as `function isUser(x: unknown): x is User` is a function returning a boolean whose `true` result the checker accepts as proof. The checker does not verify the body, so a predicate with a wrong body makes the types wrong too.",
-      "Moving a check into a helper function changes what the checker can see, because a call returns a boolean and nothing more unless the function's type says what that boolean proves. Since TypeScript 5.5, the checker can infer a type predicate for a function that has no return type annotation, so `isText` below gets `x is string`. Annotating the return type as `boolean` removes it. In these blocks, a `// type:` comment gives the type TypeScript 5.9.3 infers for the declaration on that line, and an `// error` comment gives the error it reports:",
+      { pitfall: "Check in the right order", paras: [
+        "Rule out `null` before any `typeof x === 'object'` check, because `null` passes it. Check `Array.isArray` before a general object check, because arrays pass that too. Then use `typeof` for the primitive cases. A wrong order still compiles, and the value takes the wrong branch at runtime.",
+      ] },
+      "The runtime checks the checker understands include `typeof` for primitives, `Array.isArray` for arrays, `in` for properties, `instanceof` for classes, `===` for literal values, and a truthiness check such as `if (name)`, which rules out `null` and `undefined`. A type predicate such as `function isUser(x: unknown): x is User` is a function returning a boolean whose `true` result the checker accepts as proof. The checker does not verify the body, so a predicate with a wrong body makes the types wrong too.",
+      "Moving a check into a helper function changes what the checker can see, because a call returns a boolean and nothing more unless the function's type says what that boolean proves. Since TypeScript 5.5, the checker can infer a type predicate for a function that has no return type annotation, so `isText` below gets `x is string`. Annotating the return type as `boolean` removes it. In these blocks, a `// type:` comment gives the type TypeScript 5.9.3 infers for a declaration, written on the declaration's line or alone on the line after it, and an `// error` comment gives the error it reports:",
       { code: `const isText = (x: unknown) => typeof x === 'string';
 // type: (x: unknown) => x is string
 const isTextBoolean = (x: unknown): boolean => typeof x === 'string';
@@ -74,11 +77,8 @@ function isTextInSteps(x: unknown) { // type: (x: unknown) => boolean
   if (typeof x === 'string') return true;
   return false;
 }` },
-      "`isSmallNumber(20)` returns `false` although 20 is a number, so a `false` result cannot mean that `x` is not a number. `isTextInSteps` makes the same check as `isText`, but with two return statements. When a helper should narrow and inference does not apply, write the predicate yourself, such as `(x: unknown): x is string`, and keep its body correct, because the checker will not verify it.",
-      { pitfall: "Check in the right order", paras: [
-        "Rule out `null` before any `typeof x === 'object'` check, because `null` passes it. Check `Array.isArray` before a general object check, because arrays pass that too. Then use `typeof` for the primitive cases. A wrong order still compiles, and the value takes the wrong branch at runtime.",
-      ] },
-      "A callback can run long after the check that narrowed a variable, so the checker keeps the narrowing only where it can tell that nothing changes the variable in between. A `const` keeps its narrowing in every callback, because it cannot be reassigned. Since TypeScript 5.4, a `let` variable or a parameter also keeps its narrowing inside an arrow function or function expression created after the last assignment to it. If the function assigns the variable after creating the callback, the callback gets the declared type back:",
+      "`isSmallNumber(20)` returns `false` although 20 is a number, so a `false` result cannot mean that `x` is not a number. `isTextInSteps` makes the same check as `isText`, but with two return statements. When a helper should narrow and inference does not apply, write the predicate yourself, such as `(x: unknown): x is string`, and keep its body correct, because the checker will not verify it. Do not write one for a check that holds in only one direction: annotating `isSmallNumber` as `x is number` would tell the checker that a `false` result means `x` is not a number. For an argument of type `string | number`, the `else` branch would then have type `string`, even when the value is 20.",
+      "A callback can run long after the check that narrowed a variable, so the checker keeps the narrowing only where it can tell that nothing changes the variable in between. A `const` cannot be reassigned, so it keeps its narrowing in an arrow function or function expression created after the check. Since TypeScript 5.4, a `let` variable or a parameter also keeps its narrowing inside an arrow function or function expression created after the last assignment to it. If the function assigns the variable after creating the callback, the callback gets the declared type back:",
       { code: `function createdAfter(name: string | null) {
   if (name === null) return;
   return () => name.length; // no assignment to name after this callback
@@ -90,7 +90,7 @@ function assignedAfter(name: string | null) {
   name = null;
   return read;
 }` },
-      "Two more cases lose the narrowing even though the callback comes after the last assignment in the code. If any nested function assigns the variable, the checker cannot tell when that assignment runs. A function declaration is hoisted, so it can be called before the check has run:",
+      "Some cases lose the narrowing even though the callback comes after the last assignment in the code, and these two are the most common. If any nested function assigns the variable, the checker cannot tell when that assignment runs. A function declaration is hoisted, so it can be called before the check has run, and this applies to a `const` as well:",
       { code: `function assignedInCallback(name: string | null) {
   if (name === null) return;
   const reset = () => { name = null; };
@@ -98,14 +98,24 @@ function assignedAfter(name: string | null) {
   return [read, reset];
 }
 
-function declaredFunction(name: string | null) {
+function declaredFunction(input: string | null) {
+  const name = input;
   if (name === null) return;
   function read() {
     return name.length; // error TS18047: 'name' is possibly 'null'.
   }
   return read;
 }` },
-      "If a callback must use a variable that is assigned elsewhere, copy the narrowed value into a `const` before creating the callback.",
+      "When a callback loses the narrowing, copy the narrowed value into a new `const` before creating the callback. The `const` is declared from a value whose type is already `string`, so its own type is `string` and no callback needs to narrow it, not even a function declaration:",
+      { code: `function copied(name: string | null) {
+  if (name === null) return;
+  const current = name; // declared from the narrowed value
+  name = null;
+  function read() {
+    return current.length;
+  }
+  return read;
+}` },
       "Recap: (1) Narrowing is the checker's static analysis of your code. Runtime checks are one input, along with assignments and control flow. (2) `typeof null` and `typeof []` are both `'object'`, so a `typeof x === 'object'` check admits `null` and arrays. (3) A type predicate is a promise the checker accepts without verifying the body. (4) Since TypeScript 5.5, the checker infers a predicate for an unannotated helper with a single return that checks its parameter, only when a `false` result rules the narrower type out. (5) Since TypeScript 5.4, an arrow function or function expression created after a variable's last assignment keeps the narrowing, unless a nested function assigns the variable. A function declaration does not keep it.",
     ]),
     example: `console.log('typeof null ->', typeof null);

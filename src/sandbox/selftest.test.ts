@@ -148,10 +148,10 @@ describe("content selfTest", () => {
 });
 
 // Lesson bodies make executable claims too: a declared output, on a reveal
-// block or a callout, must match real execution, and a run block must execute cleanly. Same
-// honesty contract as predicts, applied to the reading layer — and on the same
-// runtime the store runs lesson snippets on, so a React lesson's
-// demonstration is React's answer.
+// block or a callout, must match real execution, and a run block must execute
+// cleanly. Same honesty contract as predicts, applied to the reading layer —
+// and on the same runtime the store runs lesson snippets on, so a React
+// lesson's demonstration is React's answer.
 type Revealed = { code: string; expected: string[] };
 const revealsOf = (c: (typeof CONCEPTS)[number]): Revealed[] =>
   c.lessonBody.flatMap((b): Revealed[] => {

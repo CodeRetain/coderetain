@@ -60,6 +60,15 @@ frameworks' own documented seams for targeting something other than the DOM —
 so assertions read rendered text, props and handlers rather than querying
 nodes: `find('button').props.onClick()` is how a lesson fires an event.
 
+One difference from an app matters to content about batching.
+`react-test-renderer` mounts a legacy root, the mode React 17's
+`ReactDOM.render` used, not `createRoot`. Updates queued inside `act()` are
+batched the way `createRoot` batches an event handler, and lessons and items
+fire their events inside `act()`. Updates queued outside `act()`, in a timeout
+for example, render once per set call here, where `createRoot` would batch
+them. Content that teaches batching outside event handlers states it with a
+source instead of demonstrating it in this runtime.
+
 That worker is disposable, unlike the compiler's. Learner code executes in it,
 a render loop is as easy to write as a `while` loop, and `terminate()` is
 still the only thing that stops either — so the framework runtimes keep the

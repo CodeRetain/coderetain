@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { LessonBlock } from "../../types";
 import { store } from "../../state/store";
 import { st, MONO } from "../../lib/style";
@@ -11,11 +11,18 @@ import ui from "../../styles/ui.module.css";
 
 const PRE = `margin:2px 0 16px;padding:11px 15px;background:var(--ed-bg);border:1px solid var(--line);border-radius:8px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:var(--ed-ink);overflow-x:auto;tab-size:2`;
 
-function ConsoleRows({ rows }: { rows: { text: string; color: string }[] }) {
+function ConsoleRows({
+  rows,
+  live = true,
+}: {
+  rows: { text: string; color: string }[];
+  /** Announce the rows when they appear. Off for output shown from the start. */
+  live?: boolean;
+}) {
   return (
     <div
-      role="status"
-      aria-live="polite"
+      role={live ? "status" : undefined}
+      aria-live={live ? "polite" : undefined}
       style={st(
         "border-top:1px solid var(--line-soft);padding:9px 14px 11px;background:var(--surface-2)",
       )}
@@ -196,7 +203,26 @@ export function CalloutBlock({ b }: { b: Extract<LessonBlock, { kind: "callout" 
             codeStyle={`font-family:${MONO};font-size:12px;background:var(--code-chip-bg);border:1px solid var(--code-chip-border);border-radius:4px;padding:1px 5px;color:var(--code-chip-ink);white-space:nowrap`}
           />
           {b.code && b.expected && (
-            <RevealBlock b={{ kind: "reveal", code: b.code, expected: b.expected }} />
+            // A callout's paragraphs come before its code and usually explain
+            // the result, so the output is shown rather than held back for a
+            // prediction the reader has already been told.
+            <div
+              style={st(
+                "margin:2px 0 2px;background:var(--ed-bg);border:1px solid var(--line);border-radius:8px;overflow:hidden",
+              )}
+            >
+              <pre
+                style={st(
+                  `margin:0;padding:11px 15px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:var(--ed-ink);overflow-x:auto;tab-size:2`,
+                )}
+              >
+                {b.code}
+              </pre>
+              <ConsoleRows
+                live={false}
+                rows={b.expected.map((text) => ({ text, color: "var(--ed-ink)" }))}
+              />
+            </div>
           )}
           {b.code && !b.expected && (
             <pre style={st(PRE + ";margin-bottom:2px")}>{b.code}</pre>
@@ -210,16 +236,24 @@ export function CalloutBlock({ b }: { b: Extract<LessonBlock, { kind: "callout" 
 /** A worked trace: each row one step, read left to right. A real table with
  * a caption and column headers, so a screen reader announces both. */
 export function TableBlock({ b }: { b: Extract<LessonBlock, { kind: "table" }> }) {
+  const captionId = useId();
   const cell =
     "padding:7px 12px;border-bottom:1px solid var(--line-soft);text-align:left";
   return (
-    <div style={st("margin:2px 0 16px;overflow-x:auto")}>
+    // Focusable so a keyboard user can scroll a table wider than the screen.
+    <div
+      role="region"
+      aria-labelledby={captionId}
+      tabIndex={0}
+      style={st("margin:2px 0 16px;overflow-x:auto")}
+    >
       <table
         style={st(
-          "border-collapse:collapse;min-width:100%;font-size:14px;line-height:1.5;color:var(--body);border:1px solid var(--line);border-radius:8px",
+          "border-collapse:collapse;min-width:100%;font-size:14px;line-height:1.5;color:var(--body);border:1px solid var(--line)",
         )}
       >
         <caption
+          id={captionId}
           style={st(
             "caption-side:top;text-align:left;padding:0 0 6px;font-size:13px;color:var(--muted)",
           )}

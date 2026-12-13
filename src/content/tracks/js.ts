@@ -88,20 +88,21 @@ label = 'review';
 settings.mode = 'review'; // changes the object both names refer to
 console.log(readSettings(), keepLabel(), keepObject());
 
-settings = { mode: 'published' }; // binds the variable to a new object
+settings = { mode: 'published' }; // assigns a new object to the variable
 console.log(readSettings(), keepObject());`,
         expected: ['review draft review', 'published review'] },
       "Check each value against the three cases. `readSettings` reads the variable `settings` when it runs, so it follows both the mutation and the reassignment. `keepLabel` holds its own copy of the string `'draft'`. `keepObject` holds a reference to the original object, so it sees the property change, and it keeps referring to that object after `settings` is reassigned.",
-      "To keep an object's state from one moment, you have to copy the object, and the copy protects only as many levels as it copies. A spread such as `{ ...settings }` is a shallow copy. It creates a new object with the same top-level properties, and a property that holds an object still holds a reference to the same nested object. Predict the line, then reveal it:",
+      "To keep an object's state from one moment, you have to copy the object, and the copy protects only as many levels as it copies. A spread such as `{ ...settings }` is a shallow copy. It creates a new object with the same top-level properties, and a property that holds an object still holds a reference to the same nested object. Predict the three values, then reveal them:",
       { code: `const settings = { mode: 'draft', theme: { color: 'blue' } };
-const copy = { ...settings };
+const shallow = { ...settings };
+const deep = structuredClone(settings);
 
-settings.mode = 'review';     // copy has its own mode property
-settings.theme.color = 'red'; // copy.theme is the same object as settings.theme
-console.log(copy.mode, copy.theme.color);`,
-        expected: ['draft red'] },
-      "`structuredClone(settings)` copies the nested objects as well. It throws for values it cannot copy, such as functions.",
-      { pitfall: "const on the function does not fix the captured value", paras: [
+settings.mode = 'review';     // shallow has its own mode property
+settings.theme.color = 'red'; // shallow.theme is the same object as settings.theme
+console.log(shallow.mode, shallow.theme.color, deep.theme.color);`,
+        expected: ['draft red blue'] },
+      "`structuredClone` copies the nested objects as well, so `deep` kept `'blue'`. It throws for values it cannot copy, such as functions.",
+      { pitfall: "Declaring the function with `const` does not keep the value it reads", paras: [
         "`const` prevents reassigning the name it declares. It has no effect on the variables a function reads. `const speak = () => greeting` still reads `greeting` each time it runs. To keep a value from one moment, copy it into a parameter or into a variable declared inside the scope that creates the function.",
       ] },
       { deepdive: "How the specification describes closures", paras: [
