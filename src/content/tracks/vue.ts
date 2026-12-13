@@ -59,13 +59,13 @@ export const VUE_CONCEPTS: Concept[] = [
         ['reactivity', 'Vue recording what a piece of code read, so that it can run the code again when one of those values changes.'],
         ['ref', 'An object with one property, `value`, whose reads Vue can track and whose changes Vue responds to. A ref that holds an object makes that object deeply reactive.'],
         ['tracking', 'Recording, during a read, that the effect currently running depends on the value being read. A read made while no effect is running is not recorded.'],
-        ['effect', 'Code that Vue runs again when the values it tracked change: a component render, a `computed` getter, the source getter of a `watch`, or a `watchEffect` callback.'],
+        ['effect', 'Code that Vue runs again when the values it tracked change: a component render, a `computed` getter, the source of a `watch`, or a `watchEffect` callback.'],
         ['unwrapping', 'Vue reading `.value` for you, such as for a top-level ref in a template or a ref property of a `reactive()` object.'],
       ],
     }),
     lessonBody: L([
       { model: "A ref is an object whose `value` property Vue can track. An effect that reads `.value` subscribes to the ref, and assigning a different value runs the effect again. Copying `.value` copies what it holds: a copied number never updates, and a copied object is the same reactive object." },
-      "In script, you read and write a ref through `.value`. Vue records a read as a dependency only while an effect is running: a component's render, a `computed` getter, the source getter of a `watch`, or a `watchEffect` callback. Anywhere else, including inside a `watch` callback, reading `.value` just returns the value. Predict the three lines, then reveal them:",
+      "In script, you read and write a ref through `.value`. Vue records a read as a dependency only while an effect is running: a component's render, a `computed` getter, the source of a `watch`, or a `watchEffect` callback. Anywhere else, including inside a `watch` callback, reading `.value` just returns the value. Predict the three lines, then reveal them:",
       { code: `const count = ref(0);
 console.log('outside an effect:', count.value);
 

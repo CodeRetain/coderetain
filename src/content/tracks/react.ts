@@ -1548,7 +1548,7 @@ console.log(r.text());`,
       ] },
       "The plain value `10` discards the result of everything queued before it, and the updater after it starts from 10. The next render receives the final result, 11.",
       "Applying the queue is part of rendering, which means calling your component function to calculate the next UI. React then commits the result to the DOM, and the screen shows the new value only after the commit.",
-      { pitfall: "Strict Mode calls updater functions twice in development", paras: [
+      { pitfall: "Strict Mode can call updater functions twice in development", paras: [
         "An updater function should only compute the next state from the previous one. In development, Strict Mode can call an updater twice to expose updaters that do anything else. An updater that mutates its argument, increments an outside counter or sends a request can do that work twice. Move that code into the event handler or an effect.",
       ] },
       { deepdive: "Batching, and why render counts are not guaranteed", paras: [
@@ -1565,10 +1565,7 @@ console.log(r.text());`,
 
   const update = () => {
     setCount(count + 10);
-    setCount((c) => {
-      console.log('updater got', c);
-      return c * 2;
-    });
+    setCount((c) => c * 2);
   };
 
   return <button onClick={update}>{count}</button>;

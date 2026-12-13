@@ -36,11 +36,13 @@ export const JS_CONCEPTS: Concept[] = [
     }),
     lessonBody: L([
       { model: "A closure keeps access to the outer variable itself, not to the value it held when the closure was created. Passing a variable as an argument copies its current value into the parameter, and for an object that value is a reference to the same object." },
-      "In the code below, `speak` does not save `'hi'`. It reads `greeting` each time it runs, so a reassignment before the call is visible inside it:",
+      "In the code below, `greeting` is reassigned after `speak` is created and before it is called. Predict what it logs, then reveal it:",
       { code: `let greeting = 'hi';
 const speak = () => console.log(greeting);
 greeting = 'hello';
-speak(); // logs: hello` },
+speak();`,
+        expected: ['hello'] },
+      "`speak` does not save `'hi'`. It reads `greeting` each time it runs, so a reassignment before the call is visible inside it.",
       "Functions created in the same scope share that scope's bindings, so where a factory declares its state decides whether the functions it returns share it. In this version, `count` is declared once, outside the factory. Predict what the last line logs, then reveal it:",
       { code: `let count = 0;
 

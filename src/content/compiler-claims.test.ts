@@ -6,9 +6,10 @@ import type { TsCheck } from "../types";
 // A display-only `code` block in a typescript-runtime lesson, or the code in a
 // callout, is not type-checked by the selftest, so a claim it makes about the
 // compiler — this line is an error, that helper's inferred type is a predicate
-// — would otherwise rest on whatever the author saw in a scratch project once. docs/EDITORIAL-STANDARD.md §3 rule 6
-// makes those claims annotations, and this file holds every block to them
-// against the compiler the runtime ships, with the runtime's own options:
+// — would otherwise rest on whatever the author saw in a scratch project once.
+// docs/EDITORIAL-STANDARD.md §3 rule 6 makes those claims annotations, and this
+// file holds every block to them against the compiler the runtime ships, with
+// the runtime's own options:
 //
 //   // error TS2339               this line produces TS2339
 //   // error TS2339: Property 'x'  …and its message starts with that text

@@ -90,7 +90,7 @@ function assignedAfter(name: string | null) {
   name = null;
   return read;
 }` },
-      "Some cases lose the narrowing even though the callback comes after the last assignment in the code, and these two are the most common. If any nested function assigns the variable, the checker cannot tell when that assignment runs. A function declaration is hoisted, so it can be called before the check has run, and this applies to a `const` as well:",
+      "Some cases lose the narrowing even though the callback comes after the last assignment in the code. Here are two of them. If any nested function assigns the variable, the checker cannot tell when that assignment runs. A function declaration is hoisted, so it can be called before the check has run, and this applies to a `const` as well:",
       { code: `function assignedInCallback(name: string | null) {
   if (name === null) return;
   const reset = () => { name = null; };
