@@ -57,22 +57,45 @@ function inner(v, d) {
 }
 function fmt(v) { return typeof v === 'string' ? v : inner(v, 0); }
 function show(v) { return inner(v, 0); }
-function deepEq(a, b) {
+// Built-ins compare by what they hold (a Date, a Set, a Map and {} all have
+// no own keys); Sets and Maps match in any order; a pair met again further
+// down is a cycle closing, assumed equal there. Mirrors fw/harness.ts.
+function deepEq(a, b, path) {
   if (Object.is(a, b)) return true;
-  if (typeof a !== typeof b) return false;
-  if (typeof a !== 'object' || a === null || b === null) return false;
-  var aa = Array.isArray(a), bb = Array.isArray(b);
-  if (aa !== bb) return false;
-  if (aa) {
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  var tag = Object.prototype.toString.call(a);
+  if (tag !== Object.prototype.toString.call(b)) return false;
+  if (a instanceof Date) return Object.is(a.getTime(), b.getTime());
+  if (a instanceof RegExp) return String(a) === String(b);
+  path = path || [];
+  for (var pi = 0; pi < path.length; pi++) { if (path[pi][0] === a && path[pi][1] === b) return true; }
+  path.push([a, b]);
+  var eq = sameContents(a, b, tag, path);
+  path.pop();
+  return eq;
+}
+function sameContents(a, b, tag, path) {
+  if (tag === '[object Set]' || tag === '[object Map]') {
+    var x = Array.from(a), y = Array.from(b), used = [];
+    if (x.length !== y.length) return false;
+    for (var si = 0; si < x.length; si++) {
+      var hit = -1;
+      for (var sj = 0; sj < y.length; sj++) { if (!used[sj] && deepEq(x[si], y[sj], path)) { hit = sj; break; } }
+      if (hit < 0) return false;
+      used[hit] = true;
+    }
+    return true;
+  }
+  if (Array.isArray(a)) {
     if (a.length !== b.length) return false;
-    for (var i = 0; i < a.length; i++) { if (!deepEq(a[i], b[i])) return false; }
+    for (var i = 0; i < a.length; i++) { if (!deepEq(a[i], b[i], path)) return false; }
     return true;
   }
   var ka = Object.keys(a), kb = Object.keys(b);
   if (ka.length !== kb.length) return false;
   for (var j = 0; j < ka.length; j++) {
     if (!Object.prototype.hasOwnProperty.call(b, ka[j])) return false;
-    if (!deepEq(a[ka[j]], b[ka[j]])) return false;
+    if (!deepEq(a[ka[j]], b[ka[j]], path)) return false;
   }
   return true;
 }

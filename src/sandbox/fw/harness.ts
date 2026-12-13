@@ -57,18 +57,55 @@ export const fmt = (v: unknown): string => (typeof v === "string" ? v : inner(v,
 /** How a value reads in an assertion's expected/actual — strings quoted. */
 export const show = (v: unknown): string => inner(v, 0);
 
-export function deepEq(a: unknown, b: unknown): boolean {
+/**
+ * Structural equality for assertDeepEqual. Built-ins compare by what they
+ * hold: a Date, a Set, a Map and {} all have no own keys, so keys alone
+ * called each of them equal to every other. Sets and Maps match without
+ * regard to order, the way assert.deepStrictEqual does. `path` is the pairs
+ * being compared further up: meeting one again is a cycle closing, and
+ * assumed equal there.
+ */
+export function deepEq(
+  a: unknown,
+  b: unknown,
+  path: Array<[object, object]> = [],
+): boolean {
   if (Object.is(a, b)) return true;
-  if (typeof a !== typeof b) return false;
-  if (typeof a !== "object" || a === null || b === null) return false;
-  const aa = Array.isArray(a);
-  const bb = Array.isArray(b);
-  if (aa !== bb) return false;
-  if (aa) {
-    const x = a as unknown[];
-    const y = b as unknown[];
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null)
+    return false;
+  const tag = Object.prototype.toString.call(a);
+  if (tag !== Object.prototype.toString.call(b)) return false;
+  if (a instanceof Date) return Object.is(a.getTime(), (b as Date).getTime());
+  if (a instanceof RegExp) return String(a) === String(b);
+  if (path.some(([x, y]) => x === a && y === b)) return true;
+  path.push([a, b]);
+  const eq = sameContents(a, b, tag, path);
+  path.pop();
+  return eq;
+}
+
+function sameContents(
+  a: object,
+  b: object,
+  tag: string,
+  path: Array<[object, object]>,
+): boolean {
+  if (tag === "[object Set]" || tag === "[object Map]") {
+    const x = Array.from(a as Set<unknown>);
+    const y = Array.from(b as Set<unknown>);
     if (x.length !== y.length) return false;
-    return x.every((v, i) => deepEq(v, y[i]));
+    const used: boolean[] = [];
+    return x.every((v) => {
+      const i = y.findIndex((w, j) => !used[j] && deepEq(v, w, path));
+      if (i < 0) return false;
+      used[i] = true;
+      return true;
+    });
+  }
+  if (Array.isArray(a)) {
+    const y = b as unknown[];
+    if (a.length !== y.length) return false;
+    return a.every((v, i) => deepEq(v, y[i], path));
   }
   const x = a as Record<string, unknown>;
   const y = b as Record<string, unknown>;
@@ -76,7 +113,7 @@ export function deepEq(a: unknown, b: unknown): boolean {
   const kb = Object.keys(y);
   if (ka.length !== kb.length) return false;
   return ka.every(
-    (k) => Object.prototype.hasOwnProperty.call(y, k) && deepEq(x[k], y[k]),
+    (k) => Object.prototype.hasOwnProperty.call(y, k) && deepEq(x[k], y[k], path),
   );
 }
 

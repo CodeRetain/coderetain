@@ -93,6 +93,51 @@ describe("framework harness matches the worker-js harness", () => {
     expect(fw.results).toEqual(js.results);
   });
 
+  it("deep equality tells built-ins apart and survives cycles, the same in both", async () => {
+    // A Date, a Set, a Map and {} all have no own keys, so comparing keys
+    // alone called every one of them equal to every other
+    const cases: Array<[string, string, boolean]> = [
+      ["equal dates", "assertDeepEqual(new Date(0), new Date(0));", true],
+      ["different dates", "assertDeepEqual(new Date(0), new Date(1));", false],
+      ["different regexps", "assertDeepEqual(/a/g, /a/i);", false],
+      [
+        "sets by content, in any order",
+        "assertDeepEqual(new Set([1, 2]), new Set([2, 1]));",
+        true,
+      ],
+      ["different sets", "assertDeepEqual(new Set([1]), new Set([2]));", false],
+      [
+        "maps by entry",
+        "assertDeepEqual(new Map([['a', { x: 1 }]]), new Map([['a', { x: 1 }]]));",
+        true,
+      ],
+      [
+        "different maps",
+        "assertDeepEqual(new Map([['a', 1]]), new Map([['a', 2]]));",
+        false,
+      ],
+      ["a set is not an empty object", "assertDeepEqual(new Set([1]), {});", false],
+      [
+        "equal cycles",
+        "const a = { n: 1 }; a.me = a; const b = { n: 1 }; b.me = b; assertDeepEqual(a, b);",
+        true,
+      ],
+      [
+        "unequal cycles",
+        "const a = { n: 1 }; a.me = a; const b = { n: 2 }; b.me = b; assertDeepEqual(a, b);",
+        false,
+      ],
+    ];
+    const tests = cases.map(([name, code]) => ({ name, code }));
+    const [js, fw] = await Promise.all([
+      runWorker({ mode: "tests", code: "", tests }),
+      runFw({ mode: "tests", code: "", tests }),
+    ]);
+    const want = cases.map(([name, , pass]) => ({ name, pass }));
+    expect(js.results!.map(({ name, pass }) => ({ name, pass }))).toEqual(want);
+    expect(fw.results).toEqual(js.results);
+  });
+
   it("caps output at the same line count and line length", async () => {
     const code = `for (let i = 0; i < ${MAX_LOGS + 10}; i++) console.log('x');\nconsole.log('y'.repeat(${MAX_LOG_CHARS + 100}));`;
     const [js, fw] = await Promise.all([
