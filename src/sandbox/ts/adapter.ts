@@ -264,7 +264,9 @@ function bootClient(): TsClient {
         `transpiling took longer than ${TRANSPILE_TIMEOUT_MS / 1000}s — the compiler worker is not answering`,
         fatalTranspile,
       ),
-    release: kill,
+    // killing the worker alone would leave whatever was in flight to resolve
+    // at its budget, misreported as a runaway compile
+    release: () => fail("the TypeScript worker was shut down before it answered"),
   };
 }
 
