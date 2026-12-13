@@ -67,7 +67,13 @@ export function useCodeMirror({
 }: Args) {
   const parent = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const [failed, setFailed] = useState(false);
+  // Which item the editor failed for, not whether it ever did: the next item
+  // renders the editor's mount point again in the same render that starts its
+  // fresh attempt. Resetting a boolean from the effect instead loses the race
+  // to a cached chunk, whose resolution runs before the reset re-renders.
+  const attempt = `${itemKey}#${epoch}`;
+  const [failedFor, setFailedFor] = useState<string | null>(null);
+  const failed = failedFor === attempt;
   // latest callbacks without re-instantiating the editor every render
   const cbs = useRef({ onRun, onChange, doc, diagnostics });
   cbs.current = { onRun, onChange, doc, diagnostics };
@@ -91,7 +97,7 @@ export function useCodeMirror({
       .catch(() => {
         // a dead chunk fetch and a constructor throw are the same story to the
         // learner: no CM, use the textarea, keep the challenge gradable
-        if (!dropped) setFailed(true);
+        if (!dropped) setFailedFor(attempt);
       });
     return () => {
       dropped = true;
