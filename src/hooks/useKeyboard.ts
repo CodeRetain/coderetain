@@ -41,7 +41,7 @@ export function handleKey(e: KeyboardEvent): void {
     return;
   }
   const typing = !!(e.target as HTMLElement | null)?.closest?.(
-    'textarea, input, [contenteditable="true"], .cm-editor',
+    'textarea, input, select, [contenteditable="true"], .cm-editor',
   );
   if (e.key === "Escape") {
     if (s.helpOpen) return store.closeHelp();

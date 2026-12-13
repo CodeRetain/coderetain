@@ -81,6 +81,26 @@ describe("opting back in", () => {
     expect(capture).toHaveBeenCalledWith("lesson_open", {});
   });
 
+  it("does not switch a loaded client back on while Do Not Track is set", async () => {
+    // the client is cached once it loads, so an opt-in that went straight to
+    // it would resume capture whatever isEnabled() now says
+    const posthog = (await import("posthog-js")).default;
+    vi.mocked(posthog.opt_in_capturing).mockClear();
+    const a = await load();
+    a.init();
+    for (const cb of idle) cb();
+    await vi.waitFor(() => expect(phInit).toHaveBeenCalledTimes(1), { timeout: 500 });
+    a.setOptOut(true);
+    await settle();
+
+    vi.stubGlobal("navigator", { doNotTrack: "1" });
+    a.setOptOut(false);
+    await settle();
+    expect(posthog.opt_in_capturing).not.toHaveBeenCalled();
+    a.track("lesson_open");
+    expect(capture).not.toHaveBeenCalled();
+  });
+
   it("an opt-out still stops a client that had already loaded", async () => {
     const posthog = (await import("posthog-js")).default;
     const a = await load();

@@ -143,8 +143,10 @@ export function setOptOut(optOut: boolean): void {
   }
   // Opting back in may find no load at all: the idle one skipped because the
   // opt-out was already set, or resolved to nothing because it landed first.
-  // load() starts one in that case and re-checks isEnabled() itself.
-  void load().then((p) => p?.opt_in_capturing());
+  // load() starts one in that case. The check comes first because a client
+  // that already loaded is cached, and load() would hand it straight back to
+  // opt in even with Do Not Track now set.
+  if (isEnabled()) void load().then((p) => p?.opt_in_capturing());
 }
 
 const POSTHOG_OPTIONS = {

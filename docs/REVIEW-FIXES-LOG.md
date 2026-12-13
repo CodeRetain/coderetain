@@ -1439,3 +1439,28 @@ Firefox and WebKit were not run here (no browsers in the container).
   main thread to about 8s.
 - **Firefox and WebKit e2e** for this branch: CI's e2e workflow, or a machine
   with the browsers.
+
+# Session 15 — gaps left in the files session 14 touched
+
+A second review of session 14's files. Four findings held up; each has a test
+that failed before its fix.
+
+- **Opting back in under Do Not Track.** `setOptOut(false)` went straight to
+  `load()`, which hands back the cached client once one has loaded, so it
+  called `opt_in_capturing()` even with Do Not Track set. It now checks
+  `isEnabled()` first.
+- **The walk indicator's total.** A concept that unlocked mid-walk clamped the
+  position to the frozen total, so a fifth item read "4 of 4". The total now
+  grows to the position. The test that pinned the clamp now expects "5 of 5",
+  which is what its own name asks for.
+- **Walks outliving a new task.** `practiceRun` left a test walk running, so a
+  later cold attempt in the same track showed its stale indicator.
+  `practiceRun`, `reviewNow` and `startReviews` now end both walks, not only
+  the catch-up one.
+- **A focused `select`** counts as typing for the bare-key shortcuts, so
+  type-ahead and Escape inside one stay with the control. None ship yet; this
+  is the guard for the first.
+
+Not taken, and why, is unchanged from session 14: the CodeMirror destroyed-view
+dispatch, Vue's class and style normalization, and the `asOpenItem` checks.
+The cross-tab import epoch and the dom loop-guard budget are still deferred.
