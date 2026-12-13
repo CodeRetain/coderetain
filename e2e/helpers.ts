@@ -146,7 +146,10 @@ export async function seedReviewDue(
   await page.addInitScript(
     (seed) => {
       try {
-        if (localStorage.getItem(seed.key)) return;
+        // Only storage the app has never touched. A reset leaves no snapshot
+        // but does leave the log's tombstone, and re-seeding after one would
+        // put back exactly what the spec just erased.
+        if (localStorage.getItem(seed.key) || localStorage.getItem(seed.logKey)) return;
         localStorage.setItem(
           seed.key,
           JSON.stringify({
@@ -173,6 +176,7 @@ export async function seedReviewDue(
     },
     {
       key: STORAGE_KEY,
+      logKey: LOG_KEY,
       id: conceptId,
       vNext: opts.vNext ?? 1,
       stability: opts.stability ?? 4,
@@ -219,7 +223,10 @@ export async function seedProgress(
   await page.addInitScript(
     (seed) => {
       try {
-        if (localStorage.getItem(seed.key)) return;
+        // Only storage the app has never touched. A reset leaves no snapshot
+        // but does leave the log's tombstone, and re-seeding after one would
+        // put back exactly what the spec just erased.
+        if (localStorage.getItem(seed.key) || localStorage.getItem(seed.logKey)) return;
         const mem: Record<string, unknown> = {};
         for (const r of seed.records) {
           mem[r.id] = {
@@ -246,7 +253,7 @@ export async function seedProgress(
         /* opaque origin (about:blank) — nothing to seed there */
       }
     },
-    { key: STORAGE_KEY, records },
+    { key: STORAGE_KEY, logKey: LOG_KEY, records },
   );
 }
 

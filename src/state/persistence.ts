@@ -756,12 +756,14 @@ function isMemoryState(v: unknown): v is MemoryState {
   if (!v || typeof v !== "object") return false;
   const m = v as Record<string, unknown>;
   const num = (k: string) => typeof m[k] === "number" && Number.isFinite(m[k] as number);
+  // counters index things: a negative or fractional vNext picks no variant
+  const count = (k: string) => Number.isInteger(m[k]) && (m[k] as number) >= 0;
   return (
     num("stability") &&
     num("difficulty") &&
-    num("reps") &&
-    num("lapses") &&
-    num("vNext") &&
+    count("reps") &&
+    count("lapses") &&
+    count("vNext") &&
     (m.dueAt === null || typeof m.dueAt === "number") &&
     (m.relearn === undefined || typeof m.relearn === "boolean") &&
     // both absent in v1/v2 backups, added in v3

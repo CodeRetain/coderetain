@@ -101,6 +101,19 @@ describe("progress export / import", () => {
     if (!r.ok) expect(r.error).toContain("broken");
   });
 
+  it("rejects counters that are negative or fractional — a negative vNext indexes no variant", () => {
+    for (const over of [{ vNext: -1 }, { reps: 2.5 }, { lapses: -3 }]) {
+      const bad = {
+        ...snapshot,
+        mem: { ...snapshot.mem, closures: { ...snapshot.mem.closures, ...over } },
+      };
+      const r = parseEnvelope(
+        JSON.stringify({ schemaVersion: SCHEMA_VERSION, exportedAt: "", state: bad }),
+      );
+      expect(r, JSON.stringify(over)).toMatchObject({ ok: false });
+    }
+  });
+
   it("drops non-string drafts instead of importing junk", () => {
     const dirty = { ...snapshot, drafts: { good: "ok", bad: 42 } };
     const r = parseEnvelope(

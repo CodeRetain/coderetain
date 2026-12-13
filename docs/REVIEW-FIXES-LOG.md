@@ -1282,3 +1282,160 @@ findings are Vite/Vitest tooling paths and stay a separate triage.
   per the review's own advice.
 - The review's assessment-validity program (Phase 1) is tracked in
   `docs/post-review-implementation-plan.md`, much of it already merged.
+
+# Session 14 — persistence, shortcuts and sandbox gaps from a line-by-line review (`claude/nifty-tesla-o6g86e`, 2026-12-13)
+
+The review came with patches. Each finding was checked against `main` @
+44356ee before anything changed. Most held. Four didn't, and some of the
+patches needed changing even where the finding was right.
+
+## What changed
+
+**A reset no longer writes an empty snapshot back** (`src/state/store.ts`)
+`resetInMemory()` called `set()` without `persist = false`, so the wipe
+re-created `coderetain-v1` straight away. Another open tab handling the
+removal then read a present-but-empty snapshot, merged its own old progress
+into it, and put that back on its next save. The reset now stays in memory,
+the key stays absent until a real save, and a pending draft save is cancelled
+so it can't undo that either. The tab adopting the reset writes nothing, as
+its docstring always said.
+
+**An import replaces disk instead of merging into it** (`src/state/store.ts`)
+`importProgress()` saved through `mergedSnapshot()`, which folded the
+pre-import snapshot back in: every concept the backup lacked, and every one
+further along on disk, survived the restore. `set(patch, "replace")` saves
+this tab's state as the whole truth, for this one call.
+
+**Walks end when the learner leaves them** (`src/state/store.ts`)
+`coldWalk` and `boundedWalk` outlived navigation, so a walk abandoned with esc
+woke up on a later manual cold test in the same track, and a spent catch-up
+cap ended a later standalone review after one item. Any navigation now ends
+both; the walk's own steps go through `goToRoute` so they keep it.
+`reviewNow` and the header's `startReviews` are outside any session and drop
+the cap; the session's own continue goes through `nextReview`, which keeps it.
+The "N of M" indicator also jumped ahead while the result of the concept just
+passed was still on screen; it now waits for continue. The clamp at `m` stays
+as pinned.
+
+**A lesson example can't land on the next lesson** (`src/state/store.ts`)
+`runExample()` had no run identity and `routePatch` didn't clear
+`exampleRunning`, so a slow example (4s budget, cold chunk) disabled the next
+lesson's Run button and then printed into it. Navigation now withdraws the
+run at the runtime and drops its result.
+
+**Timeout rows name the right budget** (`src/state/store.ts`)
+"execution terminated at 2s" was hardcoded for react, vue and dom items too,
+which get 4s.
+
+**Intro passes don't move the streak** (`src/state/store.ts`)
+`commitMem` ran `nextStreak` for intros as well as reviews. An intro is never
+logged, so the missed-day check can't see it, but it still advanced
+`streak.last`: finishing a new lesson on a day with a review due extended the
+streak and hid the skipped review from the next day's check. Only reviews
+count now, plus a learner's first-ever pass, which still starts the streak.
+
+**Shortcuts ignore chords, IME and modals** (`src/hooks/useKeyboard.ts`)
+Cmd/Ctrl+1–3 is the browser switching tabs, but the page still sees the
+keydown, and it revealed hints on a live review — permanently, since the
+reveal sets the logged assistance level. Cmd+M toggled the map. Bare
+shortcuts now skip Ctrl/Cmd/Alt chords (AltGr excepted: some layouts type "?"
+with it), composition keys, and Enter, hints and the map behind help or
+settings. The skill map is a drawer beside the view, not a modal, so
+Cmd+Enter and hints still work with it open. Enter on a `<summary>` toggles
+it and nothing else. The handler is exported for its test.
+
+**Import validation** (`src/state/persistence.ts`)
+`reps`, `lapses` and `vNext` must be non-negative integers; a negative
+`vNext` indexed no variant and crashed item lookup.
+
+**Opting back in to analytics works** (`src/lib/analytics.ts`)
+An opt-out before the idle load, or one that landed while posthog-js was in
+flight, left nothing to opt back into: the load was never started, or was
+cached as `null`. Opting in now starts a load when there isn't a live one.
+A failed fetch is still not retried, as before.
+
+**The editor fallback is per item** (`src/hooks/useCodeMirror.ts`)
+One failed CodeMirror construction kept the textarea for the rest of the
+session, because `Editor` isn't remounted between items. The failure is now
+keyed to the item. The review's patch reset a boolean at the top of the
+effect, which loses to a cached chunk: its `.then` microtask runs before the
+reset re-renders the mount point, so `parent.current` is still null.
+
+**Releasing the compiler worker answers what's in flight** (`src/sandbox/ts/adapter.ts`)
+`release()` killed the worker but left pending requests to resolve at their
+budget, misreported as a runaway compile.
+
+**Shadowed network globals can't be restored** (all four hosts)
+In a real worker, `fetch` and `indexedDB` are configurable prototype
+properties, not own ones (checked in Chromium), so `delete self.fetch`
+brought the real one back. The review's patch made self's shadow
+non-configurable and non-writable. That closes `delete` but not a read off
+`WorkerGlobalScope.prototype`, and non-writable makes `fetch = mock` throw.
+Every prototype that owns one is now overwritten too, non-configurable but
+writable.
+
+**deepEq knows built-ins and cycles** (`src/sandbox/fw/harness.ts`, `src/sandbox/worker-src.ts`)
+A Date, Set, Map, RegExp and `{}` have no own keys, so any two compared
+equal: `new Set([1])` passed against `{}`. Cycles overflowed the stack. Both
+copies now compare by type tag and contents, Sets and Maps in any order, and
+treat a pair met again on the current path as a closed cycle. No shipped
+item's outcome changed (selftest green).
+
+**`public/_headers` matches `vercel.json`** (`public/_headers`)
+`base-uri 'none'`, `child-src`, `X-Frame-Options: DENY` and the longer
+Permissions-Policy were Vercel-only, so the preview server the e2e suite runs
+against never sent them. The harness rule detaches the frame header and sets
+SAMEORIGIN.
+
+## Tests
+
+New: `src/hooks/useKeyboard.test.ts`, `src/hooks/useCodeMirror.test.ts`,
+`src/lib/analytics-optout.test.ts`, `src/sandbox/ts/client.test.ts`,
+`src/deploy-headers.test.ts` (fails the gate when the two header files drift
+again). Extended: store multitab (two real stores across a reset, import
+replacing disk), test walk, run guard, session (streak), persistence,
+hardening, dom adapter, harness parity.
+
+e2e on chromium: 111 passed, 1 skipped. Two specs needed changes, both
+because they pinned the write-back: `import-export` now expects no snapshot
+after a reset, and the seed helpers in `e2e/helpers.ts` skip storage that has
+a log tombstone. Without that, the next `page.goto` after a reset re-seeded
+the very record the spec had just erased, which read as a resurrection.
+Firefox and WebKit were not run here (no browsers in the container).
+
+## Not taken
+
+- **DOM loop-guard hardening.** The bypasses are a learner freezing their own
+  tab, and the patch's `__crCheck` is defeated by `const __crCheck = () => {}`
+  in the submission, the same way `const Date = …` defeats the current guard.
+  An in-realm cooperative guard can't be tamper-proof; only isolation is.
+- **Vue `:class`/`:style` normalization.** Vue's `createVNode` already
+  normalizes both before `patchProp` sees them (checked against
+  @vue/runtime-core: an object class arrives as `"a c d"`, a style array as
+  one merged object).
+- **CodeMirror dispatch on a destroyed view.** `EditorView.update` returns
+  early once destroyed, so the late diagnostics draw is a no-op.
+- **`[role="radio"]`, `[role="link"]`, `[role="menuitem"]`, `select` in the
+  Enter exclusions.** Every radio here is a `<button>`, already excluded, and
+  none of the others exist.
+- **The `.js`/`.html` split of `/dom-harness-*` and mid-string wildcards in
+  `vite.config.ts`.** CSP on a classic script response is ignored, so the
+  split changes nothing, and how Cloudflare Pages and Netlify match a
+  mid-string `*` wasn't verifiable here.
+- **Tightening `asOpenItem`.** `validOpenRecord` already rejects a record
+  whose item doesn't exist before `asOpenItem` sees it.
+- **Sandboxing the dom harness iframe.** Agreed with the review: an opaque
+  origin breaks `script-src 'self'` and the origin checks. That's a separate
+  origin's worth of work.
+
+## Deferred (session 14)
+
+- **Cross-tab import.** An import replaces disk here, but another open tab
+  still merges its old state into the imported snapshot on the storage event,
+  because the snapshot has no epoch to say "replaced". The log already has
+  one. Fixing it is a schema change; it belongs with v7.
+- **Dom budget mismatch.** The per-check deadline is 4s while the iframe
+  watchdog is 4s for the whole run, so a sync loop starting late can hold the
+  main thread to about 8s.
+- **Firefox and WebKit e2e** for this branch: CI's e2e workflow, or a machine
+  with the browsers.

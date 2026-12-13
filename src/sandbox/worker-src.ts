@@ -7,16 +7,24 @@ export const WORKER_SRC = String.raw`'use strict';
 // be able to reach the network or persist anything, even if a header is
 // missing or a browser ignores worker-src. Assignments are guarded because
 // this same source runs against a plain object in selftest under node.
-// Some of these (indexedDB, caches) are getter-only accessors inherited from
-// WorkerGlobalScope, so a plain assignment throws under 'use strict' and leaves
-// them reachable. defineProperty plants an own property that shadows the
-// accessor; assignment is the fallback for hosts that reject that.
+// These live on WorkerGlobalScope's prototype chain, not on self, and some
+// (indexedDB, caches) are getter-only, so a plain assignment throws under
+// 'use strict' and leaves them reachable. defineProperty overwrites them on
+// every prototype that owns one and plants a non-configurable own property
+// on self, so neither delete nor a read off the prototype gets the real one
+// back; assignment is the fallback for hosts that reject that. Writable, so a
+// learner's own stand-in still assigns.
 (function () {
   var blocked = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'indexedDB', 'caches'];
+  var shadow = { value: undefined, writable: true, configurable: false };
   for (var bi = 0; bi < blocked.length; bi++) {
     var name = blocked[bi];
+    for (var p = Object.getPrototypeOf(self); p; p = Object.getPrototypeOf(p)) {
+      if (!Object.prototype.hasOwnProperty.call(p, name)) continue;
+      try { Object.defineProperty(p, name, shadow); } catch (e0) { /* pinned down: CSP still covers it */ }
+    }
     try {
-      Object.defineProperty(self, name, { value: undefined, writable: true, configurable: true });
+      Object.defineProperty(self, name, shadow);
     } catch (e) {
       try { self[name] = undefined; } catch (e2) { /* pinned down: CSP still covers it */ }
     }
@@ -49,22 +57,45 @@ function inner(v, d) {
 }
 function fmt(v) { return typeof v === 'string' ? v : inner(v, 0); }
 function show(v) { return inner(v, 0); }
-function deepEq(a, b) {
+// Built-ins compare by what they hold (a Date, a Set, a Map and {} all have
+// no own keys); Sets and Maps match in any order; a pair met again further
+// down is a cycle closing, assumed equal there. Mirrors fw/harness.ts.
+function deepEq(a, b, path) {
   if (Object.is(a, b)) return true;
-  if (typeof a !== typeof b) return false;
-  if (typeof a !== 'object' || a === null || b === null) return false;
-  var aa = Array.isArray(a), bb = Array.isArray(b);
-  if (aa !== bb) return false;
-  if (aa) {
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  var tag = Object.prototype.toString.call(a);
+  if (tag !== Object.prototype.toString.call(b)) return false;
+  if (a instanceof Date) return Object.is(a.getTime(), b.getTime());
+  if (a instanceof RegExp) return String(a) === String(b);
+  path = path || [];
+  for (var pi = 0; pi < path.length; pi++) { if (path[pi][0] === a && path[pi][1] === b) return true; }
+  path.push([a, b]);
+  var eq = sameContents(a, b, tag, path);
+  path.pop();
+  return eq;
+}
+function sameContents(a, b, tag, path) {
+  if (tag === '[object Set]' || tag === '[object Map]') {
+    var x = Array.from(a), y = Array.from(b), used = [];
+    if (x.length !== y.length) return false;
+    for (var si = 0; si < x.length; si++) {
+      var hit = -1;
+      for (var sj = 0; sj < y.length; sj++) { if (!used[sj] && deepEq(x[si], y[sj], path)) { hit = sj; break; } }
+      if (hit < 0) return false;
+      used[hit] = true;
+    }
+    return true;
+  }
+  if (Array.isArray(a)) {
     if (a.length !== b.length) return false;
-    for (var i = 0; i < a.length; i++) { if (!deepEq(a[i], b[i])) return false; }
+    for (var i = 0; i < a.length; i++) { if (!deepEq(a[i], b[i], path)) return false; }
     return true;
   }
   var ka = Object.keys(a), kb = Object.keys(b);
   if (ka.length !== kb.length) return false;
   for (var j = 0; j < ka.length; j++) {
     if (!Object.prototype.hasOwnProperty.call(b, ka[j])) return false;
-    if (!deepEq(a[ka[j]], b[ka[j]])) return false;
+    if (!deepEq(a[ka[j]], b[ka[j]], path)) return false;
   }
   return true;
 }
