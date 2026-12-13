@@ -218,15 +218,15 @@ describe("chaining through a walk", () => {
     expect(s.testWalkProgress()).toEqual({ n: 1, m: 4 }); // frozen total: 4
 
     // `this` and `promises` both unlock mid-walk, past the frozen total —
-    // by the fourth concept the walk has already reached as many targets as
-    // the starting count promised
+    // four concepts in, the walk has served all the starting count promised,
+    // and the fifth on screen has to grow the total rather than read "4 of 4"
     for (const id of ["closures", "this", "arrays", "promises"]) {
       expect(s.state.conceptId).toBe(id);
       await s.runTests();
       s.continueAfter();
     }
     expect(s.state.conceptId).toBe("coercion");
-    expect(s.testWalkProgress()).toEqual({ n: 4, m: 4 });
+    expect(s.testWalkProgress()).toEqual({ n: 5, m: 5 });
   });
 
   it("the indicator stays on the concept just passed until continuing moves on", async () => {
@@ -369,6 +369,35 @@ describe("a walk left active interferes with nothing else", () => {
 
     expect(s.testWalkProgress()).toBeNull();
     expect(s.continueTarget()).toEqual({ kind: "done" });
+  });
+
+  it("the header's review queue ends a walk it interrupts", async () => {
+    seedMem({ closures: review({ dueAt: T0 - DAY }) });
+    const s = makeStore();
+    started(s);
+    s.openTrack("js");
+    s.startTestWalk("js");
+    expect(s.state.coldAttempt).toBe(true);
+
+    // "Reviews due" is in the header, on screen mid-walk; it is a new task,
+    // not a step of the walk, so nothing of the walk may outlive it
+    s.startReviews();
+    s.giveUp();
+    s.continueAfter();
+    s.startSession();
+    expect(s.testWalkProgress()).toBeNull();
+  });
+
+  it("a practice run ends a walk the same way leaving does", () => {
+    seedMem({ closures: review({ dueAt: T0 + 9 * DAY }) });
+    const s = makeStore();
+    started(s);
+    s.openTrack("js");
+    s.startTestWalk("js");
+    s.practiceRun("closures");
+    expect(s.state.mode).toBe("practice");
+    s.startCold();
+    expect(s.testWalkProgress()).toBeNull();
   });
 
   it("a bounded catch-up session is unaffected by a walk left mid-chain", () => {

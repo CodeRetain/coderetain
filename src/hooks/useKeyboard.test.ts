@@ -155,3 +155,21 @@ describe("keys that belong to something else", () => {
     expect(spies.closeHelp).not.toHaveBeenCalled();
   });
 });
+
+describe("keys typed into a form control", () => {
+  it("a letter typed into a select picks an option; it toggles no skill map", () => {
+    // a focused select uses letters for type-ahead, so the bare-key
+    // shortcuts have to treat it like any other place the learner types
+    on({ view: "home" });
+    handleKey(key({ key: "m", target: "select" }));
+    handleKey(key({ key: "?", target: "select" }));
+    expect(spies.toggleMap).not.toHaveBeenCalled();
+    expect(spies.toggleHelp).not.toHaveBeenCalled();
+  });
+
+  it("Escape in a select closes its list, not the page", () => {
+    on({ view: "lesson" });
+    handleKey(key({ key: "Escape", target: "select" }));
+    expect(spies.goHome).not.toHaveBeenCalled();
+  });
+});

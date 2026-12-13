@@ -1310,6 +1310,8 @@ export class Store {
   practiceRun = (id: string, attacks?: string) => {
     const c = this.concepts.find((x) => x.id === id);
     if (!c) return;
+    // a new task, not a step of whatever walk was running
+    this.endWalks();
     trackEvent("practice_run", { concept: id, track: c.track });
     const targeted = attacks === undefined ? -1 : this.indexAttacking(c, attacks);
     this.enterItem(id, "practice", targeted >= 0 ? targeted : this.nextPracticeIndex(c));
@@ -1385,9 +1387,10 @@ export class Store {
     return best;
   }
   /** One review, picked by the learner rather than by a session, so no
-   * catch-up cap from an earlier session applies to it. */
+   * catch-up cap from an earlier session applies to it, and no test walk it
+   * interrupted carries on after it. */
   reviewNow = (id: string) => {
-    this.boundedWalk = null;
+    this.endWalks();
     const c = this.concepts.find((x) => x.id === id);
     this.enterItem(
       id,
@@ -1399,7 +1402,7 @@ export class Store {
    * entry point. A session's own steps go through `nextReview`, which keeps
    * the cap the session started with. */
   startReviews = () => {
-    this.boundedWalk = null;
+    this.endWalks();
     this.nextReview();
   };
   private nextReview() {
@@ -1487,16 +1490,17 @@ export class Store {
   /** The active walk's live position, for the challenge screen's small "N of
    * M" indicator — null whenever no walk is on screen. `n` counts the item
    * on screen as already "in", the same way a lesson's own "Lesson N of M"
-   * does, and keeps counting it while its own result is showing; clamped to
-   * `m` so a concept that unlocked past the frozen starting count (see
-   * `coldWalk`) can't show a position past the total next to it. */
+   * does, and keeps counting it while its own result is showing. A concept
+   * that unlocked past the frozen starting count (see `coldWalk`) grows the
+   * total to the position rather than being clamped under it, so the
+   * indicator never reads "4 of 4" on a fifth item. */
   testWalkProgress = (): { n: number; m: number } | null => {
     const walk = this.coldWalk;
     if (!walk || !this.state.coldAttempt) return null;
     if (this.concept()?.track !== walk.trackId) return null;
     const onScreen = walk.lastCounted === this.state.conceptId ? 0 : 1;
-    const m = Math.max(walk.total, walk.completed);
-    return { n: Math.min(walk.completed + onScreen, m), m };
+    const n = walk.completed + onScreen;
+    return { n, m: Math.max(walk.total, n) };
   };
 
   /**
