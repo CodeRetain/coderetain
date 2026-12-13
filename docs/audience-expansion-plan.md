@@ -218,14 +218,14 @@ Build against the js track first since it is the pilot's front door.
 **Wave E — editorial overhaul (E15, NEXT for content):** in order, each
 step its own reviewable pull requests:
 
-1. **IN FLIGHT.** The standard, rubric, glossary, and `npm run
+1. **DONE.** The standard, rubric, glossary, and `npm run
 audit:content` (the candidate report the rewrites are measured against).
-   Merged in #79 and #80; the amendments from the 2026-12-13 review follow.
-2. **IN FLIGHT, GATED (Randall).** Reference lessons, one per track,
+   Merged in #79 and #80, amended after the 2026-12-13 review in #83.
+2. **GATED (Randall).** Reference lessons, one per track,
    fixing the verified technical errors: React batching, JavaScript closures,
-   Vue refs, TypeScript narrowing. Merged in #81; the 2026-12-13 review
-   requested a second revision, and the lessons are not approved until it is
-   re-reviewed.
+   Vue refs, TypeScript narrowing. First drafts in #81; the second revision
+   from the 2026-12-13 review merged in #85 with an independent rubric review
+   in the PR. Bulk rewrites wait for Randall's approval of these (gate 3).
 3. React (the reference track), then JavaScript, Vue, TypeScript: every
    lesson, objective, title, brief, hint, and debrief. **Superseded for
    React** by E16; **PARKED** for the other three until module 1's pilot,
