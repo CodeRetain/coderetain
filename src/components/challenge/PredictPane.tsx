@@ -29,7 +29,7 @@ export function PredictPane({ item }: { item: PredictItem }) {
     <>
       <div className={ui.paneShell}>
         <div className={ui.paneHead}>
-          <span className={ui.monoMuted11}>{item.fileLabel}</span>
+          <span className={ui.meta}>{item.fileLabel}</span>
         </div>
         <div style={st("flex:1;min-height:0;overflow:auto;padding:12px 0")}>
           {lines.map((line, i) => (
@@ -50,7 +50,7 @@ export function PredictPane({ item }: { item: PredictItem }) {
             "display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--line-soft);background:var(--surface-2)",
           )}
         >
-          <span className={ui.monoMuted11}>your prediction</span>
+          <span className={ui.meta}>your prediction</span>
           <button
             type="button"
             className={ui.ghostBtn}
@@ -84,7 +84,7 @@ export function PredictPane({ item }: { item: PredictItem }) {
         <p
           id={FORMAT_NOTE_ID}
           hidden={!formatOpen}
-          className={ui.monoMuted11}
+          className={ui.meta}
           style={st(
             "margin:0;padding:8px 12px;border-top:1px solid var(--line-soft);background:var(--surface-2);line-height:1.6",
           )}

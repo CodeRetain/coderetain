@@ -24,7 +24,7 @@ export function ResumeBanner({ record, title }: { record: OpenItem; title: strin
     <div
       data-testid="resume-banner"
       style={st(
-        "display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--ac-wash);border:1px solid var(--ac-border);border-radius:10px;padding:12px 16px;margin-bottom:22px",
+        "display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);box-shadow:inset 3px 0 0 var(--ac);border-radius:var(--r-card);padding:12px 16px;margin-bottom:22px",
       )}
     >
       <span style={st("font-size:13px;color:var(--ink)")}>

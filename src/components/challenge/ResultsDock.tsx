@@ -189,7 +189,7 @@ export function ResultsDock({ item }: { item: Item }) {
         {noRun && (
           <div
             style={st(
-              `padding:14px 16px;font-family:${MONO};font-size:11.5px;color:var(--muted);line-height:1.7`,
+              `padding:14px 16px;font-size:13px;color:var(--muted);line-height:1.7`,
             )}
           >
             {noRunText}
@@ -249,9 +249,8 @@ export function ResultsDock({ item }: { item: Item }) {
                 </div>
                 {hasDiff && (
                   <div className={ui.evidence}>
-                    {/* one element per pair, with the label a fixed-width
-                        inline-block: the two values line up without a grid
-                        flattening "expected 2" into one run of text */}
+                    {/* one element per pair, label then value, so each pair
+                        is its own box and still reads "expected 2" as text */}
                     <div>
                       <span className={ui.evidenceKey}>
                         {r.predict ? "actual output" : "expected"}

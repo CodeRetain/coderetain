@@ -18,7 +18,7 @@ export function ExampleRunner({ example }: { example: string }) {
           "display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line-soft);background:var(--surface-2)",
         )}
       >
-        <span className={ui.monoMuted11}>example.js · runs in the worker</span>
+        <span className={ui.meta}>example.js · runs in the worker</span>
         <span className={ui.flex1} />
         <button
           className="hbtn"
@@ -47,11 +47,7 @@ export function ExampleRunner({ example }: { example: string }) {
             "border-top:1px solid var(--line-soft);padding:10px 14px 12px;background:var(--surface-2)",
           )}
         >
-          <div
-            style={st(
-              `font-family:${MONO};font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:6px`,
-            )}
-          >
+          <div className={ui.label} style={st("margin-bottom:6px")}>
             console
           </div>
           {s.exampleOut.map((row, i) => (

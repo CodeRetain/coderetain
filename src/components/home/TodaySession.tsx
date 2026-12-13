@@ -8,7 +8,7 @@ import {
   type DailySession,
   type SessionBound,
 } from "../../engine/session";
-import { st, MONO } from "../../lib/style";
+import { st } from "../../lib/style";
 import ui from "../../styles/ui.module.css";
 
 // The returning-user entry point: one card, one button, and an honest account
@@ -111,10 +111,12 @@ function copyFor(
   }
 }
 
+// The card with something to start carries the accent as a solid edge; the
+// one with nothing due stays a plain card. Neither is tinted.
 const ACTIVE_CARD =
-  "background:var(--ac-wash);border:1px solid var(--ac-border);border-radius:10px;padding:16px 20px;margin-bottom:26px";
+  "background:var(--surface);border:1px solid var(--line);box-shadow:inset 3px 0 0 var(--ac), var(--shadow-card);border-radius:var(--r-card);padding:18px 22px;margin-bottom:32px";
 const QUIET_CARD =
-  "background:var(--surface);border:1px dashed var(--line);border-radius:10px;padding:16px 20px;margin-bottom:26px";
+  "background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:18px 22px;margin-bottom:32px";
 
 export function TodaySession() {
   const s = useStore();
@@ -189,7 +191,11 @@ export function TodaySession() {
           <h2 id="today-title" className={ui.sessionTitle}>
             Today&rsquo;s session
           </h2>
-          <div style={st("font-size:17px;font-weight:650;margin-top:3px")}>
+          <div
+            style={st(
+              "font-size:21px;font-weight:700;letter-spacing:-0.02em;margin-top:2px",
+            )}
+          >
             {headline}
           </div>
         </div>
@@ -200,7 +206,7 @@ export function TodaySession() {
             onClick={store.startSession}
             aria-label={ctaLabel}
             style={st(
-              "display:inline-flex;align-items:center;gap:9px;background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:7px;padding:8px 16px;font-size:13px;font-weight:650",
+              "display:inline-flex;align-items:center;gap:9px;background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:var(--r-btn);padding:9px 18px;font-size:14px;font-weight:600",
             )}
           >
             {cta} <span className={ui.kbdAc}>↩</span>
@@ -218,7 +224,7 @@ export function TodaySession() {
 
       {showChooser && (
         <div style={st("display:flex;align-items:center;gap:8px;margin-top:12px")}>
-          <span id={BOUND_LABEL_ID} className={ui.monoMuted105}>
+          <span id={BOUND_LABEL_ID} className={ui.metaSm}>
             catch up on
           </span>
           {/* A real radio group, so it is one tab stop and the arrows move
@@ -265,20 +271,14 @@ export function TodaySession() {
               <span className={ui.sessionStepNum}>{i + 1}</span>
               <span className={ui.sessionStepBody}>
                 <span className={ui.sessionStepTitle}>{step.title}</span>
-                <span className={ui.monoMuted105}>{step.kind}</span>
+                <span className={ui.metaSm}>{step.kind}</span>
               </span>
             </li>
           ))}
         </ol>
       )}
 
-      <div
-        style={st(
-          `font-family:${MONO};font-size:11.5px;color:var(--muted);line-height:1.6`,
-        )}
-      >
-        {detail}
-      </div>
+      <div style={st(`font-size:13px;color:var(--muted);line-height:1.6`)}>{detail}</div>
     </section>
   );
 }

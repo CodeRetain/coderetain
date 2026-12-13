@@ -26,12 +26,12 @@ function FirstContact({ title }: { title: string }) {
   return (
     <div
       style={st(
-        "background:var(--ac-wash);border:1px solid var(--ac-border);border-radius:10px;padding:20px 22px;margin-top:4px",
+        "background:var(--surface);border:1px solid var(--line);box-shadow:inset 3px 0 0 var(--ac), var(--shadow-card);border-radius:var(--r-card);padding:24px 26px;margin-top:4px",
       )}
     >
       <h1
         style={st(
-          "margin:0;font-size:24px;font-weight:700;letter-spacing:-0.4px;line-height:1.25",
+          "margin:0;font-size:30px;font-weight:700;letter-spacing:-0.025em;line-height:1.2",
         )}
       >
         {title}
@@ -55,7 +55,7 @@ function FirstContact({ title }: { title: string }) {
           className="hbright"
           onClick={store.startCold}
           style={st(
-            "background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:7px;padding:8px 18px;font-size:13.5px;font-weight:650",
+            "background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:var(--r-btn);padding:9px 18px;font-size:14px;font-weight:600",
           )}
         >
           Test what I remember
@@ -68,7 +68,7 @@ function FirstContact({ title }: { title: string }) {
           Refresh first
         </button>
       </div>
-      <p className={ui.monoMuted11} style={st("margin:14px 0 0;max-width:560px")}>
+      <p className={ui.meta} style={st("margin:14px 0 0;max-width:560px")}>
         reading first and then answering measures the reading · the refresher stays one
         click away from the challenge either way
       </p>
@@ -122,7 +122,7 @@ export function LessonView() {
         >
           ← back to {backLabel(back)}
         </NavLink>
-        <span className={ui.monoMuted11}>
+        <span className={ui.meta}>
           {track ? track.label : c.track} · Lesson {pos.i} of {pos.n}
         </span>
       </div>
@@ -132,7 +132,7 @@ export function LessonView() {
         <>
           <h1
             style={st(
-              "margin:0 0 18px;font-size:24px;font-weight:700;letter-spacing:-0.4px;line-height:1.25",
+              "margin:0 0 18px;font-size:30px;font-weight:700;letter-spacing:-0.025em;line-height:1.2",
             )}
           >
             {c.lessonTitle}
@@ -177,7 +177,7 @@ export function LessonView() {
             >
               {label} <span className={ui.kbdAc}>↩</span>
             </button>
-            <span className={ui.monoMuted11}>
+            <span className={ui.meta}>
               graded in an isolated Web Worker · 2s execution timeout
             </span>
           </div>

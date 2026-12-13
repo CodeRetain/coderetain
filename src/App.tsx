@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { store, useStore } from "./state/store";
 import { useKeyboard } from "./hooks/useKeyboard";
-import { st, MONO } from "./lib/style";
+import { st } from "./lib/style";
 import { Header } from "./components/Header";
 import { Footer } from "./components/Footer";
 import { HelpModal } from "./components/HelpModal";
@@ -67,7 +67,7 @@ export default function App() {
           {!ready && (
             <div
               style={st(
-                `padding:80px 32px;text-align:center;font-family:${MONO};font-size:12px;color:var(--muted)`,
+                `padding:80px 32px;text-align:center;font-size:13px;color:var(--muted)`,
               )}
             >
               loading concepts…

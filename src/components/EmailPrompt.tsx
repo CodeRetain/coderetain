@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { store } from "../state/store";
-import { st, MONO } from "../lib/style";
+import { st } from "../lib/style";
 import ui from "../styles/ui.module.css";
 
 // Shown once, inline, after the first challenge is completed — never on load and
@@ -77,7 +77,7 @@ export function EmailPrompt() {
           className="hghost"
           onClick={store.dismissEmailPrompt}
           style={st(
-            `flex:none;background:transparent;border:1px solid var(--line-strong);color:var(--muted);border-radius:6px;padding:6px 12px;font-size:12.5px;font-family:${MONO}`,
+            `flex:none;background:transparent;border:1px solid var(--line-strong);color:var(--muted);border-radius:6px;padding:6px 12px;font-size:13px`,
           )}
         >
           No thanks

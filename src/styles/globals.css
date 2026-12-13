@@ -1,13 +1,13 @@
-/* CodeRetain — "Track & field" theme (1c). Drop-in replacement for
-   src/styles/globals.css. Same selectors/structure; light palette. */
+/* CodeRetain global rules. Every color here is a token from tokens.css, so
+   both themes and every highlight color reach these selectors unchanged. */
 html,
 body {
   margin: 0;
   padding: 0;
   height: 100%;
-  background: var(--bg, #f2f4f7);
-  color: var(--ink, #131f29);
-  font-family: var(--font-body, "Instrument Sans", system-ui, sans-serif);
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
 }
 *,
@@ -18,19 +18,22 @@ body {
 h1,
 h2,
 h3 {
-  font-family: var(--font-display, "Bricolage Grotesque", system-ui, sans-serif);
+  font-family: var(--font-display);
+  color: var(--ink);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 a {
-  color: var(--ac-ink, oklch(0.45 0.12 80));
+  color: var(--ac-ink);
 }
 a:hover {
-  color: var(--ink, #131f29);
+  color: var(--ink);
 }
 ::selection {
-  background: oklch(0.62 0.13 80 / 0.3);
+  background: var(--ac-wash-strong);
 }
 :focus-visible {
-  outline: 2px solid var(--focus, oklch(0.45 0.12 80));
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
   border-radius: 4px;
 }
@@ -47,9 +50,9 @@ button {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #c9d2da;
+  background: var(--line);
   border-radius: 6px;
-  border: 2px solid var(--bg, #f2f4f7);
+  border: 2px solid var(--bg);
 }
 .cm-editor {
   height: 100%;
@@ -63,8 +66,8 @@ button {
   left: 8px;
   top: -48px;
   z-index: 100;
-  background: var(--cta, #131f29);
-  color: var(--cta-ink, #fff);
+  background: var(--cta);
+  color: var(--cta-ink);
   font-weight: 650;
   font-size: 13px;
   padding: 8px 14px;
@@ -116,7 +119,7 @@ button {
   }
 }
 
-/* challenge layout — unchanged structure, light borders */
+/* challenge layout */
 .crChallengeGrid {
   flex: 1;
   min-height: 0;
@@ -125,13 +128,13 @@ button {
   grid-template-rows: minmax(0, 1fr);
 }
 .crChallengeBrief {
-  border-right: 1px solid var(--line, #e2e8ee);
+  border-right: 1px solid var(--line);
   overflow-y: auto;
   padding: 22px 22px 28px;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  background: var(--surface, #fff);
+  background: var(--surface);
 }
 /*
  * Stacked layout. The work column — toolbar, code, dock — is as tall as the
@@ -148,7 +151,7 @@ button {
   }
   .crChallengeBrief {
     border-right: none;
-    border-bottom: 1px solid var(--line, #e2e8ee);
+    border-bottom: 1px solid var(--line);
     overflow-y: visible;
     padding: 18px 16px 22px;
   }
@@ -167,8 +170,8 @@ button {
   gap: 6px 14px;
   min-height: 52px;
   padding: 7px 20px;
-  border-bottom: 1px solid var(--line, #e2e8ee);
-  background: var(--surface, #fff);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
 }
 /*
  * The header wraps on its content, not on a width: the row is a count pill, a
@@ -218,8 +221,8 @@ button {
   height: 252px;
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--line-soft, #eef2f6);
-  background: var(--surface-2, #f7f9fb);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
 }
 /*
  * In the stacked layout the window's height says nothing about the code
@@ -250,8 +253,8 @@ button {
   gap: 6px 12px;
   min-height: 42px;
   padding: 6px 20px;
-  border-bottom: 1px solid var(--line, #e2e8ee);
-  background: var(--surface, #fff);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
 }
 @media (max-width: 480px) {
   .crHeader {
@@ -270,60 +273,61 @@ button {
   }
 }
 
-/* hover states — same class names, light-theme values */
+/* hover states */
 .hbright:hover {
-  filter: brightness(1.25) !important; /* navy CTAs need more lift than 1.08 */
+  filter: brightness(1.1) !important;
 }
 .hghost:hover {
-  color: var(--ink, #131f29) !important;
-  border-color: var(--ink, #131f29) !important;
+  color: var(--ink) !important;
+  border-color: var(--ink) !important;
 }
 .hbtn:hover {
-  background: var(--surface-2, #f8fafb) !important;
-  border-color: var(--ink, #131f29) !important;
+  background: var(--surface-2) !important;
+  border-color: var(--ink) !important;
 }
 .hicon:hover {
-  background: var(--line-soft, #eef1f5) !important;
-  color: var(--ink, #131f29) !important;
+  background: var(--line-soft) !important;
+  color: var(--ink) !important;
 }
 .hpillghost:hover {
-  border-color: #c3cdd6 !important;
-  color: var(--body, #46555f) !important;
+  border-color: var(--line-strong) !important;
+  color: var(--body) !important;
 }
 .hpractice:hover {
-  border-color: var(--ink, #131f29) !important;
-  background: var(--surface, #fff) !important;
+  border-color: var(--ink) !important;
+  background: var(--surface) !important;
 }
 .hlearn:hover {
-  background: var(--ac-wash-strong, oklch(0.62 0.13 80 / 0.24)) !important;
+  border-color: var(--ac) !important;
+  color: var(--ac-ink) !important;
 }
 .hreveal:hover {
-  border-color: var(--ac, oklch(0.62 0.13 80)) !important;
-  color: var(--ac-ink, oklch(0.45 0.12 80)) !important;
+  border-color: var(--ac) !important;
+  color: var(--ac-ink) !important;
 }
 .hgiveup:hover {
-  background: oklch(0.58 0.16 30 / 0.16) !important;
+  background: var(--fail-wash) !important;
 }
 .hclock:hover {
-  border-color: var(--ac, oklch(0.62 0.13 80)) !important;
-  color: var(--ac-ink, oklch(0.45 0.12 80)) !important;
+  border-color: var(--ac) !important;
+  color: var(--ac-ink) !important;
 }
 .hresetclock:hover {
-  color: var(--body, #46555f) !important;
-  border-color: var(--line-strong, #d5dde4) !important;
+  color: var(--body) !important;
+  border-color: var(--line-strong) !important;
 }
 .hwipe:hover {
-  color: var(--fail, oklch(0.55 0.16 30)) !important;
-  border-color: var(--fail-border, oklch(0.58 0.16 30 / 0.4)) !important;
+  color: var(--fail) !important;
+  border-color: var(--fail-border) !important;
 }
 .hcardtitle:hover {
-  color: var(--ac-ink, oklch(0.45 0.12 80)) !important;
+  color: var(--ac-ink) !important;
 }
 .hmapnode:hover {
-  background: var(--surface-2, #f8fafb) !important;
-  border-color: var(--line, #e2e8ee) !important;
+  background: var(--surface-2) !important;
+  border-color: var(--line) !important;
 }
 /* card lift used across home/track cards */
 .hcard:hover {
-  box-shadow: var(--shadow-hover, 0 4px 14px rgba(19, 31, 41, 0.1)) !important;
+  box-shadow: var(--shadow-hover) !important;
 }

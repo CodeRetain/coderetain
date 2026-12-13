@@ -19,7 +19,9 @@ export function RateBar() {
     <div
       data-testid="rate-bar"
       className={ui.reviewBar}
-      style={st("background:var(--ac-wash);border-bottom:1px solid var(--ac-border)")}
+      style={st(
+        "background:var(--surface);border-bottom:1px solid var(--line);box-shadow:inset 3px 0 0 var(--ac)",
+      )}
     >
       <span style={st("font-size:13px;font-weight:600;color:var(--ink)")}>
         All green. Rate the recall:
@@ -39,7 +41,7 @@ export function RateBar() {
       >
         Pass — felt easy {!capped && <span style={st("color:var(--muted)")}>longer</span>}
       </button>
-      <span data-testid="rate-note" className={`${ui.monoMuted105} ${ui.reviewBarNote}`}>
+      <span data-testid="rate-note" className={`${ui.metaSm} ${ui.reviewBarNote}`}>
         {capped
           ? "assisted recall — the rating is recorded but can't stretch the interval"
           : "easy stretches the next interval further than a plain pass"}

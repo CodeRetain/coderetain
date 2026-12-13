@@ -1,5 +1,5 @@
 import { store, useStore } from "../../state/store";
-import { st, MONO } from "../../lib/style";
+import { st } from "../../lib/style";
 import { Inline } from "../lesson/RichText";
 import ui from "../../styles/ui.module.css";
 
@@ -31,11 +31,7 @@ export function MisconceptionNote() {
         "margin:0 0 14px;padding:11px 13px;background:var(--surface-2);border:1px solid var(--line);border-left:3px solid var(--overdue);border-radius:6px",
       )}
     >
-      <div
-        style={st(
-          `font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:var(--muted)`,
-        )}
-      >
+      <div className={ui.label}>
         {hit.confident ? "This looks like" : "Possible issue"}
       </div>
       <p
@@ -59,7 +55,7 @@ export function MisconceptionNote() {
             "display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px",
           )}
         >
-          <span data-testid="misconception-recurrence" className={ui.monoMuted11}>
+          <span data-testid="misconception-recurrence" className={ui.meta}>
             {seen === 1
               ? "seen once before"
               : `seen ${seen} times before — this one keeps coming back`}

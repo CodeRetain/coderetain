@@ -12,9 +12,9 @@ import "@fontsource/jetbrains-mono/latin-500.css";
 import "@fontsource/jetbrains-mono/latin-600.css";
 import "@fontsource/jetbrains-mono/latin-700.css";
 import "@fontsource/jetbrains-mono/latin-400-italic.css";
-// Display and body faces. The variable packages ship one weight-axis file per
-// subset, so the whole 200-800 range costs a single request.
-import "@fontsource-variable/bricolage-grotesque/wght.css";
+// The one face for everything that isn't code, headings included. The variable
+// package ships one weight-axis file per subset, so every weight costs a
+// single request.
 import "@fontsource-variable/instrument-sans/wght.css";
 // The three alternate code faces the appearance panel offers. @font-face only
 // fetches a woff2 the page actually uses, so a learner who never leaves

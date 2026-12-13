@@ -59,11 +59,7 @@ export function SkillMapDrawer() {
           ✕
         </button>
       </div>
-      <div
-        style={st(`margin-top:6px;font-family:${MONO};font-size:11px;color:var(--muted)`)}
-      >
-        {summary}
-      </div>
+      <div style={st(`margin-top:6px;font-size:13px;color:var(--muted)`)}>{summary}</div>
       <div
         style={st(
           "display:flex;gap:14px;flex-wrap:wrap;margin:16px 0 6px;padding:10px 12px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px",
@@ -73,7 +69,7 @@ export function SkillMapDrawer() {
           <span
             key={k}
             style={st(
-              `display:inline-flex;align-items:center;gap:6px;font-family:${MONO};font-size:10.5px;color:var(--muted)`,
+              `display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)`,
             )}
           >
             <span
@@ -89,7 +85,7 @@ export function SkillMapDrawer() {
           data-testid="map-recommended"
           className={ui.sessionHead}
           style={st(
-            "margin-top:16px;background:var(--ac-wash);border:1px solid var(--ac-border);border-radius:8px;padding:12px 14px",
+            "margin-top:16px;background:var(--surface);border:1px solid var(--line);box-shadow:inset 3px 0 0 var(--ac);border-radius:var(--r-card);padding:12px 16px",
           )}
         >
           <div className={ui.sessionHeadText}>
@@ -136,9 +132,7 @@ export function SkillMapDrawer() {
         );
       })}
       <div
-        style={st(
-          `margin-top:18px;font-family:${MONO};font-size:10.5px;color:var(--muted);line-height:1.7`,
-        )}
+        style={st(`margin-top:18px;font-size:12.5px;color:var(--muted);line-height:1.7`)}
       >
         durable = {DURABLE_MIN_REPS}+ reps and stability ≥ {DURABLE_STABILITY_DAYS}d ·
         fragile = recall has dropped below 85% · the ring fills toward{" "}
@@ -195,16 +189,12 @@ function MapNodes({ concepts }: { concepts: Concept[] }) {
                 <span
                   style={st("display:flex;align-items:center;gap:8px;flex-wrap:wrap")}
                 >
-                  <span className={ui.monoMuted10}>
+                  <span className={ui.metaFaint}>
                     {lessonPos(c).i}/{lessonPos(c).n}
                   </span>
                   <span className={ui.nodeTitle}>{c.title}</span>
                   {rec && rec.id === c.id && (
-                    <span
-                      style={st(
-                        `font-family:${MONO};font-size:10px;letter-spacing:0.6px;text-transform:uppercase;color:var(--ac-ink);background:var(--ac-wash-strong);border-radius:4px;padding:1px 6px`,
-                      )}
-                    >
+                    <span className={`${ui.chip} ${ui.chipAccent}`}>
                       recommended next
                     </span>
                   )}
@@ -218,13 +208,13 @@ function MapNodes({ concepts }: { concepts: Concept[] }) {
                 {/* stability-in-days reads as a fact about the memory; raw FSRS
                     difficulty reads as a verdict about the learner, so it stays
                     in the export and out of the map */}
-                <span className={ui.monoSubtle11}>
+                <span className={ui.meta}>
                   {started ? `stability ${f1(m.stability)}d` : "not started"}
                 </span>
-                <span className={ui.monoSubtle11}>
+                <span className={ui.meta}>
                   {started ? `next review ${fdate(m.dueAt ?? 0)}` : "short refresher"}
                 </span>
-                <span className={ui.monoMuted105}>
+                <span className={ui.metaSm}>
                   {started ? `${m.reps} reps · ${m.lapses} lapses` : ""}
                 </span>
                 {note && <span className={ui.nodeNote}>{note}</span>}

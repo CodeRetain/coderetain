@@ -45,7 +45,7 @@ export function OutcomeBar({
       <span
         data-testid="outcome-detail"
         className={ui.reviewBarNote}
-        style={st(`font-family:${MONO};font-size:11.5px;color:var(--body)`)}
+        style={st(`font-size:13px;color:var(--body)`)}
       >
         {outcome.detail}
       </span>

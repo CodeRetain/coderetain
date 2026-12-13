@@ -46,12 +46,13 @@ export function TrackCard({ track: t }: { track: TrackMeta }) {
       data-testid={`track-card-${t.id}`}
       style={{
         ...st(
-          "display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:18px 18px 16px;box-shadow:var(--shadow-card);transition:box-shadow 120ms ease",
+          "display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:20px 20px 18px;box-shadow:var(--shadow-card);transition:box-shadow 120ms ease",
         ),
         ...trackVars(t.id),
       }}
     >
-      <h3 style={st("margin:0;font-size:16.5px;font-weight:700;letter-spacing:-0.2px")}>
+      <h3 style={st("margin:0;font-size:18px;font-weight:700")}>
+        <span className={ui.trackDot} aria-hidden="true" />
         <NavLink
           route={{ kind: "track", trackId: t.id }}
           className="hcardtitle"
@@ -62,12 +63,18 @@ export function TrackCard({ track: t }: { track: TrackMeta }) {
         </NavLink>
       </h3>
       <div
-        style={st("font-size:13px;line-height:1.55;color:var(--body);text-wrap:pretty")}
+        style={st("font-size:14px;line-height:1.55;color:var(--body);text-wrap:pretty")}
       >
         {t.blurb}
       </div>
       <div className={ui.flex1} />
-      <div className={ui.monoMuted11}>{progress}</div>
+      <div className={ui.progressTrack} aria-hidden="true">
+        <div
+          className={ui.progressFill}
+          style={{ width: `${p.total ? (100 * p.introduced) / p.total : 0}%` }}
+        />
+      </div>
+      <div className={ui.meta}>{progress}</div>
       <div style={st("display:flex;align-items:center;gap:10px;margin-top:2px")}>
         {next && (
           <button
@@ -75,7 +82,7 @@ export function TrackCard({ track: t }: { track: TrackMeta }) {
             onClick={onContinue}
             aria-label={`Continue in ${t.label}: ${next.title}`}
             style={st(
-              "background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:650",
+              "background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:var(--r-btn);padding:6px 15px;font-size:13px;font-weight:600",
             )}
           >
             Continue
@@ -86,7 +93,7 @@ export function TrackCard({ track: t }: { track: TrackMeta }) {
           className="hpractice"
           ariaLabel={`Open ${t.label} track page`}
           style={st(
-            "background:transparent;border:1px solid var(--line-strong);color:var(--body);border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:500;text-decoration:none",
+            "background:transparent;border:1px solid var(--line-strong);color:var(--ink);border-radius:var(--r-btn);padding:6px 15px;font-size:13px;font-weight:550;text-decoration:none",
           )}
         >
           Open track

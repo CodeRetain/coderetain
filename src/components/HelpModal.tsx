@@ -81,7 +81,7 @@ export function HelpModal() {
         </div>
         <div
           style={st(
-            `margin-top:14px;font-family:${MONO};font-size:10.5px;color:var(--muted);line-height:1.6`,
+            `margin-top:14px;font-size:12.5px;color:var(--muted);line-height:1.6`,
           )}
         >
           while typing in the editor only ⌘/Ctrl ↩ and esc apply · single-key shortcuts

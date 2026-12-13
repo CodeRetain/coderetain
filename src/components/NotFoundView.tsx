@@ -6,13 +6,7 @@ export function NotFoundView() {
   const path = typeof window === "undefined" ? "" : window.location.pathname;
   return (
     <div style={st("max-width:640px;margin:0 auto;padding:72px 32px 60px")}>
-      <div
-        style={st(
-          `font-family:${MONO};font-size:12px;color:var(--muted);letter-spacing:1px`,
-        )}
-      >
-        404
-      </div>
+      <div style={st(`font-family:${MONO};font-size:13px;color:var(--muted)`)}>404</div>
       <h1
         style={st("margin:10px 0 0;font-size:24px;font-weight:700;letter-spacing:-0.4px")}
       >

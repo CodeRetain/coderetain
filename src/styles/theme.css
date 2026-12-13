@@ -1,8 +1,8 @@
-/* CodeRetain — user-facing appearance options on the 1c tokens.
-   New file: src/styles/theme.css. Import in main.tsx AFTER tokens.css.
+/* CodeRetain: user-facing appearance options on top of tokens.css.
+   Import in main.tsx AFTER tokens.css.
    src/lib/theme.ts sets these attributes on <html>:
      data-theme="light" | "dark"        ("system" is resolved in JS, never in DOM)
-     data-accent="teal" | "violet" | "rose"   (absent = amber default from tokens.css)
+     data-accent="teal" | "violet" | "rose"   (absent = the theme's own accent)
      data-codefont="fira" | "plex" | "source" (absent = JetBrains Mono)
    Editor size is the --efs inline style, also set by theme.ts. */
 
@@ -10,113 +10,114 @@
   color-scheme: light;
 }
 
-/* ---------- dark theme ---------- */
+/* ---------- dark theme ----------
+   Graphite rather than navy, with amber as its accent: light mode's indigo
+   reads cold and dim on a dark ground, amber holds up. Only colors change
+   here; type, spacing and layout are the same in both themes. */
 html[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #0e161e;
-  --surface: #16212b;
-  --surface-2: #1b2733;
-  --ink: #eaf1f8;
-  --body: #a8b6c4;
-  /* same correction as the light tiers, in the other direction: lightened
-     until each clears its threshold on the surfaces it sits on */
-  --muted: #8695a5;
-  --faint: #7f8e9e;
-  --line: #2c3a47;
-  --line-soft: #22303c;
-  --line-strong: #68798b;
+  --bg: #14171b;
+  --surface: #1b1f24;
+  --surface-2: #232830;
+  --ink: #eef0f2;
+  --body: #bcc2c9;
+  --muted: #8d959e;
+  --faint: #8a929b;
+  --line: #2a3038;
+  --line-soft: #22272e;
+  --line-strong: #6b7580;
 
-  /* the chrome band stays the darkest tier rather than inverting to a bright
+  /* the run band stays the darkest tier rather than inverting to a bright
      rectangle: dark mode is a tonal ramp, and a light band would read as a
-     hole in it. Same role, one step further down instead of across. */
-  --chrome: #070d14;
-  --chrome-ink: #eaf1f8;
-  --chrome-faint: #79899b;
-  --chrome-line: #1c2836;
-  --focus: oklch(0.72 0.13 80);
-  --evidence-bg: #101a23;
+     hole in it */
+  --chrome: #111418;
+  --chrome-ink: #eef0f2;
+  --chrome-faint: #8a949f;
+  --chrome-line: #232830;
+  --pass-on-chrome: #5fd38d;
+  --fail-on-chrome: #ff7b6e;
+  --focus: #f5b83d;
+  --evidence-bg: #111418;
 
-  --ac: oklch(0.72 0.13 80);
-  --ac-ink: oklch(0.8 0.1 80);
-  --ac-wash: oklch(0.72 0.13 80 / 0.16);
-  --ac-wash-strong: oklch(0.72 0.13 80 / 0.28);
-  --ac-border: oklch(0.72 0.13 80 / 0.5);
+  --ac: #f5b83d;
+  --ac-ink: #f5b83d;
+  --ac-default: #f5b83d;
+  --ac-wash: oklch(0.82 0.15 78 / 0.12);
+  --ac-wash-strong: oklch(0.82 0.15 78 / 0.22);
+  --ac-border: oklch(0.82 0.15 78 / 0.45);
 
-  /* primary action flips to paper-on-navy */
-  --cta: #ecf2f7;
-  --cta-ink: #0f171f;
+  /* the primary action is the accent itself, with near-black text on it */
+  --cta: var(--ac);
+  --cta-ink: #1a1405;
 
-  --track-js: oklch(0.72 0.13 80);
-  --track-js-ink: oklch(0.8 0.1 80);
-  --track-react: oklch(0.7 0.12 230);
-  --track-react-ink: oklch(0.78 0.1 230);
-  --track-vue: oklch(0.7 0.12 155);
-  --track-vue-ink: oklch(0.78 0.1 155);
-  --track-ts: oklch(0.7 0.11 280);
-  --track-ts-ink: oklch(0.78 0.09 280);
+  --track-js: #e3b25a;
+  --track-js-ink: #e3b25a;
+  --track-react: #6cc4e6;
+  --track-react-ink: #6cc4e6;
+  --track-vue: #5fd38d;
+  --track-vue-ink: #5fd38d;
+  --track-ts: #8fb0ff;
+  --track-ts-ink: #8fb0ff;
 
-  --st-fragile: oklch(0.7 0.13 255);
-  --st-fragile-ink: oklch(0.78 0.1 255);
-  --st-learning: oklch(0.72 0.13 80);
-  --st-learning-ink: oklch(0.8 0.1 80);
-  --st-durable: oklch(0.7 0.12 155);
-  --st-durable-ink: oklch(0.78 0.1 155);
+  --st-fragile: #7fa8ff;
+  --st-fragile-ink: #7fa8ff;
+  --st-learning: #e3b25a;
+  --st-learning-ink: #e3b25a;
+  --st-durable: #5fd38d;
+  --st-durable-ink: #5fd38d;
   --st-new: var(--muted);
 
-  --pass: oklch(0.7 0.12 155);
-  --pass-wash: oklch(0.7 0.12 155 / 0.12);
-  --pass-border: oklch(0.7 0.12 155 / 0.45);
-  --fail: oklch(0.68 0.15 30);
-  --fail-wash: oklch(0.68 0.15 30 / 0.12);
-  --fail-border: oklch(0.68 0.15 30 / 0.45);
-  --overdue: oklch(0.72 0.14 45);
-  --overdue-wash: oklch(0.72 0.14 45 / 0.16);
-  --overdue-border: oklch(0.72 0.14 45 / 0.45);
+  --pass: #5fd38d;
+  --pass-wash: oklch(0.79 0.14 155 / 0.1);
+  --pass-border: oklch(0.79 0.14 155 / 0.4);
+  --fail: #ff7b6e;
+  --fail-wash: oklch(0.72 0.16 28 / 0.1);
+  --fail-border: oklch(0.72 0.16 28 / 0.45);
+  --overdue: #f59e5b;
+  --overdue-wash: oklch(0.77 0.13 55 / 0.12);
+  --overdue-border: oklch(0.77 0.13 55 / 0.45);
 
-  --ed-bg: #121c26;
-  --ed-ink: #cfdae3;
-  --ed-gutter: #768692;
-  --ed-kw: oklch(0.74 0.13 265);
-  --ed-fn: oklch(0.78 0.11 75);
-  --ed-lit: oklch(0.74 0.12 155);
-  --ed-comment: #778591;
-  --ed-punct: #7b8a95;
-  --ed-bugline: oklch(0.72 0.14 45 / 0.13);
-  --code-chip-bg: oklch(0.72 0.13 80 / 0.14);
-  --code-chip-border: oklch(0.72 0.13 80 / 0.4);
-  --code-chip-ink: oklch(0.8 0.1 80);
+  --ed-bg: #111418;
+  --ed-ink: #d6dbe0;
+  --ed-gutter: #7a848f;
+  --ed-kw: #f5b83d;
+  --ed-fn: #7fc8f8;
+  --ed-lit: #5fd38d;
+  --ed-comment: #8a949f;
+  --ed-punct: #8f99a3;
+  --ed-bugline: oklch(0.82 0.15 78 / 0.12);
+  --code-chip-bg: rgba(238, 240, 242, 0.06);
+  --code-chip-border: rgba(238, 240, 242, 0.12);
+  --code-chip-ink: #eef0f2;
 
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-hover: 0 6px 18px rgba(0, 0, 0, 0.45);
-  --scrim: rgba(1, 4, 9, 0.72);
+  /* no shadows on the dark ramp: depth comes from the surface steps */
+  --shadow-card: 0 0 0 transparent;
+  --shadow-hover: 0 0 0 transparent;
+  --scrim: rgba(5, 6, 8, 0.72);
   --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.55);
   --shadow-drawer: -18px 0 36px rgba(0, 0, 0, 0.4);
 }
 
 /* ---------- highlight accent ----------
-   Swaps --ac* and the accent-tinted code chips only; track hues, memory-status
-   and outcome colors keep their own meaning. data-accent is only present for
-   non-default accents, so amber needs no block. */
+   Swaps --ac* only; track hues, memory-status and outcome colors keep their
+   own meaning, and inline code stays neutral. data-accent is only present for
+   a chosen highlight color, so the theme's own accent needs no block. */
 html[data-accent] {
   --ac: oklch(0.6 var(--ac-c) var(--ac-h));
   --ac-ink: oklch(0.45 var(--ac-c) var(--ac-h));
-  --ac-wash: oklch(0.6 var(--ac-c) var(--ac-h) / 0.14);
-  --ac-wash-strong: oklch(0.6 var(--ac-c) var(--ac-h) / 0.24);
+  --focus: var(--ac-ink);
+  --ac-wash: oklch(0.6 var(--ac-c) var(--ac-h) / 0.1);
+  --ac-wash-strong: oklch(0.6 var(--ac-c) var(--ac-h) / 0.18);
   --ac-border: oklch(0.6 var(--ac-c) var(--ac-h) / 0.4);
-  --code-chip-bg: oklch(0.6 var(--ac-c) var(--ac-h) / 0.1);
-  --code-chip-border: oklch(0.6 var(--ac-c) var(--ac-h) / 0.3);
-  --code-chip-ink: oklch(0.45 var(--ac-c) var(--ac-h));
 }
 html[data-theme="dark"][data-accent] {
-  --ac: oklch(0.7 var(--ac-c) var(--ac-h));
+  --ac: oklch(0.74 var(--ac-c) var(--ac-h));
   --ac-ink: oklch(0.78 calc(var(--ac-c) - 0.03) var(--ac-h));
-  --ac-wash: oklch(0.7 var(--ac-c) var(--ac-h) / 0.16);
-  --ac-wash-strong: oklch(0.7 var(--ac-c) var(--ac-h) / 0.28);
-  --ac-border: oklch(0.7 var(--ac-c) var(--ac-h) / 0.5);
-  --code-chip-bg: oklch(0.7 var(--ac-c) var(--ac-h) / 0.14);
-  --code-chip-border: oklch(0.7 var(--ac-c) var(--ac-h) / 0.4);
-  --code-chip-ink: oklch(0.78 calc(var(--ac-c) - 0.03) var(--ac-h));
+  --focus: var(--ac);
+  --ac-wash: oklch(0.74 var(--ac-c) var(--ac-h) / 0.12);
+  --ac-wash-strong: oklch(0.74 var(--ac-c) var(--ac-h) / 0.22);
+  --ac-border: oklch(0.74 var(--ac-c) var(--ac-h) / 0.45);
 }
 html[data-accent="teal"] {
   --ac-h: 190;

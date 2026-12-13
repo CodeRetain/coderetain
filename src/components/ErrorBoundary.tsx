@@ -111,13 +111,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, EBState> {
         )}
       >
         <div role="alert" style={st("max-width:560px")}>
-          <div
-            style={st(
-              `font-family:${MONO};font-size:12px;color:var(--fail);letter-spacing:1px`,
-            )}
-          >
-            something went wrong
-          </div>
+          <div style={st(`font-size:13px;color:var(--fail)`)}>something went wrong</div>
           <h1
             style={st(
               "margin:10px 0 0;font-size:22px;font-weight:700;letter-spacing:-0.4px;line-height:1.3",
@@ -171,7 +165,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, EBState> {
           )}
           <p
             style={st(
-              `margin:18px 0 0;font-family:${MONO};font-size:10.5px;line-height:1.7;color:var(--muted)`,
+              `margin:18px 0 0;font-size:12.5px;line-height:1.7;color:var(--muted)`,
             )}
           >
             Reset is the last resort for a crash that returns after every reload — it

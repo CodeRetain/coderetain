@@ -27,19 +27,17 @@ export function Header() {
       >
         <div
           style={st(
-            `width:26px;height:26px;border:1.5px solid var(--ac);border-radius:7px;display:flex;align-items:center;justify-content:center;font-family:${MONO};font-size:11px;font-weight:700;color:var(--ac-ink);letter-spacing:0.5px`,
+            `width:26px;height:26px;background:var(--cta);border-radius:7px;display:flex;align-items:center;justify-content:center;font-family:${MONO};font-size:11.5px;font-weight:700;color:var(--cta-ink)`,
           )}
         >
           cr
         </div>
-        <div style={st("font-size:14.5px;font-weight:650;letter-spacing:-0.2px")}>
+        <div style={st("font-size:15.5px;font-weight:700;letter-spacing:-0.01em")}>
           CodeRetain
         </div>
         <div
           className="crHeaderTag"
-          style={st(
-            `font-family:${MONO};font-size:10.5px;color:var(--muted);margin-top:1px`,
-          )}
+          style={st(`font-size:12.5px;color:var(--muted);margin-top:1px`)}
         >
           retention prototype
         </div>
@@ -70,9 +68,7 @@ export function Header() {
             Reviews due · 0
           </button>
         )}
-        <span style={st(`font-family:${MONO};font-size:11.5px;color:var(--muted)`)}>
-          streak {streakN}d
-        </span>
+        <span style={st(`font-size:13px;color:var(--muted)`)}>streak {streakN}d</span>
         <div
           className="crHeaderRule"
           style={st("width:1px;height:20px;background:var(--line)")}

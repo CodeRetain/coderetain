@@ -4,7 +4,7 @@ import { DAY, fdate } from "../../engine/scheduler";
 import type { Concept } from "../../types";
 import { isCheckpoint, lessonPos } from "../../content/concepts";
 import { useWarmEditor } from "../../hooks/useCodeMirror";
-import { st, MONO, trackVars } from "../../lib/style";
+import { st, trackVars } from "../../lib/style";
 import ui from "../../styles/ui.module.css";
 
 const STATUS_COLOR = {
@@ -60,7 +60,7 @@ export function ConceptCard({
       className="hcard"
       style={{
         ...st(
-          "display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:18px 18px 16px;min-height:172px;box-shadow:var(--shadow-card);transition:box-shadow 120ms ease",
+          "display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:20px 20px 18px;min-height:172px;box-shadow:var(--shadow-card);transition:box-shadow 120ms ease",
         ),
         ...trackVars(concept.track),
       }}
@@ -87,18 +87,18 @@ export function ConceptCard({
         className="hcardtitle"
         onClick={openLesson}
         style={st(
-          "background:none;border:none;padding:0;text-align:left;font-size:16.5px;font-weight:650;color:var(--ink);letter-spacing:-0.2px;line-height:1.3;white-space:normal",
+          "background:none;border:none;padding:0;text-align:left;font-size:17.5px;font-weight:650;color:var(--ink);letter-spacing:-0.01em;line-height:1.3;white-space:normal",
         )}
       >
         {concept.title}
       </button>
       <div
-        style={st("font-size:13px;line-height:1.55;color:var(--body);text-wrap:pretty")}
+        style={st("font-size:14px;line-height:1.55;color:var(--body);text-wrap:pretty")}
       >
         {concept.short}
       </div>
       <div className={ui.flex1} />
-      <div className={ui.monoMuted11}>{meta}</div>
+      <div className={ui.meta}>{meta}</div>
       <div style={st("display:flex;align-items:center;gap:10px;margin-top:2px")}>
         {status === "new" && (
           <button
@@ -106,7 +106,7 @@ export function ConceptCard({
             onClick={openLesson}
             aria-label={`Learn: ${concept.title}`}
             style={st(
-              "background:var(--ac-wash);border:1px solid var(--ac-border);color:var(--ac-ink);border-radius:6px;padding:5px 14px;font-size:12.5px;font-weight:600",
+              "background:var(--surface);border:1px solid var(--ac-ink);color:var(--ac-ink);border-radius:var(--r-btn);padding:5px 15px;font-size:13px;font-weight:600",
             )}
           >
             Learn
@@ -137,9 +137,7 @@ export function ConceptCard({
           </button>
         )}
         <span className={ui.flex1} />
-        <span style={st(`font-family:${MONO};font-size:11px;color:${dueColor}`)}>
-          {dueText}
-        </span>
+        <span style={st(`font-size:13px;color:${dueColor}`)}>{dueText}</span>
       </div>
     </div>
   );
