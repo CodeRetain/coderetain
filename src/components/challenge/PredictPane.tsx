@@ -89,10 +89,12 @@ export function PredictPane({ item }: { item: PredictItem }) {
             "margin:0;padding:8px 12px;border-top:1px solid var(--line-soft);background:var(--surface-2);line-height:1.6",
           )}
         >
-          One line per <code>console.log</code> call, in the order they print. Spacing and
-          blank lines are ignored. Values print as <code>console.log</code> shows them
-          here: strings without quotes, arrays as <code>[1, &apos;a&apos;]</code>, objects
-          as <code>{"{ a: 1 }"}</code>, and several arguments separated by one space.
+          One line per <code>console.log</code> call, in the order they print. Spaces at
+          the start or end of a line don&apos;t matter, several spaces in a row count as
+          one, and blank lines are skipped; everything else must match. Values print as{" "}
+          <code>console.log</code> shows them here: strings without quotes, arrays as{" "}
+          <code>[1, &apos;a&apos;]</code>, objects as <code>{"{ a: 1 }"}</code>, and
+          several arguments separated by one space.
         </p>
       </div>
     </>
