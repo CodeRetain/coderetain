@@ -101,6 +101,22 @@ const wordsOf = (p: Paragraph): string =>
     .map((x) => x.s)
     .join("");
 
+/**
+ * The comments in a piece of code. They are read by the learner like prose, so
+ * the terminology check covers them. `//` preceded by a colon or a quote is a
+ * URL or part of a string, not a comment; this is a report, so the rare string
+ * that still slips through is a false candidate, not a wrong verdict.
+ */
+export function commentsOf(code: string | null | undefined): string[] {
+  if (!code) return [];
+  const out: string[] = [];
+  for (const m of code.matchAll(/\/\*([\s\S]*?)\*\//g)) out.push(m[1].trim());
+  const withoutBlocks = code.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const m of withoutBlocks.matchAll(/(?:^|[^:'"`\\])\/\/([^\n]*)/gm))
+    out.push(m[1].trim());
+  return out.filter(Boolean);
+}
+
 /** Every learner-facing string in a concept, paired with where it lives. */
 export function conceptText(c: Concept): { where: string; text: string }[] {
   const out: { where: string; text: string }[] = [];
@@ -123,7 +139,10 @@ export function conceptText(c: Concept): { where: string; text: string }[] {
       add(`${c.id}.lesson[${i}].title`, b.title);
       b.paras.forEach((p, j) => add(`${c.id}.lesson[${i}].paras[${j}]`, wordsOf(p)));
     }
+    if (b.kind === "code" || b.kind === "reveal" || b.kind === "run")
+      commentsOf(b.code).forEach((t, j) => add(`${c.id}.lesson[${i}].comments[${j}]`, t));
   });
+  commentsOf(c.example).forEach((t, j) => add(`${c.id}.example.comments[${j}]`, t));
   for (const it of [c.intro, ...c.variants]) out.push(...itemText(it));
   return out;
 }
@@ -143,6 +162,33 @@ export function itemText(it: Item): { where: string; text: string }[] {
   if ("debrief" in it && it.debrief)
     it.debrief.paras.forEach((p, i) =>
       out.push({ where: `${it.key}.debrief[${i}]`, text: wordsOf(p) }),
+    );
+  if ("tests" in it)
+    it.tests.forEach((t, i) =>
+      out.push({ where: `${it.key}.tests[${i}]`, text: t.name }),
+    );
+  if (it.kind === "compare") {
+    for (const side of ["a", "b"] as const)
+      out.push({ where: `${it.key}.${side}.label`, text: it[side].label });
+    it.options.forEach((o) =>
+      out.push({ where: `${it.key}.options.${o.id}`, text: wordsOf(o.text) }),
+    );
+    it.explain.paras.forEach((p, i) =>
+      out.push({ where: `${it.key}.explain[${i}]`, text: wordsOf(p) }),
+    );
+  }
+  const code: [string, string | null | undefined][] = [
+    ["stub", "stub" in it ? it.stub : undefined],
+    ["solution", "solution" in it ? it.solution : undefined],
+    ["code", "code" in it ? it.code : undefined],
+    ["a", it.kind === "compare" ? it.a.code : undefined],
+    ["b", it.kind === "compare" ? it.b.code : undefined],
+    ["explain", it.kind === "compare" ? it.explain.code : undefined],
+    ["debrief", "debrief" in it && it.debrief ? it.debrief.code : undefined],
+  ];
+  for (const [field, src] of code)
+    commentsOf(src).forEach((t, i) =>
+      out.push({ where: `${it.key}.${field}.comments[${i}]`, text: t }),
     );
   return out;
 }
@@ -199,13 +245,18 @@ export function boilerplate(items: Item[]): Finding[] {
 
 /**
  * An independent item whose brief quotes code that only the solution contains
- * has handed over part of the answer. Intro items are guided practice and may
- * name the approach, so they are exempt; review variants and checkpoint items
- * are where the brief must describe behavior, not the fix.
+ * has handed over part of the answer. A lesson's intro item is guided practice
+ * and may name the approach, so it is exempt. A checkpoint's intro is not: a
+ * checkpoint is a cumulative assessment from its first item, so every item in
+ * it is checked, along with every review variant.
  */
 export function answerLeaks(concept: Concept): Finding[] {
   const out: Finding[] = [];
-  for (const it of concept.variants) {
+  const checkpoint = concept.checkpoint === true || concept.sectionCheckpoint === true;
+  const independent = checkpoint
+    ? [concept.intro, ...concept.variants]
+    : concept.variants;
+  for (const it of independent) {
     if (!("stub" in it)) continue;
     const norm = (s: string) => s.replace(/\s+/g, " ");
     const stub = norm(it.stub);

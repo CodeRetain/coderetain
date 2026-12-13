@@ -90,19 +90,29 @@ Rules:
 5. **Distinguish value, reference, and binding.** Reassigning a variable,
    copying a primitive, and copying an object reference are three different
    events. Lessons that touch any of them must not blur them.
+6. **Compiler claims are tested, not observed once.** A lesson `code` block in
+   a `typescript` concept is not executed, so what it says about the compiler
+   is written as an annotation that `src/content/compiler-claims.test.ts`
+   checks against the shipped compiler with the runtime's own options:
+   `// error TS2339` (optionally followed by `:` and the start of the message)
+   on the line that produces the error, or alone on the line below it, and
+   `// type: <type>` on a declaration whose inferred type the lesson states.
+   Every diagnostic must be annotated, so an unannotated block is a claim that
+   it compiles cleanly. Write examples as complete programs the compiler can
+   check, not fragments.
 
 ## 4. What each kind of content is for
 
 CodeRetain's structure already has a place for every stage of learning. Each
 stage has different rules about how much help the text may give.
 
-| Stage                 | Where it lives                                         | How much the text may say                                                                                              |
-| --------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| Teach                 | Orientation and lesson body                            | Everything: what, why, how, a worked example, a contrasting mistake.                                                   |
-| Guide                 | The concept's `intro` item                             | May name the approach. It is guided practice directly after the lesson.                                                |
-| Practice and retrieve | Review `variants`                                      | Describe the required behavior. Never name the fix, the API that fixes it, or the mechanism in the title.              |
-| Transfer              | Section and track checkpoints                          | Realistic scenario combining concepts. No mechanism names or concept labels anywhere in the item.                      |
-| Retain                | FSRS scheduling with cue removal (`docs/decisions.md`) | Durable reviews show `blindTitle` or a generic title; the item's own prose must not undo that by naming the mechanism. |
+| Stage                 | Where it lives                                         | How much the text may say                                                                                                   |
+| --------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Teach                 | Orientation and lesson body                            | Everything: what, why, how, a worked example, a contrasting mistake.                                                        |
+| Guide                 | The concept's `intro` item                             | May name the approach. It is guided practice directly after the lesson.                                                     |
+| Practice and retrieve | Review `variants`                                      | Describe the required behavior. Never name the fix, the API that fixes it, or the mechanism in the title.                   |
+| Transfer              | Section and track checkpoints                          | Realistic scenario combining concepts. No mechanism names or concept labels anywhere, the checkpoint's intro item included. |
+| Retain                | FSRS scheduling with cue removal (`docs/decisions.md`) | Durable reviews show `blindTitle` or a generic title; the item's own prose must not undo that by naming the mechanism.      |
 
 A review variant is an assessment. If its brief names the bug's cause and the
 fix, the learner is copying an instruction, and the scheduler will record a
@@ -125,8 +135,11 @@ A lesson establishes, in roughly this order:
 
 Rules:
 
-- Open the body with the learner's likely expectation and correct it: "You
-  might expect X. It does Y, because…"
+- Open with whatever gets the learner to the point fastest: a practical
+  problem, the mechanism stated directly, or a demonstration to predict. The
+  likely expectation and its correction is one option, not a template; a
+  formula repeated across every lesson becomes the new house style this
+  standard exists to remove.
 - One idea per sentence in the first two paragraphs. Density may rise after
   the first reveal.
 - Do not introduce APIs, framework internals, or test-harness details that the
@@ -142,11 +155,22 @@ Rules:
 
 ### Titles
 
-- Say what the learner is doing, in plain language: "Predict the result of
-  batched state updates", "Prevent unnecessary autosave calls".
-- A title must not contain the solution. On a review variant, prefer a title
-  that names the behavior over one that names the mechanism, and author a
-  `blindTitle` that a durable review can show.
+A title says what the learner is doing, in plain language. How much of the
+mechanism it may name depends on the stage (§4), because the title is part of
+what cue removal takes away:
+
+| Stage                 | Field                                   | The title names                    | Example                                |
+| --------------------- | --------------------------------------- | ---------------------------------- | -------------------------------------- |
+| Lesson                | concept `title`, `lessonTitle`          | the concept being taught           | "State updates and batching in React"  |
+| Guided practice       | `intro.title`                           | the task; may name the approach    | "Update state using updater functions" |
+| Independent practice  | review variant `title`                  | the situation, never the mechanism | "Predict the cart quantity"            |
+| Durable review        | `blindTitle`, or the generic kind title | the kind of task only              | "Predict the output"                   |
+| Cumulative assessment | checkpoint item `title`                 | the scenario, never the mechanism  | "Correct the shopping cart behavior"   |
+
+- A title never contains the solution.
+- Author a `blindTitle` on a review variant when a useful title can still be
+  given without the mechanism; otherwise the durable tier falls back to the
+  generic title for the item's kind.
 - No puns, idioms, or personality in titles. No backticks (the interface prints
   titles as written; `src/content/meta.test.ts` enforces it).
 
@@ -214,7 +238,8 @@ vocabulary of later lessons or titles.
 ### Retired house coinages
 
 These grew into the curriculum's vocabulary and are retired from
-learner-facing text. `npm run audit:content` lists every occurrence. A hit is a
+learner-facing text. `npm run audit:content` lists every occurrence in prose,
+titles, test names, compare options, and code comments. A hit is a
 candidate, not a verdict: "the arguments are frozen with `Object.freeze`" is
 fine; "a frozen snapshot" as a stand-in for "a captured value" is not.
 `src/editorial-standard.test.ts` keeps this table and the audit's list in step.
@@ -260,8 +285,27 @@ author's summary of it. The scores go in the pull request.
 | Practical relevance         |    10% | Do the scenarios resemble real development work?                           |
 | Editorial consistency       |     5% | Terminology, voice, and structure per this document.                       |
 
-Score each dimension 0–4 (0 absent, 2 adequate, 4 exemplary). The weighted
-total must be at least 85%.
+Score each dimension 0–4:
+
+| Score | Meaning                                                                                      |
+| ----: | -------------------------------------------------------------------------------------------- |
+|     0 | Absent, or working against the question: wrong, misleading, or missing where it is required. |
+|     1 | Weak: partly met, with problems a learner would run into.                                    |
+|     2 | Adequate: met, with clear room to improve.                                                   |
+|     3 | Strong: met, with only minor issues.                                                         |
+|     4 | Exemplary: fit to be copied as the reference for this kind of content.                       |
+
+A dimension the change cannot affect is marked N/A, not scored. The usual
+case is assessment validity for a change that touches only lesson text;
+a change to any item always scores it. Leave N/A dimensions out and scale the
+remaining weights to 100%:
+
+```text
+total = Σ (score ÷ 4 × weight) ÷ Σ (weight of the scored dimensions)
+```
+
+For example, a lesson-only change scoring 4, 3, 4, N/A, 3, 4 totals
+(25 + 18.75 + 20 + 7.5 + 5) ÷ 85 = 89.7%. The total must be at least 85%.
 
 Blocking regardless of score:
 

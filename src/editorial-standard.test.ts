@@ -5,6 +5,8 @@ import {
   RETIRED_TERMS,
   answerLeaks,
   boilerplate,
+  commentsOf,
+  itemText,
   longPredicts,
   retiredTerms,
 } from "../scripts/content-audit-lib";
@@ -76,7 +78,7 @@ describe("content audit", () => {
     expect(found[0].where).toBe("3 items");
   });
 
-  it("flags a review brief that quotes solution-only code, and exempts the intro", () => {
+  it("flags a brief that quotes solution-only code, exempting only a lesson's intro", () => {
     const fix = (key: string, brief: Paragraph[]): Item =>
       ({
         key,
@@ -98,5 +100,64 @@ describe("content audit", () => {
       variants: [fix("x.v1", leaky), fix("x.v2", fair)],
     } as unknown as Concept;
     expect(answerLeaks(concept).map((f) => f.where)).toEqual(["x.v1.paras"]);
+    const checkpoint = { ...concept, checkpoint: true } as Concept;
+    expect(answerLeaks(checkpoint).map((f) => f.where)).toEqual([
+      "x.intro.paras",
+      "x.v1.paras",
+    ]);
+  });
+
+  it("reads code comments but not URLs or strings", () => {
+    expect(
+      commentsOf(
+        [
+          "const url = 'https://example.com'; // the endpoint",
+          "/* a block",
+          "   comment */",
+          "const s = '//not a comment';",
+        ].join("\n"),
+      ),
+    ).toEqual(["a block\n   comment", "the endpoint"]);
+  });
+
+  it("covers test names, compare options and code comments", () => {
+    const compare = {
+      key: "c.v1",
+      kind: "compare",
+      kindLabel: "compare",
+      title: "t",
+      fileLabel: "read-only",
+      paras: [],
+      hints: [],
+      a: { label: "version A", code: "f(); // the box version" },
+      b: { label: "version B", code: "g();" },
+      options: [{ id: "o1", text: text("It quacks like a duck.") }],
+      explain: { paras: [text("Because.")], code: null },
+      tests: [],
+    } as unknown as Item;
+    const write = {
+      key: "w.v1",
+      kind: "write",
+      kindLabel: "implement",
+      title: "t",
+      fileLabel: "f.js",
+      paras: [],
+      hints: [],
+      stub: "// fill the box",
+      solution: "x();",
+      tests: [{ name: "the wire carries the value", code: "" }],
+    } as unknown as Item;
+    const where = itemText(compare)
+      .concat(itemText(write))
+      .map((t) => t.where);
+    expect(where).toEqual(
+      expect.arrayContaining([
+        "c.v1.options.o1",
+        "c.v1.explain[0]",
+        "c.v1.a.comments[0]",
+        "w.v1.tests[0]",
+        "w.v1.stub.comments[0]",
+      ]),
+    );
   });
 });

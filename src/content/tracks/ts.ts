@@ -359,10 +359,14 @@ if (typeof x === 'object') { /* ... */ }`),
       { model: "One shared literal field names the variant you hold. Read it first; every other field's existence follows from it." },
       "The literal type is what does the work, not the field name. `kind: string` would buy nothing: every variant satisfies it, so reading it could never tell them apart. `kind: 'circle'` and `kind: 'square'` are two different types that happen to share a name, and that is what makes the discriminant safe to read before you have narrowed anything — `{ kind: 'circle'; radius: number } | { kind: 'square'; size: number }`.",
       "Switch on the discriminant and the checker narrows each `case` to a single variant. The narrowing mirrors runtime exactly, because each object really does carry only its own variant's fields:",
-      { code: `switch (shape.kind) {
-  case 'circle': return Math.PI * shape.radius ** 2; // radius exists here
-  case 'square': return shape.radius;
-  // ⛔ Property 'radius' does not exist on type '{ kind: "square"; size: number }'
+      { code: `type Shape = { kind: 'circle'; radius: number } | { kind: 'square'; size: number };
+
+function area(shape: Shape) {
+  switch (shape.kind) {
+    case 'circle': return Math.PI * shape.radius ** 2; // shape is the circle variant here
+    case 'square': return shape.radius;
+    // error TS2339: Property 'radius' does not exist on type '{ kind: "square"; size: number; }'.
+  }
 }` },
       "Skip the switch and read `.radius` on whatever arrived, and TS errors — but plain JS does something worse. Decide both lines before revealing:",
       { code: `const shape = { kind: 'square', size: 4 };
@@ -783,7 +787,7 @@ function label(s: 'paid' | 'due' | 'refunded') {
     case 'paid': return 'Paid';
     case 'due': return 'Due';
     default: return assertNever(s);
-    // ⛔ Argument of type '"refunded"' is not assignable to parameter of type 'never'
+    // error TS2345: Argument of type '"refunded"' is not assignable to parameter of type 'never'.
   }
 }` },
       "That error is the payoff, and it arrives at change time: add `'refunded'` to the union and every switch that funnels its default into `assertNever` becomes a compile error listing exactly where code is missing. Without it, the new variant silently falls out the bottom of every switch in the codebase.",
@@ -1128,13 +1132,14 @@ function shipLabel(status: Shipment): string {
       { model: "Compatibility is decided by members, not names — the checker matches shapes at compile time, and the honest runtime mirror is a member check." },
       "So a type is a description of a shape and never a claim about origin. A class instance, an object literal and the result of `JSON.parse` all satisfy `Point` on identical terms, and two interfaces with different names and the same members are one type wearing two hats. Nothing at runtime can tell them apart either, because nothing at runtime knows the names were ever there.",
       "Extra members are compatible: `{ x, y, hp, name }` passes anywhere a `Point` is wanted. The famous exception is freshness:",
-      { code: `declare function plot(p: Point): void;
+      { code: `interface Point { x: number; y: number }
+declare function plot(p: Point): void;
 
 plot({ x: 1, y: 2, z: 3 });
-// ⛔ Object literal may only specify known properties, and 'z' does not exist in type 'Point'
+// error TS2353: Object literal may only specify known properties, and 'z' does not exist in type 'Point'.
 
 const v = { x: 1, y: 2, z: 3 };
-plot(v); // ✓ same value, via a variable -- sails through` },
+plot(v); // no error: a value passed through a variable is not checked for extra properties` },
       { deepdive: "Why literals get the stricter treatment", paras: [
         "A fresh literal can only be meant for this one parameter, so an unknown member there is almost certainly a typo — `colour` for `color`. A variable might legitimately serve wider types elsewhere, so it keeps the normal extra-members-are-fine rule. The literal check exists to catch typos, not to make the system nominal.",
       ] },
@@ -1428,10 +1433,10 @@ idOf(row);                       // not fresh -> typo sails through`),
       { model: "`any` and `unknown` are the same ignorance. `any` sends the bill to runtime, three calls deep; `unknown` makes you pay at the keyboard, where it is cheap." },
       "`any` is less a type than a hole, and the hole spreads: everything downstream of it inherits the exemption, including the member you never meant to touch and the call three frames away that consumed the result. `unknown` holds the same ignorance and refuses to spread it — hold it, pass it, compare it, and the moment you touch a member the checker stops you:",
       { code: `declare const a: any;
-a.hots.port;   // ✓ compiles -- the typo included; the TypeError arrives at runtime
+a.hots.port;   // compiles, typo included; the TypeError happens at runtime
 
 declare const u: unknown;
-u.port;        // ⛔ 'u' is of type 'unknown' -- narrow before touching` },
+u.port;        // error TS18046: 'u' is of type 'unknown'.` },
       "The type makes the guard mandatory, and the guard is runtime code that survives compilation. `JSON.parse` returns `any` — the standard library's biggest lie. Treat the result as `unknown` and it becomes a boundary. Run where each failure lands:",
       { run: `function parseConfig(json) {
   const data = JSON.parse(json);
