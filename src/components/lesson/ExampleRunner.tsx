@@ -31,7 +31,14 @@ export function ExampleRunner({ example }: { example: string }) {
           Run example <span className={ui.kbdGh}>⌘/Ctrl ↩</span>
         </button>
       </div>
-      <div style={st("padding:12px 0;overflow-x:auto")}>
+      {/* scrolls sideways on a narrow screen, so it takes focus like a CodeBlock */}
+      <div
+        role="region"
+        aria-label="example.js"
+        tabIndex={0}
+        className={ui.codeRegion}
+        style={st("padding:12px 0;overflow-x:auto")}
+      >
         {lines.map((line, i) => (
           <div key={i} className={ui.codeRow}>
             <span className={ui.gutter}>{line.n}</span>
