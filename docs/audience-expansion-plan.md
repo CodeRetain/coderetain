@@ -181,6 +181,17 @@ shipped tracks to it before any new curriculum is authored. Concept ids, item
 keys, objective ids, scheduler state, and learner progress are preserved
 throughout; item versions bump where a rewrite changes what a draft means.
 
+**E16. React course rebuilt in freeCodeCamp's format** (Randall,
+2026-12-13). The React track's long lessons followed by whole-component
+exercises were not working. `docs/react-course-plan.md` (approved) rebuilds
+the track as modules of lectures with questions, step workshops, labs,
+reviews and quizzes, with the existing items kept as spaced review. React
+stays on 18.3.1; each workshop step has an editable region. This supersedes
+Wave E step 3 for React and Wave 4 (React foundations). The JavaScript, Vue
+and TypeScript rewrites wait for module 1's pilot and are then rebuilt in the
+same format. **GATED, Randall:** every module plan is approved before its
+content is written.
+
 ## 4. Curriculum slates
 
 Slate content lives in `docs/curriculum-roadmap.md` (§10 js bridge, §11 react
@@ -207,14 +218,18 @@ Build against the js track first since it is the pilot's front door.
 **Wave E — editorial overhaul (E15, NEXT for content):** in order, each
 step its own reviewable pull requests:
 
-1. The standard, rubric, glossary, and `npm run audit:content` (the candidate
-   report the rewrites are measured against).
-2. Reference lessons, one per track, fixing the verified technical errors:
-   React batching, JavaScript closures, Vue refs, TypeScript narrowing.
-   **GATED, Randall:** no bulk rewrite starts until these are approved as the
-   model.
+1. **IN FLIGHT.** The standard, rubric, glossary, and `npm run
+audit:content` (the candidate report the rewrites are measured against).
+   Merged in #79 and #80; the amendments from the 2026-12-13 review follow.
+2. **IN FLIGHT, GATED (Randall).** Reference lessons, one per track,
+   fixing the verified technical errors: React batching, JavaScript closures,
+   Vue refs, TypeScript narrowing. Merged in #81; the 2026-12-13 review
+   requested a second revision, and the lessons are not approved until it is
+   re-reviewed.
 3. React (the reference track), then JavaScript, Vue, TypeScript: every
-   lesson, objective, title, brief, hint, and debrief.
+   lesson, objective, title, brief, hint, and debrief. **Superseded for
+   React** by E16; **PARKED** for the other three until module 1's pilot,
+   after which they are rebuilt in E16's format.
 4. Track, section, and application copy; README and contributor docs.
 5. Independent validation: editorial review per the rubric, learner sessions,
    and the calibration and browser suites.
@@ -253,8 +268,10 @@ contracts.
    Both halves measured, not assumed. No Wave 7 before this verdict.
 2. **A11y slate resolution** (E13) before a11y authoring begins.
 3. **Reference lessons** (E15, Wave E step 2) approved before bulk rewrites.
-4. Reopening any D- or E-ledger decision.
-5. Payments, domains, npm org, trademark, external accounts — out of
+4. **React course plan and each module plan** (E16) approved before that
+   module's content is written.
+5. Reopening any D- or E-ledger decision.
+6. Payments, domains, npm org, trademark, external accounts — out of
    engineering scope.
 
 Everything else is autonomous under the repository rules.
