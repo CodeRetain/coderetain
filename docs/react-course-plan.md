@@ -1,8 +1,8 @@
 # React course plan
 
-**Status:** PROPOSED — awaiting Randall's approval. Nothing in this plan is
-authored until it is approved, and every module plan it lists goes to Randall
-before its content is written (E16 in `docs/audience-expansion-plan.md`).
+**Status:** APPROVED by Randall, 2026-12-13, with the §7 decisions as
+recorded there. Every module plan it lists still goes to Randall before its
+content is written (E16 in `docs/audience-expansion-plan.md`).
 
 ## 1. Why the format changes
 
@@ -165,19 +165,16 @@ Module 1 goes first and is the pilot. It is built together with engineering
 items 1–5. Randall works through it before module 2's plan is written, and
 the format changes here if the pilot shows it should.
 
-## 7. Decisions for Randall
+## 7. Decisions (Randall, 2026-12-13)
 
-1. **React version.** The app ships React 18.3.1, and so do freeCodeCamp's
-   workshops. Its lectures also teach React 19 APIs (`useActionState`,
-   `useOptimistic`, Server Components). Recommendation: stay on 18.3.1 for
-   everything the learner runs, and cover the React 19 APIs in module 8's
-   lectures only.
-2. **Spaced review.** Recommendation: keep it, as §3 step 6, because it is
-   the product's reason to exist. The alternative is freeCodeCamp's format
-   with no review.
-3. **Editing.** Recommendation: an editable region per step, as
-   freeCodeCamp does, with the rest of the file read-only. A beginner then
-   cannot break code they did not write.
-4. **The other tracks.** Recommendation: pause the JavaScript, Vue and
-   TypeScript rewrites (Wave E step 3) until module 1's pilot shows the
-   format works, then rebuild those tracks in the same format.
+1. **React version: React 18.3.1.** Everything the learner runs stays on
+   18.3.1, as freeCodeCamp's workshops do. The React 19 APIs freeCodeCamp's
+   lectures teach (`useActionState`, `useOptimistic`, Server Components) are
+   covered in module 8's lectures only.
+2. **Spaced review: kept,** as §3 step 6.
+3. **Editing: an editable region per step,** as freeCodeCamp does, with the
+   rest of the file read-only, so a beginner cannot break code they did not
+   write.
+4. **The other tracks: paused.** The JavaScript, Vue and TypeScript rewrites
+   (Wave E step 3) wait until module 1's pilot shows the format works, and
+   those tracks are then rebuilt in the same format.
