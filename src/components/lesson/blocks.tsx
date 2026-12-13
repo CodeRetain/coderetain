@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { LessonBlock } from "../../types";
 import { store } from "../../state/store";
 import { st, MONO } from "../../lib/style";
-import { Inline, RichText } from "./RichText";
+import { Inline, Parts, RichText } from "./RichText";
 import ui from "../../styles/ui.module.css";
 
 // Renderers for the interactive lesson-body blocks. Prose and plain snippets
@@ -43,11 +43,18 @@ export function CodeBlock({
   );
 }
 
-function ConsoleRows({ rows }: { rows: { text: string; color: string }[] }) {
+function ConsoleRows({
+  rows,
+  live = true,
+}: {
+  rows: { text: string; color: string }[];
+  /** Announce the rows when they appear. Off for output shown from the start. */
+  live?: boolean;
+}) {
   return (
     <div
-      role="status"
-      aria-live="polite"
+      role={live ? "status" : undefined}
+      aria-live={live ? "polite" : undefined}
       style={st(
         "border-top:1px solid var(--line-soft);padding:9px 14px 11px;background:var(--surface-2)",
       )}
@@ -236,11 +243,83 @@ export function CalloutBlock({
             paraStyle="margin:0 0 8px;font-size:13.5px;line-height:1.65;color:var(--body)"
             codeStyle={`font-family:${MONO};font-size:12px;background:var(--code-chip-bg);border:1px solid var(--code-chip-border);border-radius:4px;padding:1px 5px;color:var(--code-chip-ink);white-space:nowrap`}
           />
-          {b.code && (
+          {b.code && b.expected && (
+            // A callout's paragraphs come before its code and usually explain
+            // the result, so the output is shown rather than held back for a
+            // prediction the reader has already been told.
+            <div
+              style={st(
+                "margin:2px 0 2px;background:var(--ed-bg);border:1px solid var(--line);border-radius:8px;overflow:hidden",
+              )}
+            >
+              <CodeBlock code={b.code} n={n} frame={BARE_CODE} />
+              <ConsoleRows
+                live={false}
+                rows={b.expected.map((text) => ({ text, color: "var(--ed-ink)" }))}
+              />
+            </div>
+          )}
+          {b.code && !b.expected && (
             <CodeBlock code={b.code} n={n} frame={FRAMED_CODE + ";margin-bottom:2px"} />
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** A worked trace: each row one step, read left to right. A real table with
+ * a caption and column headers, so a screen reader announces both. */
+export function TableBlock({ b }: { b: Extract<LessonBlock, { kind: "table" }> }) {
+  const captionId = useId();
+  const cell =
+    "padding:7px 12px;border-bottom:1px solid var(--line-soft);text-align:left";
+  return (
+    // Focusable so a keyboard user can scroll a table wider than the screen.
+    <div
+      role="region"
+      aria-labelledby={captionId}
+      tabIndex={0}
+      style={st("margin:2px 0 16px;overflow-x:auto")}
+    >
+      <table
+        style={st(
+          "border-collapse:collapse;min-width:100%;font-size:14px;line-height:1.5;color:var(--body);border:1px solid var(--line)",
+        )}
+      >
+        <caption
+          id={captionId}
+          style={st(
+            "caption-side:top;text-align:left;padding:0 0 6px;font-size:13px;color:var(--muted)",
+          )}
+        >
+          <Parts para={b.caption} />
+        </caption>
+        <thead style={st("background:var(--surface-2)")}>
+          <tr>
+            {b.head.map((h, i) => (
+              <th
+                key={i}
+                scope="col"
+                style={st(`${cell};font-weight:600;color:var(--ink)`)}
+              >
+                <Parts para={h} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {b.rows.map((row, i) => (
+            <tr key={i}>
+              {row.map((c, j) => (
+                <td key={j} style={st(cell)}>
+                  <Parts para={c} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

@@ -134,12 +134,17 @@ export function setOptOut(optOut: boolean): void {
     if (!optOut) init();
     return;
   }
-  if (optOut) pending.length = 0;
   // the client may still be in flight, so apply the choice to whatever the
-  // load resolves to rather than to a null instance. With no load started
-  // there is nothing capturing yet, and load() re-checks isEnabled() anyway.
-  if (loading)
-    void loading.then((p) => (optOut ? p?.opt_out_capturing() : p?.opt_in_capturing()));
+  // load resolves to rather than to a null instance
+  if (optOut) {
+    pending.length = 0;
+    void loading?.then((p) => p?.opt_out_capturing());
+    return;
+  }
+  // Opting back in may find no load at all: the idle one skipped because the
+  // opt-out was already set, or resolved to nothing because it landed first.
+  // load() starts one in that case and re-checks isEnabled() itself.
+  void load().then((p) => p?.opt_in_capturing());
 }
 
 const POSTHOG_OPTIONS = {
@@ -169,7 +174,11 @@ const POSTHOG_OPTIONS = {
 function load(): Promise<PostHog | null> {
   return (loading ??= import("posthog-js")
     .then(({ default: posthog }) => {
-      if (!isEnabled()) return null;
+      if (!isEnabled()) {
+        // opted out mid-flight: nothing is cached, so opting back in loads
+        loading = null;
+        return null;
+      }
       posthog.init(KEY!, POSTHOG_OPTIONS);
       client = posthog;
       for (const [event, props] of pending) posthog.capture(event, props);

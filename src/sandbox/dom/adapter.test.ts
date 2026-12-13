@@ -146,6 +146,20 @@ describe("harness-page shadowing (the workers' hardening, page edition)", () => 
     for (const k of Object.keys(scope)) expect(scope[k]).toBeUndefined();
   });
 
+  it("leaves no way back to a shadowed global: not by delete, not through the prototype", () => {
+    const proto = {};
+    Object.defineProperty(proto, "fetch", {
+      value: () => Promise.resolve(),
+      writable: true,
+      configurable: true,
+    });
+    const scope = Object.create(proto) as Record<string, unknown>;
+    shadowNetworkGlobals(scope);
+    expect(Reflect.deleteProperty(scope, "fetch")).toBe(false);
+    expect(scope.fetch).toBeUndefined();
+    expect((proto as Record<string, unknown>).fetch).toBeUndefined();
+  });
+
   it("falls back to plain assignment when defineProperty is refused", () => {
     const scope: Record<string, unknown> = {};
     Object.defineProperty(scope, "fetch", {

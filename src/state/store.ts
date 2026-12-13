@@ -411,6 +411,10 @@ export class Store {
   private runSeq = 0;
   private activeRun: RunContext | null = null;
   private runAbort: AbortController | null = null;
+  /** the lesson example's own run identity, bumped by every navigation the
+   * way runSeq is by every graded run */
+  private exampleSeq = 0;
+  private exampleAbort: AbortController | null = null;
   private gainTimer: ReturnType<typeof setTimeout> | undefined;
   private wipeTimer: ReturnType<typeof setTimeout> | undefined;
   private resetTimer: ReturnType<typeof setTimeout> | undefined;
@@ -448,6 +452,9 @@ export class Store {
     total: number;
     completed: number;
     clean: number;
+    /** the concept `completed` last counted, so the indicator can tell the
+     * result of a pass it already counted from the next concept's challenge */
+    lastCounted: string | null;
   } | null = null;
   /** review records buffered when localStorage is blocked, so exports still
    * carry the session's history */
@@ -502,9 +509,11 @@ export class Store {
   private emit() {
     for (const l of this.listeners) l();
   }
-  private set(patch: Partial<AppState>, persist = true) {
+  /** `"replace"` saves this tab's state as the whole truth instead of
+   * folding it over disk — only for an import, which means exactly that. */
+  private set(patch: Partial<AppState>, persist: boolean | "replace" = true) {
     this.state = { ...this.state, ...patch };
-    if (persist) this.persist();
+    if (persist) this.persist(persist === "replace");
     this.emit();
   }
   private snapshot(): persistence.Snapshot {
@@ -599,12 +608,12 @@ export class Store {
     return { ...merged, drafts: mine.drafts };
   }
 
-  private persist() {
+  private persist(replace = false) {
     if (this.state.storage !== "local") return;
     // a full save supersedes any debounced draft save still pending
     clearTimeout(this.draftTimer);
     this.draftTimer = undefined;
-    const savedAt = persistence.save(this.mergedSnapshot());
+    const savedAt = persistence.save(replace ? this.snapshot() : this.mergedSnapshot());
     // set() emits right after this, so folding savedAt in here is enough to
     // keep the footer's timestamp live without a second render.
     if (savedAt !== null) {
@@ -958,6 +967,7 @@ export class Store {
       // the run that was in flight is withdrawn on the way here, so nothing
       // is left to clear this and the spinner would never stop
       running: false,
+      exampleRunning: false,
       // navigating away ends the first-contact choice: arriving at an
       // unstarted concept is always a fresh one
       refreshChosen: null,
@@ -1005,6 +1015,7 @@ export class Store {
   applyPath = (path: string) => {
     this.cancelRun();
     this.leaveOpenItem();
+    this.endWalks();
     const route = parsePath(path);
     applyHead(route);
     // A history step or a refresh replays a URL; the app can't know what the
@@ -1041,13 +1052,26 @@ export class Store {
     this.clearOpenItem();
   }
 
+  /** Any navigation the learner makes ends whatever walk was running: a walk
+   * is a chain of continue clicks, and leaving it is how it stops. The walk's
+   * own steps go through `goToRoute` instead, so they keep it. */
   navigateTo = (route: Route) => {
+    this.endWalks();
+    this.goToRoute(route);
+  };
+
+  private goToRoute(route: Route) {
     this.cancelRun();
     this.leaveOpenItem();
     this.origin = this.indexRoute();
     this.syncUrl(route, "push");
     this.set(this.routePatch(route));
-  };
+  }
+
+  private endWalks() {
+    this.coldWalk = null;
+    this.boundedWalk = null;
+  }
 
   /** The index page currently on screen, if this is one. Only home and track
    * pages can be a back destination — a lesson is never the page you go "back
@@ -1188,6 +1212,7 @@ export class Store {
       outcome: null,
       sessionDone: false,
       running: false,
+      exampleRunning: false,
       mapOpen: false,
       editorEpoch: this.state.editorEpoch + 1,
     });
@@ -1359,7 +1384,10 @@ export class Store {
     });
     return best;
   }
+  /** One review, picked by the learner rather than by a session, so no
+   * catch-up cap from an earlier session applies to it. */
   reviewNow = (id: string) => {
+    this.boundedWalk = null;
     const c = this.concepts.find((x) => x.id === id);
     this.enterItem(
       id,
@@ -1367,7 +1395,14 @@ export class Store {
       memOf(this.state.mem, id).vNext % (c ? c.variants.length : 1),
     );
   };
+  /** The due queue from the top, outside any catch-up session — the header's
+   * entry point. A session's own steps go through `nextReview`, which keeps
+   * the cap the session started with. */
   startReviews = () => {
+    this.boundedWalk = null;
+    this.nextReview();
+  };
+  private nextReview() {
     const q = this.dueList();
     if (!q.length) {
       this.set({ mapOpen: true }, false);
@@ -1375,7 +1410,7 @@ export class Store {
     }
     const c = q[0];
     this.enterItem(c.id, "review", memOf(this.state.mem, c.id).vNext % c.variants.length);
-  };
+  }
   /** The home screen's single entry point. Due reviews are the session while
    * any remain; once the queue is empty it opens the one new concept the
    * prerequisite graph has cleared. Nothing left to do falls back to the map,
@@ -1384,7 +1419,7 @@ export class Store {
     const plan = this.sessionPlan();
     if (plan.due.length > 0) {
       this.beginBoundedWalk(plan);
-      this.startReviews();
+      this.nextReview();
       return;
     }
     if (plan.newConcept) {
@@ -1427,7 +1462,7 @@ export class Store {
         memOf(this.state.mem, c.id).reps === 0 &&
         this.unmetPrerequisites(c).length === 0,
     ).length;
-    this.coldWalk = { trackId, total, completed: 0, clean: 0 };
+    this.coldWalk = { trackId, total, completed: 0, clean: 0, lastCounted: null };
     trackEvent("test_walk_start", { track: trackId });
     this.enterColdWalkTarget(first.id);
   };
@@ -1438,7 +1473,7 @@ export class Store {
   private enterColdWalkTarget(id: string) {
     const route = conceptRoute(id);
     if (!route) return;
-    this.navigateTo(route);
+    this.goToRoute(route);
     this.startCold();
   }
   /** End a finished walk and land back on the track page it walked — the
@@ -1452,14 +1487,16 @@ export class Store {
   /** The active walk's live position, for the challenge screen's small "N of
    * M" indicator — null whenever no walk is on screen. `n` counts the item
    * on screen as already "in", the same way a lesson's own "Lesson N of M"
-   * does; clamped to `m` so a concept that unlocked past the frozen starting
-   * count (see `coldWalk`) can't show a position past the total next to it. */
+   * does, and keeps counting it while its own result is showing; clamped to
+   * `m` so a concept that unlocked past the frozen starting count (see
+   * `coldWalk`) can't show a position past the total next to it. */
   testWalkProgress = (): { n: number; m: number } | null => {
     const walk = this.coldWalk;
     if (!walk || !this.state.coldAttempt) return null;
     if (this.concept()?.track !== walk.trackId) return null;
+    const onScreen = walk.lastCounted === this.state.conceptId ? 0 : 1;
     const m = Math.max(walk.total, walk.completed);
-    return { n: Math.min(walk.completed + 1, m), m };
+    return { n: Math.min(walk.completed + onScreen, m), m };
   };
 
   /**
@@ -1514,7 +1551,7 @@ export class Store {
   };
   continueAfter = () => {
     const target = this.continueTarget();
-    if (target.kind === "review") this.startReviews();
+    if (target.kind === "review") this.nextReview();
     else if (target.kind === "new") this.openLesson(target.concept.id);
     else if (target.kind === "cold-next") this.enterColdWalkTarget(target.concept.id);
     else if (target.kind === "walk-done") this.finishTestWalk(target.trackId);
@@ -1593,6 +1630,9 @@ export class Store {
     this.rerunQueued = false;
     this.runAbort?.abort();
     this.runAbort = null;
+    this.exampleSeq += 1;
+    this.exampleAbort?.abort();
+    this.exampleAbort = null;
   }
 
   /** Whether `ctx` still describes both the newest run and the item on
@@ -1681,7 +1721,7 @@ export class Store {
         results: it.tests.map((t) => ({
           name: t.name,
           pass: false,
-          error: "not run — execution terminated at 2s",
+          error: `not run — execution terminated at ${RUNTIME_BUDGET_MS[c.meta.runtime] / 1000}s`,
         })),
       });
       this.trackOutcome(false);
@@ -1937,6 +1977,7 @@ export class Store {
           ...this.coldWalk,
           completed: this.coldWalk.completed + 1,
           clean: this.coldWalk.clean + (cleanCold ? 1 : 0),
+          lastCounted: c.id,
         };
       }
     } else if (this.state.mode === "practice") {
@@ -2224,11 +2265,18 @@ export class Store {
       };
     }
     this.clearOpenItem();
+    // D13 keeps a streak with due reviews. An intro is not one — it is never
+    // logged, so the missed-day check cannot see it — and letting it advance
+    // `streak.last` marked a due day handled while the review sat skipped.
+    // A learner's first-ever pass still starts the count.
+    const counts = this.state.mode === "review" || this.state.streak.last === null;
     this.set({
       mem: { ...this.state.mem, [id]: m },
       outcome,
       sessionDone: true,
-      streak: nextStreak(this.state.streak, this.state.mem, this.reviewLog(), this.now()),
+      streak: counts
+        ? nextStreak(this.state.streak, this.state.mem, this.reviewLog(), this.now())
+        : this.state.streak,
     });
   }
   private flashGain(id: string, text: string) {
@@ -2245,12 +2293,15 @@ export class Store {
    * React, and a Vue one should be showing Vue's real scheduler. The lesson
    * and the challenge below it agree about what the framework does because
    * they are the same framework. `snippetRuntime` is what decides. */
-  runSnippet = async (code: string): Promise<{ text: string; color: string }[]> => {
+  runSnippet = async (
+    code: string,
+    signal?: AbortSignal,
+  ): Promise<{ text: string; color: string }[]> => {
     if (!this.sandbox) return [{ text: "sandbox unavailable", color: "var(--fail)" }];
     const runtime = snippetRuntime(this.concept()?.meta.runtime ?? "worker-js");
     let r: RunResult;
     try {
-      r = await (await this.runtimeFor(runtime)).execute(code, { mode: "exec" });
+      r = await (await this.runtimeFor(runtime)).execute(code, { mode: "exec" }, signal);
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
       return [
@@ -2270,11 +2321,19 @@ export class Store {
     return rows;
   };
 
+  /** The lesson's own example. Withdrawn by any navigation (see cancelRun):
+   * output that lands after the learner has moved on belongs to nothing on
+   * screen, and the Run button on the page they moved to is already free. */
   runExample = async () => {
     const c = this.concept();
     if (!c || this.state.exampleRunning || !this.sandbox) return;
+    const seq = ++this.exampleSeq;
+    const abort = new AbortController();
+    this.exampleAbort = abort;
     this.set({ exampleRunning: true }, false);
-    const rows = await this.runSnippet(c.example);
+    const rows = await this.runSnippet(c.example, abort.signal);
+    if (seq !== this.exampleSeq) return;
+    this.exampleAbort = null;
     this.set({ exampleRunning: false, exampleOut: rows }, false);
   };
 
@@ -2327,6 +2386,8 @@ export class Store {
     }
     const { state, log } = parsed;
     const n = Object.keys(state.mem).length;
+    this.cancelRun();
+    this.endWalks();
     this.drafts = state.drafts;
     this.practicedAt = state.practicedAt;
     // an import is this tab speaking now, so the restored choice outranks
@@ -2343,22 +2404,21 @@ export class Store {
       this.volatileLog = log;
     }
     this.syncUrl(HOME, "push");
-    this.set({
-      mem: state.mem,
-      streak: state.streak,
-      focusTrackId: state.focusTrackId,
-      clockOffset: this.state.demoTools ? state.clockOffset : 0,
-      view: "home",
-      conceptId: null,
-      trackId: null,
-      results: null,
-      passed: false,
-      graded: false,
-      outcome: null,
-      lastGain: null,
-      importError: null,
-      importNotice: `Imported ${n} progress record${n === 1 ? "" : "s"}.`,
-    });
+    // "replace", not a merge: folding the pre-import snapshot back in would
+    // put every concept the backup doesn't have, and every one further along
+    // on disk, straight back under the progress just restored
+    this.set(
+      {
+        ...this.homeAfterReplace(),
+        mem: state.mem,
+        streak: state.streak,
+        focusTrackId: state.focusTrackId,
+        clockOffset: this.state.demoTools ? state.clockOffset : 0,
+        importError: null,
+        importNotice: `Imported ${n} progress record${n === 1 ? "" : "s"}.`,
+      },
+      "replace",
+    );
     return true;
   };
 
@@ -2385,27 +2445,57 @@ export class Store {
    * tab's reset must not clear storage again — that would bounce the wipe back
    * at the tab that asked for it, and around. */
   private resetInMemory() {
+    this.cancelRun();
+    this.endWalks();
+    // a debounced draft save landing after this would write a snapshot back
+    // and undo the deletion the reset depends on
+    clearTimeout(this.draftTimer);
+    this.draftTimer = undefined;
     this.drafts = {};
     this.practicedAt = {};
     this.focusSetAt = Date.now();
     this.clearOpenItem();
     this.volatileLog = [];
     this.syncUrl(HOME, "push");
-    this.set({
-      mem: {},
-      streak: { count: 0, last: null },
-      focusTrackId: null,
-      clockOffset: 0,
+    // Not persisted. The snapshot stays absent until the next real save: a
+    // present-but-empty one reads to another open tab as progress to merge
+    // its own old state into, not as a reset to adopt (see reconcile).
+    this.set(
+      {
+        ...this.homeAfterReplace(),
+        mem: {},
+        streak: { count: 0, last: null },
+        focusTrackId: null,
+        clockOffset: 0,
+        savedAt: null,
+      },
+      false,
+    );
+  }
+
+  /** Home, with nothing of the item that was open left behind — what both a
+   * reset and an import land on. Panels stay as they are: both are run from
+   * settings, and their notice is shown there. */
+  private homeAfterReplace(): Partial<AppState> {
+    return {
       view: "home",
-      outcome: null,
-      results: null,
-      passed: false,
-      graded: false,
       conceptId: null,
       trackId: null,
+      results: null,
+      diagnostics: [],
+      fatal: null,
+      timedOut: false,
+      passed: false,
+      graded: false,
+      outcome: null,
+      sessionDone: false,
+      running: false,
+      exampleRunning: false,
+      refreshChosen: null,
+      coldAttempt: false,
+      misconception: null,
       lastGain: null,
-      savedAt: null,
-    });
+    };
   }
 
   dismissNotice = () => this.set({ importError: null, importNotice: null }, false);

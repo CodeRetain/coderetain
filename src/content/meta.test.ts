@@ -352,6 +352,23 @@ describe("orientation", () => {
   }
 });
 
+describe("lesson tables", () => {
+  const tables = CONCEPTS.flatMap((c) =>
+    c.lessonBody.flatMap((b, i) =>
+      b.kind === "table" ? [{ where: `${c.id}.lesson[${i}]`, b }] : [],
+    ),
+  );
+  it.each(tables)(
+    "$where has a caption, headers, and a cell under every header",
+    ({ b }) => {
+      expect(b.caption?.length, "empty caption").toBeGreaterThan(0);
+      expect(b.head.length).toBeGreaterThan(0);
+      expect(b.rows.length).toBeGreaterThan(0);
+      for (const row of b.rows) expect(row).toHaveLength(b.head.length);
+    },
+  );
+});
+
 describe("track syllabus", () => {
   for (const t of TRACKS) {
     it(`${t.id}: has a page-level overview`, () => {

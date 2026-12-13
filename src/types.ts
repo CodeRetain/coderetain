@@ -12,7 +12,9 @@ export type Paragraph = Part[];
 
 /** A lesson-body block. Beyond prose and display snippets: `model` names the
  * lesson's mental model in one line; `reveal` hides calibrated output behind a
- * predict-first click; `run` executes in the sandbox on demand; `callout` is a
+ * predict-first click; `run` executes in the sandbox on demand; `table` lays
+ * out a worked trace (a queue walked step by step, a type at each branch) a
+ * learner reads row by row instead of parsing it from prose; `callout` is a
  * pitfall box (always open) or a deep-dive (collapsed until asked). */
 export type LessonBlock =
   | { kind: "p"; parts: Paragraph }
@@ -20,12 +22,17 @@ export type LessonBlock =
   | { kind: "model"; parts: Paragraph }
   | { kind: "reveal"; code: string; expected: string[] }
   | { kind: "run"; code: string }
+  | { kind: "table"; caption: Paragraph; head: Paragraph[]; rows: Paragraph[][] }
   | {
       kind: "callout";
       tone: "pitfall" | "deepdive";
       title: string;
       paras: Paragraph[];
       code: string | null;
+      /** Declared output of `code`, revealed on demand and calibrated by the
+       * selftest. Null leaves the code display-only, which is how a pitfall
+       * shows code that throws or does not compile. */
+      expected: string[] | null;
     };
 
 export interface Hint {

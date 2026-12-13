@@ -22,18 +22,23 @@ authority and a hard size cap, so it cannot quietly grow into a second plan.
 
 ## Ground truth
 
-Verified against main @ 41ca574 (2026-12-12). 4 tracks, 30 concepts,
+Verified against main @ 23091cd (2026-12-13). 4 tracks, 30 concepts,
 152 graded items.
 
 Merged — verify, never redo: retired plan Waves 1–4 (#41–#48, #54–#56);
 expansion Wave 1 (#63–#68); track test walk (#70); session-state index
-(#73); fixes #74–#77.
+(#73); fixes #74–#77, #84, #86; Wave E first drafts (#78–#81) and second
+revision (#83, #85); React course plan (#82).
 
 ## Now
 
-Content: Wave E, the editorial overhaul (E15, plan §5). Order: standard and
-audit, then reference lessons (Randall gate), then React, JS, Vue, TS, then
-app copy. No new curriculum until it completes.
+Content: the reference lessons' second revision is merged (#85); Randall's
+approval of them is gate 3, before any bulk rewrite. NEXT: the React course
+rebuild (E16, `docs/react-course-plan.md`), starting with the module 1 plan at
+`docs/react-course/module-1.md` for Randall's approval before its content.
+The JS, Vue and TS rewrites wait for module 1's pilot.
 
 Engineering, alongside: Wave 2 per `docs/entry-modes-and-placement.md` —
-entry-mode ask (E2, schema v7) NEXT, then the placement diagnostic.
+entry-mode ask (E2, schema v7) NEXT, then the placement diagnostic. E16's §5
+engineering (React in a document, workshop player, lecture, quiz and lab
+items) comes before module 1's content.

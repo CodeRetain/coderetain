@@ -35,13 +35,20 @@ export interface TsWorkerRequest {
     "indexedDB",
     "caches",
   ];
+  // see dom/shadow.ts: the prototypes that own one are overwritten too, and
+  // non-configurable, so neither delete nor a prototype read restores it
+  const shadow = { value: undefined, writable: true, configurable: false };
   for (const name of blocked) {
+    for (let p = Object.getPrototypeOf(self); p; p = Object.getPrototypeOf(p)) {
+      if (!Object.prototype.hasOwnProperty.call(p, name)) continue;
+      try {
+        Object.defineProperty(p, name, shadow);
+      } catch {
+        /* pinned down on the prototype: the CSP still covers it */
+      }
+    }
     try {
-      Object.defineProperty(self, name, {
-        value: undefined,
-        writable: true,
-        configurable: true,
-      });
+      Object.defineProperty(self, name, shadow);
     } catch {
       try {
         (self as unknown as Record<string, unknown>)[name] = undefined;

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Store } from "./store";
 import { STORAGE_KEY, toEnvelope } from "./persistence";
-import { DAY } from "../engine/scheduler";
+import { DAY, localDayNumber } from "../engine/scheduler";
 import { CONCEPTS, TRACKS } from "../content/concepts";
 import type { MemoryState } from "../types";
 
@@ -494,5 +494,50 @@ describe("bounded sessions", () => {
     s.startSession();
     resolveActive(s);
     expect(s.continueTarget().kind).not.toBe("bounded-done");
+  });
+});
+
+// D13: the streak is kept by completing due reviews on due days. An intro is
+// not a review — it is never logged, which is exactly why the missed-day check
+// can't see one — so it must not mark a due day as handled either.
+describe("the streak and first passes", () => {
+  const today = localDayNumber(T0);
+
+  function seedWithStreak(mem: Record<string, MemoryState>, streak: object) {
+    map.set(
+      STORAGE_KEY,
+      JSON.stringify({ v: 3, mem, clockOffset: 0, streak, drafts: {} }),
+    );
+  }
+
+  it("an intro on a day with a review due neither extends the streak nor hides the skipped review", async () => {
+    // vNext 1: variants[0] is a predict, which the fake sandbox can't pass
+    seedWithStreak(
+      { arrays: seen({ dueAt: T0 - DAY / 2, vNext: 1 }) },
+      { count: 3, last: today - 1 },
+    );
+    const s = makeStore();
+    s.init();
+    s.openLesson("closures");
+    s.startChallenge();
+    await s.runTests();
+    expect(s.state.mem.closures.reps).toBe(1); // the intro did land
+    expect(s.state.streak).toEqual({ count: 3, last: today - 1 });
+
+    // the next day, the review that was due yesterday is finally done: the
+    // day it sat skipped breaks the streak, as D13 says it does
+    vi.setSystemTime(T0 + DAY);
+    s.reviewNow("arrays");
+    s.giveUp();
+    expect(s.state.streak).toEqual({ count: 1, last: today + 1 });
+  });
+
+  it("a learner's very first pass still starts the streak", async () => {
+    const s = makeStore();
+    s.init();
+    s.openLesson("closures");
+    s.startChallenge();
+    await s.runTests();
+    expect(s.state.streak).toEqual({ count: 1, last: today });
   });
 });
