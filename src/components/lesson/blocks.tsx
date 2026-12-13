@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { LessonBlock } from "../../types";
 import { store } from "../../state/store";
 import { st, MONO } from "../../lib/style";
-import { Inline, RichText } from "./RichText";
+import { Inline, Parts, RichText } from "./RichText";
 import ui from "../../styles/ui.module.css";
 
 // Renderers for the interactive lesson-body blocks. Prose and plain snippets
@@ -195,9 +195,62 @@ export function CalloutBlock({ b }: { b: Extract<LessonBlock, { kind: "callout" 
             paraStyle="margin:0 0 8px;font-size:13.5px;line-height:1.65;color:var(--body)"
             codeStyle={`font-family:${MONO};font-size:12px;background:var(--code-chip-bg);border:1px solid var(--code-chip-border);border-radius:4px;padding:1px 5px;color:var(--code-chip-ink);white-space:nowrap`}
           />
-          {b.code && <pre style={st(PRE + ";margin-bottom:2px")}>{b.code}</pre>}
+          {b.code && b.expected && (
+            <RevealBlock b={{ kind: "reveal", code: b.code, expected: b.expected }} />
+          )}
+          {b.code && !b.expected && (
+            <pre style={st(PRE + ";margin-bottom:2px")}>{b.code}</pre>
+          )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** A worked trace: each row one step, read left to right. A real table with
+ * a caption and column headers, so a screen reader announces both. */
+export function TableBlock({ b }: { b: Extract<LessonBlock, { kind: "table" }> }) {
+  const cell =
+    "padding:7px 12px;border-bottom:1px solid var(--line-soft);text-align:left";
+  return (
+    <div style={st("margin:2px 0 16px;overflow-x:auto")}>
+      <table
+        style={st(
+          "border-collapse:collapse;min-width:100%;font-size:14px;line-height:1.5;color:var(--body);border:1px solid var(--line);border-radius:8px",
+        )}
+      >
+        <caption
+          style={st(
+            "caption-side:top;text-align:left;padding:0 0 6px;font-size:13px;color:var(--muted)",
+          )}
+        >
+          <Parts para={b.caption} />
+        </caption>
+        <thead style={st("background:var(--surface-2)")}>
+          <tr>
+            {b.head.map((h, i) => (
+              <th
+                key={i}
+                scope="col"
+                style={st(`${cell};font-weight:600;color:var(--ink)`)}
+              >
+                <Parts para={h} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {b.rows.map((row, i) => (
+            <tr key={i}>
+              {row.map((c, j) => (
+                <td key={j} style={st(cell)}>
+                  <Parts para={c} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

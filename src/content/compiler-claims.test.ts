@@ -3,8 +3,8 @@ import { CONCEPTS } from "./concepts";
 import { gradeTs } from "../sandbox/ts/grade";
 import type { TsCheck } from "../types";
 
-// A display-only `code` block in a typescript-runtime lesson is not executed by
-// the selftest, so a claim it makes about the compiler — this line is an error,
+// A display-only `code` block in a typescript-runtime lesson, or the code in a
+// callout, is not type-checked by the selftest, so a claim it makes about the compiler — this line is an error,
 // that helper's inferred type is a predicate — would otherwise rest on whatever
 // the author saw in a scratch project once. docs/EDITORIAL-STANDARD.md §3 rule 6
 // makes those claims annotations, and this file holds every block to them
@@ -29,7 +29,7 @@ interface Claim {
 
 const ERROR = /\/\/\s*error TS(\d+)(?::\s*(.*))?$/;
 const TYPE = /\/\/\s*type:\s*(.+)$/;
-const DECL = /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)/;
+const DECL = /^\s*(?:export\s+)?(?:const|let|var|function)\s+([A-Za-z_$][\w$]*)/;
 
 export function claimsOf(code: string): Claim[] {
   const lines = code.split("\n");
@@ -59,7 +59,9 @@ export function claimsOf(code: string): Claim[] {
 
 const blocks = CONCEPTS.filter((c) => c.meta.runtime === "typescript").flatMap((c) =>
   c.lessonBody.flatMap((b, i) =>
-    b.kind === "code" ? [{ where: `${c.id}.lesson[${i}]`, code: b.code }] : [],
+    b.kind === "code" || (b.kind === "callout" && b.code)
+      ? [{ where: `${c.id}.lesson[${i}]`, code: b.code! }]
+      : [],
   ),
 );
 

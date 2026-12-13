@@ -1157,7 +1157,7 @@ console.log('typeof s.move    ->', typeof s.move);`,
 type PostId = string & { readonly __brand: 'post' };
 declare const uid: UserId;
 const pid: PostId = uid;
-// ⛔ Type 'UserId' is not assignable to type 'PostId'` },
+// error TS2322: Type 'UserId' is not assignable to type 'PostId'.` },
     ]),
     example: `function area(rect) { return rect.width * rect.height; }
 

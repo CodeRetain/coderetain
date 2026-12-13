@@ -147,19 +147,28 @@ describe("content selfTest", () => {
   }
 });
 
-// Lesson bodies make executable claims too: a reveal block's declared output
-// must match real execution, and a run block must execute cleanly. Same
+// Lesson bodies make executable claims too: a declared output, on a reveal
+// block or a callout, must match real execution, and a run block must execute cleanly. Same
 // honesty contract as predicts, applied to the reading layer — and on the same
 // runtime the store runs lesson snippets on, so a React lesson's
 // demonstration is React's answer.
-const hasExecutable = CONCEPTS.some((c) =>
-  c.lessonBody.some((b) => b.kind === "reveal" || b.kind === "run"),
+type Revealed = { code: string; expected: string[] };
+const revealsOf = (c: (typeof CONCEPTS)[number]): Revealed[] =>
+  c.lessonBody.flatMap((b): Revealed[] => {
+    if (b.kind === "reveal") return [b];
+    if (b.kind === "callout" && b.code && b.expected)
+      return [{ code: b.code, expected: b.expected }];
+    return [];
+  });
+
+const hasExecutable = CONCEPTS.some(
+  (c) => revealsOf(c).length > 0 || c.lessonBody.some((b) => b.kind === "run"),
 );
 
 describe.runIf(hasExecutable)("lesson-body calibration", () => {
   for (const c of CONCEPTS) {
     const runtime = RUNTIMES[snippetRuntime(c.meta.runtime)];
-    const reveals = c.lessonBody.filter((b) => b.kind === "reveal");
+    const reveals = revealsOf(c);
     const runs = c.lessonBody.filter((b) => b.kind === "run");
     reveals.forEach((b, i) => {
       it(`${c.track}/${c.id} reveal #${i + 1}: declared output matches`, async () => {

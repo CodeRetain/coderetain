@@ -139,8 +139,15 @@ export function conceptText(c: Concept): { where: string; text: string }[] {
       add(`${c.id}.lesson[${i}].title`, b.title);
       b.paras.forEach((p, j) => add(`${c.id}.lesson[${i}].paras[${j}]`, wordsOf(p)));
     }
-    if (b.kind === "code" || b.kind === "reveal" || b.kind === "run")
-      commentsOf(b.code).forEach((t, j) => add(`${c.id}.lesson[${i}].comments[${j}]`, t));
+    if (b.kind === "table") {
+      add(`${c.id}.lesson[${i}].caption`, wordsOf(b.caption));
+      [b.head, ...b.rows]
+        .flat()
+        .forEach((p, j) => add(`${c.id}.lesson[${i}].cells[${j}]`, wordsOf(p)));
+    }
+    const code = b.kind === "callout" ? b.code : "code" in b ? b.code : null;
+    if (code)
+      commentsOf(code).forEach((t, j) => add(`${c.id}.lesson[${i}].comments[${j}]`, t));
   });
   commentsOf(c.example).forEach((t, j) => add(`${c.id}.example.comments[${j}]`, t));
   for (const it of [c.intro, ...c.variants]) out.push(...itemText(it));

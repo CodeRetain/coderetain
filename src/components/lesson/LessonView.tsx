@@ -9,7 +9,7 @@ import { ResumeBanner } from "../ResumeBanner";
 import { RichText } from "./RichText";
 import { Orientation } from "./Orientation";
 import { ExampleRunner } from "./ExampleRunner";
-import { CalloutBlock, ModelLine, RevealBlock, RunBlock } from "./blocks";
+import { CalloutBlock, TableBlock, ModelLine, RevealBlock, RunBlock } from "./blocks";
 import ui from "../../styles/ui.module.css";
 
 /**
@@ -154,6 +154,7 @@ export function LessonView() {
             if (b.kind === "reveal") return <RevealBlock key={i} b={b} />;
             if (b.kind === "run") return <RunBlock key={i} b={b} />;
             if (b.kind === "callout") return <CalloutBlock key={i} b={b} />;
+            if (b.kind === "table") return <TableBlock key={i} b={b} />;
             return (
               <RichText
                 key={i}

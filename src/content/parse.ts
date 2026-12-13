@@ -26,21 +26,32 @@ export const P = (paras: string[]): Paragraph[] =>
 //   { code, expected }             predict-first snippet (output revealed on click)
 //   { run }                        snippet with a Run button (executes in the sandbox)
 //   { model }                      the lesson's named mental model, one line
-//   { pitfall, paras, code? }      warning callout, always open
-//   { deepdive, paras, code? }     collapsed aside, expanded on demand
-// reveal `expected` and both callout `code`s are calibrated by the selftest.
+//   { pitfall, paras, code?, expected? }   warning callout, always open
+//   { deepdive, paras, code?, expected? }  collapsed aside, expanded on demand
+//   { table, head, rows }          a worked trace laid out in rows; `table` is its caption
+// Every declared `expected`, on a reveal or a callout, is calibrated by the
+// selftest, and run blocks must execute cleanly. Callout code without
+// `expected` is display-only: pitfalls use it for code that throws.
 export type LessonInput =
   | string
   | { code: string; expected?: string[] }
   | { run: string }
   | { model: string }
-  | { pitfall: string; paras: string[]; code?: string }
-  | { deepdive: string; paras: string[]; code?: string };
+  | { pitfall: string; paras: string[]; code?: string; expected?: string[] }
+  | { deepdive: string; paras: string[]; code?: string; expected?: string[] }
+  | { table: string; head: string[]; rows: string[][] };
 
 export const L = (blocks: LessonInput[]): LessonBlock[] =>
   blocks.map((b): LessonBlock => {
     if (typeof b === "string") return { kind: "p", parts: P([b])[0] };
     if ("model" in b) return { kind: "model", parts: P([b.model])[0] };
+    if ("table" in b)
+      return {
+        kind: "table",
+        caption: P([b.table])[0],
+        head: P(b.head),
+        rows: b.rows.map((r) => P(r)),
+      };
     if ("run" in b) return { kind: "run", code: b.run };
     if ("pitfall" in b)
       return {
@@ -49,6 +60,7 @@ export const L = (blocks: LessonInput[]): LessonBlock[] =>
         title: b.pitfall,
         paras: P(b.paras),
         code: b.code || null,
+        expected: b.expected ?? null,
       };
     if ("deepdive" in b)
       return {
@@ -57,6 +69,7 @@ export const L = (blocks: LessonInput[]): LessonBlock[] =>
         title: b.deepdive,
         paras: P(b.paras),
         code: b.code || null,
+        expected: b.expected ?? null,
       };
     if (b.expected) return { kind: "reveal", code: b.code, expected: b.expected };
     return { kind: "code", code: b.code };
