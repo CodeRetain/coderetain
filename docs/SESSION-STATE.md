@@ -19,6 +19,9 @@ authority and a hard size cap, so it cannot quietly grow into a second plan.
   concepts a track contains.
 - Numbers: `docs/counts.generated.md` outranks any hand-written count.
 - Workflow: `AGENTS.md` — branching, the gate, e2e discipline.
+- Look: `STYLESEED.md` is the visual lock (2026-12-13 refresh: zinc and
+  indigo light, graphite and amber dark, one typeface). Colors are tokens;
+  `src/lib/contrast.test.ts` holds both themes and every accent to AA.
 
 ## Ground truth
 

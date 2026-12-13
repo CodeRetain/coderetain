@@ -23,8 +23,9 @@ export function st(s: string): CSSProperties {
   return o as CSSProperties;
 }
 
-// Mirror of the --mono CSS token (src/styles/tokens.css). Used by style blocks still inline.
-export const MONO = "'JetBrains Mono',ui-monospace,monospace";
+// The code face, for inline style blocks. It reads the token rather than naming
+// a family, so the code font picked in settings reaches inline snippets too.
+export const MONO = "var(--mono)";
 
 // Each track gets a hue. Set the pair once on a section or a card and
 // everything inside — badges, rules, progress fills — reads --track without

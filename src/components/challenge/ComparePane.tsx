@@ -41,7 +41,7 @@ function SidePane({ side }: { side: CompareSide }) {
   return (
     <div className={ui.paneShell} style={st("flex:none")}>
       <div className={ui.paneHead}>
-        <span className={ui.monoMuted11}>{side.label}</span>
+        <span className={ui.meta}>{side.label}</span>
       </div>
       <div style={st("overflow:auto;padding:10px 0;max-height:220px")}>
         {lines.map((line, i) => (
@@ -94,7 +94,7 @@ export function ComparePane({ item }: { item: CompareItem }) {
             "display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--line-soft);background:var(--surface-2)",
           )}
         >
-          <span className={ui.monoMuted11}>
+          <span className={ui.meta}>
             one of these claims holds — commit to it, then check
           </span>
           <span className={ui.flex1} />

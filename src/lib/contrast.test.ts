@@ -168,10 +168,69 @@ for (const [themeName, theme] of [
   });
 }
 
+// A chosen highlight color re-points the accent, and the primary action with
+// it, so each one has to clear the same bars the theme's own accent does. The
+// formulas in theme.css are written against --ac-c and --ac-h; this resolves
+// them per accent rather than restating the results.
+const ACCENT_VARS = (name: string): Record<string, string> =>
+  declarations(sheet("theme.css"), `html[data-accent="${name}"] {`);
+
+function resolveAccent(v: string, vars: Record<string, string>): string {
+  const sub = v.replace(/var\(--(ac-[ch])\)/g, (_, k: string) => vars[k]);
+  return sub.replace(
+    /calc\(\s*([\d.]+)\s*-\s*([\d.]+)\s*\)/g,
+    (_, a: string, b: string) => String(+a - +b),
+  );
+}
+
+for (const [themeName, base, formula] of [
+  ["light", LIGHT, "html[data-accent] {"],
+  ["dark", DARK, 'html[data-theme="dark"][data-accent] {'],
+] as const) {
+  for (const accent of ["teal", "violet", "rose"]) {
+    describe(`${accent} highlight, ${themeName} (WCAG AA)`, () => {
+      const vars = ACCENT_VARS(accent);
+      const theme: Record<string, string> = { ...base };
+      // the dark formula block layers over the light one, as it does in the page
+      const blocks = themeName === "dark" ? ["html[data-accent] {", formula] : [formula];
+      for (const b of blocks) {
+        for (const [k, v] of Object.entries(declarations(sheet("theme.css"), b))) {
+          theme[k] = resolveAccent(v, vars);
+        }
+      }
+
+      it("accent text >= 4.5:1 on every surface", () => {
+        for (const surface of APP_SURFACES) {
+          expect(
+            ratio(color(theme, "ac-ink"), color(theme, surface)),
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      });
+
+      it("accent and focus ring >= 3:1 on every surface", () => {
+        for (const surface of APP_SURFACES) {
+          expect(ratio(color(theme, "ac"), color(theme, surface))).toBeGreaterThanOrEqual(
+            3,
+          );
+          expect(
+            ratio(color(theme, "focus"), color(theme, surface)),
+          ).toBeGreaterThanOrEqual(3);
+        }
+      });
+
+      it("text on the primary action >= 4.5:1", () => {
+        expect(
+          ratio(color(theme, "cta-ink"), color(theme, "cta")),
+        ).toBeGreaterThanOrEqual(4.5);
+      });
+    });
+  }
+}
+
 describe("palette hygiene", () => {
   it("no retired colors left in the source", () => {
-    // The prototype's dark palette and the grays the a11y pass retired before
-    // it. Components read tokens now; a literal from either set creeping back
+    // Every palette this app has retired: the prototype's dark one, the grays
+    // the a11y pass replaced, and the slate set the visual refresh replaced. Components read tokens now; a literal from either set creeping back
     // means something skipped the theme and won't follow a theme switch.
     const RETIRED = [
       "#6e7681",
@@ -203,6 +262,57 @@ describe("palette hygiene", () => {
       "#3fb950",
       "#d29922",
       "#6cb6ff",
+      // the blue-gray slate palette and its navy dark theme, retired by the
+      // 2026-12-13 visual refresh (zinc light, graphite dark)
+      "#070d14",
+      "#0e161e",
+      "#0f171f",
+      "#101828",
+      "#101a23",
+      "#121c26",
+      "#131f29",
+      "#16212b",
+      "#1b2733",
+      "#1c2836",
+      "#22303c",
+      "#253045",
+      "#2b3742",
+      "#2c3a47",
+      "#46555f",
+      "#475467",
+      "#566577",
+      "#5f6e80",
+      "#63727d",
+      "#68798b",
+      "#69757f",
+      "#6b757d",
+      "#768692",
+      "#778591",
+      "#79899b",
+      "#7b8899",
+      "#7b8a95",
+      "#7f8e9e",
+      "#8695a5",
+      "#98a5b8",
+      "#a8b6c4",
+      "#c3cdd6",
+      "#c9d2da",
+      "#cfdae3",
+      "#d5dde4",
+      "#d8e0ea",
+      "#e2e8ee",
+      "#e8edf4",
+      "#eaf1f8",
+      "#ecf2f7",
+      "#eef1f5",
+      "#eef2f6",
+      "#f1f5fa",
+      "#f2f4f7",
+      "#f6f9fc",
+      "#f7f9fb",
+      "#f8fafb",
+      "#f9fafb",
+      "#fbfcfd",
     ];
     // Walked off disk for the same reason the stylesheets above are: the glob
     // form this used to use returned "" for every .css file, so the stylesheets

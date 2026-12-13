@@ -52,27 +52,16 @@ export function ChallengeView() {
         </button>
         {cue.heading && (
           <span
-            className={ui.monoMuted11Nowrap}
+            className={ui.metaNowrap}
             style={st("min-width:0;overflow:hidden;text-overflow:ellipsis")}
           >
             {cue.heading}
           </span>
         )}
-        <span
-          data-testid="challenge-mode"
-          style={st(
-            `font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:var(--ac-ink);border:1px solid var(--ac-border);border-radius:4px;padding:1px 7px;white-space:nowrap`,
-          )}
-        >
+        <span data-testid="challenge-mode" className={`${ui.chip} ${ui.chipAccent}`}>
           {s.coldAttempt ? "cold" : MODE_LABEL[s.mode]}
         </span>
-        <span
-          style={st(
-            `font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:1px 7px;white-space:nowrap`,
-          )}
-        >
-          {it.kindLabel}
-        </span>
+        <span className={ui.chip}>{it.kindLabel}</span>
         <span className={ui.flex1} />
         {/* The way out of a cold attempt. It is always available — the point
             is measuring what was there before the reading, not withholding
@@ -89,11 +78,9 @@ export function ChallengeView() {
             Read the refresher
           </button>
         )}
-        {s.mode === "review" && (
-          <span className={ui.monoSubtle11}>queue: {due.length} due</span>
-        )}
+        {s.mode === "review" && <span className={ui.meta}>queue: {due.length} due</span>}
         {walkProgress && (
-          <span data-testid="test-walk-progress" className={ui.monoSubtle11}>
+          <span data-testid="test-walk-progress" className={ui.meta}>
             testing out · {walkProgress.n} of {walkProgress.m}
           </span>
         )}
@@ -113,7 +100,7 @@ export function ChallengeView() {
           {cue.reveal && s.results && (
             <p
               data-testid="cue-reveal"
-              className={ui.monoMuted11}
+              className={ui.meta}
               style={st("margin:-6px 0 12px;line-height:1.6")}
             >
               {cue.reveal}
@@ -128,7 +115,7 @@ export function ChallengeView() {
           {s.coldAttempt && s.refreshChosen === c.id && !s.passed && (
             <p
               data-testid="cold-miss"
-              className={ui.monoMuted11}
+              className={ui.meta}
               style={st("margin:0 0 12px;line-height:1.6")}
             >
               not there — the refresher is open now, and coming back to a different
@@ -146,16 +133,12 @@ export function ChallengeView() {
                 "margin-top:14px;border:1px dashed var(--line);border-radius:8px;padding:8px 12px",
               )}
             >
-              <summary
-                style={st(
-                  `cursor:pointer;font-family:${MONO};font-size:11px;color:var(--muted)`,
-                )}
-              >
+              <summary style={st(`cursor:pointer;font-size:13px;color:var(--muted)`)}>
                 your old draft (this challenge has been rewritten since)
               </summary>
               <div
                 style={st(
-                  `margin-top:6px;font-family:${MONO};font-size:10.5px;color:var(--muted);line-height:1.6`,
+                  `margin-top:6px;font-size:12.5px;color:var(--muted);line-height:1.6`,
                 )}
               >
                 Kept as text for you to copy from — it was written against the previous
@@ -188,7 +171,7 @@ export function ChallengeView() {
               </button>
               <div
                 style={st(
-                  `margin-top:6px;font-family:${MONO};font-size:10.5px;color:var(--muted);line-height:1.6`,
+                  `margin-top:6px;font-size:12.5px;color:var(--muted);line-height:1.6`,
                 )}
               >
                 counts as a failed review: stability shortens in proportion to how
@@ -208,7 +191,7 @@ export function ChallengeView() {
             {!s.sandboxOk && (
               <div
                 style={st(
-                  `flex:none;font-family:${MONO};font-size:11.5px;color:var(--overdue);border:1px solid var(--overdue-border);border-radius:6px;padding:8px 12px`,
+                  `flex:none;font-size:13px;color:var(--overdue);border:1px solid var(--overdue-border);border-radius:6px;padding:8px 12px`,
                 )}
               >
                 code runner unavailable — this browser blocked Web Workers, so nothing can

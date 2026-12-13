@@ -1,6 +1,7 @@
 import type { Debrief } from "../../types";
 import { st, MONO } from "../../lib/style";
 import { RichText } from "../lesson/RichText";
+import ui from "../../styles/ui.module.css";
 
 // The expert read. One component, two mouths: an editor item's `debrief`
 // ("compare with an expert solution") and a compare item's `explain` both
@@ -13,14 +14,10 @@ export function DebriefPanel({ title, d }: { title: string; d: Debrief }) {
     <div
       data-testid="debrief"
       style={st(
-        "margin-top:14px;border:1px solid var(--ac-border);border-radius:9px;background:var(--ac-wash);padding:10px 14px",
+        "margin-top:14px;border:1px solid var(--line);box-shadow:inset 3px 0 0 var(--ac);border-radius:var(--r-card);background:var(--surface);padding:12px 16px",
       )}
     >
-      <div
-        style={st(
-          `font-family:${MONO};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:var(--ac-ink);margin-bottom:8px`,
-        )}
-      >
+      <div className={ui.label} style={st("color:var(--ac-ink);margin-bottom:8px")}>
         {title}
       </div>
       <RichText

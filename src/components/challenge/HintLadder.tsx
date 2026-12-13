@@ -2,6 +2,7 @@ import { store, useStore } from "../../state/store";
 import type { Hint } from "../../types";
 import { st, MONO } from "../../lib/style";
 import { RichText } from "../lesson/RichText";
+import ui from "../../styles/ui.module.css";
 
 // Three-tier hint ladder. Exactly one tier is "next" (revealable); earlier tiers
 // are shown, later ones are locked. Reveal is gated to the next tier only.
@@ -12,11 +13,7 @@ export function HintLadder({ hints }: { hints: Hint[] }) {
     <div
       style={st("margin-top:14px;border-top:1px solid var(--line-soft);padding-top:14px")}
     >
-      <div
-        style={st(
-          `font-family:${MONO};font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:10px`,
-        )}
-      >
+      <div className={ui.label} style={st("margin-bottom:10px")}>
         hints — each tier is a deliberate step
       </div>
       <div style={st("display:flex;flex-direction:column;gap:8px")}>
@@ -35,9 +32,8 @@ export function HintLadder({ hints }: { hints: Hint[] }) {
                   )}
                 >
                   <div
-                    style={st(
-                      `font-family:${MONO};font-size:10px;letter-spacing:0.8px;text-transform:uppercase;color:var(--ac-ink);margin-bottom:6px`,
-                    )}
+                    className={ui.label}
+                    style={st("color:var(--ac-ink);margin-bottom:6px")}
                   >
                     {label}
                   </div>
@@ -86,7 +82,7 @@ export function HintLadder({ hints }: { hints: Hint[] }) {
               {s.hintTier < i && (
                 <div
                   style={st(
-                    `border:1px dashed var(--line-soft);border-radius:8px;padding:9px 12px;font-family:${MONO};font-size:11px;color:var(--muted)`,
+                    `border:1px dashed var(--line-soft);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--muted)`,
                   )}
                 >
                   {label} — locked

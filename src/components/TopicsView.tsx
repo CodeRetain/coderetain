@@ -1,6 +1,6 @@
 import { TRACKS, conceptById, topicIndex } from "../content/concepts";
 import { HOME, conceptRoute } from "../router/routes";
-import { st, MONO, trackVars } from "../lib/style";
+import { st, trackVars } from "../lib/style";
 import { NavLink } from "./NavLink";
 import ui from "../styles/ui.module.css";
 
@@ -23,7 +23,7 @@ export function TopicsView() {
         >
           ← all tracks
         </NavLink>
-        <span className={ui.monoMuted11}>
+        <span className={ui.meta}>
           {topics.length} topics · {lessons} lessons
         </span>
       </div>
@@ -58,9 +58,7 @@ export function TopicsView() {
                     <NavLink route={route}>{c.title}</NavLink>
                     {"\u00a0"}
                     <span
-                      style={st(
-                        `font-family:${MONO};font-size:10.5px;color:var(--muted);white-space:nowrap`,
-                      )}
+                      style={st(`font-size:12.5px;color:var(--muted);white-space:nowrap`)}
                     >
                       {track ? track.label : c.track}
                     </span>

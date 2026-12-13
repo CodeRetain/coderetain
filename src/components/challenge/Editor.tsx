@@ -29,7 +29,7 @@ export function Editor({ item, typescript }: { item: EditorItem; typescript?: bo
   return (
     <div className={ui.paneShell}>
       <div className={ui.paneHead}>
-        <span className={ui.monoMuted11}>{item.fileLabel}</span>
+        <span className={ui.meta}>{item.fileLabel}</span>
         <span className={ui.flex1} />
         <button
           className="hghost"

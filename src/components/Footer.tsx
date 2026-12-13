@@ -1,13 +1,13 @@
 import { store, useStore } from "../state/store";
 import { fdate } from "../engine/scheduler";
-import { st, MONO } from "../lib/style";
+import { st } from "../lib/style";
 import ui from "../styles/ui.module.css";
 
 const APP_VERSION = __APP_VERSION__;
 const REPO_URL = import.meta.env.VITE_REPO_URL as string | undefined;
 
-const mono5 = `background:var(--surface-2);border:1px solid var(--line-strong);color:var(--body);border-radius:5px;padding:2px 9px;font-size:11px;font-family:${MONO}`;
-const link = `background:none;border:none;padding:0;font-family:${MONO};font-size:10.5px;color:var(--muted);text-decoration:underline;cursor:pointer`;
+const mono5 = `background:var(--surface-2);border:1px solid var(--line-strong);color:var(--body);border-radius:5px;padding:2px 9px;font-size:13px`;
+const link = `background:none;border:none;padding:0;font-size:12.5px;color:var(--muted);text-decoration:underline;cursor:pointer`;
 
 // Time travel and one-click wipe are prototype tooling, not launch UI. They're
 // still useful for recording the demo GIF, so they live behind ?demo=1.
@@ -18,7 +18,7 @@ function DemoTools() {
 
   return (
     <>
-      <span className={ui.monoMuted11Nowrap}>
+      <span className={ui.metaNowrap}>
         demo clock — {clockLabel} ({offsetLabel})
       </span>
       <button className="hclock" onClick={() => store.advance(1)} style={st(mono5)}>
@@ -31,7 +31,7 @@ function DemoTools() {
         className="hresetclock"
         onClick={store.resetClock}
         style={st(
-          `background:transparent;border:1px solid var(--line-strong);color:var(--muted);border-radius:5px;padding:2px 9px;font-size:11px;font-family:${MONO}`,
+          `background:transparent;border:1px solid var(--line-strong);color:var(--muted);border-radius:5px;padding:2px 9px;font-size:13px`,
         )}
       >
         reset
@@ -40,7 +40,7 @@ function DemoTools() {
         className="hwipe"
         onClick={store.wipe}
         style={st(
-          `background:transparent;border:1px solid var(--line-strong);color:var(--muted);border-radius:5px;padding:2px 9px;font-size:10.5px;font-family:${MONO}`,
+          `background:transparent;border:1px solid var(--line-strong);color:var(--muted);border-radius:5px;padding:2px 9px;font-size:12.5px`,
         )}
       >
         {s.wipeArmed ? "sure? click again" : "wipe demo data"}
@@ -73,7 +73,7 @@ export function Footer() {
         <span
           role="alert"
           style={st(
-            `display:inline-flex;align-items:center;gap:8px;font-family:${MONO};font-size:10.5px;color:var(--fail);white-space:nowrap`,
+            `display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--fail);white-space:nowrap`,
           )}
         >
           saving failed — storage is full or blocked, so recent progress may not survive a
@@ -89,7 +89,7 @@ export function Footer() {
           </button>
         </span>
       ) : (
-        <span className={ui.monoMuted105Nowrap}>
+        <span className={ui.metaSmNowrap}>
           {s.storage === "local"
             ? "saved in this browser — export a backup before clearing site data"
             : "in-memory only — localStorage is blocked, so progress won't survive a reload"}
@@ -106,13 +106,13 @@ export function Footer() {
           href={REPO_URL}
           target="_blank"
           rel="noreferrer noopener"
-          className={ui.monoMuted105}
+          className={ui.metaSm}
         >
           source
         </a>
       )}
-      <span className={ui.monoMuted105Nowrap}>v{APP_VERSION}</span>
-      <span className={ui.monoMuted105Nowrap}>? shortcuts · ⌘/Ctrl ↩ run</span>
+      <span className={ui.metaSmNowrap}>v{APP_VERSION}</span>
+      <span className={ui.metaSmNowrap}>? shortcuts · ⌘/Ctrl ↩ run</span>
     </footer>
   );
 }

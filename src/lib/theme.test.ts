@@ -272,3 +272,24 @@ describe("initAppearance", () => {
     expect(dataset.theme).toBe("light");
   });
 });
+
+describe("the default accent", () => {
+  it("reads the old stored amber default as the theme's own accent", async () => {
+    // amber was the default before the accent followed the theme; a learner who
+    // never picked a color has it saved, and must land on the new default
+    // rather than on a value the stylesheet no longer has a block for
+    otherTabWrites({ theme: "dark", accent: "amber" });
+    const t = await load();
+    expect(t.currentAppearance().accent).toBe("default");
+    t.applyAppearance(t.currentAppearance());
+    expect(dataset.accent).toBeUndefined();
+  });
+
+  it("takes the accent attribute off when the default is chosen again", async () => {
+    const t = await load();
+    t.setAppearance({ accent: "violet" });
+    expect(dataset.accent).toBe("violet");
+    t.setAppearance({ accent: "default" });
+    expect(dataset.accent).toBeUndefined();
+  });
+});

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { store, useStore } from "../state/store";
 import { hasOptedOut, setOptOut } from "../lib/analytics";
 import { shortcutsEnabled, setShortcutsEnabled } from "../lib/prefs";
-import { st, MONO } from "../lib/style";
+import { st } from "../lib/style";
 import { AppearanceSection } from "./AppearanceSection";
 import ui from "../styles/ui.module.css";
 
@@ -19,8 +19,8 @@ function fmtSaved(ts: number | null): string {
   );
 }
 
-const btn = `background:var(--surface-2);border:1px solid var(--line-strong);color:var(--ink);border-radius:6px;padding:6px 12px;font-size:12.5px;font-family:${MONO}`;
-const danger = `background:transparent;border:1px solid var(--fail-border);color:var(--fail);border-radius:6px;padding:6px 12px;font-size:12.5px;font-family:${MONO}`;
+const btn = `background:var(--surface-2);border:1px solid var(--line-strong);color:var(--ink);border-radius:6px;padding:6px 12px;font-size:13px`;
+const danger = `background:transparent;border:1px solid var(--fail-border);color:var(--fail);border-radius:6px;padding:6px 12px;font-size:13px`;
 
 export function SettingsPanel() {
   const s = useStore();
@@ -82,7 +82,7 @@ export function SettingsPanel() {
           onClick={store.closeSettings}
           aria-label="Close settings"
           style={st(
-            `background:transparent;border:1px solid var(--line-strong);color:var(--muted);border-radius:6px;padding:2px 9px;font-size:12px;font-family:${MONO}`,
+            `background:transparent;border:1px solid var(--line-strong);color:var(--muted);border-radius:6px;padding:2px 9px;font-size:13px`,
           )}
         >
           close
@@ -124,7 +124,7 @@ export function SettingsPanel() {
         <div
           role="alert"
           style={st(
-            `font-family:${MONO};font-size:11.5px;color:var(--fail);border:1px solid var(--fail-border);border-radius:6px;padding:8px 10px;margin-bottom:12px;line-height:1.6`,
+            `font-size:13px;color:var(--fail);border:1px solid var(--fail-border);border-radius:6px;padding:8px 10px;margin-bottom:12px;line-height:1.6`,
           )}
         >
           {s.importError}
@@ -134,7 +134,7 @@ export function SettingsPanel() {
         <div
           role="status"
           style={st(
-            `font-family:${MONO};font-size:11.5px;color:var(--code-chip-ink);border:1px solid var(--ac-border);border-radius:6px;padding:8px 10px;margin-bottom:12px;line-height:1.6`,
+            `font-size:13px;color:var(--code-chip-ink);border:1px solid var(--ac-border);border-radius:6px;padding:8px 10px;margin-bottom:12px;line-height:1.6`,
           )}
         >
           {s.importNotice}

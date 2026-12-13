@@ -33,19 +33,19 @@ export function TrackView() {
           route={HOME}
           className="hghost"
           style={st(
-            "border:1px solid var(--line-strong);color:var(--muted);border-radius:6px;padding:4px 10px;font-size:12px;text-decoration:none",
+            "border:1px solid var(--line-strong);color:var(--body);border-radius:var(--r-btn);padding:4px 11px;font-size:13px;text-decoration:none",
           )}
         >
           ← all tracks
         </NavLink>
-        <span className={ui.monoMuted11}>
+        <span className={ui.meta}>
           {list.length} concept{list.length === 1 ? "" : "s"} in {t.sections.length}{" "}
           section{t.sections.length === 1 ? "" : "s"}
         </span>
       </div>
       <div style={st("display:flex;align-items:center;gap:12px;flex-wrap:wrap")}>
         <span className={ui.trackRule} aria-hidden="true" />
-        <h1 style={st("margin:0;font-size:26px;font-weight:700;letter-spacing:-0.5px")}>
+        <h1 style={st("margin:0;font-size:36px;font-weight:700;letter-spacing:-0.03em")}>
           {t.label}
         </h1>
         <span className={ui.flex1} />
@@ -56,7 +56,7 @@ export function TrackView() {
             aria-label={`Test what I know: ${t.label}`}
             onClick={() => store.startTestWalk(t.id)}
             style={st(
-              "background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:8px;padding:5px 14px;font-size:12.5px;font-weight:650",
+              "background:var(--cta);border:1px solid var(--cta);color:var(--cta-ink);border-radius:var(--r-btn);padding:6px 15px;font-size:13px;font-weight:600",
             )}
           >
             Test what I know
@@ -80,7 +80,7 @@ export function TrackView() {
       </div>
       <p
         style={st(
-          "max-width:660px;margin:10px 0 4px;font-size:14px;line-height:1.6;color:var(--body);text-wrap:pretty",
+          "max-width:660px;margin:12px 0 6px;font-size:15px;line-height:1.6;color:var(--ink);font-weight:500;text-wrap:pretty",
         )}
       >
         {t.blurb}
@@ -105,7 +105,7 @@ export function TrackView() {
 
       <div
         style={st(
-          "display:flex;flex-wrap:wrap;gap:26px;margin:0 0 34px;padding:16px 18px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-card)",
+          "display:flex;flex-wrap:wrap;gap:26px;margin:0 0 40px;padding:20px 22px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--shadow-card)",
         )}
       >
         <div style={st("flex:1 1 300px;min-width:0")}>

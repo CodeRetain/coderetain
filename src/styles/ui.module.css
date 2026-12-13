@@ -1,25 +1,32 @@
-/* CodeRetain — "Track & field" theme (1c). Drop-in replacement for
-   src/styles/ui.module.css. Same class names; light palette. */
+/* CodeRetain shared component classes. Monospace is for code and for numbers
+   that line up; every label and note is set in the UI face, in sentence case. */
 .flex1 {
   flex: 1;
 }
-.monoMuted11 {
-  font-family: var(--mono);
-  font-size: 11px;
+/* secondary lines: counts, notes, hints beside a control */
+.meta {
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 /* Reads --track from whichever section or card set it, so one rule serves
    every track. Mixing into --surface rather than white keeps it legible when
    the dark theme re-points the surfaces. */
 .trackBadge {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.4px;
-  padding: 1px 8px;
-  border-radius: var(--r-chip);
-  background: color-mix(in oklch, var(--track, var(--muted)) 14%, var(--surface));
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--track-ink, var(--muted));
+}
+.trackBadge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--track, var(--muted));
 }
 .trackRule {
   flex: none;
@@ -29,52 +36,50 @@
   border-radius: 2px;
   background: var(--track, var(--line-strong));
 }
+/* a key hint inside a primary button; the border follows the button's text so
+   it reads on every accent in both themes */
 .kbdAc {
   font-family: var(--mono);
-  font-size: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.35); /* sits on the navy CTA */
+  font-size: 11px;
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
   border-radius: 4px;
   padding: 0 5px;
   line-height: 1.6;
 }
-.monoMuted105 {
-  font-family: var(--mono);
-  font-size: 10.5px;
+.metaSm {
+  font-size: 12.5px;
+  line-height: 1.5;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .rowGap10 {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-.monoMuted105Nowrap {
-  font-family: var(--mono);
-  font-size: 10.5px;
+.metaSmNowrap {
+  font-size: 12.5px;
   color: var(--muted);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .kbdGh {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--faint);
   border: 1px solid var(--line-strong);
   border-radius: 4px;
   padding: 0 5px;
   line-height: 1.6;
 }
-.monoSubtle11 {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--muted);
-}
 .ghostBtn {
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  color: var(--body);
-  border-radius: 8px;
+  color: var(--ink);
+  border-radius: var(--r-btn);
   padding: 5px 12px;
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 550;
 }
 .resultKey {
   color: var(--muted);
@@ -82,11 +87,12 @@
   min-width: 104px;
 }
 
-/* ---- run status band + evidence table (STYLESEED technical-instrument) ----
-   The band is the screen's focal point: it is the only place the dark chrome
-   tier is used, and it carries the count, the state, and a jump to the first
-   failing assertion. The rows below it are a status-aware table, not cards —
-   failures get a rail and a tint, passes recede. */
+/* ---- run status band + evidence table ----
+   The band is the screen's focal point: it carries the count, the state, and a
+   jump to the first failing assertion. In light mode it is a white band under
+   a hairline and the count's color carries the state; in dark mode it is the
+   darkest tier. The rows below it are a status-aware table, not cards:
+   failures get a rail and a faint tint, passes recede. */
 .runBand {
   flex: none;
   display: flex;
@@ -129,16 +135,17 @@
 }
 .runCount {
   display: inline-block;
-  margin-right: 4px;
+  margin-right: 6px;
   font-family: var(--mono);
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.4px;
   color: var(--rail, var(--chrome-ink));
 }
 .runState {
-  font-size: 12.5px;
+  font-size: 13.5px;
+  font-weight: 550;
   color: var(--chrome-ink);
 }
 /* the same two steps the dock takes in globals.css: at 132px of dock a 42px
@@ -163,8 +170,7 @@
   }
 }
 .runNote {
-  font-family: var(--mono);
-  font-size: 10px;
+  font-size: 12px;
   color: var(--chrome-faint);
   text-align: right;
   overflow: hidden;
@@ -176,10 +182,9 @@
   min-width: 0;
   background: transparent;
   border: 1px solid var(--chrome-line);
-  border-radius: 4px;
-  padding: 4px 9px;
-  font-family: var(--mono);
-  font-size: 10.5px;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12.5px;
   color: var(--chrome-faint);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -192,14 +197,16 @@
   border-color: var(--chrome-faint);
 }
 .runJump b {
+  font-family: var(--mono);
+  font-size: 12px;
   font-weight: 500;
   color: var(--chrome-ink);
 }
 
 .resultRow {
   display: flex;
-  gap: 8px;
-  padding: 8px 16px 8px 12px;
+  gap: 10px;
+  padding: 9px 16px 9px 13px;
   border-left: 3px solid transparent;
   border-bottom: 1px solid var(--line-soft);
 }
@@ -219,32 +226,36 @@
   margin-top: 2px;
 }
 .resultName {
-  font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13.5px;
   line-height: 1.45;
-  color: var(--ed-ink);
+  color: var(--ink);
 }
 .resultNamePass {
   color: var(--muted);
 }
-/* the aligned numeric evidence the grammar reserves mono for */
+/* expected and received as two boxes side by side, each value in the code
+   face under its label; they stack when the dock is narrow */
 .evidence {
   margin-top: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 12px;
-  background: var(--evidence-bg);
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 8px;
   font-family: var(--mono);
-  font-size: 11.5px;
-  line-height: 1.6;
+  font-size: 12.5px;
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
+.evidence > div {
+  min-width: 0;
+  padding: 7px 11px;
+  background: var(--evidence-bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
 .evidenceKey {
-  display: inline-block;
-  min-width: 96px;
+  display: block;
+  font-family: var(--font-body);
+  font-size: 12px;
   color: var(--muted);
 }
 .evidenceWant {
@@ -261,7 +272,7 @@
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--body);
   cursor: pointer;
@@ -279,10 +290,10 @@
   background: var(--cta);
   border: 1px solid var(--cta);
   color: var(--cta-ink);
-  border-radius: 8px;
-  padding: 3px 12px;
-  font-size: 12px;
-  font-weight: 650;
+  border-radius: var(--r-btn);
+  padding: 4px 13px;
+  font-size: 13px;
+  font-weight: 600;
 }
 .paneShell {
   flex: 1;
@@ -313,16 +324,15 @@
   color: var(--ed-gutter);
   user-select: none;
 }
-.monoMuted10 {
-  font-family: var(--mono);
-  font-size: 10px;
+.metaFaint {
+  font-size: 12px;
   color: var(--faint);
 }
-.monoMuted11Nowrap {
-  font-family: var(--mono);
-  font-size: 11px;
+.metaNowrap {
+  font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .mt3 {
   margin-top: 3px;
@@ -342,7 +352,7 @@
   height: 26px;
   background: transparent;
   border: 1px solid var(--line-strong);
-  color: var(--muted);
+  color: var(--body);
   border-radius: 6px;
   font-size: 12px;
 }
@@ -370,10 +380,8 @@
   background: var(--dot);
 }
 .statusLabel {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
+  font-size: 12.5px;
+  font-weight: 550;
   color: var(--fg);
 }
 .sessionHead {
@@ -389,11 +397,8 @@
 }
 .sessionTitle {
   margin: 0;
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 1.6px;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--muted);
 }
 .sessionQueue {
@@ -414,8 +419,9 @@
   flex: none;
   width: 16px;
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .sessionStepBody {
   display: flex;
@@ -443,8 +449,7 @@
   text-align: left;
 }
 .nodeNote {
-  font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 12.5px;
   line-height: 1.5;
   color: var(--muted);
   white-space: normal;
@@ -467,11 +472,12 @@
    point is that it gets read before the mechanism prose that assumes it. */
 .orientation {
   margin: 0 0 26px;
-  padding: 16px 18px 14px;
-  background: var(--surface-2);
+  padding: 18px 20px 16px;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-left: 3px solid var(--track, var(--ac));
   border-radius: var(--r-card);
+  box-shadow: var(--shadow-card);
 }
 .orientationHook {
   margin: 0 0 10px;
@@ -489,11 +495,9 @@
   text-wrap: pretty;
 }
 .orientationLabel {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink);
   margin: 16px 0 6px;
 }
 .orientationList {
@@ -532,37 +536,31 @@
   display: inline;
   margin: 0;
 }
+/* small outlined chips: no tint, so they never muddy whatever card or
+   surface they sit on */
 .difficultyTag {
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.4px;
+  font-size: 12px;
   color: var(--muted);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   border-radius: var(--r-chip);
-  padding: 1px 7px;
+  padding: 1px 8px;
 }
 .checkpointTag {
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 550;
   color: var(--ac-ink);
   border: 1px solid var(--ac-border);
-  background: var(--ac-wash);
-  border-radius: 4px;
-  padding: 1px 6px;
+  border-radius: var(--r-chip);
+  padding: 1px 8px;
   white-space: nowrap;
 }
 .startHere {
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 650;
   color: var(--ac-ink);
-  background: var(--ac-wash-strong);
-  border-radius: 4px;
-  padding: 1px 7px;
+  border: 1px solid var(--ac);
+  border-radius: var(--r-chip);
+  padding: 1px 8px;
 }
 .sectionGoal {
   margin: 3px 0 0;
@@ -580,8 +578,7 @@
   border-bottom: 1px solid var(--line-soft);
 }
 .topicName {
-  font-family: var(--mono);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink);
   min-width: 200px;
@@ -593,4 +590,127 @@
   gap: 4px 14px;
   font-size: 13px;
   line-height: 1.6;
+}
+
+/* Small section labels ("console", "the model", "hints"). The strings are
+   authored lowercase; sentence case comes from here so no copy changes, and a
+   span gets inline-block because ::first-letter only applies to blocks. */
+.label {
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.label::first-letter {
+  text-transform: uppercase;
+}
+span.label {
+  display: inline-block;
+}
+/* the challenge bar's mode and item-kind chips */
+.chip {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.5;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: var(--r-chip);
+  padding: 0 9px;
+  white-space: nowrap;
+}
+.chip::first-letter {
+  text-transform: uppercase;
+}
+.chipAccent {
+  color: var(--ac-ink);
+  border-color: var(--ac-border);
+}
+
+/* ---- home ---- */
+.homeTop {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr);
+  gap: 40px;
+  align-items: start;
+  margin-bottom: 8px;
+}
+@media (max-width: 900px) {
+  .homeTop {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+/* how it works: a quiet numbered row, since it really is a sequence */
+.stepRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 14px 24px;
+  list-style: none;
+  margin: 0;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--line);
+}
+.stepItem {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.stepNum {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ac-ink);
+}
+.stepLabel {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.stepLabel::first-letter {
+  text-transform: uppercase;
+}
+.stepDetail {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+/* a track's share of concepts introduced; decorative, the line under it says
+   the same thing in words */
+.progressTrack {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.progressFill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--track, var(--ac));
+}
+.trackDot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--track, var(--muted));
+  vertical-align: 1px;
+}
+
+/* the small chips on concept cards and the skill map are authored lowercase;
+   they read as sentence case without touching the strings */
+.statusLabel,
+.difficultyTag,
+.checkpointTag,
+.startHere {
+  display: inline-block;
+}
+.statusLabel::first-letter,
+.difficultyTag::first-letter,
+.checkpointTag::first-letter,
+.startHere::first-letter {
+  text-transform: uppercase;
 }

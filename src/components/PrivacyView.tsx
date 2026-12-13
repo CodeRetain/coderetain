@@ -33,7 +33,7 @@ export function PrivacyView() {
       >
         Privacy
       </h1>
-      <div className={ui.monoMuted11}>last updated 2026-07-22</div>
+      <div className={ui.meta}>last updated 2026-07-22</div>
 
       <p style={st(`${P};margin-top:18px`)}>
         No account, no login. Your code and your progress stay in this browser. CodeRetain

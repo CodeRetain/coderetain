@@ -4,7 +4,8 @@
 // this is local to the browser and not part of exported progress state.
 
 export type ThemePref = "light" | "dark" | "system";
-export type Accent = "amber" | "teal" | "violet" | "rose";
+/** "default" is the theme's own accent: indigo in light, amber in dark. */
+export type Accent = "default" | "teal" | "violet" | "rose";
 export type CodeFont = "jetbrains" | "fira" | "plex" | "source";
 
 export interface Appearance {
@@ -17,7 +18,7 @@ export interface Appearance {
 
 export const APPEARANCE_DEFAULTS: Appearance = {
   theme: "light", // switch to "system" to follow the OS by default
-  accent: "amber",
+  accent: "default",
   codeFont: "jetbrains",
   editorSize: 13,
 };
@@ -46,7 +47,9 @@ export const CODE_FONTS: { id: CodeFont; label: string; family: string }[] = [
 const KEY = "coderetain-appearance";
 
 const THEMES: readonly ThemePref[] = ["light", "dark", "system"];
-const ACCENTS: readonly Accent[] = ["amber", "teal", "violet", "rose"];
+// "amber" was the stored default before the accent followed the theme; it isn't
+// listed, so loadAppearance reads it as "default"
+const ACCENTS: readonly Accent[] = ["default", "teal", "violet", "rose"];
 const FONTS: readonly CodeFont[] = ["jetbrains", "fira", "plex", "source"];
 
 function clampSize(n: unknown): number {
@@ -119,7 +122,7 @@ export function applyAppearance(a: Appearance = loadAppearance()): void {
   const el = document.documentElement;
   const dark = a.theme === "dark" || (a.theme === "system" && systemDark());
   el.dataset.theme = dark ? "dark" : "light";
-  if (a.accent === "amber") delete el.dataset.accent;
+  if (a.accent === "default") delete el.dataset.accent;
   else el.dataset.accent = a.accent;
   if (a.codeFont === "jetbrains") delete el.dataset.codefont;
   else el.dataset.codefont = a.codeFont;

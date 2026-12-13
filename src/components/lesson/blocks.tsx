@@ -59,11 +59,7 @@ function ConsoleRows({
         "border-top:1px solid var(--line-soft);padding:9px 14px 11px;background:var(--surface-2)",
       )}
     >
-      <div
-        style={st(
-          `font-family:${MONO};font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:5px`,
-        )}
-      >
+      <div className={ui.label} style={st("margin-bottom:5px")}>
         console
       </div>
       {rows.map((row, i) => (
@@ -88,11 +84,7 @@ export function ModelLine({ b }: { b: Extract<LessonBlock, { kind: "model" }> })
         "display:flex;gap:10px;align-items:baseline;margin:0 0 16px;padding:10px 14px;background:var(--surface-2);border:1px solid var(--line);border-left:3px solid var(--ac);border-radius:0 8px 8px 0",
       )}
     >
-      <span
-        style={st(
-          `font-family:${MONO};font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--ac-ink);white-space:nowrap`,
-        )}
-      >
+      <span className={ui.label} style={st("color:var(--ac-ink);white-space:nowrap")}>
         the model
       </span>
       <RichText
@@ -176,7 +168,7 @@ export function RunBlock({
           "display:flex;align-items:center;gap:10px;padding:6px 14px;border-bottom:1px solid var(--line-soft);background:var(--surface-2)",
         )}
       >
-        <span className={ui.monoMuted11}>runs in the worker</span>
+        <span className={ui.meta}>runs in the worker</span>
         <span className={ui.flex1} />
         <button
           className="hbtn"
@@ -225,12 +217,11 @@ export function CalloutBlock({
           `display:flex;align-items:baseline;gap:10px;width:100%;text-align:left;white-space:normal;background:transparent;border:none;padding:10px 14px ${open ? "2px" : "10px"};cursor:${pit ? "default" : "pointer"}`,
         )}
       >
-        <span
-          style={st(
-            `font-family:${MONO};font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:${ink};white-space:nowrap`,
-          )}
-        >
-          {pit ? label : `${open ? "▾" : "▸"} ${label}`}
+        <span style={st(`color:${ink};white-space:nowrap`)}>
+          {pit ? "" : `${open ? "▾" : "▸"} `}
+          <span className={ui.label} style={st(`color:${ink}`)}>
+            {label}
+          </span>
         </span>
         <span style={st("font-size:13.5px;font-weight:600;color:var(--ink)")}>
           <Inline text={b.title} />

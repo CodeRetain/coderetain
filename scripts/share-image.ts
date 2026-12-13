@@ -33,11 +33,6 @@ const html = `<!doctype html>
     <meta charset="utf-8" />
     <style>
       @font-face {
-        font-family: "Bricolage Grotesque";
-        src: url("${font("@fontsource-variable/bricolage-grotesque", "bricolage-grotesque-latin-wght-normal.woff2")}");
-        font-weight: 200 800;
-      }
-      @font-face {
         font-family: "Instrument Sans";
         src: url("${font("@fontsource-variable/instrument-sans", "instrument-sans-latin-wght-normal.woff2")}");
         font-weight: 400 700;
@@ -70,45 +65,46 @@ const html = `<!doctype html>
       }
       .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 38px; }
       .mark {
-        width: 44px; height: 44px; border: 2.5px solid var(--ac); border-radius: 11px;
+        width: 44px; height: 44px; background: var(--cta); border-radius: 11px;
         display: grid; place-items: center;
-        font: 600 18px "JetBrains Mono", monospace; color: var(--ac-ink);
+        font: 600 18px "JetBrains Mono", monospace; color: var(--cta-ink);
       }
       .name { font-size: 25px; font-weight: 650; letter-spacing: -0.4px; }
       h1 {
-        margin: 0; font: 700 58px/1.07 "Bricolage Grotesque", sans-serif; letter-spacing: -1.5px;
+        margin: 0; font: 700 58px/1.07 "Instrument Sans", sans-serif; letter-spacing: -1.8px;
         text-wrap: balance;
       }
-      h1 em { font-style: normal; color: var(--ac-ink); }
+      h1 em { font-style: normal; }
       .sub { margin: 26px 0 0; font-size: 25px; line-height: 1.4; color: var(--body); text-wrap: pretty; }
       .tracks { display: flex; gap: 10px; margin-top: 38px; }
       .track {
-        font: 400 16px "JetBrains Mono", monospace; color: var(--muted);
-        border: 1.5px solid var(--line-strong); border-radius: 999px; padding: 6px 15px;
+        font-size: 17px; font-weight: 500; color: var(--body);
+        border: 1.5px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 15px;
       }
 
       .card {
-        background: var(--surface); border: 1.5px solid var(--line); border-radius: 18px;
-        box-shadow: 0 18px 44px rgba(16, 24, 40, 0.1); overflow: hidden;
+        background: var(--surface); border: 1.5px solid var(--line); border-radius: 16px;
+        box-shadow: 0 18px 44px rgba(24, 24, 27, 0.08); overflow: hidden;
       }
       .file { padding: 16px 22px 0; font: 400 14px "JetBrains Mono", monospace; color: var(--muted); }
       pre {
         margin: 0; padding: 12px 22px 20px;
         font: 400 16.5px/1.62 "JetBrains Mono", monospace; color: var(--ed-ink);
       }
-      .k { color: oklch(0.45 0.16 260); }
-      .f { color: var(--ac-ink); }
-      .n { color: var(--pass); }
+      .k { color: var(--ed-kw); }
+      .f { color: var(--ed-fn); }
+      .n { color: var(--ed-lit); }
       .band {
         display: flex; align-items: baseline; gap: 12px; padding: 15px 22px;
-        background: var(--chrome); color: var(--chrome-ink); border-left: 5px solid oklch(0.72 0.15 155);
+        background: var(--chrome); color: var(--chrome-ink);
+        border-top: 1.5px solid var(--chrome-line); border-bottom: 1.5px solid var(--chrome-line);
+        border-left: 5px solid var(--pass-on-chrome);
       }
-      .count { font: 600 27px "JetBrains Mono", monospace; letter-spacing: -0.5px; color: oklch(0.8 0.15 155); }
+      .count { font: 600 27px "JetBrains Mono", monospace; letter-spacing: -0.5px; color: var(--pass-on-chrome); }
       .state { font-size: 17px; }
       .schedule { padding: 20px 22px 22px; }
       .label {
-        font: 400 12.5px "JetBrains Mono", monospace; letter-spacing: 1.4px;
-        text-transform: uppercase; color: var(--muted);
+        font-size: 15.5px; font-weight: 600; color: var(--ink);
       }
       .line { position: relative; height: 16px; margin: 16px 6px 12px; }
       .line::before {
@@ -140,7 +136,7 @@ const html = `<!doctype html>
 }</pre>
       <div class="band"><span class="count">5/5</span><span class="state">tests passing</span></div>
       <div class="schedule">
-        <div class="label">comes back before you forget it</div>
+        <div class="label">Comes back before you forget it</div>
         <div class="line">
           <span class="dot done" style="left:0%"></span>
           <span class="dot" style="left:14%"></span>
@@ -163,7 +159,7 @@ try {
   await page.evaluate(() => document.fonts.ready);
   const missing = await page.evaluate(() =>
     [
-      "700 58px 'Bricolage Grotesque'",
+      "700 58px 'Instrument Sans'",
       "400 25px 'Instrument Sans'",
       "400 16.5px 'JetBrains Mono'",
     ].filter((f) => !document.fonts.check(f)),

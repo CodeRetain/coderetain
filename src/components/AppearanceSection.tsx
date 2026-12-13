@@ -20,15 +20,16 @@ const THEMES: { id: ThemePref; label: string; Icon: ThemeGlyph }[] = [
   { id: "system", label: "System", Icon: MonitorIcon },
 ];
 
-const SWATCHES: { id: Accent; color: string }[] = [
-  { id: "amber", color: "oklch(0.62 0.13 80)" },
-  { id: "teal", color: "oklch(0.6 0.11 190)" },
-  { id: "violet", color: "oklch(0.6 0.13 300)" },
-  { id: "rose", color: "oklch(0.6 0.13 15)" },
+// The default swatch shows whichever accent the current theme uses, read from
+// --ac-default so it stays right while another highlight color is chosen.
+const SWATCHES: { id: Accent; label: string; color: string }[] = [
+  { id: "default", label: "Default", color: "var(--ac-default)" },
+  { id: "teal", label: "Teal", color: "oklch(0.6 0.11 190)" },
+  { id: "violet", label: "Violet", color: "oklch(0.6 0.13 300)" },
+  { id: "rose", label: "Rose", color: "oklch(0.6 0.13 15)" },
 ];
 
-const heading =
-  "font-family:var(--mono);font-size:10.5px;letter-spacing:1.6px;color:var(--muted)";
+const heading = "font-size:13px;font-weight:600;color:var(--ink)";
 const stepBtn =
   "width:24px;height:24px;border:1px solid var(--line-strong);background:transparent;border-radius:7px;display:flex;align-items:center;justify-content:center;color:var(--body);font-size:13px;cursor:pointer";
 
@@ -42,7 +43,7 @@ export function AppearanceSection() {
     <div
       style={st("border-top:1px solid var(--line-soft);margin-top:12px;padding-top:12px")}
     >
-      <div style={st(heading)}>THEME</div>
+      <div style={st(heading)}>Theme</div>
       <div
         role="radiogroup"
         aria-label="Theme"
@@ -69,7 +70,7 @@ export function AppearanceSection() {
         ))}
       </div>
 
-      <div style={st(`${heading};margin-top:16px`)}>HIGHLIGHT</div>
+      <div style={st(`${heading};margin-top:16px`)}>Highlight</div>
       <div
         role="radiogroup"
         aria-label="Highlight color"
@@ -80,7 +81,7 @@ export function AppearanceSection() {
             key={s.id}
             role="radio"
             aria-checked={a.accent === s.id}
-            aria-label={s.id}
+            aria-label={s.label}
             onClick={() => set({ accent: s.id })}
             style={st(
               `width:24px;height:24px;border:none;cursor:pointer;border-radius:50%;background:${s.color};` +
@@ -91,16 +92,16 @@ export function AppearanceSection() {
           />
         ))}
         <span style={st("flex:1")} />
-        <span style={st("font-family:var(--mono);font-size:10.5px;color:var(--muted)")}>
-          {a.accent}
+        <span style={st("font-size:12.5px;color:var(--muted)")}>
+          {SWATCHES.find((s) => s.id === a.accent)?.label}
         </span>
       </div>
-      <p style={st("margin:8px 0 0;font-size:11px;line-height:1.5;color:var(--muted)")}>
+      <p style={st("margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--muted)")}>
         Streaks, rings and selected states pick it up — track colors on cards stay their
         own.
       </p>
 
-      <div style={st(`${heading};margin-top:16px`)}>CODE FONT</div>
+      <div style={st(`${heading};margin-top:16px`)}>Code font</div>
       <div
         role="radiogroup"
         aria-label="Code font"
@@ -115,7 +116,7 @@ export function AppearanceSection() {
             style={st(
               "display:flex;align-items:center;gap:10px;cursor:pointer;text-align:left;padding:7px 12px;border-radius:var(--r-btn);background:transparent;" +
                 (a.codeFont === f.id
-                  ? "border:1px solid var(--ac-border);background:var(--ac-wash)"
+                  ? "border:1px solid var(--ac);box-shadow:inset 0 0 0 1px var(--ac)"
                   : "border:1px solid var(--line)"),
             )}
           >

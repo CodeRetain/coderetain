@@ -35,18 +35,14 @@ export function TrackSyllabus({ trackId }: { trackId: TrackId }) {
                 )}
               >
                 <div style={st("flex:1 1 240px;min-width:0")}>
-                  <h2
-                    style={st(
-                      "margin:0;font-size:17px;font-weight:700;letter-spacing:-0.2px",
-                    )}
-                  >
+                  <h2 style={st("margin:0;font-size:20px;font-weight:700")}>
                     {section.title}
                   </h2>
                   <p className={ui.sectionGoal}>{section.goal}</p>
                 </div>
                 {/* the same two measures the skill map reports over the whole
                   curriculum, in the same words, so they cannot disagree */}
-                <span className={ui.monoMuted11Nowrap}>
+                <span className={ui.metaNowrap}>
                   {p.introduced}/{p.total} introduced · {p.durable}/{p.total} durable
                 </span>
               </div>
