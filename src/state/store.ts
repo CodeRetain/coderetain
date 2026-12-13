@@ -406,6 +406,9 @@ export class Store {
    * ./persistence — absent means this tab has neither opened nor cleared an
    * item since boot, which a cross-tab merge must not read as "cleared". */
   private openItemAt: number | undefined;
+  /** The snapshot epoch this tab's state descends from; see Persisted.epoch. */
+  private snapshotEpoch: string | undefined;
+  private adoptionQueued = false;
   private rerunQueued = false;
   /** monotonic id per grading request; only the newest one may write */
   private runSeq = 0;
@@ -527,6 +530,7 @@ export class Store {
       practicedAt: this.practicedAt,
       openItem: this.openItemRecord(),
       openItemAt: this.openItemAt,
+      epoch: this.snapshotEpoch,
     };
   }
   /** The persistable half of the item this tab has open, or undefined. Derived
@@ -600,12 +604,40 @@ export class Store {
    * Another tab's drafts still arrive through `reconcile`, which is the path
    * that has the context to adopt them.
    */
-  private mergedSnapshot(): persistence.Snapshot {
+  private mergedSnapshot(): persistence.Snapshot | null {
     const mine = this.snapshot();
     const onDisk = persistence.load();
     if (!onDisk) return mine;
+    if (this.replacedSince(onDisk)) {
+      if (this.state.savedAt !== null) {
+        // An import landed in another tab and this one never heard. Anything
+        // written now would merge pre-import progress back under the backup,
+        // so nothing is: the tab adopts disk once the action that is saving
+        // has finished, and its next save goes out as part of the restore.
+        this.queueAdoption();
+        return null;
+      }
+      this.snapshotEpoch = onDisk.epoch;
+    }
     const merged = persistence.mergeSnapshots(mine, onDisk);
-    return { ...merged, drafts: mine.drafts };
+    // Disk's epoch, not this tab's: they differ only when disk has none, after
+    // another tab's reset, and stamping ours onto that would read to the
+    // resetting tab as an import to adopt.
+    return { ...merged, drafts: mine.drafts, epoch: onDisk.epoch };
+  }
+
+  /** Disk was replaced wholesale since this tab last read it. */
+  private replacedSince(disk: persistence.Snapshot): boolean {
+    return disk.epoch !== undefined && disk.epoch !== this.snapshotEpoch;
+  }
+
+  private queueAdoption() {
+    if (this.adoptionQueued) return;
+    this.adoptionQueued = true;
+    queueMicrotask(() => {
+      this.adoptionQueued = false;
+      this.reconcile();
+    });
   }
 
   private persist(replace = false) {
@@ -613,7 +645,9 @@ export class Store {
     // a full save supersedes any debounced draft save still pending
     clearTimeout(this.draftTimer);
     this.draftTimer = undefined;
-    const savedAt = persistence.save(replace ? this.snapshot() : this.mergedSnapshot());
+    const data = replace ? this.snapshot() : this.mergedSnapshot();
+    if (!data) return;
+    const savedAt = persistence.save(data);
     // set() emits right after this, so folding savedAt in here is enough to
     // keep the footer's timestamp live without a second render.
     if (savedAt !== null) {
@@ -696,6 +730,13 @@ export class Store {
       if (this.state.savedAt !== null) this.resetInMemory();
       return;
     }
+    if (this.replacedSince(incoming)) {
+      // an import in another tab: adopted whole, the way a reset is, since
+      // merging would keep everything here that is further along than the
+      // backup. A tab with nothing saved has nothing to lose and just joins.
+      if (this.state.savedAt !== null) return this.adoptReplacement(incoming);
+      this.snapshotEpoch = incoming.epoch;
+    }
     const merged = persistence.mergeSnapshots(this.snapshot(), incoming);
     this.drafts = merged.drafts;
     this.focusSetAt = merged.focusSetAt;
@@ -723,6 +764,7 @@ export class Store {
       const loaded = persistence.load();
       this.state = { ...this.state, storage: "local" };
       if (loaded) {
+        this.snapshotEpoch = loaded.epoch;
         this.drafts = loaded.drafts;
         this.focusSetAt = loaded.focusSetAt;
         this.practicedAt = loaded.practicedAt;
@@ -2392,6 +2434,8 @@ export class Store {
     const n = Object.keys(state.mem).length;
     this.cancelRun();
     this.endWalks();
+    // a new lineage, so every other open tab adopts this instead of merging
+    this.snapshotEpoch = persistence.newRecordId();
     this.drafts = state.drafts;
     this.practicedAt = state.practicedAt;
     // an import is this tab speaking now, so the restored choice outranks
@@ -2455,6 +2499,7 @@ export class Store {
     // and undo the deletion the reset depends on
     clearTimeout(this.draftTimer);
     this.draftTimer = undefined;
+    this.snapshotEpoch = undefined;
     this.drafts = {};
     this.practicedAt = {};
     this.focusSetAt = Date.now();
@@ -2472,6 +2517,32 @@ export class Store {
         focusTrackId: null,
         clockOffset: 0,
         savedAt: null,
+      },
+      false,
+    );
+  }
+
+  /** Another tab's import, taken in memory only. The same shape as adopting
+   * a reset, and for the same reason it writes nothing: the other tab already
+   * put this on disk. */
+  private adoptReplacement(incoming: persistence.Snapshot) {
+    this.cancelRun();
+    this.endWalks();
+    clearTimeout(this.draftTimer);
+    this.draftTimer = undefined;
+    this.snapshotEpoch = incoming.epoch;
+    this.drafts = incoming.drafts;
+    this.practicedAt = incoming.practicedAt;
+    this.focusSetAt = incoming.focusSetAt;
+    this.clearOpenItem();
+    this.syncUrl(HOME, "push");
+    this.set(
+      {
+        ...this.homeAfterReplace(),
+        mem: incoming.mem,
+        streak: incoming.streak,
+        focusTrackId: incoming.focusTrackId,
+        savedAt: incoming.savedAt ?? this.state.savedAt,
       },
       false,
     );

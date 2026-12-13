@@ -63,10 +63,14 @@ const nodeOps: Vue.RendererOptions<TestNode, TestNode> = {
     n.parent ? (n.parent.children[n.parent.children.indexOf(n) + 1] ?? null) : null,
 };
 
+// Vue has already normalized `:style` to a string or one merged object by the
+// time it reaches patchProp, but it leaves null and undefined entries in place:
+// its DOM renderer is what skips them, so this has to as well.
 const styleText = (v: unknown): string =>
   typeof v === "string"
     ? v
     : Object.entries(v as Record<string, unknown>)
+        .filter(([, val]) => val !== null && val !== undefined)
         .map(([k, val]) => `${k}: ${String(val)}`)
         .join("; ");
 

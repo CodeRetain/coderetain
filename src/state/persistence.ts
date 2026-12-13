@@ -106,6 +106,16 @@ export interface Persisted {
   openItemAt?: number;
   /** epoch ms of the last successful write; drives the "saved locally" line */
   savedAt?: number;
+  /**
+   * Which wholesale replacement this snapshot descends from. Only an import
+   * sets one, and every save after it carries it forward. A tab that finds a
+   * different one on disk than it read is holding progress from before a
+   * restore it never saw, and adopts disk instead of merging that progress
+   * back under the backup — the snapshot's version of the log's epoch.
+   * Absent before any import, and in every snapshot older than this field,
+   * which all merge exactly as they did.
+   */
+  epoch?: string;
 }
 
 export type Snapshot = Omit<Persisted, "v">;
@@ -210,11 +220,9 @@ function isOpenItemRevision(v: unknown): v is OpenItem["revision"] {
   if (v === null) return true;
   if (!v || typeof v !== "object") return false;
   const r = v as Record<string, unknown>;
-  return (
-    typeof r.conceptId === "string" &&
-    typeof r.reps === "number" &&
-    typeof r.vNext === "number"
-  );
+  const count = (k: string) => Number.isInteger(r[k]) && (r[k] as number) >= 0;
+  // compared against the memory record's own counters, which load as integers
+  return typeof r.conceptId === "string" && count("reps") && count("vNext");
 }
 
 function isMisconceptionHit(v: unknown): v is MisconceptionHit {
@@ -236,17 +244,22 @@ export function asOpenItem(v: unknown): OpenItem | undefined {
   if (!v || typeof v !== "object") return undefined;
   const r = v as Record<string, unknown>;
   const num = (k: string) => typeof r[k] === "number" && Number.isFinite(r[k] as number);
+  // the hint ladder offers the next rung where hintTier === i, and variantIdx
+  // picks a variant, so a fraction or a negative breaks either outright
+  const count = (k: string) => Number.isInteger(r[k]) && (r[k] as number) >= 0;
   const ok =
     typeof r.conceptId === "string" &&
     typeof r.mode === "string" &&
     (OPEN_ITEM_MODES as readonly string[]).includes(r.mode) &&
-    num("variantIdx") &&
-    num("hintTier") &&
+    count("variantIdx") &&
+    count("hintTier") &&
     typeof r.coldAttempt === "boolean" &&
-    num("itemVersion") &&
+    // itemVersion() reads an absent version as 1, so nothing is ever below it
+    count("itemVersion") &&
+    (r.itemVersion as number) >= 1 &&
     typeof r.passed === "boolean" &&
     num("startedAt") &&
-    num("attempts") &&
+    count("attempts") &&
     (r.firstResult === "pass" || r.firstResult === "fail" || r.firstResult === null) &&
     isAssistanceLevel(r.assistAtPass) &&
     (r.prevDueAt === null || num("prevDueAt")) &&
@@ -292,6 +305,7 @@ export function load(): Snapshot | null {
       openItem: asOpenItem(s.openItem),
       openItemAt: typeof s.openItemAt === "number" ? s.openItemAt : undefined,
       savedAt: s.savedAt,
+      epoch: typeof s.epoch === "string" ? s.epoch : undefined,
     };
   } catch {
     // corrupt json -> boot fresh, don't throw
@@ -747,7 +761,9 @@ export function toEnvelope(
   return {
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date(exportedAt).toISOString(),
-    state,
+    // the epoch only orders writes within one browser's storage; importing
+    // the file starts a new one wherever it lands
+    state: { ...state, epoch: undefined },
     log,
   };
 }
@@ -764,7 +780,7 @@ function isMemoryState(v: unknown): v is MemoryState {
     count("reps") &&
     count("lapses") &&
     count("vNext") &&
-    (m.dueAt === null || typeof m.dueAt === "number") &&
+    (m.dueAt === null || num("dueAt")) &&
     (m.relearn === undefined || typeof m.relearn === "boolean") &&
     // both absent in v1/v2 backups, added in v3
     (m.lastReview === undefined || m.lastReview === null || num("lastReview")) &&

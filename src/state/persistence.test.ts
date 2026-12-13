@@ -114,6 +114,24 @@ describe("progress export / import", () => {
     }
   });
 
+  it("leaves this browser's snapshot epoch out of the file", () => {
+    const json = JSON.stringify(
+      toEnvelope({ ...snapshot, epoch: "e1" }, 1_700_000_000_000),
+    );
+    expect(json).not.toContain("epoch");
+  });
+
+  it("rejects a due date that overflows to Infinity", () => {
+    // JSON has no Infinity, but 1e400 parses to it
+    const json = JSON.stringify({
+      schemaVersion: SCHEMA_VERSION,
+      exportedAt: "",
+      state: snapshot,
+    }).replace(/"dueAt":\d+/, '"dueAt":1e400');
+    expect(json).toContain("1e400");
+    expect(parseEnvelope(json)).toMatchObject({ ok: false });
+  });
+
   it("drops non-string drafts instead of importing junk", () => {
     const dirty = { ...snapshot, drafts: { good: "ok", bad: 42 } };
     const r = parseEnvelope(

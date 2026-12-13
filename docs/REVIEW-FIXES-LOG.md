@@ -1464,3 +1464,51 @@ that failed before its fix.
 Not taken, and why, is unchanged from session 14: the CodeMirror destroyed-view
 dispatch, Vue's class and style normalization, and the `asOpenItem` checks.
 The cross-tab import epoch and the dom loop-guard budget are still deferred.
+
+# Session 16 — the import epoch, and what was left of the review patches
+
+The same review came back as six patches. Three of them had something left in
+them once checked against main; each has a test that failed first.
+
+- **An import in one tab, merged away by another.** Session 14's deferral. The
+  snapshot now carries an optional `epoch`, the snapshot's counterpart of the
+  log's: only an import sets one, every save carries it forward, and a tab
+  that finds a different one on disk than it read is holding progress from
+  before a restore it never saw. It adopts disk whole, in memory only, the way
+  it adopts a reset, on the storage event or on foreground. A tab that saves
+  before it hears writes nothing and adopts once the saving action has
+  finished; a tab with nothing saved yet just joins. The field is optional,
+  so v6 stands: older snapshots load and merge exactly as they did, and the
+  backup file leaves it out, since it only orders writes inside one browser.
+  The patch as sent had two holes, each now pinned by a test that fails with
+  it put back: its save path wrote disk back without adopting it, so every
+  later save in that tab discarded its own work, and its quiet join never
+  recorded the epoch, so the joining tab's next save read as stale.
+- **Open-item counters.** `variantIdx`, `hintTier` and `attempts` must be
+  non-negative integers, `itemVersion` one or more, and a revision's `reps`
+  and `vNext` integers. Session 14 passed on this because a missing item is
+  already rejected, but a hand-edited backup can carry a hint tier of -1 or
+  1.5, and the ladder offers the next hint where `hintTier === i`, so the
+  reveal button never shows. A memory record's `dueAt` now has to be finite
+  too: JSON has no Infinity, but `1e400` parses to it.
+- **Null style entries in the Vue renderer.** Vue normalizes `:style` before
+  `patchProp`, as session 14 found, but leaves null and undefined entries in
+  the object: its DOM renderer is what drops them. The test renderer printed
+  `color: null`. It drops them now. Class needs nothing: an object or array
+  arrives as a string, and an empty one prints `class=""`, which is what the
+  DOM has too.
+
+Not taken:
+
+- **Diagnostics on a destroyed view, `posthog-js` under Do Not Track, walk
+  progress, ending walks, `select` as typing.** The first is a no-op in
+  CodeMirror 6.43 (`update` returns early once destroyed); the rest merged in
+  session 15.
+- **`[role="radio"]` and `[contenteditable=""]` in the keyboard guards.** Every
+  radio here is still a `<button>`, and the only editable content is the
+  editor, which is already excluded.
+- **DOM loop-guard hardening.** Unchanged from session 14: an in-realm guard
+  can be shadowed by the submission it guards, `__crCheck` as much as `Date`.
+  The patch also leaves the real gap, the budget mismatch, where it was.
+
+Still deferred: the dom budget mismatch.

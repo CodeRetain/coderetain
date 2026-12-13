@@ -237,6 +237,134 @@ describe("a second tab writing the snapshot", () => {
     expect(Object.keys(diskMem())).toEqual(["closures"]);
   });
 
+  describe("an import in another tab", () => {
+    const before = () =>
+      map.set(
+        STORAGE_KEY,
+        JSON.stringify({
+          v: 6,
+          mem: { closures: mem({ reps: 9 }), arrays: mem({ reps: 4 }) },
+          clockOffset: 0,
+          streak: { count: 30, last: 10 },
+          drafts: {},
+          focusTrackId: null,
+          practicedAt: {},
+          savedAt: T0,
+        }),
+      );
+    const backup = JSON.stringify(
+      toEnvelope(
+        {
+          mem: { closures: mem({ reps: 1 }) },
+          clockOffset: 0,
+          streak: { count: 2, last: 5 },
+          drafts: {},
+          focusTrackId: null,
+          practicedAt: {},
+        },
+        T0,
+      ),
+    );
+    const restored = (s: Store) => {
+      expect(Object.keys(s.state.mem)).toEqual(["closures"]);
+      expect(s.state.mem.closures.reps).toBe(1);
+      expect(s.state.streak).toEqual({ count: 2, last: 5 });
+    };
+    const restoredOnDisk = () => {
+      expect(Object.keys(diskMem())).toEqual(["closures"]);
+      expect(diskMem().closures.reps).toBe(1);
+    };
+
+    it("is adopted whole on the storage event, not merged under this tab's older progress", () => {
+      before();
+      const importing = makeStore();
+      const other = makeStore();
+      importing.init();
+      other.init();
+      other.reviewNow("closures");
+
+      expect(importing.importProgress(backup)).toBe(true);
+      other.applyExternalWrite(STORAGE_KEY);
+
+      // a plain merge would keep reps 9, as further along, and keep arrays
+      restored(other);
+      // the open review was measured against the schedule the import replaced
+      expect(other.state.view).toBe("home");
+      // adopted in memory only, like a reset
+      restoredOnDisk();
+
+      other.setDraft("closures.v1", "x");
+      other.flushPendingSaves();
+      restoredOnDisk();
+    });
+
+    it("is adopted on foreground by a tab that missed the event", () => {
+      before();
+      const importing = makeStore();
+      const other = makeStore();
+      importing.init();
+      other.init();
+
+      importing.importProgress(backup);
+      other.reconcile();
+
+      restored(other);
+    });
+
+    it("is never written over by a tab that saves before it hears of it", async () => {
+      before();
+      const importing = makeStore();
+      const other = makeStore();
+      importing.init();
+      other.init();
+
+      importing.importProgress(backup);
+      // no event and no foreground: this tab's next save is the first it knows
+      other.setDraft("closures.v1", "x");
+      other.flushPendingSaves();
+      restoredOnDisk();
+
+      await Promise.resolve();
+      restored(other);
+      other.setDraft("closures.v1", "y");
+      other.flushPendingSaves();
+      restoredOnDisk();
+    });
+
+    it("is joined quietly by a tab that had nothing of its own yet", async () => {
+      const importing = makeStore();
+      const fresh = makeStore();
+      importing.init();
+      fresh.init(); // nothing on disk and nothing done here, so nothing saved
+
+      importing.importProgress(backup);
+      fresh.applyExternalWrite(STORAGE_KEY);
+      restored(fresh);
+
+      // it joined the restored lineage rather than merely taking its records:
+      // its first save afterwards is not mistaken for a stale tab's
+      fresh.reviewNow("closures");
+      fresh.setDraft("closures.v1", "x");
+      fresh.flushPendingSaves();
+      await Promise.resolve();
+      expect(fresh.state.view).toBe("challenge");
+      restoredOnDisk();
+    });
+
+    it("leaves snapshots written before epochs existed loading and merging as before", () => {
+      before();
+      const s = makeStore();
+      s.init();
+      otherTabSaves({ mem: { closures: mem({ reps: 12 }) } });
+      s.applyExternalWrite(STORAGE_KEY);
+      expect(s.state.mem.closures.reps).toBe(12);
+      expect(s.state.mem.arrays.reps).toBe(4);
+      s.setDraft("closures.v1", "x");
+      s.flushPendingSaves();
+      expect(JSON.parse(map.get(STORAGE_KEY)!)).not.toHaveProperty("epoch");
+    });
+  });
+
   it("does not mistake a tab that has never saved for a reset", () => {
     const s = makeStore();
     s.init(); // nothing on disk, nothing saved yet
