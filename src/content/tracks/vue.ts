@@ -36,49 +36,73 @@ function createInbox() {
 export const VUE_CONCEPTS: Concept[] = [
   // ── 13 · ref & .value ─────────────────────────────────────────
   {
-    id: 'v-ref', num: '13', track: 'vue', title: 'Refs and .value',
-    short: 'Vue tracks reads and writes of ref.value. A copied value is not tracked, and Vue unwraps refs only in specific places.',
+    id: 'v-ref', num: '13', track: 'vue', title: 'Understanding refs and reactive state',
+    short: 'An effect that reads .value subscribes to the ref and runs again when the value changes. A copied primitive never updates, and a copied object stays reactive but does not follow a replaced .value.',
     meta: {
       prerequisites: [],
       recommends: ['closures'],
       objectives: [
-        'Read and write a ref through .value in script',
-        'Explain why a copy of ref.value does not update',
-        'Predict where Vue unwraps a ref for you: top-level refs in a template and ref properties of a reactive object',
-        'Explain why reassigning the variable that holds a ref disconnects the code using the original ref',
+        'Read and write a ref through .value in script, and without .value for a top-level ref in a template',
+        'Explain which reads subscribe an effect to a ref and which assignments run it again',
+        'Predict whether a copy of ref.value updates, for a primitive and for an object',
+        'Explain why reassigning the variable that holds a ref does not reach the effects subscribed to the original ref',
       ],
       difficulty: 'foundational',
       runtime: 'vue',
       tags: ['vue', 'ref', 'reactivity'],
     },
-    lessonTitle: 'What a ref tracks, and where Vue unwraps it',
+    lessonTitle: 'What a ref tracks, and when an effect runs again',
     orientation: ORI({
       hook: 'You copied `count.value` into a plain variable to make the code shorter, and the view stopped updating. Vue showed no error and no warning.',
-      what: 'Vue re-runs code, such as a component render, when state that the code read has changed. A ref makes a single value trackable: Vue records each read of its `value` property and responds to each assignment to it.',
+      what: 'Vue runs code again, such as a component render, when state that the code read has changed. A ref makes a single value trackable: Vue records reads of its `value` property made while that code runs, and responds when an assignment changes the value.',
       terms: [
         ['reactivity', 'Vue recording what a piece of code read, so that it can run the code again when one of those values changes.'],
-        ['ref', 'An object with one property, `value`. Vue tracks reads of that property and assignments to it.'],
-        ['tracking', 'Recording, during a read, that the code currently running depends on the value being read.'],
-        ['effect', 'Code that Vue runs again when the values it tracked change: a component render, a computed getter or a watcher.'],
-        ['unwrapping', 'Vue reading `.value` for you. It happens for top-level refs in a template and for ref properties of a reactive object.'],
+        ['ref', 'An object with one property, `value`, whose reads Vue can track and whose changes Vue responds to. A ref that holds an object makes that object deeply reactive.'],
+        ['tracking', 'Recording, during a read, that the effect currently running depends on the value being read. A read made while no effect is running is not recorded.'],
+        ['effect', 'Code that Vue runs again when the values it tracked change: a component render, a `computed` getter, a watcher or a `watchEffect` callback.'],
+        ['unwrapping', 'Vue reading `.value` for you, such as for a top-level ref in a template or a ref property of a `reactive()` object.'],
       ],
     }),
     lessonBody: L([
-      { model: "A ref is an object with one property, `value`. Vue tracks each read of `count.value` and re-runs the code that read it when `count.value` is assigned. A value copied out of the ref is an ordinary value that Vue does not track." },
-      "In script, every read and every write goes through `.value`. The program below registers an effect that reads `count.value`, then copies the value into a plain variable. Predict the three lines, then reveal them:",
+      { model: "A ref is an object whose `value` property Vue can track. An effect that reads `.value` subscribes to the ref, and assigning a different value runs the effect again. Copying `.value` copies what it holds: a copied number never updates, and a copied object is the same reactive object." },
+      "In script, every read and every write goes through `.value`. Vue records a read as a dependency only while an effect is running: a component's render, a `computed` getter, a watcher or a `watchEffect` callback. Anywhere else, reading `.value` just returns the value. Predict the three lines, then reveal them:",
       { code: `const count = ref(0);
+console.log('outside an effect:', count.value);
+
 watchEffect(() => console.log('effect reads', count.value), { flush: 'sync' });
-const copy = count.value;
-count.value = 2;
-console.log('copy is', copy, 'and the ref is', count.value);`,
-        expected: ['effect reads 0', 'effect reads 2', 'copy is 0 and the ref is 2'] },
-      "The effect ran once when it was registered and again when `count.value` was assigned. `copy` received the number 0 when it was declared, and nothing connects it to the ref afterwards. (`flush: 'sync'` makes the effect run during the assignment. By default Vue runs effects later, and the lesson on update timing covers that.)",
-      "Passing `count.value` as an argument copies the current value in the same way. If a function needs to see later changes, pass the ref itself and read `.value` inside the function when it needs the value.",
-      "Vue reads `.value` for you in two places, and only in those places:",
-      "1. In a template, refs that are top-level properties of the setup state are unwrapped. `{{ count }}` renders `count.value`. A ref stored inside a plain object is not unwrapped in an expression, so `{{ item.id + 1 }}` adds 1 to the ref object itself. As a convenience, a ref that is the entire value of a text interpolation is still displayed, so `{{ item.id }}` alone renders the number.",
-      "2. A ref stored as a property of a `reactive()` object is unwrapped when you read the property, and assigning to the property writes to the ref. Refs stored as elements of a reactive array or as values of a reactive `Map` are not unwrapped.",
-      "Predict the rendered text and both logged lines, then reveal them:",
-      { code: `const view = mount({
+count.value = 1;
+count.value = 1;`,
+        expected: ['outside an effect: 0', 'effect reads 0', 'effect reads 1'] },
+      "The first read happens outside any effect, so nothing subscribes. `watchEffect` runs its callback once straight away, and that run reads `count.value` and subscribes to `count`. The first assignment changes the value, so Vue runs the effect again. The second assigns the value the ref already holds. Vue compares the new value with the old one using `Object.is`, and when they are the same it runs nothing. (`flush: 'sync'` makes the effect run during the assignment, so each line appears next to the assignment that caused it. By default, Vue queues the effect and runs it after the current code finishes.)",
+      "Copying `.value` into a variable copies whatever it holds. If you've done the JavaScript closures lesson, this is the same difference between copying a primitive and copying an object reference. A ref that holds an object makes the object deeply reactive, so `.value` returns a reactive proxy, and a copy of it is a second reference to that same proxy. Predict the three lines, then reveal them:",
+      { code: `const count = ref(0);
+const user = ref({ name: 'Ada' });
+const countCopy = count.value; // the number 0
+const userCopy = user.value;   // the reactive object the ref holds
+
+watchEffect(() => console.log('effect:', countCopy, userCopy.name), { flush: 'sync' });
+count.value = 1;
+user.value.name = 'Grace';
+user.value = { name: 'Linus' };
+console.log(countCopy, userCopy.name, user.value.name);`,
+        expected: ['effect: 0 Ada', 'effect: 0 Grace', '0 Grace Linus'] },
+      "`countCopy` is the number 0, and nothing connects it to `count`, so assigning `count.value` changed nothing the effect read. `userCopy` refers to the same reactive object as `user.value`, so the effect subscribed to that object's `name` property, and setting `user.value.name` ran the effect again. Assigning a new object to `user.value` replaced what the ref holds. `userCopy` still refers to the old object, and the effect never read `user.value`, so it did not run.",
+      "To follow a ref's latest value, keep the ref and read `.value` when you need it. Passing `count.value` as an argument copies it in the same way, so pass the ref itself to a function that needs later values.",
+      "Reassigning the variable that holds a ref is a different operation from assigning to `.value`. Predict the two lines, then reveal them:",
+      { code: `let count = ref(1);
+watchEffect(() => console.log('effect reads', count.value), { flush: 'sync' });
+
+count = ref(5);  // the variable now holds a new ref
+count.value = 6; // assigns to the new ref
+console.log('the variable reads', count.value);`,
+        expected: ['effect reads 1', 'the variable reads 6'] },
+      "The effect subscribed to the ref it read during its last run, which is the original one. Neither assignment changed that ref, so the effect did not run again. Code that reads the variable `count` afterwards gets the new ref, as the last line does, but nothing is subscribed to the new ref until an effect reads it. If the effect ran again for another reason, its callback would read the variable, get the new ref and subscribe to it. A template, or any function that was given the original ref, keeps using the original. With `const count`, the reassignment throws a `TypeError` instead. To change the value, assign to `count.value`.",
+      "In a template you do not write `.value`. `{{ count }}` renders `count.value`, because Vue unwraps refs that are top-level properties of the object `setup()` returns. The first deep dive below covers where else Vue unwraps refs, and where it does not.",
+      { deepdive: "Where else Vue reads `.value` for you", paras: [
+        "Templates unwrap only top-level refs. A ref inside a plain object is not unwrapped in an expression, so `{{ item.id + 1 }}` adds 1 to the ref object, which converts it to the string `[object Object]`. A ref that is the entire value of a text interpolation is still displayed, so `{{ item.id }}` alone renders the number.",
+        "A ref stored as a property of a `reactive()` or `readonly()` object is unwrapped when you read the property, and assigning to the property of a reactive object writes to the ref. Refs stored as elements of a reactive array or as values of a reactive `Map` are not unwrapped.",
+        "To unwrap explicitly, `unref(x)` returns `x.value` if `x` is a ref and `x` otherwise. `toValue(x)` does the same and also calls `x` if it is a function, which suits code that accepts a ref, a getter or a plain value.",
+      ], code: `const view = mount({
   setup() {
     const count = ref(1);
     const item = { id: ref(1) };
@@ -90,24 +114,20 @@ console.log(view.text());
 
 const total = ref(1);
 const state = reactive({ total });
+const frozen = readonly({ total });
 const list = reactive([ref(1)]);
 state.total++;
-console.log(total.value, isRef(list[0]));`,
-        expected: ['2 | [object Object]1 | 1', '2 true'] },
-      "In the template, `count` is top-level, so `count + 1` is 2. `item` is a plain object, so `item.id` in an expression is the ref object, and adding 1 to it converts the object to the string `[object Object]`. In script, `state.total++` reads and assigns through the reactive object, which unwraps the ref, so the original `total` ref changes. The array element is still a ref.",
-      { pitfall: "Reassigning the variable disconnects everything that holds the original ref", paras: [
-        "`count = ref(5)` binds the local variable to a new ref. The template, effects and other functions that received the original ref keep reading the original ref, so they stop seeing your changes. If `count` was declared with `const`, the assignment throws a `TypeError`. If it was declared with `let`, nothing reports the problem and the view stops updating. Change the value with `count.value = 5` instead.",
-      ] },
+console.log(total.value, frozen.total, isRef(list[0]), unref(list[0]));`,
+        expected: ['2 | [object Object]1 | 1', '2 2 true 1'] },
       { deepdive: "Why a ref is an object", paras: [
-        "Vue tracks reads by intercepting property access, and a plain number has no properties to intercept. `ref()` therefore returns an object whose `value` property has a getter and a setter. The getter records which effect is running, and the setter runs again the effects that recorded it. `reactive()` does the same for every property of an object by wrapping it in a `Proxy`.",
-        "The template compiler turns a template into a render function. That function reads the setup state through a proxy that unwraps top-level refs, and the unwrapping performs a tracked read of `.value`. That tracked read is why the component renders again when the ref changes.",
+        "Vue tracks reads by intercepting property access, and a plain number has no properties to intercept. `ref()` therefore returns an object whose `value` property has a getter and a setter. The getter records the running effect, if there is one, and the setter runs the recorded effects again when the new value differs from the old one. `reactive()` does the same for every property of an object by wrapping it in a `Proxy`, and a ref that holds an object passes it to `reactive()`, which is why `user.value` above was a reactive proxy.",
+        "The template compiler turns a template into a render function. That function reads the setup state through a proxy that unwraps top-level refs, and the unwrapping performs a tracked read of `.value` while the render effect runs. That tracked read is why the component renders again when the ref changes.",
       ] },
-      "For each read of a ref, decide which you need. To see the latest value, keep the ref and read `.value` when you need it. To keep the value from one moment, copy `.value` out on purpose.",
-      "Recap: (1) A ref is an object with a `value` property, and Vue tracks reads of it and assignments to it. (2) Copying `.value` into a variable or passing it as an argument gives an ordinary value that does not update. (3) Templates unwrap only top-level refs, although a ref that is the entire value of a text interpolation is still displayed. (4) A reactive object unwraps ref properties, but reactive arrays and Maps do not unwrap their elements. (5) Reassigning the variable that holds a ref leaves other code reading the original ref, so change `.value` instead.",
+      "Recap: (1) Reading `.value` inside an effect subscribes the effect to the ref. Assigning a different value runs it again, and assigning the same value does not. (2) Copying `.value` copies what it holds. A copied primitive never updates, and a copied object stays the same reactive object but does not follow a replaced `.value`. (3) Reassigning the variable that holds a ref leaves every subscriber on the original ref, so change `.value` instead. (4) A template unwraps top-level refs, so `{{ count }}` renders `count.value`.",
     ]),
     example: `const count = ref(1);
-// flush: 'sync' runs the effect during the assignment. By default Vue runs
-// effects later; concept 18 covers that timing.
+// flush: 'sync' runs the effect during the assignment. By default Vue queues
+// effects and runs them after the current code finishes.
 watchEffect(() => console.log('effect reads:', count.value), { flush: 'sync' });
 count.value = 2; // tracked assignment, so the effect runs again
 

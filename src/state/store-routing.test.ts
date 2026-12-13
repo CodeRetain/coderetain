@@ -215,7 +215,7 @@ describe("init with a window (deep link)", () => {
     expect(s.state.view).toBe("lesson");
     expect(s.state.conceptId).toBe("closures");
     expect(history.replaced).toEqual(["/javascript/closures?demo=1"]);
-    expect(document.title).toContain("Closures");
+    expect(document.title).toContain("closures");
     expect(s.state.demoTools).toBe(true); // ?demo=1 rode along
 
     // internal nav pushes exactly one entry and keeps the query string
@@ -229,6 +229,6 @@ describe("init with a window (deep link)", () => {
     listeners["popstate"]();
     expect(s.state.view).toBe("lesson");
     expect(s.state.conceptId).toBe("closures");
-    expect(document.title).toContain("Closures");
+    expect(document.title).toContain("closures");
   });
 });
