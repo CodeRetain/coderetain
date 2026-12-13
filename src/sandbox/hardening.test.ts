@@ -89,6 +89,41 @@ describe("sandbox hardening", () => {
     expect(scope.caches).toBeUndefined();
   });
 
+  // In a real worker, fetch and indexedDB are configurable properties of a
+  // prototype, not of self (Chromium, checked). Shadowing only self's own
+  // property left two ways back to the real thing: `delete self.fetch`, and
+  // reading it off the prototype and calling it on self.
+  it("leaves no way back to a shadowed global: not by delete, not through the prototype", () => {
+    const realFetch = () => "the network";
+    const proto = {};
+    Object.defineProperty(proto, "fetch", {
+      value: realFetch,
+      writable: true,
+      configurable: true,
+    });
+    Object.defineProperty(proto, "indexedDB", {
+      get: () => ({ real: true }),
+      configurable: true,
+    });
+    const scope = Object.create(proto) as Scope & Record<string, unknown>;
+    scope.onmessage = null;
+    scope.postMessage = () => {};
+
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval
+    new Function("self", WORKER_SRC)(scope);
+
+    expect(Reflect.deleteProperty(scope, "fetch")).toBe(false);
+    expect(Reflect.deleteProperty(scope, "indexedDB")).toBe(false);
+    expect(scope.fetch).toBeUndefined();
+    expect(scope.indexedDB).toBeUndefined();
+    expect((proto as Record<string, unknown>).fetch).toBeUndefined();
+    expect(Object.getOwnPropertyDescriptor(proto, "indexedDB")?.get).toBeUndefined();
+    // a learner's own stand-in still assigns: only the real one is gone
+    const mock = () => "a mock";
+    scope.fetch = mock;
+    expect(scope.fetch).toBe(mock);
+  });
+
   it("caps console output at 500 lines", async () => {
     const r = await runWorker("for (var i = 0; i < 5000; i++) console.log(i)");
     expect(r.logs).toHaveLength(501);

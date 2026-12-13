@@ -7,16 +7,24 @@ export const WORKER_SRC = String.raw`'use strict';
 // be able to reach the network or persist anything, even if a header is
 // missing or a browser ignores worker-src. Assignments are guarded because
 // this same source runs against a plain object in selftest under node.
-// Some of these (indexedDB, caches) are getter-only accessors inherited from
-// WorkerGlobalScope, so a plain assignment throws under 'use strict' and leaves
-// them reachable. defineProperty plants an own property that shadows the
-// accessor; assignment is the fallback for hosts that reject that.
+// These live on WorkerGlobalScope's prototype chain, not on self, and some
+// (indexedDB, caches) are getter-only, so a plain assignment throws under
+// 'use strict' and leaves them reachable. defineProperty overwrites them on
+// every prototype that owns one and plants a non-configurable own property
+// on self, so neither delete nor a read off the prototype gets the real one
+// back; assignment is the fallback for hosts that reject that. Writable, so a
+// learner's own stand-in still assigns.
 (function () {
   var blocked = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'indexedDB', 'caches'];
+  var shadow = { value: undefined, writable: true, configurable: false };
   for (var bi = 0; bi < blocked.length; bi++) {
     var name = blocked[bi];
+    for (var p = Object.getPrototypeOf(self); p; p = Object.getPrototypeOf(p)) {
+      if (!Object.prototype.hasOwnProperty.call(p, name)) continue;
+      try { Object.defineProperty(p, name, shadow); } catch (e0) { /* pinned down: CSP still covers it */ }
+    }
     try {
-      Object.defineProperty(self, name, { value: undefined, writable: true, configurable: true });
+      Object.defineProperty(self, name, shadow);
     } catch (e) {
       try { self[name] = undefined; } catch (e2) { /* pinned down: CSP still covers it */ }
     }
