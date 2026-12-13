@@ -9,7 +9,7 @@ import { ResumeBanner } from "../ResumeBanner";
 import { RichText } from "./RichText";
 import { Orientation } from "./Orientation";
 import { ExampleRunner } from "./ExampleRunner";
-import { CalloutBlock, ModelLine, RevealBlock, RunBlock } from "./blocks";
+import { CalloutBlock, CodeBlock, ModelLine, RevealBlock, RunBlock } from "./blocks";
 import ui from "../../styles/ui.module.css";
 
 /**
@@ -104,6 +104,10 @@ export function LessonView() {
     openRecord && openRecord.mode !== "review" && openRecord.conceptId === c.id
       ? openRecord
       : null;
+  // Each snippet's accessible name is numbered in reading order, collapsed
+  // callouts included, so a number stays put when a deep dive opens.
+  let snippets = 0;
+  const snippetNo = c.lessonBody.map((b) => ("code" in b && b.code ? ++snippets : 0));
 
   return (
     <div
@@ -139,21 +143,12 @@ export function LessonView() {
           </h1>
           <Orientation concept={c} />
           {c.lessonBody.map((b, i) => {
-            if (b.kind === "code")
-              return (
-                <pre
-                  key={i}
-                  style={st(
-                    `margin:2px 0 16px;padding:11px 15px;background:var(--ed-bg);border:1px solid var(--line);border-radius:8px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:var(--ed-ink);overflow-x:auto;tab-size:2`,
-                  )}
-                >
-                  {b.code}
-                </pre>
-              );
+            const n = snippetNo[i];
+            if (b.kind === "code") return <CodeBlock key={i} code={b.code} n={n} />;
             if (b.kind === "model") return <ModelLine key={i} b={b} />;
-            if (b.kind === "reveal") return <RevealBlock key={i} b={b} />;
-            if (b.kind === "run") return <RunBlock key={i} b={b} />;
-            if (b.kind === "callout") return <CalloutBlock key={i} b={b} />;
+            if (b.kind === "reveal") return <RevealBlock key={i} b={b} n={n} />;
+            if (b.kind === "run") return <RunBlock key={i} b={b} n={n} />;
+            if (b.kind === "callout") return <CalloutBlock key={i} b={b} n={n} />;
             return (
               <RichText
                 key={i}

@@ -331,6 +331,12 @@
   white-space: pre;
   color: var(--ed-ink);
 }
+/* A scrollable code box that takes focus. Most sit inside a frame with
+   overflow:hidden, which clips the global outline drawn outside the element,
+   so the ring is drawn inside instead. */
+.codeRegion:focus-visible {
+  outline-offset: -2px;
+}
 .iconBtn {
   width: 26px;
   height: 26px;

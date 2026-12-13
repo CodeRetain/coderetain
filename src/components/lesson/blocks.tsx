@@ -9,7 +9,39 @@ import ui from "../../styles/ui.module.css";
 // render inline in LessonView; everything stateful lives here so each block
 // owns its own reveal/run state.
 
-const PRE = `margin:2px 0 16px;padding:11px 15px;background:var(--ed-bg);border:1px solid var(--line);border-radius:8px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:var(--ed-ink);overflow-x:auto;tab-size:2`;
+const CODE = `padding:11px 15px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:var(--ed-ink);overflow-x:auto;tab-size:2`;
+/** The box a snippet gets when nothing around it draws one. */
+const FRAMED_CODE = `margin:2px 0 16px;background:var(--ed-bg);border:1px solid var(--line);border-radius:8px;${CODE}`;
+const BARE_CODE = `margin:0;${CODE}`;
+
+/** A lesson snippet. Long lines scroll sideways rather than wrap, and only
+ * something that can take focus can be scrolled from the keyboard, so every
+ * snippet is a named tab stop whether or not it overflows at this width.
+ * The name carries its place in the lesson because a region is a landmark,
+ * and landmarks sharing a name can't be told apart in a screen reader's list
+ * of them. docs/A11Y.md has the reasoning. */
+export function CodeBlock({
+  code,
+  n,
+  frame = FRAMED_CODE,
+}: {
+  code: string;
+  /** 1-based position among the lesson's snippets, in reading order. */
+  n: number;
+  frame?: string;
+}) {
+  return (
+    <pre
+      role="region"
+      aria-label={`Code example ${n}`}
+      tabIndex={0}
+      className={ui.codeRegion}
+      style={st(frame)}
+    >
+      {code}
+    </pre>
+  );
+}
 
 function ConsoleRows({ rows }: { rows: { text: string; color: string }[] }) {
   return (
@@ -68,7 +100,13 @@ export function ModelLine({ b }: { b: Extract<LessonBlock, { kind: "model" }> })
 /** Snippet whose output stays hidden until the reader commits to a guess.
  * The shown output is content-declared and calibrated by the selftest, so no
  * sandbox round-trip is needed at read time. */
-export function RevealBlock({ b }: { b: Extract<LessonBlock, { kind: "reveal" }> }) {
+export function RevealBlock({
+  b,
+  n,
+}: {
+  b: Extract<LessonBlock, { kind: "reveal" }>;
+  n: number;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <div
@@ -76,13 +114,7 @@ export function RevealBlock({ b }: { b: Extract<LessonBlock, { kind: "reveal" }>
         "margin:2px 0 16px;background:var(--ed-bg);border:1px solid var(--line);border-radius:8px;overflow:hidden",
       )}
     >
-      <pre
-        style={st(
-          `margin:0;padding:11px 15px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:var(--ed-ink);overflow-x:auto;tab-size:2`,
-        )}
-      >
-        {b.code}
-      </pre>
+      <CodeBlock code={b.code} n={n} frame={BARE_CODE} />
       {open ? (
         <ConsoleRows
           rows={b.expected.map((text) => ({ text, color: "var(--ed-ink)" }))}
@@ -111,7 +143,13 @@ export function RevealBlock({ b }: { b: Extract<LessonBlock, { kind: "reveal" }>
 
 /** Snippet with a Run button; executes in the same worker sandbox as
  * challenges and prints whatever actually happens. */
-export function RunBlock({ b }: { b: Extract<LessonBlock, { kind: "run" }> }) {
+export function RunBlock({
+  b,
+  n,
+}: {
+  b: Extract<LessonBlock, { kind: "run" }>;
+  n: number;
+}) {
   const [rows, setRows] = useState<{ text: string; color: string }[] | null>(null);
   const [busy, setBusy] = useState(false);
   const run = async () => {
@@ -144,23 +182,26 @@ export function RunBlock({ b }: { b: Extract<LessonBlock, { kind: "run" }> }) {
           {rows ? "Run again" : "Run"}
         </button>
       </div>
-      <pre
-        style={st(
-          `margin:0;padding:11px 15px;font-family:${MONO};font-size:12.5px;line-height:1.75;color:var(--ed-ink);overflow-x:auto;tab-size:2`,
-        )}
-      >
-        {b.code}
-      </pre>
+      <CodeBlock code={b.code} n={n} frame={BARE_CODE} />
       {rows && <ConsoleRows rows={rows} />}
     </div>
   );
 }
 
 /** Pitfall (always open, warning-tinted) or deep-dive (collapsed aside). */
-export function CalloutBlock({ b }: { b: Extract<LessonBlock, { kind: "callout" }> }) {
+export function CalloutBlock({
+  b,
+  n,
+}: {
+  b: Extract<LessonBlock, { kind: "callout" }>;
+  n: number;
+}) {
   const pit = b.tone === "pitfall";
   const [open, setOpen] = useState(pit);
+  // --line-strong is a border token, held to the 3:1 a boundary needs, so the
+  // deep-dive label can't share it with the edge: small text needs 4.5:1.
   const edge = pit ? "var(--overdue)" : "var(--line-strong)";
+  const ink = pit ? "var(--overdue)" : "var(--muted)";
   const label = pit ? "pitfall" : "deep dive";
   return (
     <div
@@ -179,7 +220,7 @@ export function CalloutBlock({ b }: { b: Extract<LessonBlock, { kind: "callout" 
       >
         <span
           style={st(
-            `font-family:${MONO};font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:${edge};white-space:nowrap`,
+            `font-family:${MONO};font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:${ink};white-space:nowrap`,
           )}
         >
           {pit ? label : `${open ? "▾" : "▸"} ${label}`}
@@ -195,7 +236,9 @@ export function CalloutBlock({ b }: { b: Extract<LessonBlock, { kind: "callout" 
             paraStyle="margin:0 0 8px;font-size:13.5px;line-height:1.65;color:var(--body)"
             codeStyle={`font-family:${MONO};font-size:12px;background:var(--code-chip-bg);border:1px solid var(--code-chip-border);border-radius:4px;padding:1px 5px;color:var(--code-chip-ink);white-space:nowrap`}
           />
-          {b.code && <pre style={st(PRE + ";margin-bottom:2px")}>{b.code}</pre>}
+          {b.code && (
+            <CodeBlock code={b.code} n={n} frame={FRAMED_CODE + ";margin-bottom:2px"} />
+          )}
         </div>
       )}
     </div>
