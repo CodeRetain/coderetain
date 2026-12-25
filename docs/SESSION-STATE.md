@@ -31,7 +31,8 @@ Verified against main @ 23091cd (2026-12-13). 4 tracks, 30 concepts,
 Merged — verify, never redo: retired plan Waves 1–4 (#41–#48, #54–#56);
 expansion Wave 1 (#63–#68); track test walk (#70); session-state index
 (#73); fixes #74–#77, #84, #86; Wave E first drafts (#78–#81) and second
-revision (#83, #85); React course plan (#82).
+revision (#83, #85); React course plan (#82); React track accuracy pass
+(#92, false-for-18.3.1 claims only; its body lists what E16 still owes).
 
 ## Now
 
