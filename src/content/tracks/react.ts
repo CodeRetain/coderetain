@@ -614,7 +614,7 @@ function makeCounter(ticker) {
     const [count, setCount] = React.useState(0);
     React.useEffect(() => {
       return ticker.subscribe(() => {
-        setCount(count + 1); // the mount closure: count is 0 in here, forever
+        setCount(count + 1);
       });
     }, []);
     return <p>count: {count}</p>;
@@ -653,7 +653,7 @@ function makeCounter(ticker) {
     },
     variants: [
       {
-        key: 'r-stale.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the frozen subscriber', fileLabel: 'read-only',
+        key: 'r-stale.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the badge subscriber', fileLabel: 'read-only',
         paras: P([
           "This is real React. Effects run after the render that scheduled them, `[]` means the effect never re-runs, and `await r.act(fn)` flushes the state updates `fn` queues; `r.text()` is what the component rendered.",
         ]),
@@ -697,8 +697,8 @@ render: 1`),
         key: 'r-stale.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the presence reporter', fileLabel: 'presence.jsx',
         version: 2,
         paras: P([
-          "`Presence` registers a `who()` callback so the registry can ask who is online. The first test passes; after the name changes the registry still answers `guest` — the registration is the mount closure, and nothing ever replaces it.",
-          "The updater trick cannot save you here: this callback reads state, it does not write it. One token decides which renders re-register. Find it. `makeRegistry` stays as is.",
+          "`Presence` registers a `who()` callback so the registry can ask who is online. The first test passes; after the name changes, the registry still answers `guest`.",
+          "Find the cause and fix it in `Presence`. `makeRegistry` stays as is.",
         ]),
         stub: REGISTRY + `
 
@@ -739,11 +739,11 @@ function makePresence(registry) {
         ],
       },
       {
-        key: 'r-stale.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the frozen mount log', fileLabel: 'read-only',
+        key: 'r-stale.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the mount log', fileLabel: 'read-only',
         paras: P([
-          "The `[]` effect below runs exactly once, right after the mount render, and stashes a closure in `captured` for later. Nothing ever runs that effect body again — watch what its stashed closure still says after the state moves on.",
+          "This is real React. The `[]` effect runs once, right after the mount render, and stashes a closure in `captured` for the script to call later.",
         ]),
-        version: 2,
+        version: 3,
         code: `const captured = [];
 let bump;
 
@@ -752,7 +752,7 @@ function Watcher() {
   bump = setCount;
   React.useEffect(() => {
     console.log('mount effect, count =', count);
-    captured.push(() => console.log('frozen count =', count));
+    captured.push(() => console.log('captured count =', count));
   }, []);
   return <p>live count = {count}</p>;
 }
@@ -762,7 +762,7 @@ await r.act(() => bump(1));
 await r.act(() => bump(2));
 console.log(r.text());
 captured[0]();`,
-        expected: ['mount effect, count = 0', 'live count = 2', 'frozen count = 0'],
+        expected: ['mount effect, count = 0', 'live count = 2', 'captured count = 0'],
         tests: [],
         hints: [
           H('Nudge', ["The effect runs once, at mount, and never again. Whatever it closes over that render is what it prints when `captured[0]()` finally runs — no matter how many renders happen after."]),
@@ -770,11 +770,11 @@ captured[0]();`,
           H('Solution', ["The live output moves normally; the closure the effect stashed once is frozen at whatever `count` was on the render that created it."],
             `mount effect, count = 0
 live count = 2
-frozen count = 0`),
+captured count = 0`),
         ],
       },
       {
-        key: 'r-stale.v4', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: what a frozen callback can still get right', fileLabel: 'read-only',
+        key: 'r-stale.v4', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: two things one callback can queue', fileLabel: 'read-only',
         paras: P([
           "React stripped out, so the mechanism is the only thing left. In both versions `tick` is created once: a mount callback that closes over `count` as it stood at that moment. The queue is processed once at the end, exactly as a render does it.",
           "The single difference is what `tick` puts in the queue. Read both, then commit to the one claim that holds.",
@@ -798,7 +798,7 @@ console.log('count =', count);`,
 const queue = [];
 const setCount = (u) => queue.push(u);
 
-// created once, in the same stale closure -- but it reads nothing from it
+// created once, closing over count as it is now: 0
 const tick = () => setCount((c) => c + 1);
 tick(); tick(); tick();
 
@@ -829,9 +829,9 @@ setCount(count + 1);    // computed here, from whatever this closure captured`),
         key: 'r-stale.v5', kind: 'write', kindLabel: 'implement', title: 'Write: a mount callback that keeps working', fileLabel: 'ticker.jsx',
         version: 2,
         paras: P([
-          "Implement the component returned by `makeTicker(slot)`. It renders `count: N` starting at 0, and a mount-only effect — deps `[]`, so it runs once and its callback is never replaced — must publish a `tick` function onto `slot`.",
+          "Implement the component returned by `makeTicker(slot)`. It renders `count: N` starting at 0, and a mount-only effect (deps `[]`) must publish a `tick` function onto `slot`.",
           "`slot.tick()` has to increment the count every time it is called, no matter how many renders have gone by since the effect ran, and several calls inside one event all have to land.",
-          "This runs on real React. The effect genuinely runs once; you cannot fix this by re-subscribing. The callback it creates has to be right the first time.",
+          "This runs on real React. The effect must stay mount-only.",
         ]),
         stub: `function makeTicker(slot) {
   return function Ticker() {
@@ -959,16 +959,16 @@ console.log('[{ id }] after an unrelated render:', depsChanged([{ id: 1 }], [{ i
       stub: SYNC_API + `
 
 function Profile({ api, id, plan, theme }) {
-  const user = { id, plan }; // rebuilt on every render
+  const user = { id, plan };
   React.useEffect(() => {
     api.sync(user.id, user.plan);
-  }, [user]); // Object.is(fresh, fresh) is false -- fires every render
+  }, [user]);
   return <p data-theme={theme}>{user.id} / {user.plan}</p>;
 }`,
       solution: SYNC_API + `
 
 function Profile({ api, id, plan, theme }) {
-  const user = { id, plan }; // rebuilt on every render
+  const user = { id, plan };
   React.useEffect(() => {
     api.sync(user.id, user.plan);
   }, [api, user.id, user.plan]); // unchanged values match
@@ -994,7 +994,7 @@ function Profile({ api, id, plan, theme }) {
       {
         key: 'r-deps.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: which effects re-fire', fileLabel: 'read-only',
         paras: P([
-          "This is real React. Two `Object.is` probes run first, then `Panel` mounts and two state changes re-render it; each effect re-runs only if a dep slot fails `Object.is` against the previous render. `r.text()` is what the component rendered.",
+          "This is real React. Two `Object.is` probes run first, then `Panel` mounts and two state changes re-render it. `r.text()` is what the component rendered.",
         ]),
         version: 2,
         code: `console.log('strings:', Object.is('dark', 'dark'));
@@ -1090,7 +1090,7 @@ React.useEffect(() => {
 let prev = null, runs = 0;
 
 for (let pass = 0; pass < 3; pass++) {
-  const config = { id: 1 }; // fresh literal, identical contents
+  const config = { id: 1 };
   const deps = [config];
   if (!prev || !same(deps, prev)) runs += 1;
   prev = deps;
@@ -1104,7 +1104,7 @@ const stash = { id: 0 };
 let prev = null, runs = 0;
 
 for (let pass = 0; pass < 3; pass++) {
-  stash.id = pass; // same object, genuinely different contents
+  stash.id = pass;
   const deps = [stash];
   if (!prev || !same(deps, prev)) runs += 1;
   prev = deps;
@@ -1137,12 +1137,11 @@ useEffect(() => { load(config); }, [config]);      // a literal: new every rende
         paras: P([
           "Implement `Watcher`. Its parent hands it a `log`, an `id` starting at `'a'`, and an unrelated `n` starting at 0, and re-renders it with those props patched whenever any of them moves.",
           "An effect must push `'fetch '` followed by the id onto `log` when the component mounts and every time `id` changes. A new `n` must not refetch, and a re-render handing over the `id` it already had must not refetch either.",
-          "`query` is rebuilt in the render body on purpose. It is there to be the wrong answer.",
         ]),
         stub: WATCH_MOUNT + `
 
 function Watcher({ log, id, n }) {
-  const query = { id }; // fresh object every render
+  const query = { id };
   React.useEffect(() => {
     log.push('fetch ' + query.id);
   }, [query]);
@@ -1282,12 +1281,12 @@ console.log('three fires in one event ->', r.text());
 await r.update(Watcher, { room: 'lobby' });
 console.log('a re-render that changed nothing ran the effect again');`,
     intro: {
-      key: 'r-effect-check.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the watcher that resubscribes and freezes', fileLabel: 'watcher.jsx',
+      key: 'r-effect-check.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the watcher that resubscribes and miscounts', fileLabel: 'watcher.jsx',
       assesses: ['react.stale-diagnosis', 'react.deps-deliberate'],
       paras: P([
         "`Watcher` subscribes to the ticker and counts every beat it is handed, and it should start a fresh subscription whenever `room` changes. It opens another subscription on renders where nothing about the room changed. And inside any event that delivers more than one beat, the count moves by only one.",
         "Two bugs, one from each lesson of this section, and each has a test of its own.",
-        "Both live in the two lines that decide what the effect sees: the array at the bottom, and the callback it hands to `subscribe`. Leave the ticker and the mounter alone.",
+        "Leave the ticker and the mounter alone.",
         "This runs on real React. `mountWatcher(ticker)` renders it and hands back `send`, so `await w.send({ room: 'attic' })` is a parent switching rooms; `t.subscribes()` counts every `subscribe` call the component has ever made, and `t.active()` is how many are open now.",
       ]),
       stub: BEAT_TICKER + `
@@ -1416,7 +1415,6 @@ peek sees page 1`),
         ],
         paras: P([
           "Both versions below keep the count moving across separate ticks. Tick either one, one tick per event, and the number moves.",
-          "A names `beats` in the deps array, so the effect re-runs whenever `beats` changes and the handler is never more than one render old. B never reads `beats` at all.",
           "Read both, then commit to the one claim that holds. It is a claim about what the counting costs, not about whether it counts.",
         ]),
         a: {
@@ -1591,9 +1589,9 @@ function makeStepper(stats) {
     const [qty, setQty] = React.useState(0);
     const addOne = () => setQty(qty + 1);
     const addThree = () => {
-      setQty(qty + 1); // all three read the same qty --
-      setQty(qty + 1); // the queue holds [1, 1, 1],
-      setQty(qty + 1); // and the queue lands on 1
+      setQty(qty + 1);
+      setQty(qty + 1);
+      setQty(qty + 1);
     };
     return (
       <p>
@@ -1677,20 +1675,18 @@ cart shows 6`),
         ],
       },
       {
-        key: 'r-batch.v2', kind: 'write', kindLabel: 'implement', title: 'Write: a tally that composes', fileLabel: 'tally.jsx',
+        key: 'r-batch.v2', kind: 'write', kindLabel: 'implement', title: 'Write: a tally with add buttons', fileLabel: 'tally.jsx',
         version: 2,
         paras: P([
           "Implement the component returned by `makeTally(stats)`: state `count` starting at 0, rendered as `count: N`, with an `add(n)` each button hands its own amount to. Keep the `stats.mark()` call at the top of the body, because the tests meter renders per event.",
-          "The contract with teeth: several buttons clicked inside one event must all land, so `clicks(r, '2', '3')` ends at 5, and one event pays exactly one render. Queue transforms, not replacements.",
+          "Several buttons clicked inside one event must all count, so `clicks(r, '2', '3')` ends at 5, and one event causes exactly one render.",
         ]),
         stub: RENDER_METER + `
 
 function makeTally(stats) {
   return function Tally() {
     stats.mark();
-    // state: a count starting at 0, rendered where the 0 is now.
-    // add(n) must queue an update that composes with the other
-    // updates queued in the same event.
+    // a count starting at 0, rendered where the 0 is now; add(n) raises it by n
     const add = (n) => {};
     return (
       <p>
@@ -1752,9 +1748,9 @@ function makeTally(stats) {
         ],
       },
       {
-        key: 'r-batch.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: one event, two update styles', fileLabel: 'read-only',
+        key: 'r-batch.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: one click, six updates', fileLabel: 'read-only',
         paras: P([
-          "This is real React. One click queues six updates across two pieces of state: three plain values for `a`, three updaters for `b`. A single `act` call processes all of it in one render.",
+          "This is real React. One click queues six updates across two pieces of state. A single `act` call processes all of it in one render.",
         ]),
         version: 2,
         code: `function Panel() {
@@ -2015,20 +2011,20 @@ render 103: local = 1 v = b`),
         ],
       },
       {
-        key: 'r-ref.v2', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the amnesiac tracker', fileLabel: 'tracker.jsx',
+        key: 'r-ref.v2', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the previous-value tracker', fileLabel: 'tracker.jsx',
         version: 2,
         paras: P([
-          "`Tracker` should show the value and the one before it. Hand it `n = 1` after `0` and it should read `n=1 prev=0`. It always reads `prev=null`, because the previous value is kept in a plain local, and a local is rebuilt from scratch on every render.",
-          "The effect already runs at the right moments. It fires after the commit, and only when `n` changed. What it needs is a box that survives renders without causing one. State is the wrong box here: recording in state schedules another render, and that render publishes the value it just recorded, so the label reports the current `n` twice and the render meter counts double.",
+          "`Tracker` should show the value and the one before it. Hand it `n = 1` after `0` and it should read `n=1 prev=0`. It always reads `prev=null`.",
+          "The effect already runs at the right moments: after the first commit, and after each commit where `n` changed. The tests also count renders, so the fix must not add any.",
           "This runs on real React. `mountTracker(stats)` renders it and hands back `send`, so `await t.send({ n: 1 })` re-renders it with that prop patched.",
         ]),
         stub: TRACKER_MOUNT + `
 
 function Tracker({ stats, n }) {
   stats.mark();
-  let prev = null; // rebuilt as null on every render
+  let prev = null;
   React.useEffect(() => {
-    prev = n; // records into a box that dies with this render
+    prev = n;
   }, [n]);
   return <p>{'n=' + n + ' prev=' + prev}</p>;
 }`,
@@ -2111,7 +2107,7 @@ function makeTallies(stats) {
   return function Tallies() {
     stats.mark();
     const [shown, setShown] = React.useState(0);
-    const [silent, setSilent] = React.useState(0); // wrong box: writing this renders
+    const [silent, setSilent] = React.useState(0);
     return (
       <p>
         shown: {shown} silent: {silent}
@@ -2309,10 +2305,10 @@ function makeMeter(stats) {
   return function Meter() {
     stats.mark();
     const [total, setTotal] = React.useState(0);
-    let fired = 0; // rebuilt from scratch on every render
+    let fired = 0;
     const add = () => {
       fired += 1;
-      setTotal(total + 1); // reads this render's total, every time
+      setTotal(total + 1);
     };
     const report = () => stats.report(fired);
     return (
@@ -2393,10 +2389,10 @@ function makeMeter(stats) {
     },
     variants: [
       {
-        key: 'r-state-check.v1', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: what moved during the event', fileLabel: 'read-only',
+        key: 'r-state-check.v1', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: two events, one handler', fileLabel: 'read-only',
         assesses: ['react.storage-choice'],
         paras: P([
-          "This is real React. One handler writes both boxes twice: the ref by assignment, the state by one plain set and one updater. The script fires that handler twice, in two separate events. The question is which of those writes the handler can see the result of.",
+          "This is real React. The script fires the same handler twice, in two separate events. Predict every line in order.",
         ]),
         code: `let fire;
 
@@ -2431,12 +2427,12 @@ render, n = 4 seen = 4`),
         ],
       },
       {
-        key: 'r-state-check.v2', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: the counter that only shows what it committed', fileLabel: 'gate.jsx',
+        key: 'r-state-check.v2', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: a gate that counts opens and tries', fileLabel: 'gate.jsx',
         assesses: ['react.storage-choice', 'react.stale-diagnosis'],
         paras: P([
-          "Implement the component returned by `makeGate(stats)`. It renders `open: N tries: M`. `N` is how many times the gate has been opened. The screen has to keep up with it, so it is state. `M` is how many times `try` was pressed. That is bookkeeping, and it must cost no render at all.",
-          "One press of `open` opens the gate twice, and the tests press it several times inside one event. So the pair of increments in a press, and the presses that share the event, all have to compose in the same queue.",
-          "Keep `stats.mark()` at the top of the body; the tests meter renders per event. `tries` is published by the next render that happens for some other reason. That is the honest thing for a silent box to show, not a gap to paper over.",
+          "Implement the component returned by `makeGate(stats)`. It renders `open: N tries: M`. `N` is how many times the gate has been opened, and the screen always shows the current value. `M` is how many times `try` was pressed, and pressing `try` must cause no render at all, so a newer `M` may appear only when something else renders the component.",
+          "One press of `open` opens the gate twice, and the tests press it several times inside one event. Every opening must count.",
+          "Keep `stats.mark()` at the top of the body; the tests count renders per event.",
         ]),
         stub: METER_SPY + `
 
@@ -2606,7 +2602,7 @@ console.log('after unmount, live:', live);`,
 
 function Chat({ hub, room }) {
   React.useEffect(() => {
-    hub.connect(room); // the disconnect it returns is thrown away
+    hub.connect(room);
   }, [room]);
   return <p>room: {room}</p>;
 }`,
@@ -2637,9 +2633,9 @@ function Chat({ hub, room }) {
     },
     variants: [
       {
-        key: 'r-cleanup.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: setup and cleanup, interleaved', fileLabel: 'read-only',
+        key: 'r-cleanup.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: two effects, start to unmount', fileLabel: 'read-only',
         paras: P([
-          "This is real React. There are two effects: one keyed to `ch`, and one mount-only. When something changes, every due cleanup runs first, each closing over its own render, and then the new setups run in hook order. Unmount runs every cleanup that is still live.",
+          "This is real React. There are two effects: one keyed to `ch`, and one mount-only. Predict every line in order.",
         ]),
         version: 2,
         code: `let swap;
@@ -2680,11 +2676,11 @@ offline`),
         ],
       },
       {
-        key: 'r-cleanup.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the manual janitor', fileLabel: 'beacon.jsx',
+        key: 'r-cleanup.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the presence beacon', fileLabel: 'beacon.jsx',
         version: 2,
         paras: P([
           "`Beacon` announces presence on the current channel. Every switching test passes: move around all you like and exactly one announcement stays live. The unmount test is the one that fails, and one announcement survives forever.",
-          "The author does React's job by hand. Trace when the manual release runs, and find the moment that schedule can never cover. The fix is mostly deletion; `makeBus` stays as is.",
+          "Find the case the release logic does not cover and fix it. `makeBus` stays as is.",
           "This runs on real React. `mountBeacon(bus)` renders it and hands back `send`, so `await p.send({ channel: 'dev' })` moves the beacon and `await p.r.unmount()` tears it down.",
         ]),
         stub: PRESENCE_BUS + `
@@ -2788,7 +2784,6 @@ console.log(log.join(' | '));`,
 function Feed({ bus, topic }) {
   React.useEffect(() => {
     bus.subscribe(topic);
-    // nothing releases this one
   }, [topic]);
   return <p>topic: {topic}</p>;
 }`,
@@ -2932,7 +2927,7 @@ console.log('same reference after a dep change:', Object.is(seen[1], seen[2]));`
       stub: REPORT_HARNESS + `
 
 function Report({ stats, rows, theme }) {
-  const summary = stats.summarize(rows); // every render pays the full pass
+  const summary = stats.summarize(rows);
   stats.saw(summary);
   return <p>{theme + ' / total ' + summary.total}</p>;
 }`,
@@ -2960,9 +2955,9 @@ function Report({ stats, rows, theme }) {
     },
     variants: [
       {
-        key: 'r-memo.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: cache hits and identity churn', fileLabel: 'read-only',
+        key: 'r-memo.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: which memos run again?', fileLabel: 'read-only',
         paras: P([
-          "This is real React. `big` depends on a primitive. `label` depends on `style`, an object rebuilt every render. A memo logs only when its function actually runs.",
+          "This is real React. A memo logs only when its function actually runs. Predict every line in order.",
         ]),
         version: 2,
         code: `let bumpN, swapTheme;
@@ -3005,12 +3000,12 @@ render: 30 board-dark`),
         ],
       },
       {
-        key: 'r-memo.v2', kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: the stable pipeline', fileLabel: 'search.jsx',
+        key: 'r-memo.v2', kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: the search panel', fileLabel: 'search.jsx',
         version: 2,
         paras: P([
           "`Search` filters `items` by `query`, and an effect syncs the visible list downstream.",
           "Both deps arguments are blanked to `null`, which means no deps array at all. So the filter re-runs and the sync re-fires on every render, including the unrelated `poke`s that only move `tick`.",
-          "Blank (1) should recompute the list exactly when its inputs change. Blank (2) should re-sync only when the visible list really changes, which works only because (1) keeps the list's identity stable.",
+          "Blank (1) should recompute the list exactly when its inputs change. Blank (2) should re-sync only when the visible list really changes.",
           "This runs on real React. `stats.saw(visible)` hands each render's list to a spy so the tests can compare identities; leave it and the harness alone.",
         ]),
         stub: SEARCH_HARNESS + `
@@ -3057,10 +3052,10 @@ React.useEffect(() => {
         ],
       },
       {
-        key: 'r-memo.v3', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: a memo that holds and a memo that never does', fileLabel: 'read-only',
+        key: 'r-memo.v3', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: one memo, two deps arrays', fileLabel: 'read-only',
         paras: P([
           "Here is `useMemo` modeled with the real rule: one cache, and one `Object.is` comparison per dep slot. Both versions call it twice with a callback that computes the same thing, then ask whether the two results are the same object.",
-          "The bodies are equivalent. The deps are not. Read both, then commit to the one claim that holds.",
+          "The bodies are equivalent; the deps arrays differ. Read both, then commit to the one claim that holds.",
         ]),
         a: {
           label: 'version A — deps [ids], a value that lives outside',
@@ -3210,8 +3205,8 @@ console.log('after unmount, live:', hub.live);`,
       key: 'r-identity-check.intro', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: one connection per real change', fileLabel: 'roster.jsx',
       assesses: ['react.memo-real', 'react.deps-deliberate'],
       paras: P([
-        "`Roster` filters `names` by `query` and keeps one connection open on whatever the filter produced. As written it opens a new one on every render and closes nothing. The list is rebuilt in the body, so the effect's dep slot never matches the one before it. And the closer `hub.open` hands back goes straight in the bin.",
-        "Make the list survive renders that did not change it, and give the connection back when it is replaced. The suite reads the two fixes separately. Three tests move only once the identity holds still, and two more only once the release is returned.",
+        "`Roster` filters `names` by `query` and keeps one connection open on whatever the filter produced. As written it opens a new one on every render and closes nothing.",
+        "Renders that change neither `names` nor `query` must keep the same list array and the same connection. When the list does change, the old connection must close, and unmounting must leave none open. The suite checks the two requirements separately.",
         "This runs on real React. `mountRoster(hub)` renders it and hands back `send` and `poke`, so `await m.send({ query: 'c' })` is a parent narrowing the filter and `await m.poke()` is a re-render with nothing the roster reads having changed.",
       ]),
       stub: ROSTER_HUB + `
@@ -3282,10 +3277,10 @@ function Roster({ hub, names, query, tick }) {
     },
     variants: [
       {
-        key: 'r-identity-check.v1', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: compute, close, open', fileLabel: 'read-only',
+        key: 'r-identity-check.v1', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: a panel through two updates', fileLabel: 'read-only',
         assesses: ['react.memo-real'],
         paras: P([
-          "This is real React. The memo logs only when it actually computes; the effect logs both its setup and its cleanup, each closing over the summary its own render was given. One of the two updates moves a prop neither hook reads.",
+          "This is real React. The memo logs only when it actually computes; the effect logs both its setup and its cleanup, each closing over the summary its own render was given.",
         ]),
         code: `function Panel({ rows, theme }) {
   const summary = React.useMemo(() => {
@@ -3325,7 +3320,7 @@ close 3`),
         assesses: ['react.memo-real', 'react.deps-deliberate'],
         paras: P([
           "`Panel` derives a totals object from `rows` and `scale`, and keeps one connection open on the sum. Two things are wrong, one from each lesson in this section, and the meter reports both as the same climbing number.",
-          "Find both. The memo's deps array is the first place to look and it is not the only one. Leave the hub and the mounter alone. `poke()` re-renders with nothing the panel reads having changed, and that is the render most of these tests are about.",
+          "Find both. Leave the hub and the mounter alone. `poke()` re-renders with nothing the panel reads having changed, and that is the render most of these tests are about.",
           "This runs on real React. `mountPanel(hub)` renders it and hands back `send` and `poke`, so `await p.send({ scale: 2 })` is a parent moving a real input.",
         ]),
         stub: PANEL_MOUNT + `
@@ -3473,7 +3468,7 @@ await r.update(Room, { topic: 'b' });
 await r.unmount();
 console.log('after unmount -> live:', bus.live.length);`,
     intro: {
-      key: 'react-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the poller that leaks and freezes', fileLabel: 'poller.jsx',
+      key: 'react-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the poller that leaks and miscounts', fileLabel: 'poller.jsx',
       assesses: ['react.stale-diagnosis', 'react.deps-deliberate'],
       version: 2,
       misconceptions: [
@@ -3563,7 +3558,7 @@ function Poller({ bus, topic }) {
         paras: P([
           "Implement `SearchBox`. Its parent hands down a `query`, starting at `''`. The box owns its own `page`, starting at 1, and a `results` count. The button advances the page.",
           "An effect must call `api.fetch(query, page)` on mount and whenever either value changes — and never otherwise. `results` is the count of completed fetches, and several clicks in one event must each advance the page.",
-          "`api.calls` records every fetch as `'<query>/<page>'`. Depending on an object you build in the render body will fire the effect every render, and the tests check for it. The output line is already written — leave it as it is.",
+          "`api.calls` records every fetch as `'<query>/<page>'`. The output line is already written — leave it as it is.",
         ]),
         stub: SEARCH_BOX_API + `
 
@@ -3571,7 +3566,7 @@ function SearchBox({ api, query }) {
   const [page, setPage] = React.useState(1);
   const [results, setResults] = React.useState(0);
   // fetch on mount and whenever query or page changes -- never otherwise.
-  // the page button must compose when clicked several times in one event.
+  // every click counts, including several in one event.
   return (
     <p>
       {query + ' / page ' + page + ' / results ' + results}
@@ -3639,10 +3634,10 @@ function SearchBox({ api, query }) {
 }`),
       },
       {
-        key: 'react-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: a queue, a capture, and a teardown', fileLabel: 'read-only',
+        key: 'react-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: one click, then unmount', fileLabel: 'read-only',
         assesses: ['react.stale-diagnosis'],
         paras: P([
-          "This is real React, and three rules are in play at once. One handler queues two updates of different kinds. One effect depends on the result and logs both its setup and its cleanup, and each of those closes over its own render.",
+          "This is real React. The effect logs both its setup and its cleanup. Predict every line in order.",
         ]),
         version: 2,
         code: `let bump;
@@ -3684,7 +3679,7 @@ cleanup n = 2`),
         assesses: ['react.storage-choice'],
         paras: P([
           "`Tally` shows a running count and reports every click to a spy under its own id. The id comes from `spy.nextId()` and must be requested exactly once for the life of the component. Two tallies on the page get different ids, and one tally keeps the same id for as long as it is mounted.",
-          "Two values, two wrong boxes, and each one fails a different test. Keep the rendered text as `count N`, keep the button, and do not change the spy.",
+          "Two things are wrong, and each one fails a different test. Keep the rendered text as `count N`, keep the button, and do not change the spy.",
         ]),
         stub: TALLY_SPY + `
 

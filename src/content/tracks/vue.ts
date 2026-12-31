@@ -183,39 +183,39 @@ console.log('one ref, two variables:', count.value);`,
     },
     variants: [
       {
-        key: 'v-ref.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: boxes and snapshots', fileLabel: 'read-only',
+        key: 'v-ref.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: one counter, several readers', fileLabel: 'read-only',
         paras: P([
-          "This is real Vue. The effect is declared `flush: 'sync'`, so it re-runs on the write itself; default Vue batches effects to the microtask — that story is concept 18.",
+          "This is real Vue. The effect is declared `flush: 'sync'`, so it re-runs on the write itself; by default Vue batches effects to the microtask. Predict every line in order.",
         ]),
-        version: 2,
+        version: 3,
         code: `const count = ref(1);
 const snap = count.value;
 count.value = 5;
-console.log('ref:', count.value, '| snapshot:', snap);
+console.log('ref:', count.value, '| snap:', snap);
 
 function label(v) { return 'value ' + v; }
-const frozen = label(count.value);
+const text = label(count.value);
 watchEffect(() => console.log('effect:', label(count.value)), { flush: 'sync' });
 count.value = 9;
-console.log('frozen:', frozen);`,
-        expected: ['ref: 5 | snapshot: 1', 'effect: value 5', 'effect: value 9', 'frozen: value 5'],
+console.log('text:', text);`,
+        expected: ['ref: 5 | snap: 1', 'effect: value 5', 'effect: value 9', 'text: value 5'],
         tests: [],
         hints: [
-          H('Nudge', ["Separate the wires from the copies: `snap` and `frozen` are numbers-at-a-moment; the effect holds the ref itself."]),
+          H('Nudge', ["Separate the live reads from the copies: `snap` and `text` are values read once; the effect holds the ref itself."]),
           H('Approach', ["`snap` copied `1` before the write to `5`. `label(count.value)` passes a snapshot too — parameters copy. The effect reads `count.value` inside its body, so it runs once now and re-runs on the write to `9`."]),
-          H('Solution', ["Copies stay where they were taken: `snapshot: 1`, `frozen: value 5`. Live reads track: the effect prints `value 5` immediately and `value 9` after the last write."],
-            `ref: 5 | snapshot: 1
+          H('Solution', ["Copies stay where they were taken: `snap: 1`, `text: value 5`. Live reads track: the effect prints `value 5` immediately and `value 9` after the last write."],
+            `ref: 5 | snap: 1
 effect: value 5
 effect: value 9
-frozen: value 5`),
+text: value 5`),
         ],
       },
       {
-        key: 'v-ref.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the frozen status line', fileLabel: 'status-line.js',
+        key: 'v-ref.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the status line', fileLabel: 'status-line.js',
         version: 2,
         paras: P([
-          "`statusLine(session)` should always report who is signed in. The first test passes; the rest fail — the line keeps naming whoever was signed in when it was wired up.",
-          "One line snapshots where it should stay live. Find it. `createSession` is fine; keep the returned function shape.",
+          "`statusLine(session)` should always report who is signed in. The first test passes; the rest fail: after a login, the line still says `guest`.",
+          "Find the cause and fix it in `statusLine`. `createSession` is fine; keep the returned function shape.",
         ]),
         stub: `function createSession() {
   const user = ref('guest');
@@ -250,9 +250,9 @@ function statusLine(session) {
         ],
       },
       {
-        key: 'v-ref.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: the box printed vs the number read', fileLabel: 'read-only',
+        key: 'v-ref.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: arithmetic on a counter', fileLabel: 'read-only',
         paras: P([
-          "A ref is an object, not a number — and dropping one straight into arithmetic does not throw, it just does the wrong thing quietly.",
+          "This is real Vue. Predict each line.",
         ]),
         version: 2,
         code: `const count = ref(10);
@@ -260,10 +260,10 @@ console.log('typeof count:', typeof count);
 console.log('isRef(count):', isRef(count));
 console.log('count.value:', count.value);
 
-const doubled = count + 1; // forgot .value: arithmetic on the box itself
+const doubled = count + 1;
 console.log('count + 1 (no .value):', doubled);
 
-const total = count.value + 1; // correct: arithmetic on the number
+const total = count.value + 1;
 console.log('count.value + 1:', total);`,
         expected: [
           'typeof count: object',
@@ -285,9 +285,9 @@ count.value + 1: 11`),
         ],
       },
       {
-        key: 'v-ref.v4', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: moving the value or moving the name', fileLabel: 'read-only',
+        key: 'v-ref.v4', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: two ways to apply an update', fileLabel: 'read-only',
         paras: P([
-          "A ref is a box, modeled here as a plain object with a `value` property, plus a list of watchers that re-read whichever box they were handed.",
+          "A ref is modeled here as a plain object with a `value` property, plus a list of watchers that re-read whichever object they were handed.",
           "The two versions differ on one line: how the update is applied. Read both, then commit to the one claim that holds.",
         ]),
         a: {
@@ -344,13 +344,13 @@ count = ref(next);    // a new box; the old one keeps its watchers`),
         key: 'v-ref.v5', kind: 'write', kindLabel: 'implement', title: 'Write: useToggle, from spec', fileLabel: 'use-toggle.js',
         version: 2,
         paras: P([
-          "Implement `useToggle(initial)`. It returns `{ state, toggle, on, off }`, where `state` is the ref itself so consumers stay wired to it, `toggle()` flips the boolean, and `on()`/`off()` force it either way.",
-          "Every read and write goes through `.value` on the one ref created at setup. Consumers hold that ref, so anything that replaces it — or works from a copy of its value — leaves them watching a box nothing writes to any more.",
-          "This runs on real Vue. A watcher registered before the first change must observe every change after it — the suite watches with `flush: 'sync'`, so every write through the setter fires it immediately. That test is the whole point.",
+          "Implement `useToggle(initial)`. It returns `{ state, toggle, on, off }`, where `state` is a ref holding the current boolean, `toggle()` flips it, and `on()`/`off()` force it either way.",
+          "Consumers hold on to `state` after setup, so it must keep reporting the current value for as long as they do.",
+          "This runs on real Vue. A watcher registered before the first change must observe every change after it. The suite watches with `flush: 'sync'`, so the callback runs during each change.",
         ]),
         stub: `function useToggle(initial) {
   const state = ref(initial);
-  let current = state.value; // copied out at setup
+  let current = state.value;
   return {
     state: state,
     toggle() { current = !current; },
@@ -514,9 +514,9 @@ function useBadge(inbox) {
     },
     variants: [
       {
-        key: 'v-destructure.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: what survives a destructure', fileLabel: 'read-only',
+        key: 'v-destructure.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: four reads after a write', fileLabel: 'read-only',
         paras: P([
-          "This is real Vue. Track each name to its source: a get through the proxy, or a copy taken at one moment.",
+          "This is real Vue. The state is written once directly and once through `live`. Predict every line in order.",
         ]),
         version: 2,
         code: `const stats = reactive({ hits: 0, tag: 'v1' });
@@ -545,11 +545,11 @@ written back: v2`),
         ],
       },
       {
-        key: 'v-destructure.v2', kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: useProfile with toRefs', fileLabel: 'use-profile.js',
+        key: 'v-destructure.v2', kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: useProfile, two missing lines', fileLabel: 'use-profile.js',
         version: 2,
         paras: P([
-          "`useProfile(state)` should hand back `user` and `plan` as live refs plus a `summary` that stays in step with them. Both blanks currently read once and freeze.",
-          "Fill (1) so the two names stay wired to the proxy, and (2) so the summary re-derives when either moves. This runs on real Vue: `toRefs` and `computed` are in scope.",
+          "`useProfile(state)` should hand back `user` and `plan` as refs that stay in step with the state in both directions, so writing to either ref updates the state too. It also returns a `summary` that follows them. As written, none of the three changes when the state does.",
+          "Replace the line under each numbered comment. This runs on real Vue, with its reactivity API in scope.",
         ]),
         stub: `function useProfile(state) {
   /* (1) pull user and plan off the reactive state as LIVE refs */
@@ -578,16 +578,16 @@ const summary = computed(() => user.value + ' on ' + plan.value);`),
         ],
       },
       {
-        key: 'v-destructure.v3', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: destructuring, and the escape hatch', fileLabel: 'read-only',
+        key: 'v-destructure.v3', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: two ways to pull out a count', fileLabel: 'read-only',
         paras: P([
-          "Reactivity stripped back to what it actually depends on: reading the property, late, off the object that owns it. Both versions pull `count` out of `state` and then read it after `state.count` has moved.",
+          "Reactivity modeled with plain objects. Both versions pull `count` out of `state` and then read it after `state.count` has changed.",
           "Read both, then commit to the one claim that holds.",
         ]),
         a: {
           label: 'version A — const { count } = state',
           code: `const state = { count: 0 };
 
-const { count } = state; // the number, copied out here and now
+const { count } = state;
 
 state.count = 5;
 
@@ -604,7 +604,7 @@ const refsOf = (o) => {
   });
   return out;
 };
-const { count } = refsOf(state); // a box that reads o[k] on demand
+const { count } = refsOf(state);
 
 state.count = 5;
 
@@ -635,14 +635,14 @@ state.count;                      // or just read it where you use it`),
         key: 'v-destructure.v4', kind: 'write', kindLabel: 'implement', title: 'Write: toRefs, from spec', fileLabel: 'refs-of.js',
         version: 2,
         paras: P([
-          "Implement `refsOf(state)` — Vue's `toRefs`, written out. `state` is a reactive object; return a plain object with the same keys, each holding a ref-shaped box: reading `.value` reads the live property, and writing `.value` writes through to the property.",
-          "The boxes must stay wired. Reading `.value` inside a `watchEffect` has to register the same dependency a direct `state.key` read would, so a later write to `state` re-runs that effect.",
-          "This runs on real Vue, so `reactive` and `watchEffect` are Vue's own — and so is the batching: the tests await `nextTick()` after each write, because a pre-flush effect re-runs on the microtask. The returned container itself is plain — only the values are boxes. Do not copy anything out at conversion time, and do not call `toRefs`.",
+          "Implement `refsOf(state)` — Vue's `toRefs`, written out. `state` is a reactive object; return a plain object with the same keys, each holding an object with a `value` property: reading `.value` reads the live property, and writing `.value` writes through to it.",
+          "Reading `.value` inside a `watchEffect` has to register the same dependency a direct `state.key` read would, so a later write to `state` re-runs that effect.",
+          "This runs on real Vue, so `reactive` and `watchEffect` are Vue's own. The tests await `nextTick()` after each write, because a pre-flush effect re-runs on the microtask. Do not call `toRefs`.",
         ]),
         stub: `function refsOf(state) {
   const out = {};
   Object.keys(state).forEach((k) => {
-    out[k] = { value: state[k] }; // read now -- which is the bug
+    out[k] = { value: state[k] };
   });
   return out;
 }`,
@@ -837,8 +837,8 @@ read: 10 | runs = 2`),
         key: 'v-computed.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the discount nobody sees', fileLabel: 'use-pricing.js',
         version: 2,
         paras: P([
-          "`usePricing()` derives a final price. Price changes work; discount changes do not — `setDiscount` runs, the number is right there in the closure, and `final` keeps serving the old answer.",
-          "The computed is not broken. One of its inputs is invisible to tracking. Find it and make it reactive; keep the returned shape `{ price, final, setDiscount }`.",
+          "`usePricing()` derives a final price. Price changes work; discount changes do not: `setDiscount` runs, and `final` keeps returning the old answer.",
+          "Find the cause and fix it. Keep the returned shape `{ price, final, setDiscount }`.",
           "This runs on real Vue. The subscriber test awaits `nextTick()` because a `watchEffect` re-runs on the microtask, not on the write.",
         ]),
         stub: `function usePricing() {
@@ -876,15 +876,15 @@ read: 10 | runs = 2`),
         ],
       },
       {
-        key: 'v-computed.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: three reads, one evaluation, one never touched', fileLabel: 'read-only',
+        key: 'v-computed.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: two computed prices', fileLabel: 'read-only',
         paras: P([
-          "This is real Vue. `double` gets read three times. `triple` shares the same dependency but is never read at all.",
+          "This is real Vue. Each getter counts its own runs. Predict the values and both counts.",
         ]),
         version: 2,
         code: `const price = ref(4);
 let evalsA = 0, evalsB = 0;
 const double = computed(() => { evalsA += 1; return price.value * 2; });
-const triple = computed(() => { evalsB += 1; return price.value * 3; }); // never read
+const triple = computed(() => { evalsB += 1; return price.value * 3; });
 
 console.log('double:', double.value);
 console.log('double:', double.value);
@@ -1090,7 +1090,7 @@ await nextTick(); // both watchers run on the microtask, not on the write`,
         key: 'v-watch.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: who fires, and when', fileLabel: 'read-only',
         version: 2,
         paras: P([
-          "Every watcher here opts into synchronous flush — `watchSyncEffect`, and `{ flush: 'sync' }` on the two `watch` calls — so each one runs on the write itself and the only thing ordering them is the order they subscribed. Default Vue queues the callbacks to the microtask instead, which is concept 18's story, not this one's.",
+          "Every watcher here opts into synchronous flush — `watchSyncEffect`, and `{ flush: 'sync' }` on the two `watch` calls — so each one runs on the write itself. Default Vue queues the callbacks to the microtask instead, which concept 18 covers.",
         ]),
         code: `const a = ref(1);
 const b = ref(10);
@@ -1128,7 +1128,7 @@ done`),
         version: 2,
         paras: P([
           "`wireAlarm(sensor, alarm)` should ring on any reading over 100. The sensor heats, the tests spike it to 120 and 130, and the alarm stays silent forever. Nothing throws. Real Vue does warn about this one, but the warning goes to the browser console rather than the output pane below, so the only symptom you get here is the silence — which is exactly how it reaches production.",
-          "The bug is in what gets passed as the watch source. Find it; one small change. `createSensor` stays as is.",
+          "Find the cause in `wireAlarm`; the fix is one small change. `createSensor` stays as is.",
           "This runs on real Vue, so each test awaits `nextTick()` after heating the sensor: the callback is queued by the write, not run by it.",
         ]),
         stub: `function createSensor() {
@@ -1230,9 +1230,8 @@ watchEffect(() => { use(state.a, state.b); }); // eager, tracks both reads`),
         version: 2,
         paras: P([
           "Implement `recordChanges(source)`, where `source` is a ref or a getter function. Return an array that gains one entry per change, formatted `'<old>-><new>'`.",
-          "`watch` is lazy: nothing is recorded when `recordChanges` is called, only when the source's value actually moves afterwards. A write that sets the same value again is not a change and records nothing.",
-          "The callback receives `(next, prev)` in that order. The entries read old-to-new, so one of those has to go on the left.",
-          "This runs on real Vue, so the tests await `nextTick()` after each write — and they leave a tick between consecutive writes on purpose. One entry per change means one entry per *flush*: two writes in the same tick are one callback, from the first old value to the last new one.",
+          "Nothing is recorded when `recordChanges` is called, only when the source's value changes afterwards. Writing the same value again records nothing.",
+          "This runs on real Vue, so the tests await `nextTick()` before reading the entries. Two writes in the same tick must record one entry, from the first old value to the last new one.",
         ]),
         stub: `function recordChanges(source) {
   const entries = [];
@@ -1352,7 +1351,7 @@ watchSyncEffect(() => console.log('shallow effect:', shallow.value.n));
 
 deep.value.n = 2;    // nested write: tracked, notifies
 shallow.value.n = 2; // nested write: legal, silent
-console.log('shallow data is', shallow.value.n, 'but nobody was told');
+console.log('shallow data is', shallow.value.n);
 shallow.value = { n: 3 }; // replacement: the one visible write`,
     intro: {
       key: 'v-deep.intro', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the dashboard that stopped counting', fileLabel: 'use-stats.js',
@@ -1365,7 +1364,7 @@ shallow.value = { n: 3 }; // replacement: the one visible write`,
       stub: `function useStats() {
   const stats = shallowRef({ views: 0, clicks: 0 });
   function record(kind) {
-    stats.value[kind] += 1; // mutates in place: the shallow ref never hears it
+    stats.value[kind] += 1;
   }
   return { stats, record };
 }`,
@@ -1399,7 +1398,7 @@ shallow.value = { n: 3 }; // replacement: the one visible write`,
     variants: [
       {
         key: 'v-deep.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: which writes notify?', fileLabel: 'read-only',
-        version: 2,
+        version: 3,
         paras: P([
           "Both effects are `watchSyncEffect`, so each one runs on the write itself and every line sits next to the write that caused it. Default Vue batches effects to the microtask instead, which is concept 18's story. What is being asked here is which writes are visible at all, not when.",
         ]),
@@ -1410,14 +1409,14 @@ watchSyncEffect(() => console.log('shallow effect:', shallow.value.n));
 
 deep.value.n = 2;
 shallow.value.n = 2;
-console.log('shallow data is', shallow.value.n, 'but nobody was told');
+console.log('shallow data is', shallow.value.n);
 shallow.value = { n: 3 };
 console.log('done');`,
         expected: [
           'deep effect: 1',
           'shallow effect: 1',
           'deep effect: 2',
-          'shallow data is 2 but nobody was told',
+          'shallow data is 2',
           'shallow effect: 3',
           'done',
         ],
@@ -1429,7 +1428,7 @@ console.log('done');`,
             `deep effect: 1
 shallow effect: 1
 deep effect: 2
-shallow data is 2 but nobody was told
+shallow data is 2
 shallow effect: 3
 done`),
         ],
@@ -1438,14 +1437,14 @@ done`),
         key: 'v-deep.v2', kind: 'fix', kindLabel: 'fix the bug', title: 'Fix the settings panel', fileLabel: 'use-settings.js',
         version: 2,
         paras: P([
-          "`useSettings()` holds a preferences object in a `shallowRef` and updates it by key. Same disease as the dashboard, plus a subtlety: consumers hold snapshots of `settings.value`, so the fix must *replace* the object — mutating the old one in place would corrupt every snapshot already handed out.",
+          "`useSettings()` holds a preferences object in a `shallowRef` and updates it by key. Reading a setting back gives the new value, but subscribers are never notified. Consumers also hold on to earlier values of `settings.value`.",
           "The contract: `set(key, value)` updates the setting, notifies subscribers, leaves previously-taken snapshots untouched, and preserves the other keys. Keep the `shallowRef` and the `{ settings, set }` shape.",
           "This runs on real Vue, so the subscriber test awaits `nextTick()` after the write. The rest assert on data, which needs no waiting.",
         ]),
         stub: `function useSettings() {
   const settings = shallowRef({ theme: 'dark', fontSize: 14 });
   function set(key, value) {
-    settings.value[key] = value; // in place: silent, and it corrupts snapshots
+    settings.value[key] = value;
   }
   return { settings, set };
 }`,
@@ -1477,10 +1476,10 @@ done`),
         ],
       },
       {
-        key: 'v-deep.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: mutating an array vs swapping it out', fileLabel: 'read-only',
-        version: 2,
+        key: 'v-deep.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: three writes to two lists', fileLabel: 'read-only',
+        version: 3,
         paras: P([
-          "Both effects are `watchSyncEffect`, so a re-run lands before the line that reports it — default Vue would batch them to the microtask, which is concept 18's story. Three writes happen here: an element write inside a deep array, the same kind of write inside a shallow ref's array, and a whole-array replace on the shallow ref.",
+          "Both effects are `watchSyncEffect`, so a re-run lands before the line that reports it. Predict every line in order.",
         ]),
         code: `const deep = ref([1, 2]);
 const shallow = shallowRef([1, 2]);
@@ -1489,21 +1488,21 @@ watchSyncEffect(() => { deep.value[0]; deepRuns += 1; });
 watchSyncEffect(() => { shallow.value[0]; shallowRuns += 1; });
 
 const before1 = deepRuns;
-deep.value[0] = 9; // element write inside a deep array
+deep.value[0] = 9;
 console.log('deep element write triggered:', deepRuns > before1);
 
 const before2 = shallowRuns;
-shallow.value[0] = 9; // same kind of write inside a shallow ref's array
+shallow.value[0] = 9;
 console.log('shallow element write triggered:', shallowRuns > before2);
-console.log('shallow data is', shallow.value[0], 'but nobody was told');
+console.log('shallow data is', shallow.value[0]);
 
 const before3 = shallowRuns;
-shallow.value = [9, 2]; // replace: the write a shallow ref can see
+shallow.value = [9, 2];
 console.log('shallow replace triggered:', shallowRuns > before3);`,
         expected: [
           'deep element write triggered: true',
           'shallow element write triggered: false',
-          'shallow data is 9 but nobody was told',
+          'shallow data is 9',
           'shallow replace triggered: true',
         ],
         tests: [],
@@ -1513,7 +1512,7 @@ console.log('shallow replace triggered:', shallowRuns > before3);`,
           H('Solution', ["Array elements are just properties. A deep `ref` or `reactive` proxies them like any other nested field, so writing into one is a tracked write. A `shallowRef` never wraps the array it holds, so the exact same write is invisible to it — legal and silent, and nothing downstream updates until the whole array is replaced."],
             `deep element write triggered: true
 shallow element write triggered: false
-shallow data is 9 but nobody was told
+shallow data is 9
 shallow replace triggered: true`),
         ],
       },
@@ -1521,7 +1520,7 @@ shallow replace triggered: true`),
         key: 'v-deep.v4', kind: 'write', kindLabel: 'implement', title: 'Write: a shallow store that still notifies', fileLabel: 'store.js',
         paras: P([
           "Implement `makeStore(initial)` over a `shallowRef`. It returns `{ state, read, replace, update }`: `state` is the shallow ref, `read()` hands back the current object, `replace(next)` swaps in a whole new one, and `update(patch)` applies a partial change.",
-          "A `shallowRef` only tracks writes to `.value` — the object inside it is raw, with no proxy on it. So `update` cannot mutate in place and expect anyone to hear about it; it has to produce a new object and assign that.",
+          "Effects that read the store must run again after `replace` and after `update`.",
           "`update` must not lose the fields the patch does not mention, and must not mutate the object a previous `read()` handed out.",
           "This runs on real Vue, so the tests that count effect runs await `nextTick()` before reading the count.",
         ]),
@@ -1531,7 +1530,7 @@ shallow replace triggered: true`),
     state: state,
     read() { return state.value; },
     replace(next) { state.value = next; },
-    update(patch) { Object.assign(state.value, patch); }, // silent: no .value write
+    update(patch) { Object.assign(state.value, patch); },
   };
 }`,
         solution: `function makeStore(initial) {
@@ -1660,7 +1659,7 @@ function mountCounter() {
 function incrementTwice(app) {
   app.inc();
   app.inc();
-  return app.view(); // reads before the batched effect has flushed
+  return app.view();
 }`,
       solution: `// The mount scaffold below is a test double. Do not edit.
 function mountCounter() {
@@ -1703,16 +1702,16 @@ async function incrementTwice(app) {
     },
     variants: [
       {
-        key: 'v-flush.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: writes now, renders later', fileLabel: 'read-only',
-        version: 2,
+        key: 'v-flush.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: two writes and an await', fileLabel: 'read-only',
+        version: 3,
         paras: P([
-          "Work it like the microtask lesson: all synchronous output first, then the microtask drain — the flush and the awaited resumption are both in there, in a definite order.",
+          "This is real Vue. An effect logs a ref that is then written twice. Predict every line in order.",
         ]),
         code: `const n = ref(0);
 watchEffect(() => console.log('render:', n.value));
 n.value = 1;
 n.value = 2;
-console.log('after writes, still rendered as before');
+console.log('after writes');
 (async () => {
   await nextTick();
   console.log('after nextTick');
@@ -1720,7 +1719,7 @@ console.log('after writes, still rendered as before');
 console.log('sync end');`,
         expected: [
           'render: 0',
-          'after writes, still rendered as before',
+          'after writes',
           'sync end',
           'render: 2',
           'after nextTick',
@@ -1731,7 +1730,7 @@ console.log('sync end');`,
           H('Approach', ["Sync: the initial render, the after-writes log, `sync end` (the async function pauses at `await`). Drain: the flush runs the one deduplicated render job — with the final value — and only then does the awaited code resume."]),
           H('Solution', ["One render for two writes, and it shows `2` — the queue held one job and the value had already moved on. `after nextTick` prints last: the fence resolves after the flush it was waiting for."],
             `render: 0
-after writes, still rendered as before
+after writes
 sync end
 render: 2
 after nextTick`),
@@ -1789,7 +1788,7 @@ return app.view();`),
         ],
       },
       {
-        key: 'v-flush.v3', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: reading the frame before and after the flush', fileLabel: 'read-only',
+        key: 'v-flush.v3', version: 2, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: two reads after one write', fileLabel: 'read-only',
         paras: P([
           "Vue's batching, modeled: a write queues the render job onto a microtask, and `nextTick` resolves once that queue has drained. Both versions write, then read what is on screen.",
           "One line differs. Read both, then commit to the one claim that holds.",
@@ -1854,12 +1853,12 @@ el.textContent;        // now it is caught up`),
         ],
       },
       {
-        key: 'v-flush.v4', kind: 'write', kindLabel: 'implement', title: 'Write: applyAll, one flush for many writes', fileLabel: 'apply-all.js',
+        key: 'v-flush.v4', kind: 'write', kindLabel: 'implement', title: 'Write: applyAll, from spec', fileLabel: 'apply-all.js',
         version: 2,
         paras: P([
           "Implement `async function applyAll(app, texts)`: apply every string in `texts` to the app in order, wait for the batched effect to flush, and resolve to what is on screen afterwards.",
           "`app.set(t)` writes the state, `app.view()` reads the rendered output, `app.renders()` counts how many times the render effect has run, and `app.nextTick()` resolves after the pending flush. The app is a scaffold and stays as is.",
-          "Several writes in a row must cost exactly one render — so apply them all before waiting, not one at a time. An empty list still has to resolve to the current view.",
+          "Applying several new strings must cost exactly one render. An empty list must cost none, and still resolves to the current view.",
         ]),
         stub: `// App scaffold (do not edit): one batched render effect over one ref.
 function mountBadge() {
@@ -1877,7 +1876,7 @@ function mountBadge() {
 // -- end scaffold --
 
 async function applyAll(app, texts) {
-  // apply every text, wait for the one flush, then hand back the view
+  // resolve to what is on screen once every text has been applied
 }`,
         solution: `// App scaffold (do not edit): one batched render effect over one ref.
 function mountBadge() {
@@ -2004,21 +2003,21 @@ const copied = box.value;
 write(9);
 console.log('copy:', copied, '| live:', box.value);`,
     intro: {
-      key: 'vue-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the composable that goes dead twice', fileLabel: 'use-cart.js',
+      key: 'vue-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the cart that stops updating', fileLabel: 'use-cart.js',
       assesses: ['vue.reactivity-loss'],
       version: 2,
       paras: P([
         "`useCart()` should expose a live `items` ref, a `total` that tracks it, and an `add` that updates both. Two links in the chain are broken, from two different lessons, and each fails its own tests.",
-        "Find both. Keep the returned shape — `{ items, total, add, count }` — and leave the harness alone.",
+        "Find both. Keep the returned shape — `{ items, total, add, count }`. `total` and `count` are both read through `.value` and follow `items`.",
       ]),
       stub: `function useCart() {
   const items = ref([]);
-  const snapshot = items.value; // taken once at setup
+  const snapshot = items.value;
   const total = computed(() => snapshot.reduce((n, i) => n + i.price, 0));
   return {
     items: items,
     total: total,
-    count: items.value.length, // read once, never again
+    count: items.value.length,
     add(item) { items.value = items.value.concat(item); },
   };
 }`,
@@ -2068,7 +2067,7 @@ const count = computed(() => items.value.length);`),
     },
     variants: [
       {
-        key: 'vue-checkpoint.v1', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: useSearch, tracked and batched', fileLabel: 'use-search.js',
+        key: 'vue-checkpoint.v1', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: useSearch, from spec', fileLabel: 'use-search.js',
         assesses: ['vue.reactivity-loss', 'vue.derived-timing'],
         version: 2,
         paras: P([
@@ -2142,11 +2141,11 @@ function useSearch(rows) {
 }`),
       },
       {
-        key: 'vue-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: a copy, a computed, and a flush', fileLabel: 'read-only',
+        key: 'vue-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: one value, two writes', fileLabel: 'read-only',
         assesses: ['vue.reactivity-loss', 'vue.derived-timing', 'vue.dom-read-timing'],
         version: 2,
         paras: P([
-          "Three rules at once: a value copied out of its box, a computed that is lazy and cached, and an effect that only runs on the microtask flush. Work out each independently before combining them.",
+          "This is real Vue. An effect counts its own runs while the ref it reads is written twice. Predict every line in order.",
         ]),
         code: `const n = ref(1);
 const copied = n.value;
@@ -2178,11 +2177,11 @@ after flush: n = 3 | runs = 2`),
         ],
       },
       {
-        key: 'vue-checkpoint.v3', kind: 'debug', kindLabel: 'checkpoint · fix the bug', title: 'Fix the settings store that ignores half its writes', fileLabel: 'use-settings.js',
+        key: 'vue-checkpoint.v3', kind: 'debug', kindLabel: 'checkpoint · fix the bug', title: 'Fix the settings store that never notifies', fileLabel: 'use-settings.js',
         assesses: ['vue.depth-choice', 'vue.reactivity-loss'],
         paras: P([
-          "`useSettings()` exposes a `state` box and two setters. Both setters change the right data — read `state.value` straight after either one and the new value is there — and yet nothing watching the store ever hears about it.",
-          "The box is a `shallowRef` and it stays a `shallowRef`; that is the store's design, not the bug. Keep the returned shape — `{ state, setTheme, setSize }` — and keep the same nested shape inside.",
+          "`useSettings()` exposes `state` and two setters. Both setters change the right data — read `state.value` straight after either one and the new value is there — and yet nothing watching the store is ever notified.",
+          "`state` is a `shallowRef` and it stays one; that is the store's design, not the bug. Keep the returned shape — `{ state, setTheme, setSize }` — and keep the same nested shape inside.",
         ]),
         stub: `function useSettings() {
   const state = shallowRef({ theme: 'light', font: { size: 12 } });
@@ -2234,10 +2233,10 @@ setSize(n) {
 }`),
       },
       {
-        key: 'vue-checkpoint.v4', kind: 'compare', kindLabel: 'checkpoint · compare & explain', title: 'Compare: two boxes, one nested write', fileLabel: 'read-only',
+        key: 'vue-checkpoint.v4', kind: 'compare', kindLabel: 'checkpoint · compare & explain', title: 'Compare: one nested write, made twice', fileLabel: 'read-only',
         assesses: ['vue.depth-choice', 'vue.derived-timing'],
         paras: P([
-          "The same nested write, made twice, against two boxes that differ in one word. Each version starts a watcher, mutates a property one level down, waits for the flush, and prints what the watcher saw.",
+          "The same nested write, made against two versions of the state that differ in one word. Each version starts a watcher, mutates a property one level down, waits for the flush, and prints what the watcher saw.",
           "Read both, then commit to the one claim that holds. Both versions run to completion — neither throws, and both leave the data changed.",
         ]),
         a: {

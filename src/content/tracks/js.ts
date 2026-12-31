@@ -135,7 +135,7 @@ keepMode();`,
         "`makeCounter()` should mint independent counters. As written, every counter closes over the same module-level `count` — one binding, many faces. Two counters increment each other, and `reset` is a broadcast.",
         "Fix it so each call creates its own state. Keep the returned shape — `{ inc, get, reset }` — and the semantics: `inc()` returns the new count.",
       ]),
-      stub: `let count = 0; // shared by every counter -- this is the bug
+      stub: `let count = 0;
 
 function makeCounter() {
   return {
@@ -175,7 +175,7 @@ function makeCounter() {
     },
     variants: [
       {
-        key: 'closures.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: bindings and snapshots', fileLabel: 'read-only',
+        key: 'closures.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: three short programs', fileLabel: 'read-only',
         paras: P([
           "The file runs three short programs, one after another. Type everything it prints, in order.",
         ]),
@@ -216,10 +216,10 @@ value is now 99`),
         ],
       },
       {
-        key: 'closures.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the stale poller', fileLabel: 'poller.js',
+        key: 'closures.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the status poller', fileLabel: 'poller.js',
         paras: P([
-          "`makePoller(store).report()` should reflect the store's current state. Test 1 passes; the rest fail — the poller keeps reporting whatever the store held when the poller was created.",
-          "Classic stale snapshot. Find the line that freezes the value and make the read live instead. `createStore` stays as is; keep the `{ report }` API.",
+          "`makePoller(store).report()` should reflect the store's current state. Test 1 passes; the rest fail: after the store changes, the poller still reports the original state.",
+          "Find the cause and fix it in `makePoller`. `createStore` stays as is; keep the `{ report }` API.",
         ]),
         stub: `function createStore(initial) {
   let state = initial;
@@ -266,9 +266,9 @@ function makePoller(store) {
         ],
       },
       {
-        key: 'closures.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: var vs let in a loop of arrow closures', fileLabel: 'read-only',
+        key: 'closures.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: two loops of callbacks', fileLabel: 'read-only',
         paras: P([
-          "Two loops, two binding rules. Count how many `i` bindings `var` creates for the whole loop, and how many `j` bindings `let` mints — one per iteration — before you read what each closure sees.",
+          "Predict every line in order.",
         ]),
         code: `const closuresVar = [];
 for (var i = 0; i < 3; i++) {
@@ -349,7 +349,6 @@ console.log(a.get(), b.get());`,
         paras: P([
           "Implement `once(fn)`: it returns a wrapper that calls `fn` on the first invocation and, from then on, hands back that first result without calling `fn` again.",
           "Later arguments are ignored — the wrapper is a latch, not a cache keyed by input. Two wrappers built from the same function are independent. And `undefined` is a real result: a `fn` that returns nothing must still be called exactly once.",
-          "That last clause is what rules out the shortest implementation. Decide what you are actually remembering: that a value arrived, or that the call happened.",
         ]),
         stub: `function once(fn) {
   // return a wrapper that calls fn at most once and reuses its first result
@@ -481,7 +480,7 @@ console.log('parseInt trap:', ['10', '10', '10'].map(parseInt));`,
       ]),
       stub: `function groupBy(arr, fn) {
   return arr.reduce((acc, item) => {
-    // bucket item under String(fn(item)) -- then hand the accumulator onward
+    // bucket item under String(fn(item))
   }, {});
 }`,
       solution: `function groupBy(arr, fn) {
@@ -517,13 +516,13 @@ console.log('parseInt trap:', ['10', '10', '10'].map(parseInt));`,
         key: 'arrays.v1', kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: countBy, two missing lines', fileLabel: 'count-by.js',
         paras: P([
           "`countBy` tallies items by key: `countBy(['a','b','a'], (w) => w)` gives `{ a: 2, b: 1 }`. Two critical lines are blanked out as numbered comments.",
-          "Replace line (1) with the counting logic — a key you have never seen starts from 0 — and line (2) with the line everyone forgets. Leave the rest untouched.",
+          "Replace line (1) with the counting logic and line (2) with whatever the callback still needs. Leave the rest untouched.",
         ]),
         stub: `function countBy(arr, fn) {
   return arr.reduce((acc, item) => {
     const key = String(fn(item));
     /* (1) count this key -- a first sighting starts from 0 */
-    /* (2) the line everyone forgets */
+    /* (2) one more line the callback needs */
   }, {});
 }`,
         solution: `function countBy(arr, fn) {
@@ -551,7 +550,7 @@ return acc;`),
         key: 'arrays.v2', kind: 'write', kindLabel: 'implement', title: 'Write: partition from spec', fileLabel: 'partition.js',
         paras: P([
           "Implement `partition(arr, pred)` returning `[kept, rejected]`: `kept` holds items where `pred(item)` is truthy, `rejected` the rest, both preserving input order.",
-          "Truthiness, not `=== true`. Empty input yields `[[], []]`. Do not mutate the input. A `reduce` over a `[[], []]` seed is the idiomatic single pass, but any correct implementation passes.",
+          "Truthiness, not `=== true`. Empty input yields `[[], []]`. Do not mutate the input.",
         ]),
         stub: `function partition(arr, pred) {
   // return [kept, rejected]
@@ -605,10 +604,9 @@ undefined
         ],
       },
       {
-        key: 'arrays.v4', kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: the reduce callback that forgets', fileLabel: 'read-only',
+        key: 'arrays.v4', kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: two word tallies', fileLabel: 'read-only',
         paras: P([
-          "Two tallies over the same three words. The bucketing line is identical in both; the callbacks differ by one statement.",
-          "Read both, then commit to the one claim that holds. Note that the difference does not show up on the first iteration — that is most of why this bug is hard to see in a diff.",
+          "Two tallies over the same three words. The bucketing line is identical in both; the callbacks differ by one statement. Read both, then commit to the one claim that holds.",
         ]),
         a: {
           label: 'version A — count-by.js',
@@ -745,7 +743,7 @@ async function hydrate(ids) {
     const r = await fakeFetch(id);
     records.push(r);
   });
-  return records; // runs before a single push above
+  return records;
 }`,
       solution: `// Simulated network: uneven delays on purpose. Do not edit.
 function fakeFetch(id) {
@@ -777,7 +775,7 @@ async function hydrate(ids) {
       {
         key: 'promises.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: sync, micro, macro', fileLabel: 'read-only',
         paras: P([
-          "Work it in three passes: all synchronous output first, then one exhaustive microtask drain — watch what the drain itself enqueues — then timers.",
+          "Predict every line in order.",
         ]),
         code: `console.log('start');
 
@@ -810,10 +808,10 @@ timeout`),
         ],
       },
       {
-        key: 'promises.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the missing await', fileLabel: 'profile.js',
+        key: 'promises.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the profile lookup', fileLabel: 'profile.js',
         paras: P([
           "`getProfile(id)` should resolve to `'<name> on <plan>'`. It resolves to nonsense with `undefined` in it, and the tests say so.",
-          "One keyword is missing on one line. Find it. `db` is fine — don't touch it.",
+          "Find the cause and fix it in `getProfile`. `db` is fine; leave it as is.",
         ]),
         stub: `const db = {
   async user(id) {
@@ -861,9 +859,9 @@ async function getProfile(id) {
         ],
       },
       {
-        key: 'promises.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: two timers, two microtasks', fileLabel: 'read-only',
+        key: 'promises.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: callbacks and timers', fileLabel: 'read-only',
         paras: P([
-          "No async functions this time — just synchronous code, two `Promise.resolve().then` calls, and two zero-delay timers. Both queues are first-in-first-out: work out what gets queued, in what order, before anything runs.",
+          "There are no async functions here, only synchronous code, `Promise.resolve().then` and zero-delay timers. Predict every line in order.",
         ]),
         code: `console.log('1: sync start');
 setTimeout(() => console.log('2: timeout A'), 0);
@@ -940,7 +938,7 @@ for (const label of ['one', 'two']) await job(label); // strictly in order`),
         paras: P([
           "Implement `async function inSeries(tasks)`, where `tasks` is an array of zero-argument functions that each return a promise. Run them one at a time, in order, and resolve to the array of their results in that same order.",
           "Strictly sequential: task `n + 1` must not start until task `n` has settled. Empty input resolves to `[]`. If a task rejects, `inSeries` rejects and the remaining tasks never run.",
-          "`Promise.all` is the wrong tool here — it starts everything at once. The tests watch for overlap.",
+          "The tests check that no two tasks ever run at the same time.",
         ]),
         stub: `async function inSeries(tasks) {
   // run each task to completion before starting the next; collect the results
@@ -1083,7 +1081,7 @@ function makeStats(label) {
     label: label,
     seen: [],
     record(event) { this.seen.push(this.label + ':' + event); },
-    listen(bus) { bus.on(this.record); }, // hands over the bare method
+    listen(bus) { bus.on(this.record); },
   };
 }`,
       solution: `// Minimal event bus: emit() invokes each handler as a plain call. Do not edit.
@@ -1119,9 +1117,9 @@ function makeStats(label) {
     },
     variants: [
       {
-        key: 'this.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: receivers at the call-site', fileLabel: 'read-only',
+        key: 'this.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: one method, several callers', fileLabel: 'read-only',
         paras: P([
-          "This sandbox is strict mode, like all module code: a plain call leaves `this` as `undefined`. For every line, ask what stands left of the dot at the call-site — and whether `bind` or an arrow overrides it.",
+          "This sandbox is strict mode, like all module code. Predict every line in order.",
         ]),
         code: `const account = {
   owner: 'Ada',
@@ -1168,7 +1166,7 @@ arrow sees undefined`),
         key: 'this.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the cart that loses count', fileLabel: 'cart.js',
         paras: P([
           "`createCart(owner).addItems(prices)` should push each price and grow the total. The first test passes; every test that calls `addItems` dies with a `TypeError` on `this.items` — inside a method sitting right next to a real `items` array.",
-          "The method is fine; the callback is not. Find the function whose `this` is not the cart and fix it in place — one line changes. `summary` and the object shape stay.",
+          "Find the cause and fix it inside `addItems`; one line changes. `summary` and the object shape stay as they are.",
         ]),
         stub: `function createCart(owner) {
   return {
@@ -1415,9 +1413,9 @@ console.log('NaN === NaN ->', NaN === NaN, '| Object.is ->', Object.is(NaN, NaN)
     },
     variants: [
       {
-        key: 'coercion.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: seven comparisons', fileLabel: 'read-only',
+        key: 'coercion.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: seven lines of operators', fileLabel: 'read-only',
         paras: P([
-          "Take each operand pair on its own terms: `==` follows its algorithm, `===` never converts, `+` concatenates the moment either side is a string, and the ternary asks ToBoolean — a different question entirely.",
+          "Seven lines, each printing two results. Predict every line in order.",
         ]),
         code: `console.log('A:', 1 == '1', 1 === '1');
 console.log('B:', null == undefined, null === undefined);
@@ -1445,7 +1443,7 @@ G: false false`),
         key: 'coercion.v2', kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: classifyField, two comparisons', fileLabel: 'classify.js',
         paras: P([
           "`classifyField` audits form values: `null` or `undefined` mean the field never arrived — `'missing'`. The number `0` is a real answer — `'zero'`. The empty string is `'empty'`, and anything else echoes back. The two comparison lines are blanked.",
-          "Line (1) must catch exactly two values, and there is a one-comparison idiom for the pair. Line (2) must not let `'0'` or `false` impersonate the number `0`. Every coercion shortcut here fails a test.",
+          "Line (1) must catch exactly those two values in a single comparison. Line (2) must match only the number `0`, not `'0'` or `false`.",
         ]),
         stub: `function classifyField(value) {
   /* (1) return 'missing' for exactly null and undefined -- one comparison covers the pair */
@@ -1651,7 +1649,7 @@ console.log('loop var leaked:', i);`,
       {
         key: 'tdz.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: before the first line runs', fileLabel: 'read-only',
         paras: P([
-          "Every risky read is wrapped in `try`/`catch`, and the catch blocks log lines like `read threw: ReferenceError` — an error's name, never its message. Sort each touch into: hoisted-as-`undefined`, dead zone, or hoisted whole.",
+          "Every risky read is wrapped in `try`/`catch`, and the catch blocks log lines like `read threw: ReferenceError` — an error's name, never its message. Predict every line in order.",
         ]),
         code: `console.log('undeclared:', typeof ghost);
 console.log('var before line:', typeof later);
@@ -1697,10 +1695,10 @@ late call: hi`),
         ],
       },
       {
-        key: 'tdz.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the shadowed accumulator', fileLabel: 'discounts.js',
+        key: 'tdz.v2', kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the discount total', fileLabel: 'discounts.js',
         paras: P([
-          "`applyDiscounts` caps prices at `cutoff` and reports the total shaved off. The no-discount tests pass; any list with a big price dies with `ReferenceError: Cannot access 'saved' before initialization`. The error points at a line that looks like a plain assignment to the `saved` declared at the top — but it is not one.",
-          "One keyword turns that line into a declaration instead: it creates a second `saved`, scoped to the `if` block, whose initializer reads that new binding while it is still inside its own dead zone. The fix deletes a single word.",
+          "`applyDiscounts` caps prices at `cutoff` and reports the total shaved off. The no-discount tests pass; any list with a price above the cutoff fails with `ReferenceError: Cannot access 'saved' before initialization`.",
+          "Find the cause and fix it in place. Keep the returned shape, `{ prices, saved }`.",
         ]),
         stub: `function applyDiscounts(prices, cutoff) {
   let saved = 0;
@@ -1742,9 +1740,9 @@ late call: hi`),
         ],
       },
       {
-        key: 'tdz.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: caught in the dead zone', fileLabel: 'read-only',
+        key: 'tdz.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: reads before their declarations', fileLabel: 'read-only',
         paras: P([
-          "Every risky read is wrapped in `try`/`catch`, and the catch logs the error's name only. Sort each read into hoisted-as-`undefined` (no throw) or dead zone (`ReferenceError`) before you trace the sequence.",
+          "The catch blocks log the error's name, not its message. Predict every line in order.",
         ]),
         code: `function inspect() {
   const log = [];
@@ -1842,13 +1840,13 @@ scheduler.forEach((job) => console.log(job()));
 for (var i = 0; i < 2; i++) Promise.resolve().then(() => console.log('var i =', i));
 console.log('sync last line');`,
     intro: {
-      key: 'js-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the ticker that shares its count and loses its receiver', fileLabel: 'ticker.js',
+      key: 'js-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the ticker that miscounts and crashes', fileLabel: 'ticker.js',
       assesses: ['js.closure-scope', 'js.this-callsite'],
       paras: P([
         "`makeTicker(label)` should mint independent tickers that record `label:n` on every tick, and keep working after `register` hands `tick` to a scheduler. Two things are wrong, from two different lessons, and each one fails a different test.",
-        "Find both. Keep the returned shape — `{ label, ticks, tick, register }` — and the recorded format. The scheduler is a harness and stays as is: like a real one, it invokes every callback as a plain call.",
+        "Find both. Keep the returned shape — `{ label, ticks, tick, register }` — and the recorded format. The scheduler is a harness and stays as is.",
       ]),
-      stub: `// Minimal scheduler: run() invokes each callback as a plain call. Do not edit.
+      stub: `// Minimal scheduler: run() calls everything that was added. Do not edit.
 function createScheduler() {
   const queue = [];
   return {
@@ -1857,7 +1855,7 @@ function createScheduler() {
   };
 }
 
-let count = 0; // every ticker shares this
+let count = 0;
 
 function makeTicker(label) {
   return {
@@ -1867,7 +1865,7 @@ function makeTicker(label) {
     register(scheduler) { scheduler.add(this.tick); },
   };
 }`,
-      solution: `// Minimal scheduler: run() invokes each callback as a plain call. Do not edit.
+      solution: `// Minimal scheduler: run() calls everything that was added. Do not edit.
 function createScheduler() {
   const queue = [];
   return {
@@ -1910,7 +1908,7 @@ function makeTicker(label) {
         "There is a version of this with no `this` in it at all. Close over `count` and `ticks` in the factory, define `tick` as an arrow, and expose that same function on the object: the receiver question stops existing, because nothing in the implementation ever reads `this`. `register` can then hand `tick` over bare and it still works — there is no dot to lose.",
         "The trade-off is what the object means afterwards. In the bound version, `t.tick` is a method of `t` and reassigning `t.label` changes what later ticks record; in the closure version the label was captured at construction and the object's properties are a read-only view of state that lives somewhere else. Neither is more correct — but the second one quietly stops being an object with behaviour and becomes a record beside a function, and the tests cannot tell you which you wanted.",
         "The rule worth taking: `this` is a feature you opt into. If a factory closes over everything anyway, methods that read `this` add a call-site requirement — every hand-off must preserve the dot — in exchange for nothing.",
-      ], `// Minimal scheduler: run() invokes each callback as a plain call. Do not edit.
+      ], `// Minimal scheduler: run() calls everything that was added. Do not edit.
 function createScheduler() {
   const queue = [];
   return {
@@ -1996,10 +1994,10 @@ function makeTicker(label) {
 }`),
       },
       {
-        key: 'js-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: loop bindings meet the microtask queue', fileLabel: 'read-only',
+        key: 'js-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: two loops and a final log', fileLabel: 'read-only',
         assesses: ['js.closure-scope', 'js.async-order'],
         paras: P([
-          "Two questions at once, and they are independent: which binding each callback reads, and when each callback runs. Settle the binding count for both loops first, then sort the six lines into sync and microtask.",
+          "Predict every line in order.",
         ]),
         code: `for (var i = 0; i < 2; i++) {
   Promise.resolve().then(() => console.log('var i =', i));
@@ -2028,7 +2026,7 @@ let j = 1`),
         assesses: ['js.array-verbs'],
         paras: P([
           "Two readers over the same settings list. Both are asked for a key that is configured, a key that is configured with a deliberate zero, and a key that is not there at all.",
-          "Read both, then commit to the one claim that holds. Nothing here is exotic — the difference is one operator and one lookup contract, and between them they decide whether a real setting survives.",
+          "Read both, then commit to the one claim that holds.",
         ]),
         a: {
           label: 'version A — read.js',
@@ -2087,7 +2085,7 @@ console.log(read('retries', 3), read('timeout', 3), read('nope', 3));`,
           "`buildReport(rows)` should return `{ lines, total }` — one formatted `label: amount` string per row, and the sum of the amounts. It is used once per request, so two reports built in the same process must not know about each other.",
           "Two things are wrong, from two different lessons, and each one fails a different test. Keep the returned shape and the line format, and do not mutate the rows you were handed.",
         ]),
-        stub: `let total = 0; // every report adds to this
+        stub: `let total = 0;
 
 function buildReport(rows) {
   const lines = rows.forEach((r) => r.label + ': ' + r.amount);
@@ -2132,11 +2130,11 @@ function buildReport(rows) {
 }`),
       },
       {
-        key: 'js-checkpoint.v5', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: a wrapper that survives being handed around', fileLabel: 'retrying.js',
+        key: 'js-checkpoint.v5', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: a wrapper that retries once', fileLabel: 'retrying.js',
         assesses: ['js.this-callsite', 'js.async-order'],
         paras: P([
           "Implement `retrying(target, name)`. It returns a function that calls `target[name](...args)` and resolves with its value. If that call rejects, it tries exactly once more and resolves with the second result; if the second attempt rejects too, it rejects with that second error.",
-          "The returned function gets handed to schedulers and event handlers, so it is called bare, with no receiver. The method it wraps still reads `this`, and the tests check that it sees the target.",
+          "The returned function gets passed to schedulers and event handlers, which call it as a plain function, not as a method of `target`. The method it wraps reads `this`, and the tests check that it sees the target.",
           "One attempt at a time: the retry starts only after the first attempt has settled. Arguments are forwarded to both attempts.",
         ]),
         stub: `function retrying(target, name) {

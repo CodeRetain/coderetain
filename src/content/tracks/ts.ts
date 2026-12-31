@@ -180,7 +180,7 @@ console.log('head(42) ->', head(42));`,
     },
     variants: [
       {
-        key: 't-narrow.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: typeof tells its lies', fileLabel: 'read-only',
+        key: 't-narrow.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: what typeof reports', fileLabel: 'read-only',
         paras: P([
           "This is TypeScript, compiled for real under `strict` before it runs. It compiles clean — note the `selfEqual` detour: the checker refuses a literal `NaN === NaN` outright (error TS2845, 'this condition will always return false'), so the code has to ask the question through a function to even get it past the compiler.",
         ]),
@@ -224,14 +224,14 @@ narrowed, safe to read length: 5`),
         key: 't-narrow.v2', version: 2, kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the error the checker was right about', fileLabel: 'label-of.ts',
         ts: { checks: [{ kind: 'no-errors' }] },
         paras: P([
-          "`labelOf` tags a value for a log line: objects as `object(keys)`, `null` as `none`, primitives as `type(value)`. As written it does not even compile: under `strict`, `typeof value === 'object'` narrows `value: unknown` to `object | null`, and the checker refuses to hand a maybe-`null` to `Object.keys`.",
-          "Run the tests and read the diagnostic — it names the line and ends with `Type 'null' is not assignable to type 'object'`. Reorder the guards so the error disappears; change nothing else. The unreachable `null` check below and the runtime crash the checker is predicting are the same bug.",
+          "`labelOf` tags a value for a log line: objects as `object(keys)`, null as `none`, primitives as `type(value)`. As written it does not compile under `strict`.",
+          "Run the tests and read the diagnostic. Fix the function so that it compiles and every test passes, keeping the three output formats.",
         ]),
         stub: `function labelOf(value: unknown) {
   if (typeof value === 'object') {
     return 'object(' + Object.keys(value).join(',') + ')';
   }
-  if (value === null) return 'none'; // unreachable: null never gets this far
+  if (value === null) return 'none';
   return typeof value + '(' + String(value) + ')';
 }`,
         solution: `function labelOf(value: unknown) {
@@ -244,7 +244,7 @@ narrowed, safe to read length: 5`),
         tests: [
           T('labels objects by their keys', "assertEqual(labelOf({ a: 1, b: 2 }), 'object(a,b)');"),
           T('labels numbers and strings', "assertEqual(labelOf(7), 'number(7)'); assertEqual(labelOf('x'), 'string(x)');"),
-          T('null gets its own label — the typeof trap', "assertEqual(labelOf(null), 'none');"),
+          T('null gets its own label', "assertEqual(labelOf(null), 'none');"),
           T('labels booleans', "assertEqual(labelOf(true), 'boolean(true)');"),
         ],
         hints: [
@@ -315,10 +315,9 @@ plain value`),
         ],
       },
       {
-        key: 't-narrow.v4', kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: guard order, with the checker watching', fileLabel: 'read-only',
+        key: 't-narrow.v4', kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: two versions of the same three guards', fileLabel: 'read-only',
         paras: P([
-          "Two orderings of the same three guards over the same union. Both are TypeScript, compiled by the real checker in strict mode before anything runs.",
-          "Read both, then commit to the one claim that holds. Remember what `typeof` answers for `null`.",
+          "Two orderings of the same three guards over the same union. Both are TypeScript, compiled by the real checker in strict mode before anything runs. Read both, then commit to the one claim that holds.",
         ]),
         a: {
           label: 'version A — typeof object first',
@@ -452,7 +451,7 @@ function area(shape: Shape) {
   // Since then: { kind: 'square', size } and { kind: 'rect', width, height }.
   const r = shape.radius;
   if (shape.kind === 'square') {
-    return r * r; // the "radius" of a square is undefined
+    return r * r;
   }
   return Math.PI * r * r;
 }`,
@@ -493,7 +492,6 @@ function area(shape: Shape) {
         key: 't-union.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: fields off the wrong variant', fileLabel: 'read-only',
         paras: P([
           "This is compiled TypeScript. The events come off an untyped bus — `any[]` — which is the only reason the two reads on `click` compile at all; typed as `UiEvent` the checker would reject both by name. In `label`'s `default` the union is exhausted, so `event` is `never` there and the cast is what lets it be printed.",
-          "Remember what reading a missing property does — and what it does not do.",
         ]),
         code: `type UiEvent =
   | { kind: 'click'; x: number; y: number }
@@ -543,11 +541,11 @@ key:Tab`),
         ],
       },
       {
-        key: 't-union.v2', version: 2, kind: 'write', kindLabel: 'implement', title: 'Write: a reducer over action.kind', fileLabel: 'reducer.ts',
+        key: 't-union.v2', version: 2, kind: 'write', kindLabel: 'implement', title: 'Write: a counter reducer', fileLabel: 'reducer.ts',
         paras: P([
           "Implement `reducer(state, action)` for a counter. The state and action types are already written; the declared return type is what makes the empty body a compile error, so the checker fails you before any test runs.",
           "`add` returns `{ count: state.count + action.amount }`, `set` returns `{ count: action.value }`, `reset` returns `{ count: 0 }`. Any other kind returns the same `state` object, untouched — the reducer convention. Never mutate `state`.",
-          "One test sends an action carrying both `amount` and a stray `value` — the discriminant must decide, not the payload. Tests run against the emitted JS, so they can hand you shapes the type says are impossible; that is the point of writing the guard rather than trusting the annotation.",
+          "One test sends an `add` action that also carries a stray `value`; it must still be treated as an `add`. Tests run against the emitted JS, so they can hand you shapes the type says are impossible.",
         ]),
         stub: `type CounterState = { count: number };
 type CounterAction =
@@ -556,7 +554,6 @@ type CounterAction =
   | { kind: 'reset' };
 
 function reducer(state: CounterState, action: CounterAction): CounterState {
-  // switch on action.kind:
   //   'add'   -> { count: state.count + action.amount }
   //   'set'   -> { count: action.value }
   //   'reset' -> { count: 0 }
@@ -599,10 +596,9 @@ function reducer(state: CounterState, action: CounterAction): CounterState {
         ],
       },
       {
-        key: 't-union.v3', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: a second union, a default that returns undefined', fileLabel: 'read-only',
+        key: 't-union.v3', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: payment labels', fileLabel: 'read-only',
         paras: P([
-          "The switch below handles every known variant — but its `default` does not throw. Track what an unhandled `kind` actually returns, and what happens when that value gets printed and then concatenated.",
-          "This is compiled TypeScript, so the leak is half-visible up front: the checker infers `string | undefined` for `paymentLabel` and then refuses `'total: ' + leaked` outright. The `String(...)` is the price of keeping the demonstration compiling — and it changes nothing about what arrives.",
+          "The switch handles every variant the union lists. This is compiled TypeScript, and it compiles clean. Predict every line in order.",
         ]),
         code: `type PaymentEvent =
   | { kind: 'charge'; amount: number }
@@ -645,7 +641,7 @@ coerced into a string: total: undefined`),
         ],
       },
       {
-        key: 't-union.v4', version: 3, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: the discriminant, or a guess at it', fileLabel: 'read-only',
+        key: 't-union.v4', version: 3, kind: 'compare', kindLabel: 'compare & explain', title: 'Compare: two ways to classify a payment', fileLabel: 'read-only',
         paras: P([
           "Two classifiers over the same union. Both variants carry `amount`, so the checker lets either function read it without narrowing — a member every variant has needs no guard.",
           "Both versions compile. Read them, then commit to the one claim that holds about what they print.",
@@ -697,11 +693,10 @@ if (e.amount) { /* nothing has been established */ }  // a value`),
         ],
       },
       {
-        key: 't-union.v5', kind: 'write', kindLabel: 'implement', title: 'Write: a formatter over a discriminated union', fileLabel: 'format-event.ts',
+        key: 't-union.v5', kind: 'write', kindLabel: 'implement', title: 'Write: an event formatter', fileLabel: 'format-event.ts',
         paras: P([
-          "Implement `formatEvent(event: AppEvent): string` for the union already declared in the file. Switch on `kind` and read only the fields the narrowed branch makes available.",
+          "Implement `formatEvent(event: AppEvent): string` for the union already declared in the file.",
           "The three formats: `click` gives `'click at 3,4'`, `key` gives `'key Escape'`, and `scroll` gives `'scroll to 120'`. The `default` branch is already written and must stay — it is what turns a future fourth variant into a compile error rather than a silent `undefined`.",
-          "Read the discriminant before any payload field. Every variant carries a `at` timestamp, so reading that one needs no narrowing — and tells you nothing about which variant you have.",
         ]),
         stub: `type AppEvent =
   | { kind: 'click'; at: number; x: number; y: number }
@@ -813,7 +808,7 @@ function formatEvent(event: AppEvent): string {
     }),
     lessonBody: L([
       { model: "`never` is the type of nothing-left-over. Park `assertNever` in the default and adding a variant becomes a compile error at every switch that needs updating." },
-      "It works because narrowing subtracts. Every `case` removes a variant from what the value could still be, so a `switch` that covers all of them arrives at `default` holding a value with nothing left in its type at all — and the type of nothing is `never`. Assigning a `never` to a parameter of any other type is an error, which is the entire mechanism:",
+      "It works because narrowing subtracts. Every `case` removes a variant from what the value could still be, so a `switch` that covers all of them arrives at `default` holding a value with nothing left in its type at all — and the type of nothing is `never`. Passing a value of any other type to a `never` parameter is an error, which is the entire mechanism:",
       { code: `function assertNever(x: never): never { throw new Error('unhandled: ' + x); }
 
 function label(s: 'paid' | 'due' | 'refunded') {
@@ -881,7 +876,6 @@ function statusLabel(status: OrderStatus): string {
     case 'paid': return 'Payment received';
     case 'shipped': return 'On the way';
   }
-  // 'refunded' was added to the model last sprint...
 }`,
       solution: `type OrderStatus = 'pending' | 'paid' | 'shipped' | 'refunded';
 
@@ -917,15 +911,13 @@ function statusLabel(status: OrderStatus): string {
     },
     variants: [
       {
-        key: 't-exhaust.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: the missing default', fileLabel: 'read-only',
+        key: 't-exhaust.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: a fee for every plan', fileLabel: 'read-only',
         paras: P([
-          "This compiles clean, and that is the interesting part: because the switch covers every member of `Plan`, the checker decides `fee` returns `number` — not `number | undefined`. The `asPlan` cast is how a string from a URL becomes a `Plan` the checker will accept, and it is the only lie in the file.",
+          "This is compiled TypeScript, and it compiles clean: the switch covers every member of `Plan`, so the checker infers `0 | 20` for `fee`, with no `undefined` in it. The `asPlan` cast turns any string into a `Plan` as far as the checker is concerned.",
           "One call throws — the `catch` decides what that prints.",
         ]),
         code: `type Plan = 'free' | 'pro';
 
-// 'team' shipped last sprint and this file never heard about it; the cast is
-// how a plan name off the URL becomes a Plan the checker will accept
 const asPlan = (s: string) => s as Plan;
 
 function fee(plan: Plan) {
@@ -959,8 +951,8 @@ try {
           'caught: unhandled plan: team',
         ],
         hints: [
-          H('Nudge', ["What does a `switch` with no matching case and no default return? Then: what is `20 + ` that value? The checker said `number` — it was told to."]),
-          H('Approach', ["`fee(asPlan('team'))` falls out the bottom — `undefined`, no error, even though the declared type says `number`. Adding it to a number makes `NaN`. `feeStrict` throws before its `console.log` runs, so only the `catch` line prints."]),
+          H('Nudge', ["What does a `switch` with no matching case and no default return? Then: what is `20 + ` that value? The checker inferred `0 | 20` because the cases cover every declared member of `Plan`; the cast is what lets `'team'` in."]),
+          H('Approach', ["`fee(asPlan('team'))` falls out the bottom — `undefined`, no error, even though the inferred return type is `0 | 20`. Adding it to a number makes `NaN`. `feeStrict` throws before its `console.log` runs, so only the `catch` line prints."]),
           H('Solution', ["The loose switch leaks `undefined` and then `NaN` — two lines of silent damage the type system had already been talked out of catching. The strict one converts the same gap into one loud message that names the value."],
             `free: 0
 pro: 20
@@ -971,11 +963,10 @@ caught: unhandled plan: team`),
         tests: [],
       },
       {
-        key: 't-exhaust.v2', version: 2, kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: assertNever, two missing lines', fileLabel: 'toggle.ts',
+        key: 't-exhaust.v2', version: 2, kind: 'cloze', kindLabel: 'fill the blanks', title: 'Cloze: toggle, two missing lines', fileLabel: 'toggle.ts',
         paras: P([
-          "This is the `assertNever` pattern with its two load-bearing lines removed: a helper whose declared return type is `never`, and a switch whose default routes through it. Both blanks are compile errors as they stand — a function returning `never` may not have a reachable end point, and `toggle` promises a `Switch` it never returns.",
-          "Fill blank (1) with the helper's body — throw an `Error` whose message includes the value — and blank (2) with the default branch that hands the leftover to the helper. Leave everything else untouched.",
-          "`value: never` is what makes this pattern earn its keep: add a third state to `Switch` and this exact call becomes the compile error that finds every switch needing an update.",
+          "`toggle` flips a `Switch`, and `assertNever` guards against values the union does not list. One line is missing from each, and both gaps are compile errors as they stand.",
+          "Fill blank (1) with the helper's body and blank (2) with the last branch of the switch. An unexpected value must produce an `Error` whose message includes it. Leave everything else untouched.",
         ]),
         stub: `type Switch = 'on' | 'off';
 
@@ -987,7 +978,7 @@ function toggle(state: Switch): Switch {
   switch (state) {
     case 'on': return 'off';
     case 'off': return 'on';
-    default: /* (2) route the leftover through assertNever */
+    default: /* (2) handle anything the cases above did not */
   }
 }`,
         solution: `type Switch = 'on' | 'off';
@@ -1072,7 +1063,9 @@ console.log(wait('red'), wait('green'));`,
         explain: D([
           "`never` is the type with no values, and nothing is assignable to it. That is the entire trick. Inside the `default` branch the checker has subtracted every case you handled from the union — in A that leaves nothing, so `light` is `never` and the call type-checks; in B it leaves `'flashing'`, and a `string` literal is not assignable to `never`, so the call is an error.",
           "The error appears on the `assertNever(light)` line, which is the line you wrote once and will never touch again. Adding a member to the union is what broke it, and the diagnostic points at the place that proves the union is no longer fully handled. That is the mechanism converting a silent gap into a build failure.",
-          "Two of the wrong options are worth separating. `b-runtime` describes a switch with no `assertNever` at all: that one really does compile, really does fall through, and really does return `undefined` from a function annotated `: number` — which TypeScript permits, because a switch without a default has an implicit `undefined` completion the return type quietly absorbs unless you have `noImplicitReturns` on. And `b-needs-case` credits the compiler with a rule it does not have: an unhandled union member in a switch is not an error by itself. You have to construct one, and `assertNever` is the construction.",
+          "Two of the wrong options are worth separating. `b-runtime` describes a helper whose parameter accepts anything, such as `x: any`: that version compiles, and throws only when `'flashing'` arrives.",
+          "A switch with no default at all is different again, and depends on the return type. Annotated `: number`, as here, it is refused with TS2366: `Function lacks ending return statement and return type does not include 'undefined'`. Leave the annotation off and it compiles, the inferred return type becomes `0 | 3 | 30 | undefined`, and an unhandled colour returns `undefined`.",
+          "`b-needs-case` credits the compiler with a rule it does not have: an unhandled union member in a switch is not an error by itself. TS2366 is about the missing return, so a switch that returns nothing gets no error at all. `assertNever` reports the gap in every case, and names the variant.",
           "The rule: park an `assertNever` in the default of every switch over a closed union. It costs one line and converts \"someone will notice eventually\" into \"the build stops.\"",
         ], `default: return assertNever(light); // never left over -> compiles
                                     // something left over -> error here`),
@@ -1092,13 +1085,11 @@ console.log(wait('red'), wait('green'));`,
         },
         paras: P([
           "This challenge is graded by a *diagnostic*, not by a test run: passing means the compiler rejects the file, and rejects it for the right reason. There are no runtime tests — the whole value of the pattern is that the failure happens before anything runs.",
-          "`'returned'` was added to `Shipment` and `shipLabel` never got its case. The switch still compiles, because `assertNever` was typed to accept anything, so the default swallows the gap and throws at runtime — in production, on a real shipment.",
-          "Change the helper so the gap becomes a compile error instead: the parameter type must be the one type that nothing is assignable to. Do not add the missing case — the point is to see the checker name it for you (`Argument of type '\"returned\"' is not assignable to parameter of type 'never'`).",
+          "`'returned'` was added to `Shipment` and `shipLabel` never got its case. The file still compiles, so the gap only shows up at runtime, on a real shipment.",
+          "Make the compiler report the gap: error TS2345 at the `assertNever` call in `shipLabel`, naming `'returned'`, and no other errors. Do not add the missing case.",
         ]),
         stub: `type Shipment = 'label_created' | 'in_transit' | 'delivered' | 'returned';
 
-// typed to accept anything, so the gap below sails through the compiler and
-// only shows up as a 500 the first time a shipment comes back
 function assertNever(value: any): never {
   throw new Error('unhandled shipment status: ' + value);
 }
@@ -1253,9 +1244,9 @@ function hasShape(obj: unknown, spec: Spec): boolean {
     },
     variants: [
       {
-        key: 't-structural.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: if it quacks', fileLabel: 'read-only',
+        key: 't-structural.v1', version: 3, kind: 'predict', kindLabel: 'predict output', title: 'Predict: a point, an enemy and two ducks', fileLabel: 'read-only',
         paras: P([
-          "This is compiled TypeScript and it type-checks clean — including `magnitude(enemy)`, where `enemy` carries two members `magnitude` never asked for. Extra members via a variable are exactly what structural typing allows.",
+          "This is compiled TypeScript, and it type-checks clean. Predict every line in order.",
         ]),
         code: `function magnitude(p: { x: number; y: number }) {
   return Math.sqrt(p.x * p.x + p.y * p.y);
@@ -1263,7 +1254,7 @@ function hasShape(obj: unknown, spec: Spec): boolean {
 const point = { x: 3, y: 4 };
 const enemy = { x: 6, y: 8, hp: 100, name: 'slime' };
 console.log('point:', magnitude(point));
-console.log('enemy works too:', magnitude(enemy));
+console.log('enemy:', magnitude(enemy));
 console.log('same shape?', 'x' in enemy && 'y' in enemy);
 
 const duck = { quack: function () { return 'quack!'; } };
@@ -1274,7 +1265,7 @@ console.log(makeItQuack(impostor));
 console.log('has quack:', typeof impostor.quack);`,
         expected: [
           'point: 5',
-          'enemy works too: 10',
+          'enemy: 10',
           'same shape? true',
           'quack!',
           'I am quacking',
@@ -1286,7 +1277,7 @@ console.log('has quack:', typeof impostor.quack);`,
           H('Approach', ["`magnitude` reads `x` and `y` and nothing else — 3-4-5 and 6-8-10 triangles. `makeItQuack` calls whatever `quack` it finds; both objects carry a callable one. Neither the checker nor the runtime ever asks what the objects are called."]),
           H('Solution', ["Extra members never disqualify; missing ones do. Every check here is a member check at compile time and a member read at runtime — the two agree because the compile-time rule was written to describe the runtime one."],
             `point: 5
-enemy works too: 10
+enemy: 10
 same shape? true
 quack!
 I am quacking
@@ -1294,11 +1285,11 @@ has quack: function`),
         ],
       },
       {
-        key: 't-structural.v2', version: 2, kind: 'debug', kindLabel: 'find the bug', title: 'Debug: inherited members are members', fileLabel: 'render.ts',
+        key: 't-structural.v2', version: 2, kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the renderer that skips instances', fileLabel: 'render.ts',
         paras: P([
-          "`renderAll` draws everything drawable and skips the rest. Object literals with a `draw` function render fine; class instances silently vanish from the output — and the class-instance tests fail.",
-          "This file type-checks perfectly, which is the lesson: `isRenderable` is a type predicate, so the checker takes its word for it and narrows the `filter` result to `Drawable[]`. A predicate that lies still compiles — the compiler grades the signature, not the body.",
-          "The filter body checks `Object.keys(obj)` — own enumerable keys. A class puts its methods on the prototype, so instances own no `draw` key at all. The shape check should ask what the object has, not what it owns. Fix `isRenderable`; `renderAll` stays as is.",
+          "`renderAll` draws everything drawable and skips the rest. Object literals with a `draw` function render; class instances are missing from the output, and the class-instance tests fail.",
+          "`isRenderable` is a type predicate, and the file type-checks as it stands, so the compiler does not point at the problem.",
+          "Anything with a callable `draw` counts as renderable. Fix `isRenderable`; `renderAll` stays as is.",
         ]),
         stub: `interface Drawable {
   draw(): string;
@@ -1326,7 +1317,7 @@ function renderAll(items: unknown[]): string[] {
 }`,
         tests: [
           T('object literals with draw render', "assertDeepEqual(renderAll([{ draw: function () { return 'a'; } }]), ['a']);"),
-          T('class instances render too — methods live on the prototype', "class Dot { draw() { return 'dot'; } } assertDeepEqual(renderAll([new Dot()]), ['dot']);"),
+          T('class instances render too', "class Dot { draw() { return 'dot'; } } assertDeepEqual(renderAll([new Dot()]), ['dot']);"),
           T('inherited draw via Object.create counts', "const proto = { draw: function () { return 'proto'; } }; assertDeepEqual(renderAll([Object.create(proto)]), ['proto']);"),
           T('non-renderables are skipped, not crashed on', "assertDeepEqual(renderAll([null, 5, { size: 2 }, { draw: function () { return 'ok'; } }]), ['ok']);"),
           T('a non-callable draw is skipped', "assertDeepEqual(renderAll([{ draw: 42 }]), []);"),
@@ -1585,13 +1576,12 @@ function parseConfig(json: string): Config {
     },
     variants: [
       {
-        key: 't-unknown.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: where bad data crashes', fileLabel: 'read-only',
+        key: 't-unknown.v1', version: 2, kind: 'predict', kindLabel: 'predict output', title: 'Predict: totals from two payloads', fileLabel: 'read-only',
         paras: P([
-          "Compiled TypeScript, and it compiles clean — including `totalAny`, whose parameter is `any`. That is the whole demonstration: the checker had nothing to say about the line that crashes.",
+          "Compiled TypeScript, and it compiles clean, including `totalAny`, whose parameter is `any`.",
           "One call throws — the `catch` decides what that prints.",
         ]),
         code: `function totalAny(order: any) {
-  // JSON.parse's result, trusted as-is: the any experience.
   return order.items.length + ' items';
 }
 function totalChecked(order: unknown) {
@@ -1632,11 +1622,10 @@ crashed deep: TypeError`),
       {
         key: 't-unknown.v2', version: 2, kind: 'debug', kindLabel: 'find the bug', title: 'Debug: the guard that guards nothing', fileLabel: 'score-label.ts',
         paras: P([
-          "`scoreLabel` looks disciplined — the parsed value is named `unknown`, and there is a guard before the dereference. But the guard checks the wrong thing, and because the value is `unknown` rather than `any` the compiler says so out loud: `typeof data === 'object'` still admits `null`, and it proves nothing about `data.score`.",
-          "Read the two diagnostics; between them they describe both hostile inputs the tests send. Deepen the guard until it licenses exactly the dereference that follows: non-null, non-array object with a number `score`. Everything else returns `'invalid'` — never a throw.",
+          "`scoreLabel` parses a payload and labels its score. There is a guard before the dereference, but the compiler rejects the function.",
+          "Read the two diagnostics and fix the guard. A payload is valid when it is a non-null, non-array object with a number `score`. Everything else returns `'invalid'` — never a throw.",
         ]),
         stub: `function scoreLabel(json: string): string {
-  // JSON.parse hands back \`any\`; naming it \`unknown\` is the whole discipline
   const data: unknown = JSON.parse(json);
   if (typeof data === 'object') {
     return 'score: ' + data.score.toFixed(1);
@@ -1783,12 +1772,10 @@ if (typeof data === 'object' && data !== null) { /* now something is */ }`),
         },
         paras: P([
           "This challenge is graded by a *diagnostic*, not by a test run: passing means the compiler refuses the dereference, and refuses it for the right reason. There are no runtime tests — the point is that the failure moves from production to the keyboard.",
-          "`readPort` compiles today and ships a `TypeError` to whoever sends a payload without a `port`. Nothing about the code is wrong-looking; the annotation is what turned the checker off.",
-          "Change the one annotation that makes the read below illegal — the type that means the same ignorance as `any` but refuses to act on it. Do not add the guard: the diagnostic is the deliverable, and `'data' is of type 'unknown'` is exactly the sentence a boundary check gets written in response to.",
+          "`readPort` compiles today and throws a `TypeError` for a payload of `null`.",
+          "Make the compiler reject the unguarded read: error TS18046 on `data`, and no other errors. Do not add the guard.",
         ]),
         stub: `function readPort(json: string): number {
-  // JSON.parse is declared to return \`any\`, and this annotation keeps it that
-  // way — every dereference below is allowed, none of them is checked
   const data: any = JSON.parse(json);
   return data.port;
 }`,
@@ -1811,7 +1798,6 @@ if (typeof data === 'object' && data !== null) { /* now something is */ }`),
         key: 't-unknown.v6', kind: 'write', kindLabel: 'implement', title: 'Write: asStringArray, from spec', fileLabel: 'as-string-array.ts',
         paras: P([
           "Implement `asStringArray(input: unknown): string[] | null` — a validator for data arriving from outside. Return the array when every element is a string, and `null` otherwise.",
-          "`input` is `unknown`, so nothing can be read off it until you have established something. Check that it is an array before treating it as one, and check every element before claiming they are all strings.",
           "An empty array is valid and gives `[]`. One non-string anywhere rejects the whole input — no filtering, no coercion.",
         ]),
         stub: `function asStringArray(input: unknown): string[] | null {
@@ -1911,10 +1897,10 @@ console.log(classify(null), classify([1]), classify({ a: 1 }), classify('s'), cl
 const parsed = JSON.parse('{"a":1}');
 console.log('any lets this through:', typeof parsed.a.b);`,
     intro: {
-      key: 'ts-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the reader that trusts too much, twice', fileLabel: 'read-settings.ts',
+      key: 'ts-checkpoint.intro', kind: 'fix', kindLabel: 'checkpoint · fix the bug', title: 'Fix the settings reader', fileLabel: 'read-settings.ts',
       assesses: ['ts.guards-trusted', 'ts.boundary-quarantine'],
       paras: P([
-        "`readSettings(json)` should turn unvalidated JSON into a `Settings` object or reject it. Two things are wrong, from two different lessons, and each fails its own tests.",
+        "`readSettings(json)` should turn unvalidated JSON into a `Settings` object or reject it. Two things are wrong, from two different lessons. One is a compile error, so no test runs until it is fixed; the other shows up in the tests.",
         "Find both. Keep the signature and the return contract — a `Settings` when the payload is good, the string `'invalid'` when it is not. The `Settings` type and `assertNever` stay as they are.",
       ]),
       stub: `type Mode = 'light' | 'dark' | 'auto';
@@ -1973,16 +1959,16 @@ function readSettings(json: string): Settings | 'invalid' {
         T('all three modes survive a round trip', "assertDeepEqual(readSettings('{\"mode\":\"auto\",\"retries\":0}'), { mode: 'auto', retries: 0 });"),
       ],
       hints: [
-        H('Nudge', ["Run the suite and read the failures apart. One group is about payloads that should have been rejected and were not; the other is a single call that throws for a mode that is perfectly legal."]),
-        H('Approach', ["Bug one: `typeof data !== 'object'` lets `null` through, because `typeof null` is `'object'` — and nothing validates `mode` at all, so any string reaches the returned object. Bug two: `describeMode` has no `case 'auto'`, so a legal mode falls to the default and hits `assertNever`."]),
-        H('Solution', ["Rule out `null` explicitly, check `mode` against the three literals before building the result, and add the missing case. Note that the missing case is exactly the kind of gap `assertNever` is meant to catch at build time — it only became a runtime throw because the value arrived through an unvalidated boundary."],
+        H('Nudge', ["Start with the compile error: which value of `Mode` is still possible when `describeMode` reaches its default? Once the file compiles the tests run, and the failures that remain are about payloads that should have been rejected and were not."]),
+        H('Approach', ["Bug one: `typeof data !== 'object'` lets `null` through, because `typeof null` is `'object'` — and nothing validates `mode` at all, so any string reaches the returned object. Bug two: `describeMode` has no `case 'auto'`, so `mode` is still `'auto'` in the default and `assertNever` refuses it with TS2345."]),
+        H('Solution', ["Rule out `null` explicitly, check `mode` against the three literals before building the result, and add the missing case. The missing case is the kind of gap `assertNever` catches at build time. The unvalidated payload is the kind it cannot, because `JSON.parse` returns `any`."],
           `if (data === null || typeof data !== 'object') return 'invalid';
 if (mode !== 'light' && mode !== 'dark' && mode !== 'auto') return 'invalid';
 // ...and the missing case:
 case 'auto': return 'whatever the system says';`),
       ],
       debrief: D([
-        "The two bugs are one bug at two depths. `describeMode` is exhaustive over `Mode` and would have been caught at build time — except the value never came from `Mode`, it came from `JSON.parse` through a boundary that asserted a type instead of checking one. Once a lie enters at the edge, every guarantee downstream is only as good as the lie.",
+        "The compiler caught one of these bugs and could not catch the other. The missing case involves only the declared `Mode` type, so it was reported before anything ran. The payload came from `JSON.parse`, which returns `any`, so the compiler accepted it as a `Settings` without a check. Every guarantee downstream then depends on a value nobody verified.",
         "That is the thing to carry out of this track: exhaustiveness, discriminants and narrowing are all promises about values the type system has actually seen. None of them survives contact with `any` or an unchecked cast at the boundary. The validator is not ceremony in front of the interesting types — it is what makes them mean anything.",
         "The version below extracts the mode check into a type predicate, which is worth doing the moment a second place needs it. It also removes the `as` casts by narrowing through `in`, so the only assertion left in the function is the one the guards have earned.",
       ], `type Mode = 'light' | 'dark' | 'auto';
@@ -2020,7 +2006,7 @@ function readSettings(json: string): Settings | 'invalid' {
         paras: P([
           "Implement `route(input: unknown): string`. The input arrives unvalidated. Reject anything that is not an object with a `kind` field naming one of the three commands, returning `'invalid'`.",
           "For the commands: `{ kind: 'go', to: string }` gives `'go:<to>'`, `{ kind: 'back' }` gives `'back'`, and `{ kind: 'open', id: number }` gives `'open:<id>'`. A command whose own payload is the wrong type is `'invalid'` too.",
-          "The `Command` union and `assertNever` are already declared. Once you have narrowed to a `Command`, switch on the discriminant and let the default stay — it is what will break the build when a fourth command is added.",
+          "The `Command` union and `assertNever` are already declared; leave them as they are. Adding a fourth command later must be a compile error here.",
         ]),
         stub: `type Command =
   | { kind: 'go'; to: string }
@@ -2032,7 +2018,7 @@ const assertNever = (x: never): never => {
 };
 
 function asCommand(input: unknown): Command | null {
-  // validate at the boundary: object, known kind, correct payload
+  // return a Command, or null when the input is not one
   return null;
 }
 
@@ -2141,10 +2127,10 @@ function route(input: unknown): string {
 }`),
       },
       {
-        key: 'ts-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: guards, discriminants, and an unchecked boundary', fileLabel: 'read-only',
+        key: 'ts-checkpoint.v2', kind: 'predict', kindLabel: 'checkpoint · predict output', title: 'Predict: areas and descriptions', fileLabel: 'read-only',
         assesses: ['ts.guards-trusted', 'ts.discriminated-unions', 'ts.boundary-quarantine'],
         paras: P([
-          "Compiled TypeScript, so the types are gone by the time any of this runs. `asShape` is the cast that lets an unlisted variant through the front door — everything after it is code that believes the annotation.",
+          "Compiled TypeScript, so the types are gone by the time any of this runs. Predict every line in order.",
         ]),
         code: `type Shape =
   | { kind: 'circle'; r: number }
@@ -2338,11 +2324,11 @@ function parseEvent(json: string): Event | null {
 }`),
       },
       {
-        key: 'ts-checkpoint.v5', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: a router that cannot quietly grow a hole', fileLabel: 'render-cell.ts',
+        key: 'ts-checkpoint.v5', kind: 'write', kindLabel: 'checkpoint · implement', title: 'Write: a table cell renderer', fileLabel: 'render-cell.ts',
         assesses: ['ts.exhaustive-errors', 'ts.discriminated-unions', 'ts.guards-trusted'],
         paras: P([
           "Implement `renderCell(cell: Cell): string`. `Cell` is a discriminated union of three variants and the strings each one renders to are in the tests.",
-          "Adding a fourth variant to `Cell` later must be a compile error here, not a silent fall-through — so the function must be exhaustive by construction rather than by having a default that guesses. `assertNever` is provided and is the tool for that; do not change it.",
+          "Adding a fourth variant to `Cell` later must be a compile error here, not a fall-through to a default. At runtime, a kind that is not in the union must throw. `assertNever` is provided; do not change it.",
           "`text` renders its value, `count` renders the number as a string, and `flag` renders `yes` or `no`.",
         ]),
         ts: { checks: [{ kind: 'no-errors' }] },
