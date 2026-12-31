@@ -1512,3 +1512,39 @@ Not taken:
   The patch also leaves the real gap, the budget mismatch, where it was.
 
 Still deferred: the dom budget mismatch.
+
+# Session 17 — a product review: leaked answers, a grading hole, TypeScript claims
+
+Each claim was checked against the code and the shipped compiler first.
+
+- **Items that gave away their own answer.** Stub comments diagnosed the bug
+  on the line that held it, and many variant and checkpoint titles and briefs
+  named the cause, the fix or the output. The diagnosing comments are gone, and
+  the leaking briefs and titles were rewritten to state behavior (editorial
+  standard §4). Ordinary `intro` briefs may still name the approach, as §4
+  allows. Six predicts changed version (`v-ref.v1`, `v-flush.v1`, `v-deep.v1`,
+  `v-deep.v3`, `r-stale.v3`, `t-structural.v1`): a line
+  they log gave the answer away, so their expected output moved. Every other
+  stub runs the same code, so a saved draft still means what it did.
+- **`diagnostic` checks passed on somebody else's error.** Any TS2345 in the
+  file passed `t-exhaust.v4` with the bug untouched. A check now names the
+  message as well as the code, and every error in the file has to match it.
+- **TypeScript claims.** `t-exhaust.v3` said a `: number` switch with a missing
+  case compiles; it is TS2366. `t-union.v3` and `t-exhaust.v1` misreported what
+  the checker infers or refuses. The `t-exhaust` lesson had the `never`
+  assignability rule backwards. `ts-checkpoint.intro` told the learner to read
+  test failures that cannot appear, because its stub does not compile.
+- **Interface.** The example box names the right file per runtime. "Pass — felt
+  hard" graded Good, so it now reads "Pass". Seven pairs of duplicate topics
+  merged.
+
+Not taken:
+
+- **`strict` with `strict-mode`, `reactive` with `reactivity`.** Different
+  things: a compiler flag and a language mode, an API and an idea. Relabelled.
+- **DOM loop-guard hardening.** Unchanged from sessions 14 and 16.
+- **The harness's 30ms flush.** It mirrors the worker-js contract and lets
+  timers in an example land; removing it changes what a run can observe.
+
+Still open: `inferred-type` checks compare the printed type, so renaming a
+parameter fails a correct answer.

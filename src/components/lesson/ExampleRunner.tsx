@@ -1,9 +1,26 @@
 import { store, useStore } from "../../state/store";
 import { st, MONO } from "../../lib/style";
 import ui from "../../styles/ui.module.css";
+import type { RuntimeId } from "../../types";
 
-// The runnable "example.js" box on the lesson screen.
-export function ExampleRunner({ example }: { example: string }) {
+const EXAMPLE_FILE: Record<RuntimeId, string> = {
+  "worker-js": "example.js",
+  typescript: "example.ts",
+  react: "example.jsx",
+  vue: "example.js",
+  dom: "example.js",
+};
+
+// The runnable example box on the lesson screen.
+export function ExampleRunner({
+  example,
+  runtime,
+}: {
+  example: string;
+  runtime: RuntimeId;
+}) {
+  const file = EXAMPLE_FILE[runtime];
+  const host = runtime === "dom" ? "an iframe" : "a worker";
   const s = useStore();
   const lines = example.split("\n").map((t, i) => ({ n: String(i + 1), t: t || " " }));
 
@@ -18,7 +35,9 @@ export function ExampleRunner({ example }: { example: string }) {
           "display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line-soft);background:var(--surface-2)",
         )}
       >
-        <span className={ui.meta}>example.js · runs in the worker</span>
+        <span className={ui.meta}>
+          {file} · runs in {host}
+        </span>
         <span className={ui.flex1} />
         <button
           className="hbtn"
@@ -34,7 +53,7 @@ export function ExampleRunner({ example }: { example: string }) {
       {/* scrolls sideways on a narrow screen, so it takes focus like a CodeBlock */}
       <div
         role="region"
-        aria-label="example.js"
+        aria-label={file}
         tabIndex={0}
         className={ui.codeRegion}
         style={st("padding:12px 0;overflow-x:auto")}
