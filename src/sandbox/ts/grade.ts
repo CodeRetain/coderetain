@@ -146,11 +146,18 @@ function gradeChecks(
       }
       case "diagnostic": {
         const name = c.label ?? `type-check: expects error TS${c.code}`;
-        if (diags.some((d) => d.code === c.code)) return { name, pass: true };
+        const wanted = (d: CodeDiagnostic) =>
+          d.code === c.code && d.message.includes(c.message);
+        if (diags.length > 0 && diags.every(wanted)) return { name, pass: true };
         const got = diags.length
           ? "got:\n" + allFormatted()
           : "the code type-checks clean";
-        return { name, pass: false, error: `expected error TS${c.code} — ${got}` };
+        const only = diags.some(wanted) ? "only " : "";
+        return {
+          name,
+          pass: false,
+          error: `expected ${only}error TS${c.code} (${c.message}) — ${got}`,
+        };
       }
       case "inferred-type": {
         const name = `inferred type of ${c.decl}`;

@@ -35,10 +35,7 @@ test("fixing one of the two bugs narrows it to the other, confidently", async ({
   // the storage half of the fix only: the ref survives, the queue still reads
   // a captured value
   const halfFixed = item.stub
-    .replace(
-      "let fired = 0; // rebuilt from scratch on every render",
-      "const fired = React.useRef(0);",
-    )
+    .replace("let fired = 0;", "const fired = React.useRef(0);")
     .replace("fired += 1;", "fired.current += 1;")
     .replace(
       "const report = () => stats.report(fired);",

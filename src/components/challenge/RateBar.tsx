@@ -32,7 +32,7 @@ export function RateBar() {
         className={`${ui.ghostBtn} hbtn`}
         onClick={() => store.rate(false)}
       >
-        Pass — felt hard
+        Pass
       </button>
       <button
         data-testid="rate-easy"

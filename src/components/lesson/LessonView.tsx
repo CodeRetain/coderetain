@@ -166,7 +166,7 @@ export function LessonView() {
               />
             );
           })}
-          <ExampleRunner example={c.example} />
+          <ExampleRunner example={c.example} runtime={c.meta.runtime} />
           <div style={st("display:flex;align-items:center;gap:14px;margin-top:26px")}>
             <button
               data-testid="start-challenge"

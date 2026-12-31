@@ -14,6 +14,13 @@ const KNOWN_DUPLICATE_PAIRS: [string, string][] = [
   ["tdz", "temporal dead zone (tdz)"],
   ["type guard", "type-guards"],
   ["shape", "shapes"],
+  ["cached", "caching"],
+  ["derived state", "derived value"],
+  ["truthiness", "truthy / falsy"],
+  ["union type", "unions"],
+  ["watch", "watcher"],
+  ["updater function", "functional updater"],
+  ["structural-typing", "structural vs nominal typing"],
 ];
 
 describe("topic registry", () => {

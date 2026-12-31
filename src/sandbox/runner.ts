@@ -84,13 +84,6 @@ export class Sandbox {
   }
 
   dispose() {
-    if (this.url) {
-      try {
-        URL.revokeObjectURL(this.url);
-      } catch {
-        /* noop */
-      }
-      this.url = null;
-    }
+    this.url = null;
   }
 }

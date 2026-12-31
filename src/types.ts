@@ -231,7 +231,10 @@ export interface CodeDiagnostic {
 /** One type-level expectation graded by the 'typescript' runtime. */
 export type TsCheck =
   | { kind: "no-errors" }
-  | { kind: "diagnostic"; code: number; label?: string }
+  /** The file must be rejected, and only for this reason: every error has to
+   * carry `code` and a message containing `message`. Anything else means the
+   * learner broke something other than what the item asks about. */
+  | { kind: "diagnostic"; code: number; message: string; label?: string }
   | { kind: "inferred-type"; decl: string; expected: string }
   | { kind: "emit"; includes?: string[]; excludes?: string[]; label?: string };
 

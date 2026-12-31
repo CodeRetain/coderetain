@@ -14,7 +14,7 @@ test("a typed draft survives pagehide-flush and reload", async ({ page }) => {
   await takeRefresher(page);
   await page.getByTestId("start-challenge").click();
   const editor = page.locator(".cm-content");
-  await expect(editor).toContainText("shared by every counter");
+  await expect(editor).toContainText("function makeCounter()");
 
   // replace the buffer, then flush the debounced save the way a closing tab
   // does — no waiting out the timer first
