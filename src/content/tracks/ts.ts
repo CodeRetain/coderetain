@@ -1087,7 +1087,7 @@ console.log(wait('red'), wait('green'));`,
         key: 't-exhaust.v4', kind: 'fix', kindLabel: 'fix the types', title: 'Make the forgotten variant a compile error', fileLabel: 'ship-label.ts',
         ts: {
           checks: [
-            { kind: 'diagnostic', code: 2345, label: "type-check: the forgotten variant is now an error (TS2345)" },
+            { kind: 'diagnostic', code: 2345, message: "Argument of type '\"returned\"' is not assignable to parameter of type 'never'", label: "type-check: the forgotten variant is now an error (TS2345)" },
           ],
         },
         paras: P([
@@ -1778,7 +1778,7 @@ if (typeof data === 'object' && data !== null) { /* now something is */ }`),
         key: 't-unknown.v5', kind: 'fix', kindLabel: 'fix the types', title: 'Make the checker demand the guard', fileLabel: 'read-port.ts',
         ts: {
           checks: [
-            { kind: 'diagnostic', code: 18046, label: "type-check: the unguarded read is now an error (TS18046)" },
+            { kind: 'diagnostic', code: 18046, message: "'data' is of type 'unknown'", label: "type-check: the unguarded read is now an error (TS18046)" },
           ],
         },
         paras: P([

@@ -61,9 +61,28 @@ describe("gradeTs — diagnostics", () => {
 
 describe("gradeTs — diagnostic expectations", () => {
   const bad = "const n: number = 'hi';";
+  const NOT_NUMBER = "Type 'string' is not assignable to type 'number'";
+
+  it("the right code with a different message is somebody else's error", () => {
+    const r = gradeTs("const s: string = 1;", {
+      checks: [{ kind: "diagnostic", code: 2322, message: NOT_NUMBER }],
+    });
+    expect(r.diagnostics.map((d) => d.code)).toEqual([2322]);
+    expect(r.checks[0].pass).toBe(false);
+  });
+
+  it("the expected error does not excuse an unrelated one beside it", () => {
+    const r = gradeTs(bad + "\nmissing();", {
+      checks: [{ kind: "diagnostic", code: 2322, message: NOT_NUMBER }],
+    });
+    expect(r.checks[0].pass).toBe(false);
+    expect(r.checks[0].error).toContain("expected only error TS2322");
+  });
 
   it("present: the expected code passes the check, and execution stays gated", () => {
-    const r = gradeTs(bad, { checks: [{ kind: "diagnostic", code: 2322 }] });
+    const r = gradeTs(bad, {
+      checks: [{ kind: "diagnostic", code: 2322, message: NOT_NUMBER }],
+    });
     expect(r.checks).toHaveLength(1);
     expect(r.checks[0]).toMatchObject({
       name: "type-check: expects error TS2322",
@@ -74,7 +93,7 @@ describe("gradeTs — diagnostic expectations", () => {
 
   it("absent: expecting a code on clean code fails and says the code was clean", () => {
     const r = gradeTs("const n = 1;\nconsole.log(n);", {
-      checks: [{ kind: "diagnostic", code: 2322 }],
+      checks: [{ kind: "diagnostic", code: 2322, message: NOT_NUMBER }],
     });
     expect(r.checks[0].pass).toBe(false);
     expect(r.checks[0].error).toContain("TS2322");
@@ -82,7 +101,9 @@ describe("gradeTs — diagnostic expectations", () => {
   });
 
   it("wrong code: a different error does not satisfy the expectation, and is shown", () => {
-    const r = gradeTs(bad, { checks: [{ kind: "diagnostic", code: 2345 }] });
+    const r = gradeTs(bad, {
+      checks: [{ kind: "diagnostic", code: 2345, message: NOT_NUMBER }],
+    });
     expect(r.checks[0].pass).toBe(false);
     expect(r.checks[0].error).toContain("expected error TS2345");
     expect(r.checks[0].error).toContain("TS2322"); // what it actually got
