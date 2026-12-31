@@ -1090,7 +1090,7 @@ await nextTick(); // both watchers run on the microtask, not on the write`,
         key: 'v-watch.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: who fires, and when', fileLabel: 'read-only',
         version: 2,
         paras: P([
-          "Every watcher here opts into synchronous flush — `watchSyncEffect`, and `{ flush: 'sync' }` on the two `watch` calls — so each one runs on the write itself. Default Vue queues the callbacks to the microtask instead, which concept 18 covers.",
+          "Every watcher here opts into synchronous flush — `watchSyncEffect`, and `{ flush: 'sync' }` on the two `watch` calls — so each one runs on the write itself. Default Vue queues the callbacks to the microtask instead.",
         ]),
         code: `const a = ref(1);
 const b = ref(10);
@@ -1343,7 +1343,7 @@ stats.value = { views: 2 }; // replaced the reference -- effect saw 2` },
       "Decision rule: default to `ref`/`reactive` and mutate freely. Reach for `shallowRef` only when the object is big or foreign — and from that moment, every write is a whole-value replacement.",
     ]),
     example: `// watchSyncEffect so each write shows its own consequence; default
-// batching is concept 18's story
+// batching would wait for the microtask
 const deep = ref({ n: 1 });
 const shallow = shallowRef({ n: 1 });
 watchSyncEffect(() => console.log('deep effect:', deep.value.n));
@@ -1400,7 +1400,7 @@ shallow.value = { n: 3 }; // replacement: the one visible write`,
         key: 'v-deep.v1', kind: 'predict', kindLabel: 'predict output', title: 'Predict: which writes notify?', fileLabel: 'read-only',
         version: 3,
         paras: P([
-          "Both effects are `watchSyncEffect`, so each one runs on the write itself and every line sits next to the write that caused it. Default Vue batches effects to the microtask instead, which is concept 18's story. What is being asked here is which writes are visible at all, not when.",
+          "Both effects are `watchSyncEffect`, so each one runs on the write itself and every line sits next to the write that caused it. Default Vue batches effects to the microtask instead. What is being asked here is which writes are visible at all, not when.",
         ]),
         code: `const deep = ref({ n: 1 });
 const shallow = shallowRef({ n: 1 });
