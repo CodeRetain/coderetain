@@ -23,6 +23,7 @@ export type LessonBlock =
   | { kind: "reveal"; code: string; expected: string[] }
   | { kind: "run"; code: string }
   | { kind: "table"; caption: Paragraph; head: Paragraph[]; rows: Paragraph[][] }
+  | ({ kind: "scene" } & Scene)
   | ({ kind: "trace" } & Trace)
   | ({ kind: "queue" } & QueueSetup)
   | {
@@ -36,6 +37,72 @@ export type LessonBlock =
        * shows code that throws or does not compile. */
       expected: string[] | null;
     };
+
+/** One drawn part of a scene. Coordinates are in a 360-wide picture: the top
+ * left of a box, the middle of anything else. */
+export interface SceneItem {
+  id: string;
+  kind: "box" | "chip" | "text" | "dot" | "pointer";
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
+  title?: string;
+  value?: string;
+  caption?: string;
+  /** A quieter box, for a place other parts move through. */
+  soft?: boolean;
+  /** Drawn as a page, with its title across the top. */
+  window?: boolean;
+  /** A light that `on` switches. */
+  lamp?: boolean;
+  hidden?: boolean;
+}
+
+/** A line between two parts, drawn while it is `on`. */
+export interface SceneWire {
+  id: string;
+  d: string;
+}
+
+/** What a step changes about one part. It stays that way until changed again. */
+export interface SceneChange {
+  to?: [number, number];
+  value?: string;
+  shown?: boolean;
+  dim?: boolean;
+  on?: boolean;
+  /** On, and it should not be. */
+  leaked?: boolean;
+}
+
+export interface SceneStep {
+  /** Names the step in the output of `probe`. */
+  id?: string;
+  note: string;
+  set?: Record<string, SceneChange>;
+  /** Parts this step is about. */
+  lit?: string[];
+}
+
+export interface SceneView {
+  /** What the reader picks it by, when a scene has more than one. */
+  name?: string;
+  /** The program drawn, reporting parts as `step-id | part: what it shows`. */
+  probe: string;
+  steps: SceneStep[];
+}
+
+/** An illustration that moves one step at a time. It opens the lesson. */
+export interface Scene {
+  title: string;
+  /** What the picture is of, for someone who can't see it. */
+  label: string;
+  height: number;
+  items: SceneItem[];
+  wires: SceneWire[];
+  views: SceneView[];
+}
 
 /** One named panel beside a trace's code. `scope` holds a render's variables,
  * `queue` a list of entries, `screen` the button the learner clicks. */

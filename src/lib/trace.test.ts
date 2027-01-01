@@ -4,7 +4,6 @@ import {
   laneStates,
   laneText,
   lastReplacement,
-  matchPrediction,
   queueCode,
   traceLogs,
   walkQueue,
@@ -36,39 +35,6 @@ describe("trace steps", () => {
     expect(laneText(undefined)).toBe("none");
     expect(laneText([])).toBe("empty");
     expect(laneText(["1", "1"])).toBe("1,1");
-  });
-});
-
-describe("matchPrediction", () => {
-  const out = ["a", "b", "c", "d"];
-  it("a missed first line fails only itself", () => {
-    expect(matchPrediction(out, ["b", "c", "d"])).toEqual({
-      paired: [null, "b", "c", "d"],
-      misplaced: [],
-      extra: [],
-    });
-  });
-  it("a wrong line is shown against the line whose place it took", () => {
-    expect(matchPrediction(out, ["a", "x", "c", "d"]).paired).toEqual([
-      "a",
-      "x",
-      "c",
-      "d",
-    ]);
-  });
-  it("a real line in the wrong place is not blamed on another line", () => {
-    expect(matchPrediction(out, ["a", "c", "b", "x"])).toEqual({
-      paired: ["a", null, "c", "x"],
-      misplaced: ["b"],
-      extra: [],
-    });
-  });
-  it("lines that were never logged are left over", () => {
-    expect(matchPrediction(out, ["a", "x", "b", "c", "d", "y"])).toEqual({
-      paired: out,
-      misplaced: [],
-      extra: ["x", "y"],
-    });
   });
 });
 

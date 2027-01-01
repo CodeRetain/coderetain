@@ -1,0 +1,199 @@
+/* A lesson's picture. Parts move between steps, and only because the reader
+   pressed a button; globals.css drops the movement for reduced motion. */
+.frame {
+  margin: 0 0 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  overflow: hidden;
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.title {
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.view {
+  min-height: 28px;
+  padding: 2px 11px;
+  font-size: 13px;
+  color: var(--body);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+}
+.view[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  background: var(--ac-wash);
+  border-color: var(--ac);
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+}
+.art {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 14px;
+}
+.side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px;
+  border-left: 1px solid var(--line-soft);
+}
+.note {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.buttons [aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+.play {
+  justify-content: center;
+  min-width: 72px;
+  min-height: 30px;
+}
+
+.part {
+  transition:
+    transform 0.7s cubic-bezier(0.45, 0.05, 0.25, 1),
+    opacity 0.45s;
+}
+.part text {
+  text-anchor: middle;
+}
+.box,
+.soft {
+  stroke-width: 1.5;
+  transition:
+    fill 0.3s,
+    stroke 0.3s;
+}
+.box {
+  fill: var(--surface);
+  stroke: var(--line-strong);
+}
+.soft {
+  fill: var(--surface-2);
+  stroke: var(--line);
+}
+.lit > .box,
+.lit > .soft {
+  stroke: var(--ac);
+  stroke-width: 2.5;
+}
+.rule {
+  stroke: var(--line-strong);
+}
+.heading {
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+.value {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 500;
+  fill: var(--ink);
+}
+.small {
+  font-size: 13px;
+  fill: var(--muted);
+}
+.chip {
+  fill: var(--cta);
+}
+.part .chipText {
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--cta-ink);
+}
+.dot {
+  fill: var(--cta);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.pointer {
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+.lamp {
+  fill: var(--surface);
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+  transition: fill 0.3s;
+}
+.lamp[data-lamp="on"] {
+  fill: var(--pass);
+  stroke: var(--pass);
+}
+.lamp[data-lamp="leaked"] {
+  fill: var(--fail);
+  stroke: var(--fail);
+}
+.wire {
+  fill: none;
+  stroke: var(--ac);
+  stroke-width: 2.5;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition:
+    stroke-dashoffset 0.7s ease,
+    opacity 0.3s;
+}
+.wire[data-on="true"] {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+@media (max-width: 700px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .art {
+    padding: 10px;
+  }
+  .side {
+    padding: 12px 14px 14px;
+    border-left: none;
+    border-top: 1px solid var(--line-soft);
+  }
+  /* room for the longest note, so the buttons stay under the thumb */
+  .note {
+    min-height: 8em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .part {
+    transition-delay: 0s !important;
+  }
+}

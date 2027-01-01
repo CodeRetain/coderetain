@@ -145,6 +145,16 @@ export function conceptText(c: Concept): { where: string; text: string }[] {
         .flat()
         .forEach((p, j) => add(`${c.id}.lesson[${i}].cells[${j}]`, wordsOf(p)));
     }
+    if (b.kind === "scene") {
+      add(`${c.id}.lesson[${i}].title`, b.title);
+      add(`${c.id}.lesson[${i}].label`, b.label);
+      b.items.forEach((t) =>
+        add(`${c.id}.lesson[${i}].${t.id}`, `${t.title ?? ""} ${t.caption ?? ""}`.trim()),
+      );
+      b.views.forEach((v, j) =>
+        v.steps.forEach((s, k) => add(`${c.id}.lesson[${i}].views[${j}][${k}]`, s.note)),
+      );
+    }
     if (b.kind === "trace") {
       b.phases.forEach((t, j) => add(`${c.id}.lesson[${i}].phases[${j}]`, t));
       b.lanes.forEach((l) =>

@@ -355,10 +355,6 @@ describe("per-route metadata", () => {
     expect(concept).toContain(
       "<title>Understanding closures and captured variables · CodeRetain</title>",
     );
-    // a title with markup characters in it reaches the head escaped
-    expect(renderHead(conceptRoute("promises")!)).toContain(
-      "<title>Promises &amp; the microtask queue · CodeRetain</title>",
-    );
     expect(concept).toContain('content="article"');
     expect(concept).toContain(`href="${SITE_ORIGIN}/javascript/closures"`);
     expect(concept).not.toContain("stop relearning");
@@ -368,11 +364,18 @@ describe("per-route metadata", () => {
   });
 
   it("a title with markup characters in it is escaped, not emitted raw", () => {
-    // this & call-sites, == vs === & coercion: ampersands are ordinary in
-    // this curriculum, and an unescaped one is an invalid attribute value
-    const block = renderHead(conceptRoute("this")!);
-    expect(block).toContain("&amp;");
-    expect(block).not.toMatch(/content="[^"]*&(?!amp;|lt;|gt;|quot;)/);
+    // no lesson title has one today, so give one a title that has them all
+    const c = CONCEPTS.find((x) => x.id === "promises")!;
+    const { title, short } = c;
+    try {
+      c.title = "Promises & <await>";
+      c.short = 'Reads "a" & <b>';
+      const block = renderHead(conceptRoute("promises")!);
+      expect(block).toContain("<title>Promises &amp; &lt;await");
+      expect(block).toContain("Reads &quot;a&quot; &amp; &lt;b");
+    } finally {
+      Object.assign(c, { title, short });
+    }
     for (const route of staticRoutes()) {
       expect(renderHead(route)).not.toMatch(/content="[^"]*&(?!amp;|lt;|gt;|quot;)/);
     }

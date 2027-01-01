@@ -370,6 +370,30 @@ describe.runIf(tables.length > 0)("lesson tables", () => {
   );
 });
 
+describe("lesson scenes", () => {
+  for (const c of CONCEPTS) {
+    c.lessonBody.forEach((b, i) => {
+      if (b.kind !== "scene") return;
+      it(`${c.id}: opens the lesson and refers only to its own parts`, () => {
+        // LessonView draws the scene above everything else, so only one fits
+        expect(i).toBe(0);
+        const ids = [...b.items, ...b.wires].map((p) => p.id);
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(b.views.length === 1 || b.views.every((v) => v.name)).toBe(true);
+        for (const s of b.views.flatMap((v) => v.steps)) {
+          expect(s.note.trim()).not.toBe("");
+          for (const id of [...Object.keys(s.set ?? {}), ...(s.lit ?? [])])
+            expect(ids, s.note).toContain(id);
+        }
+        for (const t of b.items.filter((t) => t.kind === "box")) {
+          expect(t.x + t.w!, `${t.id} is too far right`).toBeLessThanOrEqual(360);
+          expect(t.y + t.h!, `${t.id} is too low`).toBeLessThanOrEqual(b.height);
+        }
+      });
+    });
+  }
+});
+
 describe("lesson traces", () => {
   const traces = CONCEPTS.flatMap((c) =>
     c.lessonBody.flatMap((b, i) =>

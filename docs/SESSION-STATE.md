@@ -37,8 +37,9 @@ revision (#83, #85); React course plan (#82); React track accuracy pass
 ## Now
 
 Lesson visuals: `docs/superpowers/specs/2026-12-31-lesson-visuals-design.md`
-has the `trace` and `queue` blocks, built for `r-batch` first, and which of the
-30 lessons get one next. Randall's read of `r-batch` comes before the others.
+has the `scene` block (a picture that opens the lesson, nothing to type), built
+for `closures`, `r-batch` and `r-cleanup`, and the older `trace` and `queue`
+blocks. Randall's read of those three comes before the other 27.
 
 Content: the reference lessons' second revision is merged (#85); Randall's
 approval of them is gate 3, before any bulk rewrite. NEXT: the React course

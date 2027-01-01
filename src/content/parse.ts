@@ -7,6 +7,7 @@ import type {
   Orientation,
   Paragraph,
   QueueCall,
+  Scene,
   Trace,
 } from "../types";
 
@@ -31,6 +32,7 @@ export const P = (paras: string[]): Paragraph[] =>
 //   { pitfall, paras, code?, expected? }   warning callout, always open
 //   { deepdive, paras, code?, expected? }  collapsed aside, expanded on demand
 //   { table, head, rows }          a worked trace laid out in rows; `table` is its caption
+//   { scene }                      an illustration that moves step by step; opens the lesson
 //   { trace }                      code stepped line by line beside the state it changes
 //   { queue, start }               set calls to rewrite, predict and walk
 // Every declared `expected`, on a reveal or a callout, is calibrated by the
@@ -44,6 +46,7 @@ export type LessonInput =
   | { pitfall: string; paras: string[]; code?: string; expected?: string[] }
   | { deepdive: string; paras: string[]; code?: string; expected?: string[] }
   | { table: string; head: string[]; rows: string[][] }
+  | { scene: Scene }
   | { trace: Trace }
   | { queue: QueueCall[]; start: number };
 
@@ -58,6 +61,7 @@ export const L = (blocks: LessonInput[]): LessonBlock[] =>
         head: P(b.head),
         rows: b.rows.map((r) => P(r)),
       };
+    if ("scene" in b) return { kind: "scene", ...b.scene };
     if ("trace" in b) return { kind: "trace", ...b.trace };
     if ("queue" in b) return { kind: "queue", start: b.start, calls: b.queue };
     if ("run" in b) return { kind: "run", code: b.run };

@@ -518,7 +518,7 @@ export const REACT_CONCEPTS: Concept[] = [
   // ── 07 · Stale closures in effects ────────────────────────────
   {
     id: 'r-stale', num: '07', track: 'react', title: 'Stale closures in effects',
-    short: 'Why the interval sees count = 0 forever — and the updater that ends it.',
+    short: 'An effect callback keeps the values from the render that created it, so an interval can keep reading an old count. Learn three ways to fix it.',
     meta: {
       prerequisites: [],
       recommends: ['closures'],
@@ -890,8 +890,8 @@ setCount(count + 1);    // computed here, from whatever this closure captured`),
   },
   // ── 08 · Dependency arrays & Object.is ────────────────────────
   {
-    id: 'r-deps', num: '08', track: 'react', title: 'Dependency arrays & Object.is',
-    short: 'One Object.is per slot decides every re-run — primitives can win it, fresh objects never do.',
+    id: 'r-deps', num: '08', track: 'react', title: 'Dependency arrays and Object.is',
+    short: 'React compares each dependency with its previous value using Object.is, and runs the effect again if one changed. An object or array rebuilt on every render always counts as changed.',
     meta: {
       prerequisites: ['r-stale'],
       recommends: ['coercion'],
@@ -1190,8 +1190,8 @@ function Watcher({ log, id, n }) {
   },
   // ── 08b · Checkpoint: effects and closures ────────────────────
   {
-    id: 'r-effect-check', num: '08b', track: 'react', title: 'Checkpoint: which render is this effect living in',
-    short: 'Both rules of the section in every item — what the callback captured, and what the dep slot compared.',
+    id: 'r-effect-check', num: '08b', track: 'react', title: 'Checkpoint: React effects',
+    short: 'Problems about React effects that mix this section\'s two lessons, without telling you which ideas apply.',
     sectionCheckpoint: true,
     meta: {
       prerequisites: ['r-stale', 'r-deps'],
@@ -1496,11 +1496,80 @@ peek sees page 1`),
       ],
     }),
     lessonBody: L([
+      { scene: {
+        title: 'Three calls, one added',
+        label: 'The first render, a queue of updates, the second render, a timer and the page',
+        height: 268,
+        items: [
+          { id: 'r1', kind: 'box', x: 4, y: 4, w: 112, h: 88, title: 'First render', value: 'count = 0', caption: 'never changes' },
+          { id: 'queue', kind: 'box', x: 124, y: 4, w: 112, h: 88, title: 'Queue', soft: true },
+          { id: 'r2', kind: 'box', x: 244, y: 4, w: 112, h: 88, title: 'Second render', value: 'count = 1', hidden: true },
+          { id: 'timer', kind: 'box', x: 4, y: 176, w: 112, h: 88, title: 'Timer', value: 'waiting', hidden: true },
+          { id: 'page', kind: 'box', x: 136, y: 136, w: 220, h: 128, title: 'The page', window: true },
+          { id: 'button', kind: 'box', x: 212, y: 192, w: 68, h: 46, value: '0' },
+          { id: 'u1', kind: 'chip', x: 60, y: 50, value: '1', hidden: true },
+          { id: 'u2', kind: 'chip', x: 60, y: 50, value: '1', hidden: true },
+          { id: 'u3', kind: 'chip', x: 60, y: 50, value: '1', hidden: true },
+          { id: 'mouse', kind: 'pointer', x: 320, y: 236, hidden: true },
+        ],
+        wires: [{ id: 'reads', d: 'M60 175V94' }],
+        views: [{
+          probe: `let r;
+let renders = 0;
+const queue = [];
+const page = () => 'button: ' + r.text();
+const updates = () => [0, 1, 2].map((i) => 'u' + (i + 1) + ': ' + (queue[i] ?? 'none'));
+const tell = (...parts) => console.log(parts.join(' | '));
+
+function Counter() {
+  const [count, setCount] = React.useState(0);
+  const me = ++renders;
+  const scope = 'r' + me + ': count = ' + count;
+  if (me > 1) {
+    queue.length = 0;
+    tell('render-2', scope, page(), ...updates());
+  }
+  React.useLayoutEffect(() => { if (me > 1) tell('commit-2', scope, page()); });
+  const add = () => { queue.push(count + 1); setCount(count + 1); };
+  return <button onClick={() => {
+    add();
+    add();
+    add();
+    tell('calls', scope, ...updates(), page());
+    setTimeout(() => tell('timeout', 'timer: logs ' + count, scope, page(), 'reads: ' + (me === 1 ? 'on' : 'off')), 0);
+    tell('timer', 'timer: waiting', 'reads: ' + (me === 1 ? 'on' : 'off'), scope);
+  }}>{count}</button>;
+}
+
+r = render(<Counter />);
+tell('commit-1', 'r1: count = 0', page(), 'r2: none');
+await r.act(() => r.find('button').props.onClick());
+await new Promise((done) => setTimeout(done, 10));`,
+          steps: [
+            { id: 'commit-1', lit: ['r1'],
+              note: "React renders the component for the first time. This render gets `count` = 0, so the button on the page shows 0." },
+            { set: { mouse: { shown: true, to: [256, 222] } }, lit: ['button'],
+              note: "A click on the button runs the click handler the first render created." },
+            { id: 'calls', lit: ['r1'],
+              set: { mouse: { shown: false }, u1: { shown: true, to: [150, 58] }, u2: { shown: true, to: [180, 58] }, u3: { shown: true, to: [210, 58] } },
+              note: "The handler calls `setCount(count + 1)` three times. Each call reads this render's `count`, which is 0, so each one queues the same value: 1." },
+            { id: 'timer', set: { timer: { shown: true }, reads: { on: true } }, lit: ['timer'],
+              note: "The handler also starts a timer with `setTimeout`. Its callback was created in the first render, so it will read that render's `count`." },
+            { id: 'render-2', lit: ['r2'],
+              set: { u1: { shown: false, to: [300, 50] }, u2: { shown: false, to: [300, 50] }, u3: { shown: false, to: [300, 50] }, r2: { shown: true } },
+              note: "React renders again and works through the queue. Each 1 replaces the result before it, so this render gets `count` = 1. The page still shows 0." },
+            { id: 'commit-2', set: { button: { value: '1' } }, lit: ['button'],
+              note: "React commits the second render, and the page changes to 1." },
+            { id: 'timeout', set: { timer: { value: 'logs 0' } }, lit: ['timer', 'r1'],
+              note: "The timer fires. The page shows 1, but the callback reads the first render's `count`, so it logs 0." },
+          ],
+        }],
+      } },
       { model: "Calling a state setter schedules an update. It does not change the state variable captured by an existing event handler. A subsequent render receives the updated state." },
-      "Two facts produce the result above, where three `setCount(count + 1)` calls increase the count by one.",
-      "1. Each render receives its own state values. Inside one call of the component function, `count` is a constant, and a handler created during that render reads that constant for as long as it exists. A set call cannot change it, so all three calls compute `0 + 1` and each one queues the value `1`.",
-      "2. React applies queued updates during a later render, in the order they were queued. A plain value replaces the result so far. An updater function receives the result so far and returns the next one.",
-      "The component below logs from its body, which runs on every render, and from its click handler, once straight away and once from a timeout that fires after the next render. Predict every line it logs, starting with the first render and ending after one click and its timeout, then step through it:",
+      "Two rules explain the picture. The second also covers updater functions, which the picture does not use:",
+      "1. A render keeps its own state values. A handler created during that render reads them for as long as it exists, and a set call cannot change them.",
+      "2. React applies queued updates during a later render, in order. A plain value replaces the result so far. An updater function receives the result so far and returns the next one.",
+      "Here is the code for the picture, with three logs added. Step through it to see which line causes each change:",
       { trace: {
         code: `function Counter() {
   const [count, setCount] = React.useState(0);
@@ -1600,7 +1669,7 @@ await new Promise((done) => setTimeout(done, 10));`,
         ],
       } },
       "The steps also show batching. The three set calls produced one render, not three, because React processed the updates queued during the click together. That is the usual behavior, not a guaranteed number of renders, and the deep dive below explains why.",
-      "When a queue mixes plain values and updater functions, React works through it in order. Predict what this button shows after one click, then walk the queue. After that, change the `10` line to `count + 10` or to an updater, or move it, and predict again:",
+      "When a queue mixes plain values and updater functions, React works through it in order. Walk this queue to see what the button shows after one click. Then change the `10` line to `count + 10` or to an updater, or move it, and walk it again:",
       { start: 5, queue: [
         { form: 'updater', n: 1 },
         { form: 'updater', n: 1 },
@@ -1906,7 +1975,7 @@ setCount((c) => c + 1); // computed when the queue is processed, from the runnin
   // ── 10 · useRef vs useState ───────────────────────────────────
   {
     id: 'r-ref', num: '10', track: 'react', title: 'useRef vs useState',
-    short: 'State re-renders, refs persist in silence, locals reset — pick the box by who reads it.',
+    short: 'Changing state renders the component again, and changing a ref does not. A local variable starts over on every render. Learn when to use each one.',
     meta: {
       prerequisites: [],
       objectives: [
@@ -2242,8 +2311,8 @@ function makeTallies(stats) {
   },
   // ── 10b · Checkpoint: queues and boxes ────────────────────────
   {
-    id: 'r-state-check', num: '10b', track: 'react', title: 'Checkpoint: queues and boxes',
-    short: 'Both rules at once — what a set call is worth in the queue, and which box the value was in.',
+    id: 'r-state-check', num: '10b', track: 'react', title: 'Checkpoint: state fundamentals',
+    short: 'Problems about React state that mix this section\'s two lessons, without telling you which ideas apply.',
     sectionCheckpoint: true,
     meta: {
       prerequisites: ['r-batch', 'r-ref'],
@@ -2570,8 +2639,8 @@ function makeGate(stats) {
   },
   // ── 11 · Effect cleanup ordering ──────────────────────────────
   {
-    id: 'r-cleanup', num: '11', track: 'react', title: 'Effect cleanup ordering',
-    short: 'Cleanup N runs before effect N+1, and the last cleanup runs at unmount — return the release or leak.',
+    id: 'r-cleanup', num: '11', track: 'react', title: 'When effect cleanup runs',
+    short: 'React runs an effect\'s cleanup before that effect runs again, and when the component unmounts. Return a cleanup function for anything the effect starts.',
     meta: {
       prerequisites: ['r-deps'],
       objectives: [
@@ -2594,10 +2663,99 @@ function makeGate(stats) {
       ],
     }),
     lessonBody: L([
+      { scene: {
+        title: 'Disconnect, then connect',
+        label: 'A component and its connections to two chat rooms',
+        height: 278,
+        items: [
+          { id: 'room', kind: 'box', x: 4, y: 84, w: 124, h: 92, title: 'Room', caption: 'room prop', value: "'lobby'" },
+          { id: 'lobby', kind: 'box', x: 232, y: 18, w: 124, h: 56, title: 'lobby', lamp: true },
+          { id: 'general', kind: 'box', x: 232, y: 186, w: 124, h: 56, title: 'general', lamp: true },
+          { id: 'open', kind: 'text', x: 180, y: 268, value: 'Open connections: 1' },
+        ],
+        wires: [
+          { id: 'to-lobby', d: 'M129 116C185 116 175 46 231 46' },
+          { id: 'to-general', d: 'M129 144C185 144 175 214 231 214' },
+        ],
+        views: [
+          {
+            name: 'With cleanup',
+            probe: `const open = new Set();
+let current = null;
+const light = (name) => name + ': ' + (!open.has(name) ? 'off' : name === current ? 'on' : 'leaked');
+const wire = (name) => 'to-' + name + ': ' + (open.has(name) ? 'on' : 'off');
+const tell = (id, ...parts) => console.log([id, ...parts, light('lobby'), light('general'),
+  wire('lobby'), wire('general'), 'open: Open connections: ' + open.size].join(' | '));
+
+function Room({ room }) {
+  if (room === 'general') tell('render-2', "room: '" + room + "'");
+  React.useEffect(() => {
+    open.add(room);
+    current = room;
+    tell('connect-' + room, "room: '" + room + "'");
+    return () => { open.delete(room); if (room === 'lobby') tell('cleanup'); };
+  }, [room]);
+  return <p>{room}</p>;
+}
+
+const r = render(Room, { room: 'lobby' });
+await r.update(Room, { room: 'general' });
+await r.unmount();
+current = null;
+tell('unmount');`,
+            steps: [
+              { id: 'connect-lobby', set: { lobby: { on: true }, 'to-lobby': { on: true } }, lit: ['lobby'],
+                note: "The component mounts with `room` set to `'lobby'`. Its effect connects to lobby and returns a cleanup, a function that will disconnect it." },
+              { id: 'render-2', set: { room: { value: "'general'" } }, lit: ['room'],
+                note: "`room` changes to `'general'`, and React renders again. The connection to lobby is still open." },
+              { id: 'cleanup', set: { lobby: { on: false }, 'to-lobby': { on: false }, open: { value: 'Open connections: 0' } }, lit: ['lobby'],
+                note: "Before the effect runs again, React runs the cleanup from last time. That cleanup was created when `room` was `'lobby'`, so it disconnects lobby." },
+              { id: 'connect-general', set: { general: { on: true }, 'to-general': { on: true }, open: { value: 'Open connections: 1' } }, lit: ['general'],
+                note: "Now the effect runs with the new value and connects to general. One connection is open." },
+              { id: 'unmount', set: { room: { dim: true }, general: { on: false }, 'to-general': { on: false }, open: { value: 'Open connections: 0' } },
+                note: "The component leaves the page. React runs the latest cleanup, and nothing is left open." },
+            ],
+          },
+          {
+            name: 'Without cleanup',
+            probe: `const open = new Set();
+let current = null;
+const light = (name) => name + ': ' + (!open.has(name) ? 'off' : name === current ? 'on' : 'leaked');
+const wire = (name) => 'to-' + name + ': ' + (open.has(name) ? 'on' : 'off');
+const tell = (id, ...parts) => console.log([id, ...parts, light('lobby'), light('general'),
+  wire('lobby'), wire('general'), 'open: Open connections: ' + open.size].join(' | '));
+
+function Room({ room }) {
+  if (room === 'general') tell('render-2', "room: '" + room + "'");
+  React.useEffect(() => {
+    open.add(room);
+    current = room;
+    tell('connect-' + room, "room: '" + room + "'");
+  }, [room]);
+  return <p>{room}</p>;
+}
+
+const r = render(Room, { room: 'lobby' });
+await r.update(Room, { room: 'general' });
+await r.unmount();
+current = null;
+tell('unmount');`,
+            steps: [
+              { id: 'connect-lobby', set: { lobby: { on: true }, 'to-lobby': { on: true } }, lit: ['lobby'],
+                note: "The component mounts with `room` set to `'lobby'`. Its effect connects to lobby." },
+              { id: 'render-2', set: { room: { value: "'general'" } }, lit: ['room'],
+                note: "`room` changes to `'general'`, and React renders again. The effect returned no cleanup, so nothing will disconnect lobby." },
+              { id: 'connect-general', set: { lobby: { leaked: true }, general: { on: true }, 'to-general': { on: true }, open: { value: 'Open connections: 2' } }, lit: ['lobby', 'general'],
+                note: "The effect runs again and connects to general. Two connections are open now, and messages from lobby still arrive." },
+              { id: 'unmount', set: { room: { dim: true }, general: { leaked: true } }, lit: ['lobby', 'general'],
+                note: "The component leaves the page, and both connections stay open. Nothing is left to close them." },
+            ],
+          },
+        ],
+      } },
       { model: "Each run of an effect creates its own cleanup, holding that run's values. React runs it once: before the effect's next run, or at unmount if no run comes after it." },
-      "You might expect a cleanup to run last, after the new setup is already in place. It doesn't. React runs the old cleanup first, then the new setup, never the other way round.",
-      "That order is what makes it safe. Reverse the two and, for a moment, the old subscription and the new one would both be live.",
-      "The old cleanup still holds the values of the render that created it, so it releases the thing that render acquired. Predict all four lines, then reveal:",
+      "The order matters. React runs the old cleanup first, then the effect's new setup, which is the code in the effect's body. If the setup ran first, both connections would be open for a moment.",
+      "Here is the same component with logs in place of the connections. Decide what it logs, then reveal it:",
       { code: `function Room({ room }) {
   React.useEffect(() => {
     console.log('subscribe', room);
@@ -2610,14 +2768,8 @@ const r = render(Room, { room: 'lobby' });
 await r.update(Room, { room: 'general' }); // dep changed: cleanup, then setup
 await r.unmount();`,
         expected: ['subscribe lobby', 'unsubscribe lobby', 'subscribe general', 'unsubscribe general'] },
-      "Walk it one step at a time:",
-      "1. The component mounts with `room` set to `'lobby'`. The effect runs and logs `subscribe lobby`. It returns a cleanup, and that cleanup captured `room` as `'lobby'`.",
-      "2. The update sets `room` to `'general'`. The dep changed, so this effect is due to run again.",
-      "3. React runs the saved cleanup first. It still holds `'lobby'`, so it logs `unsubscribe lobby`.",
-      "4. Only then does the new setup run, logging `subscribe general` and returning a cleanup that holds `'general'`.",
-      "5. Unmount runs whichever cleanup is currently live, which is the `'general'` one. That is the last line.",
-      "Three guarantees follow from that schedule. The old subscription goes out before the new one comes in. A single effect never has two live setups at once. And nothing survives unmount.",
-      "With several effects in one component, the two passes are separate. Every due cleanup runs first, in hook order, and then every new setup runs, also in hook order.",
+      "Each cleanup logs the room from the render that created it, so the second line says `lobby` even though `room` is already `'general'`. Because React runs that cleanup before the effect runs again, an effect that releases what it acquired never has two connections open at once. The last cleanup runs at unmount.",
+      "With several effects in one component, the two passes are separate. The cleanups of all the effects that need to run again go first, in hook order, and then their setups, also in hook order.",
       { pitfall: "The leak is the default", paras: [
         "Call `subscribe` and return nothing, and every re-run stacks one more live subscription on top of the last. Unmount then abandons all of them.",
         "This passes the obvious test: mount once, change nothing, and it looks correct. The damage surfaces later, as handlers that fire twice and counts that drift.",
@@ -2894,8 +3046,8 @@ function Feed({ bus, topic }) {
   },
   // ── 12 · useMemo & referential identity ───────────────────────
   {
-    id: 'r-memo', num: '12', track: 'react', title: 'useMemo & referential identity',
-    short: 'Cache by deps: skip the recompute and keep one identity for everything downstream.',
+    id: 'r-memo', num: '12', track: 'react', title: 'useMemo and object identity',
+    short: 'useMemo reuses its cached value while the dependencies stay the same. That skips repeated work, and gives you the same object instead of a new copy on each render.',
     meta: {
       prerequisites: ['r-deps'],
       objectives: [
@@ -3170,8 +3322,8 @@ useMemo(() => rows.filter(f), [[...rows]]); // never matches, never caches`),
   },
   // ── 12b · Checkpoint: lifecycle and identity ──────────────────
   {
-    id: 'r-identity-check', num: '12b', track: 'react', title: 'Checkpoint: what you hold and what you release',
-    short: 'Two rules at once: the identity a memo pins, and the release a cleanup returns.',
+    id: 'r-identity-check', num: '12b', track: 'react', title: 'Checkpoint: lifecycle and identity',
+    short: 'Problems about the React component lifecycle that mix this section\'s two lessons, without telling you which ideas apply.',
     sectionCheckpoint: true,
     meta: {
       prerequisites: ['r-cleanup', 'r-memo'],
@@ -3455,8 +3607,8 @@ function Panel({ hub, rows, scale, tick }) {
   },
   // ── 25 · Checkpoint ───────────────────────────────────────────
   {
-    id: 'react-checkpoint', num: '25', track: 'react', title: 'Checkpoint: hooks under one roof',
-    short: 'Mixed retrieval across the track — every item spans more than one hook rule.',
+    id: 'react-checkpoint', num: '25', track: 'react', title: 'Checkpoint: the whole React track',
+    short: 'Problems that mix topics from across the React track, without telling you which ones apply.',
     checkpoint: true,
     meta: {
       prerequisites: [

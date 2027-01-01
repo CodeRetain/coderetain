@@ -409,8 +409,8 @@ count = ref(next);    // a new box; the old one keeps its watchers`),
   },
   // ── 14 · Destructuring reactive state ─────────────────────────
   {
-    id: 'v-destructure', num: '14', track: 'vue', title: 'Where destructuring kills reactivity',
-    short: 'Why const { count } = state goes dead, and the toRefs escape hatch.',
+    id: 'v-destructure', num: '14', track: 'vue', title: 'Destructuring and lost reactivity',
+    short: 'Destructuring a reactive object copies its primitive values, and those copies do not update. toRefs gives you refs that stay connected to the object.',
     meta: {
       prerequisites: ['v-ref'],
       objectives: [
@@ -693,8 +693,8 @@ state.count;                      // or just read it where you use it`),
   },
   // ── 15 · computed ─────────────────────────────────────────────
   {
-    id: 'v-computed', num: '15', track: 'vue', title: 'computed: lazy and cached',
-    short: 'Evaluates on first read, caches until a dependency moves — and the plain variable it cannot see.',
+    id: 'v-computed', num: '15', track: 'vue', title: 'How computed values are cached',
+    short: 'A computed value is calculated when it is first read, then cached until reactive data it used changes. It does not respond to changes in ordinary variables.',
     meta: {
       prerequisites: ['v-ref'],
       objectives: [
@@ -974,7 +974,7 @@ const total = () => rows.value.reduce(sum, 0);          // per call`),
   // ── 16 · watch vs watchEffect ─────────────────────────────────
   {
     id: 'v-watch', num: '16', track: 'vue', title: 'watch vs watchEffect',
-    short: 'Auto-tracked and eager versus explicit sources with old and new — and the source that silently dies.',
+    short: 'watch tracks the sources you name and gives you the old and new values. watchEffect runs immediately and tracks the reactive data it reads.',
     meta: {
       prerequisites: ['v-ref'],
       objectives: [
@@ -1285,7 +1285,7 @@ watchEffect(() => { use(state.a, state.b); }); // eager, tracks both reads`),
   // ── 17 · deep vs shallow ──────────────────────────────────────
   {
     id: 'v-deep', num: '17', track: 'vue', title: 'Deep vs shallow reactivity',
-    short: 'Nested mutations that notify, shallow ones that go silent, and the replace-the-object fix.',
+    short: 'ref and reactive track changes at every level of an object. shallowRef tracks only its .value, so you replace the whole object to trigger an update.',
     meta: {
       prerequisites: ['v-destructure'],
       objectives: [
@@ -1580,8 +1580,8 @@ shallow replace triggered: true`),
   },
   // ── 18 · flush timing ─────────────────────────────────────────
   {
-    id: 'v-flush', num: '18', track: 'vue', title: 'Effects flush on the microtask',
-    short: 'Why three writes cost one render, why sync reads see the old frame, and what nextTick awaits.',
+    id: 'v-flush', num: '18', track: 'vue', title: 'When Vue updates the DOM',
+    short: 'Vue groups changes and updates the DOM once, after your synchronous code finishes. To read the updated DOM, await nextTick first.',
     meta: {
       prerequisites: ['v-watch'],
       recommends: ['promises'],
@@ -1950,8 +1950,8 @@ async function applyAll(app, texts) {
   },
   // ── 26 · Checkpoint ───────────────────────────────────────────
   {
-    id: 'vue-checkpoint', num: '26', track: 'vue', title: 'Checkpoint: reactivity end to end',
-    short: 'Mixed retrieval across the track — every item spans more than one place reactivity can break.',
+    id: 'vue-checkpoint', num: '26', track: 'vue', title: 'Checkpoint: the whole Vue track',
+    short: 'Problems that mix topics from across the Vue track, without telling you which ones apply.',
     checkpoint: true,
     meta: {
       prerequisites: ['v-ref', 'v-destructure', 'v-computed', 'v-watch', 'v-deep', 'v-flush'],

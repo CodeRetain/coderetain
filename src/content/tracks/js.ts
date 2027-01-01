@@ -35,14 +35,53 @@ export const JS_CONCEPTS: Concept[] = [
       ],
     }),
     lessonBody: L([
+      { scene: {
+        title: 'The function follows the variable',
+        label: 'A variable, the two values it is given, a function that reads it, and the console',
+        height: 268,
+        items: [
+          { id: 'variable', kind: 'box', x: 4, y: 18, w: 128, h: 62, title: 'variable', value: 'greeting' },
+          { id: 'hi', kind: 'box', x: 240, y: 18, w: 116, h: 62, value: "'hi'" },
+          { id: 'hello', kind: 'box', x: 240, y: 104, w: 116, h: 62, value: "'hello'", hidden: true },
+          { id: 'speak', kind: 'box', x: 4, y: 194, w: 148, h: 66, title: 'function speak', value: 'log(greeting)', hidden: true },
+          { id: 'out', kind: 'box', x: 240, y: 194, w: 116, h: 66, title: 'console', value: 'hello', soft: true, hidden: true },
+          { id: 'call', kind: 'dot', x: 68, y: 193, hidden: true },
+        ],
+        wires: [
+          { id: 'is-hi', d: 'M133 49H239' },
+          { id: 'is-hello', d: 'M133 49C190 49 182 135 239 135' },
+          { id: 'reads', d: 'M68 193V81' },
+        ],
+        views: [{
+          probe: `const on = (yes) => (yes ? 'on' : 'off');
+const value = (g) => 'is-hi: ' + on(g === 'hi') + ' | is-hello: ' + on(g === 'hello');
+let greeting = 'hi';
+console.log('declare | ' + value(greeting) + ' | speak: none | out: none');
+const speak = () => greeting;
+console.log('create | speak: log(greeting) | reads: ' + on(speak() === greeting) + ' | ' + value(speak()));
+greeting = 'hello';
+console.log("reassign | hello: '" + greeting + "' | " + value(speak()) + ' | reads: ' + on(speak() === greeting));
+console.log('log | out: ' + speak() + ' | ' + value(speak()));`,
+          steps: [
+            { id: 'declare', set: { 'is-hi': { on: true } }, lit: ['variable'],
+              note: "`let greeting = 'hi'` creates a variable and gives it the value `'hi'`." },
+            { id: 'create', set: { speak: { shown: true }, reads: { on: true } }, lit: ['speak'],
+              note: "The function `speak` uses `greeting`. It is connected to the variable. It does not keep a copy of `'hi'`." },
+            { id: 'reassign', set: { hello: { shown: true }, hi: { dim: true }, 'is-hi': { on: false }, 'is-hello': { on: true } }, lit: ['hello'],
+              note: "`greeting = 'hello'` gives the same variable a new value. The function's connection has not changed." },
+            { set: { call: { shown: true, to: [68, 81] } }, lit: ['variable'],
+              note: "`speak()` runs, and follows its connection to the variable." },
+            { id: 'log', set: { call: { to: [239, 135] }, out: { shown: true } }, lit: ['hello', 'out'],
+              note: "It reads the value the variable has now, so it logs `hello`, not `hi`." },
+          ],
+        }],
+      } },
       { model: "A closure keeps access to the outer variable itself, not to the value it held when the closure was created. Passing a variable as an argument copies its current value into the parameter, and for an object that value is a reference to the same object." },
-      "In the code below, `greeting` is reassigned after `speak` is created and before it is called. Predict what it logs, then reveal it:",
+      "Here is the code for the picture:",
       { code: `let greeting = 'hi';
 const speak = () => console.log(greeting);
 greeting = 'hello';
-speak();`,
-        expected: ['hello'] },
-      "`speak` does not save `'hi'`. It reads `greeting` each time it runs, so a reassignment before the call is visible inside it.",
+speak(); // hello` },
       "Functions created in the same scope share that scope's bindings, so where a factory declares its state decides whether the functions it returns share it. In this version, `count` is declared once, outside the factory. Predict what the last line logs, then reveal it:",
       { code: `let count = 0;
 
@@ -407,8 +446,8 @@ console.log(a.get(), b.get());`,
   },
   // ── 02 · Array methods ────────────────────────────────────────
   {
-    id: 'arrays', num: '02', track: 'js', title: 'map / forEach / reduce returns',
-    short: 'The three return contracts, and the accumulator everyone forgets to hand back.',
+    id: 'arrays', num: '02', track: 'js', title: 'What map, forEach and reduce return',
+    short: 'map returns a new array, forEach returns undefined, and reduce returns one accumulated result. Your reduce callback must return the next accumulated value every time.',
     meta: {
       prerequisites: [],
       objectives: [
@@ -652,8 +691,8 @@ console.log(counts);`,
   },
   // ── 03 · Promises & microtasks ────────────────────────────────
   {
-    id: 'promises', num: '03', track: 'js', title: 'Promises & the microtask queue',
-    short: 'Sync, then microtasks, then timers — and what await actually schedules.',
+    id: 'promises', num: '03', track: 'js', title: 'Promises and the microtask queue',
+    short: 'Synchronous code finishes first, then promise callbacks run, then timers. The code after an await runs later too, in the same queue as promise callbacks.',
     meta: {
       prerequisites: ['arrays'],
       objectives: [
@@ -985,8 +1024,8 @@ for (const label of ['one', 'two']) await job(label); // strictly in order`),
   },
   // ── 04 · this & call-sites ────────────────────────────────────
   {
-    id: 'this', num: '04', track: 'js', title: 'this & call-sites',
-    short: 'The receiver is chosen at the call-site — extraction loses it; bind and arrows pin it down.',
+    id: 'this', num: '04', track: 'js', title: 'How the this keyword gets its value',
+    short: 'In a regular function, the value of this depends on how the function is called, so a method passed as a callback can lose its object. bind and arrow functions prevent that.',
     meta: {
       prerequisites: ['closures'],
       objectives: [
@@ -1315,8 +1354,8 @@ bus.on((event) => this.record(event)); // the arrow puts the dot back`),
   },
   // ── 05 · Equality & coercion ──────────────────────────────────
   {
-    id: 'coercion', num: '05', track: 'js', title: '== vs === & coercion',
-    short: 'What loose equality converts before comparing, why truthiness disagrees, and the one honest == idiom.',
+    id: 'coercion', num: '05', track: 'js', title: '== vs === and type coercion',
+    short: '== can convert its operands before comparing them, and === never does. Use === by default, and == null to check for null and undefined together.',
     meta: {
       prerequisites: [],
       objectives: [
@@ -1521,8 +1560,8 @@ if (!value) return 'empty';          // falsy: 0, '', false, NaN included`),
   },
   // ── 06 · Hoisting & TDZ ───────────────────────────────────────
   {
-    id: 'tdz', num: '06', track: 'js', title: 'Hoisting, TDZ & var/let/const',
-    short: 'What the engine registers before your first line runs — undefined vars, dead zones, whole-hoisted functions.',
+    id: 'tdz', num: '06', track: 'js', title: 'Hoisting and the temporal dead zone',
+    short: 'Reading a variable before its declaration runs gives undefined for var, and throws a ReferenceError for let and const. Function declarations can be called earlier.',
     meta: {
       prerequisites: [],
       objectives: [
@@ -1782,8 +1821,8 @@ read c threw: ReferenceError`),
   },
   // ── 24 · Checkpoint ───────────────────────────────────────────
   {
-    id: 'js-checkpoint', num: '24', track: 'js', title: 'Checkpoint: the mechanics together',
-    short: 'Mixed retrieval across the track — every item spans more than one lesson.',
+    id: 'js-checkpoint', num: '24', track: 'js', title: 'Checkpoint: the whole JavaScript track',
+    short: 'Problems that mix topics from across the JavaScript track, without telling you which ones apply.',
     checkpoint: true,
     meta: {
       prerequisites: ['closures', 'this', 'arrays', 'promises', 'coercion', 'tdz'],

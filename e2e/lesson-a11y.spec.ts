@@ -23,7 +23,7 @@ const AXE = readFileSync(
   "utf8",
 );
 const TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "best-practice"];
-const LESSONS = ["closures", "r-batch", "v-ref", "t-narrow"];
+const LESSONS = ["closures", "r-batch", "r-cleanup", "v-ref", "t-narrow"];
 const WIDTHS = [1000, 375];
 const APPEARANCE_KEY = "coderetain-appearance";
 
@@ -53,13 +53,13 @@ async function openEveryDeepDive(page: Page): Promise<void> {
   while ((await closed.count()) > 0) await closed.first().click();
 }
 
-/** Past every prediction, so the panels and results are on the page too. */
+/** Partway into each visual, so its later parts are on the page too. */
 async function openVisuals(page: Page): Promise<void> {
   for (const trace of await page.getByTestId("trace").all()) {
-    await trace.getByRole("textbox").fill("a wrong prediction");
-    await trace.getByRole("button", { name: "Step through it" }).click();
     for (let i = 0; i < 4; i++) await trace.getByRole("button", { name: "Next" }).click();
   }
+  for (const scene of await page.getByTestId("scene").all())
+    for (let i = 0; i < 4; i++) await scene.getByRole("button", { name: "Next" }).click();
   for (const queue of await page.getByTestId("queue").all()) {
     await queue.getByRole("textbox").fill("0");
     await queue.getByRole("button", { name: "Walk queue" }).click();
@@ -88,7 +88,7 @@ for (const id of LESSONS) {
         );
         await openEveryDeepDive(page);
         expect(await axeFindings(page), `at ${width}px`).toEqual([]);
-        if ((await page.getByTestId("trace").count()) === 0) continue;
+        if ((await page.getByTestId("scene").count()) === 0) continue;
         await openVisuals(page);
         expect(await axeFindings(page), `visuals open, at ${width}px`).toEqual([]);
       }
