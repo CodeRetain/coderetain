@@ -120,8 +120,13 @@ for (const id of ["closures", "r-batch", "r-cleanup"])
     await expect(scene).toContainText(`1 of ${steps.length}`);
     await scene.getByRole("button", { name: "Play" }).click();
     await expect(scene).toContainText(`2 of ${steps.length}`);
-    await page.clock.runFor(15_000 * steps.length);
-    await expect(scene).toContainText(`${steps.length} of ${steps.length}`);
+    // a step at a time: each timer starts only once the step before it has drawn
+    await expect(async () => {
+      await page.clock.fastForward(10_000);
+      await expect(scene).toContainText(`${steps.length} of ${steps.length}`, {
+        timeout: 200,
+      });
+    }).toPass();
     await scene.getByRole("button", { name: "Replay" }).click();
     await expect(scene).toContainText(`1 of ${steps.length}`);
 
