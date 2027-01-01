@@ -69,7 +69,7 @@ for (const s of skipped) console.log(`  skipped: ${s.title} — ${s.reason}`);
 
 const failures: string[] = [];
 if (expected === 0) {
-  failures.push("no tests ran at all — a report with nothing in it is not a pass");
+  failures.push("no tests ran at all — an empty report proves nothing");
 }
 for (const s of skipped) {
   if (ENVIRONMENT_FAILURE.test(s.reason)) {

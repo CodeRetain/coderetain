@@ -116,7 +116,7 @@ describe("per-variant statistics", () => {
     expect(v.gaveUpRate).toBe(0.25);
   });
 
-  it("does not count a hinted pass as clean", () => {
+  it("leaves hinted passes out of the clean rate", () => {
     const log = [
       rec({ assistanceLevel: "conceptual_hint" }),
       rec({ assistanceLevel: "code_hint" }),

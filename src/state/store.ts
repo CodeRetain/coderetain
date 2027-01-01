@@ -304,6 +304,24 @@ const emptySession = (): ItemSession => ({
   misconception: null,
 });
 
+const sessionFromRecord = ({
+  startedAt,
+  attempts,
+  firstResult,
+  assistAtPass,
+  prevDueAt,
+  revision,
+  misconception,
+}: persistence.OpenItem): ItemSession => ({
+  startedAt,
+  attempts,
+  firstResult,
+  assistAtPass,
+  prevDueAt,
+  revision,
+  misconception,
+});
+
 /**
  * Which item a grading request was issued for, frozen before the first await.
  *
@@ -1199,15 +1217,7 @@ export class Store {
     // against disk at commit, so it has to be captured from disk too.
     const entryMem = this.liveMem(id) ?? memOf(this.state.mem, id);
     this.session = restoring
-      ? {
-          startedAt: disk!.startedAt,
-          attempts: disk!.attempts,
-          firstResult: disk!.firstResult,
-          assistAtPass: disk!.assistAtPass,
-          prevDueAt: disk!.prevDueAt,
-          revision: disk!.revision,
-          misconception: disk!.misconception,
-        }
+      ? sessionFromRecord(disk!)
       : {
           startedAt: Date.now(),
           attempts: 0,
