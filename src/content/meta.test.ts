@@ -352,12 +352,13 @@ describe("orientation", () => {
   }
 });
 
-describe("lesson tables", () => {
-  const tables = CONCEPTS.flatMap((c) =>
-    c.lessonBody.flatMap((b, i) =>
-      b.kind === "table" ? [{ where: `${c.id}.lesson[${i}]`, b }] : [],
-    ),
-  );
+const tables = CONCEPTS.flatMap((c) =>
+  c.lessonBody.flatMap((b, i) =>
+    b.kind === "table" ? [{ where: `${c.id}.lesson[${i}]`, b }] : [],
+  ),
+);
+// no lesson may hold a table right now, and an empty suite is an error
+describe.runIf(tables.length > 0)("lesson tables", () => {
   it.each(tables)(
     "$where has a caption, headers, and a cell under every header",
     ({ b }) => {
@@ -365,6 +366,52 @@ describe("lesson tables", () => {
       expect(b.head.length).toBeGreaterThan(0);
       expect(b.rows.length).toBeGreaterThan(0);
       for (const row of b.rows) expect(row).toHaveLength(b.head.length);
+    },
+  );
+});
+
+describe("lesson traces", () => {
+  const traces = CONCEPTS.flatMap((c) =>
+    c.lessonBody.flatMap((b, i) =>
+      b.kind === "trace"
+        ? [{ where: `${c.id}.lesson[${i}]`, b, react: c.meta.runtime === "react" }]
+        : [],
+    ),
+  );
+  it.each(traces)(
+    "$where: every step points at something that exists",
+    ({ b, react }) => {
+      const lanes = new Set(b.lanes.map((l) => l.id));
+      const lines = b.code.split("\n");
+      let phase = 0;
+      const phases = new Set<number>();
+      b.steps.forEach((s, i) => {
+        expect(s.note.trim(), `step ${i} has no note`).not.toBe("");
+        if (s.line !== undefined)
+          expect(lines[s.line - 1]?.trim(), `step ${i} is on a blank line`).toBeTruthy();
+        if (s.logs) {
+          const text = /console\.log\((['"])(.*?)\1/.exec(lines[s.line! - 1]);
+          expect(text, `step ${i} logs from a line that logs nothing`).not.toBeNull();
+          expect(s.logs[0].startsWith(text![2]), `step ${i} is on another log`).toBe(
+            true,
+          );
+        }
+        if (react && s.id?.startsWith("set-"))
+          expect(lines[s.line! - 1], `step ${i} queues`).toMatch(
+            /\bset(?!Timeout|Interval)[A-Z]\w*\(/,
+          );
+        expect(s.phase, `step ${i} goes back a phase`).toBeGreaterThanOrEqual(phase);
+        phase = s.phase;
+        phases.add(phase);
+        for (const id of [...Object.keys(s.set ?? {}), ...(s.lit ?? [])])
+          expect(lanes, `step ${i}`).toContain(id);
+        // a click step needs a later step to go to and a button to click
+        if (s.click) {
+          expect(i).toBeLessThan(b.steps.length - 1);
+          expect(b.lanes.some((l) => l.show === "screen")).toBe(true);
+        }
+      });
+      expect([...phases]).toEqual(b.phases.map((_, i) => i));
     },
   );
 });

@@ -1500,51 +1500,114 @@ peek sees page 1`),
       "Two facts produce the result above, where three `setCount(count + 1)` calls increase the count by one.",
       "1. Each render receives its own state values. Inside one call of the component function, `count` is a constant, and a handler created during that render reads that constant for as long as it exists. A set call cannot change it, so all three calls compute `0 + 1` and each one queues the value `1`.",
       "2. React applies queued updates during a later render, in the order they were queued. A plain value replaces the result so far. An updater function receives the result so far and returns the next one.",
-      "The component below logs from its body, which runs on every render, and from its click handler, once straight away and once from a timeout that fires after the next render. The last three lines are a test harness that mounts the component, clicks the button once and waits for the timeout. Predict the four lines, then reveal them:",
-      { code: `function Counter() {
+      "The component below logs from its body, which runs on every render, and from its click handler, once straight away and once from a timeout that fires after the next render. Predict every line it logs, starting with the first render and ending after one click and its timeout, then step through it:",
+      { trace: {
+        code: `function Counter() {
   const [count, setCount] = React.useState(0);
   console.log('render with count', count);
+
   const addThree = () => {
     setCount(count + 1);
     setCount(count + 1);
     setCount(count + 1);
     console.log('handler reads count', count);
-    setTimeout(() => console.log('timeout reads count', count), 0);
+    setTimeout(() => {
+      console.log('timeout reads count', count);
+    }, 0);
   };
-  return <button onClick={addThree}>{count}</button>;
-}
 
-// harness: mount Counter, click once, then let the timeout fire
-const r = render(<Counter />);
+  return <button onClick={addThree}>{count}</button>;
+}`,
+        harness: `const r = render(<Counter />);
 await r.act(() => r.find('button').props.onClick());
 await new Promise((done) => setTimeout(done, 10));`,
-        expected: ['render with count 0', 'handler reads count 0', 'render with count 1', 'timeout reads count 0'] },
-      "The handler finishes before React renders again, so its first log shows the value it started with. The next render receives `1`, and the button shows it. The timeout runs after that render, but it was created by the handler from the first render, so it still reads that render's `count`, which is 0. The new render created a new `addThree` with its own `count`. The old handler does not see it.",
-      "The output also shows batching. The three set calls produced one render, not three, because React processed the updates queued during the click together. That is the usual behavior, not a guaranteed number of renders, and the deep dive below explains why.",
-      "When a queue mixes plain values and updater functions, React works through it in order. Predict what the button shows after one click, then reveal it:",
-      { code: `function Counter() {
+        probe: `let r;
+let renders = 0;
+const queue = [];
+const screen = () => 'screen: ' + (r ? r.text() : 'none');
+const pending = () => 'queue: ' + (queue.join(',') || 'empty');
+let shown;
+const returned = () => 'returned: <button>' + shown.props.children + '</button>';
+const tell = (...parts) => console.log(parts.join(' | '));
+
+function Counter() {
   const [count, setCount] = React.useState(0);
-  const update = () => {
-    setCount((c) => c + 1);
-    setCount((c) => c + 1);
-    setCount(10);
-    setCount((c) => c + 1);
+  const me = ++renders;
+  const scope = 'r' + me + ': count = ' + count;
+  if (me > 1) {
+    const walk = queue.map((v, i) => (i ? queue[i - 1] : 0) + ' → ' + v);
+    tell('apply-' + me, 'queue: ' + walk.join(','), scope, screen());
+    queue.length = 0;
+  }
+  tell('render-' + me, scope, pending(), screen());
+  React.useLayoutEffect(() => { if (r) tell('commit-' + me, scope, screen()); });
+  const set = (v) => {
+    queue.push(v);
+    setCount(v);
+    tell('set-' + queue.length, scope, pending(), screen());
   };
-  return <button onClick={update}>{count}</button>;
+  const addThree = () => {
+    set(count + 1);
+    set(count + 1);
+    set(count + 1);
+    tell('handler', scope, screen());
+    setTimeout(() => tell('timeout', scope, screen()), 0);
+  };
+  shown = <button onClick={addThree}>{count}</button>;
+  tell('return-' + me, returned(), ...(me > 1 ? [screen()] : []));
+  return shown;
 }
 
-// harness: mount Counter, click once, print the button's text
-const r = render(<Counter />);
+r = render(<Counter />);
+tell('commit-1', screen());
 await r.act(() => r.find('button').props.onClick());
-console.log(r.text());`,
-        expected: ['11'] },
-      { table: "How React processes the queue, starting from the current state, 0", head: ['Queued update', 'State before', 'State after'], rows: [
-        ['`(c) => c + 1`', '0', '1'],
-        ['`(c) => c + 1`', '1', '2'],
-        ['`10`', '2', '10'],
-        ['`(c) => c + 1`', '10', '11'],
+await new Promise((done) => setTimeout(done, 10));`,
+        phases: ['First render', 'First commit', 'Click handler', 'Second render', 'Second commit', 'Timeout'],
+        lanes: [
+          { id: 'r1', label: 'First render: its variables', show: 'scope', tag: 'read by addThree and its timeout' },
+          { id: 'queue', label: 'Queued updates', show: 'queue' },
+          { id: 'r2', label: 'Second render: its variables', show: 'scope', tag: 'read by a new addThree' },
+          { id: 'returned', label: 'Component returned', show: 'value' },
+          { id: 'screen', label: 'On the screen', show: 'screen' },
+        ],
+        steps: [
+          { id: 'render-1', line: 3, phase: 0, set: { r1: 'count = 0', queue: [] }, lit: ['r1'], logs: ['render with count 0'],
+            note: "The first render receives `count` = 0. This `count` never changes." },
+          { id: 'return-1', line: 15, phase: 0, set: { returned: '<button>0</button>' }, lit: ['returned'],
+            note: "The component returns a button showing 0. Nothing is on the screen yet." },
+          { id: 'commit-1', phase: 1, set: { screen: '0' }, lit: ['screen'], click: true,
+            note: "React commits the first render, and the button appears on the screen. Click the 0 to run `addThree`." },
+          { id: 'set-1', line: 6, phase: 2, set: { queue: ['1'] }, lit: ['r1'],
+            note: "`count` is 0, so `count + 1` is 1. The call queues the value 1 and leaves `count` alone." },
+          { id: 'set-2', line: 7, phase: 2, set: { queue: ['1', '1'] }, lit: ['r1'],
+            note: "`count` is still 0, so this call queues 1 as well." },
+          { id: 'set-3', line: 8, phase: 2, set: { queue: ['1', '1', '1'] }, lit: ['r1'],
+            note: "The third call reads the same 0 and queues another 1." },
+          { id: 'handler', line: 9, phase: 2, lit: ['r1'], logs: ['handler reads count 0'],
+            note: "The log reads the same `count`. No set call has changed it, and the screen still shows 0." },
+          { line: 10, phase: 2, lit: ['r1'],
+            note: "The timeout callback is created here, inside the first render's `addThree`, so it reads the first render's `count` too." },
+          { id: 'apply-2', line: 2, phase: 3, set: { queue: ['0 → 1', '1 → 1', '1 → 1'], r2: 'count = 1' }, lit: ['queue', 'r2'],
+            note: "The handler has finished, so React renders again and works through the queue from 0. Each entry replaces the result with 1, so this render receives `count` = 1." },
+          { id: 'render-2', line: 3, phase: 3, set: { queue: [] }, lit: ['r2'], logs: ['render with count 1'],
+            note: "The second render logs its own `count`. The first render's `count` is still 0." },
+          { id: 'return-2', line: 15, phase: 3, set: { returned: '<button>1</button>' }, lit: ['returned', 'screen'],
+            note: "The component has returned a button showing 1. The screen still shows 0, because React has not committed this render." },
+          { id: 'commit-2', phase: 4, set: { screen: '1' }, lit: ['screen'],
+            note: "React commits the second render, and the button on the screen changes to 1." },
+          { id: 'timeout', line: 11, phase: 5, lit: ['r1'], logs: ['timeout reads count 0'],
+            note: "The timeout fires. The screen shows 1, but this callback belongs to the first render, so it logs 0." },
+        ],
+      } },
+      "The steps also show batching. The three set calls produced one render, not three, because React processed the updates queued during the click together. That is the usual behavior, not a guaranteed number of renders, and the deep dive below explains why.",
+      "When a queue mixes plain values and updater functions, React works through it in order. Predict what this button shows after one click, then walk the queue. After that, change the `10` line to `count + 10` or to an updater, or move it, and predict again:",
+      { start: 5, queue: [
+        { form: 'updater', n: 1 },
+        { form: 'updater', n: 1 },
+        { form: 'value', n: 10 },
+        { form: 'updater', n: 1 },
       ] },
-      "The plain value `10` discards the result of everything queued before it, and the updater after it starts from 10. The next render receives the final result, 11.",
+      "A plain value discards the result of everything queued before it, and an updater after it starts from that value. `count + 10` is a plain value too: JavaScript calculates it from this render's `count` before `setCount` is called.",
       "Applying the queue is part of rendering, which means calling your component function to calculate the next UI. React then commits the result to the DOM, and the screen shows the new value only after the commit.",
       { pitfall: "Strict Mode can call updater functions twice in development", paras: [
         "An updater function should only compute the next state from the previous one. In development, Strict Mode can call an updater twice to expose updaters that do anything else. An updater that mutates its argument, increments an outside counter or sends a request can do that work twice. Move that code into the event handler or an effect.",
@@ -1748,39 +1811,37 @@ function makeTally(stats) {
         ],
       },
       {
-        key: 'r-batch.v3', kind: 'predict', kindLabel: 'predict output', title: 'Predict: one click, six updates', fileLabel: 'read-only',
+        key: 'r-batch.v3', kind: 'predict', kindLabel: 'predict output', title: "Predict the order form's log", fileLabel: 'read-only',
         paras: P([
-          "This is real React. One click queues six updates across two pieces of state. A single `act` call processes all of it in one render.",
+          "An order form keeps a quantity and a count of edits. One click applies three edits, and each edit updates both. Predict every line the component logs, from the first render until the click has been handled.",
         ]),
-        version: 2,
-        code: `function Panel() {
-  const [a, setA] = React.useState(0);
-  const [b, setB] = React.useState(0);
-  console.log('render, a =', a, 'b =', b);
-  const bump = () => {
-    setA(a + 1); setA(a + 1); setA(a + 1);
-    setB((x) => x + 1); setB((x) => x + 1); setB((x) => x + 1);
+        version: 3,
+        code: `function OrderForm() {
+  const [qty, setQty] = React.useState(4);
+  const [edits, setEdits] = React.useState(1);
+  console.log('qty', qty, 'edits', edits);
+  const applyEdits = () => {
+    setQty(qty * 2);
+    setEdits((n) => n + 1);
+    setQty(qty + 1);
+    setEdits((n) => n + 1);
+    setQty(qty - 1);
+    setEdits((n) => n + 1);
   };
-  return (
-    <p>
-      a = {a}, b = {b}
-      <button onClick={bump} />
-    </p>
-  );
+  return <button onClick={applyEdits}>Apply edits</button>;
 }
 
-const r = render(<Panel />);
-await r.act(() => r.find('button').props.onClick());
-console.log('after one event:', r.text());`,
-        expected: ['render, a = 0 b = 0', 'render, a = 1 b = 3', 'after one event: a = 1, b = 3'],
+// harness: mount OrderForm, then click its button once
+const r = render(<OrderForm />);
+await r.act(() => r.find('button').props.onClick());`,
+        expected: ['qty 4 edits 1', 'qty 3 edits 4'],
         tests: [],
         hints: [
-          H('Nudge', ["All three `setA` calls read the same `a` from this render's closure. All three `setB` calls are updaters. Work each queue out by itself before you combine them."]),
-          H('Approach', ["Six queued updates, one render. `setA` queues `[1, 1, 1]`: three replacements computed from the same stale `a = 0`, landing on 1. `setB` queues three transforms on top of 0, landing on 3."]),
-          H('Solution', ["Three direct calls collapse to the value they all compute once; three updaters compose into three real steps — in the same single render."],
-            `render, a = 0 b = 0
-render, a = 1 b = 3
-after one event: a = 1, b = 3`),
+          H('Nudge', ["There are two pieces of state, and each has its own updates. Take one at a time and write down what each call passes to its set function."]),
+          H('Approach', ["An expression such as `qty * 2` is calculated while the handler runs, from the `qty` of the render that created the handler. An updater function receives the result of the updates queued before it. Work through each queue in order, then combine the two final values."]),
+          H('Solution', ["`qty` ends at 3. The three calls queue the values 8, 5 and 3, all calculated from `qty` = 4, and each value replaces the one before it. `edits` ends at 4, because each updater adds 1 to the result before it, starting from 1. React applies both queues in the same render, so the component logs once more."],
+            `qty 4 edits 1
+qty 3 edits 4`),
         ],
       },
       {

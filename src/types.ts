@@ -23,6 +23,8 @@ export type LessonBlock =
   | { kind: "reveal"; code: string; expected: string[] }
   | { kind: "run"; code: string }
   | { kind: "table"; caption: Paragraph; head: Paragraph[]; rows: Paragraph[][] }
+  | ({ kind: "trace" } & Trace)
+  | ({ kind: "queue" } & QueueSetup)
   | {
       kind: "callout";
       tone: "pitfall" | "deepdive";
@@ -34,6 +36,56 @@ export type LessonBlock =
        * shows code that throws or does not compile. */
       expected: string[] | null;
     };
+
+/** One named panel beside a trace's code. `scope` holds a render's variables,
+ * `queue` a list of entries, `screen` the button the learner clicks. */
+export interface TraceLane {
+  id: string;
+  label: string;
+  show: "scope" | "queue" | "value" | "screen";
+  /** What reads this lane, shown under its value. */
+  tag?: string;
+}
+
+export interface TraceStep {
+  /** Names the step in the output of `probe`. */
+  id?: string;
+  /** 1-based line of `code`. Absent when React, not the component, is acting. */
+  line?: number;
+  /** Index into `phases`. */
+  phase: number;
+  note: string;
+  /** Lanes this step changes. A lane keeps its value until a step sets it. */
+  set?: Record<string, string | string[]>;
+  /** Lanes this step reads. */
+  lit?: string[];
+  logs?: string[];
+  /** The learner moves on by clicking the button on the screen lane. */
+  click?: boolean;
+}
+
+/** A program walked one step at a time beside the state each step changes. */
+export interface Trace {
+  code: string;
+  /** Hidden from the learner; appended to `code` to run it. */
+  harness: string;
+  /** The same component, reporting lanes as `step-id | lane: value`. */
+  probe: string;
+  phases: string[];
+  lanes: TraceLane[];
+  steps: TraceStep[];
+}
+
+export type QueueForm = "value" | "captured" | "updater";
+export interface QueueCall {
+  form: QueueForm;
+  n: number;
+}
+/** Set calls the learner can rewrite and reorder before predicting the result. */
+export interface QueueSetup {
+  start: number;
+  calls: QueueCall[];
+}
 
 export interface Hint {
   label: string;

@@ -2,13 +2,14 @@ import { describe, it, expect } from "vitest";
 import { WORKER_SRC } from "./worker-src";
 import { CONCEPTS } from "../content/concepts";
 import { norm } from "../content/parse";
+import { laneStates, laneText, queueCode, traceLogs, walkQueue } from "../lib/trace";
 import type { Payload, RunResult, RuntimeAdapter } from "./runtime";
 import { WorkerJsAdapter, snippetRuntime } from "./runtime";
 import { TypeScriptAdapter } from "./ts/adapter";
 import { gradeTs, transpileTsx } from "./ts/grade";
 import { FrameworkAdapter } from "./fw/adapter";
 import { runFramework } from "./fw/run";
-import type { RuntimeId } from "../types";
+import type { QueueCall, QueueForm, RuntimeId } from "../types";
 
 // Regression net for the whole content set: run the ACTUAL worker source in a
 // node-mocked `self`, and assert every stub fails its suite, every solution
@@ -186,6 +187,95 @@ describe.runIf(hasExecutable)("lesson-body calibration", () => {
       });
     });
   }
+});
+
+// A trace claims more than its output: what each panel holds at each step. Its
+// probe is the same component reporting those values from inside, so a trace
+// that ends in the right place but is wrong in the middle fails here.
+describe("lesson trace calibration", () => {
+  const traces = CONCEPTS.flatMap((c) =>
+    c.lessonBody.flatMap((b, i) =>
+      b.kind === "trace"
+        ? [{ where: `${c.id}.lesson[${i}]`, b, runtime: snippetRuntime(c.meta.runtime) }]
+        : [],
+    ),
+  );
+  it.each(traces)("$where: logs what its steps log", async ({ b, runtime }) => {
+    const r = await RUNTIMES[runtime].execute(`${b.code}\n${b.harness}`, {
+      mode: "exec",
+    });
+    expect(r.error).toBeUndefined();
+    expect((r.logs || []).map(norm)).toEqual(traceLogs(b).map(norm));
+  });
+
+  it.each(traces)("$where: every reported panel is right", async ({ b, runtime }) => {
+    const r = await RUNTIMES[runtime].execute(b.probe, { mode: "exec" });
+    expect(r.error).toBeUndefined();
+    const states = laneStates(b);
+    const reports = (r.logs || []).map((l) => l.split(" | "));
+    expect(reports.map(([id]) => id)).toEqual(b.steps.flatMap((s) => s.id ?? []));
+    // a step that changes a panel has to be one the probe reports it at
+    for (const s of b.steps) {
+      const report = reports.find(([id]) => s.id !== undefined && id === s.id) ?? [];
+      for (const lane of Object.keys(s.set ?? {}))
+        expect(
+          report.some((l) => l.startsWith(`${lane}: `)),
+          `the probe never reports ${lane} where "${s.note}" sets it`,
+        ).toBe(true);
+    }
+    for (const [id, ...lanes] of reports) {
+      const shown = states[b.steps.findIndex((s) => s.id === id)];
+      expect(lanes.length, `${id} reports no lane`).toBeGreaterThan(0);
+      for (const lane of lanes) {
+        const cut = lane.indexOf(": ");
+        const name = lane.slice(0, cut);
+        expect(`${id} ${name}: ${laneText(shown[name])}`).toBe(`${id} ${lane}`);
+      }
+    }
+  });
+});
+
+// The queue block computes its answer from what the learner sets up, so every
+// form in every order it can reach is run on React, all in one program.
+describe("lesson queue calibration", () => {
+  const FORMS: QueueForm[] = ["value", "captured", "updater"];
+  const orders = (calls: QueueCall[]): QueueCall[][] =>
+    calls.length < 2
+      ? [calls]
+      : calls.flatMap((c, i) =>
+          orders(calls.filter((_, j) => j !== i)).map((rest) => [c, ...rest]),
+        );
+  const forms = (calls: QueueCall[]): QueueCall[][] =>
+    calls.reduce<QueueCall[][]>(
+      (all, { n }) => all.flatMap((a) => FORMS.map((form) => [...a, { form, n }])),
+      [[]],
+    );
+
+  const queues = CONCEPTS.flatMap((c) =>
+    c.lessonBody.flatMap((b, i) =>
+      b.kind === "queue" ? [{ where: `${c.id}.lesson[${i}]`, b }] : [],
+    ),
+  );
+  it.each(queues)("$where: every arrangement matches React", async ({ b }) => {
+    const all = new Map(
+      forms(b.calls)
+        .flatMap(orders)
+        .map((calls) => [queueCode(b.start, calls), calls]),
+    );
+    const program = [...all.keys()].map(
+      (code) => `{
+${code}
+const r = render(<Counter />);
+await r.act(() => r.find('button').props.onClick());
+console.log(r.text());
+}`,
+    );
+    const r = await RUNTIMES.react.execute(program.join("\n"), { mode: "exec" });
+    expect(r.error).toBeUndefined();
+    expect(r.logs).toEqual(
+      [...all.values()].map((calls) => String(walkQueue(b.start, calls).at(-1)!.after)),
+    );
+  });
 });
 
 // The concept example is a run block by another name — same contract.
