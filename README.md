@@ -14,9 +14,7 @@ flip.
 Two scope statements, so nothing oversells. It assumes you know functions,
 objects, callbacks, components, and hooks — the lessons are refreshers for
 material you have met, not first introductions. And it doesn't aim for
-coverage: the JavaScript track is deep treatments of six mechanics, and the
-framework tracks are starter sets aimed at each framework's classic failure
-modes.
+coverage: each track covers a small set of topics that commonly cause bugs, not the whole language or framework.
 
 No account. Your code and progress stay in your browser. Limited anonymous usage
 stats help improve the lessons — opt out anytime, and see `docs/PRIVACY.md` or
@@ -31,12 +29,12 @@ the content registry (`npm run generate:counts` →
 `src/content/counts.generated.ts` and `docs/counts.generated.md`); a test fails
 if this section drifts from the registry.
 
-| Track      | Concepts | Items | What it covers                                                                                                           |
-| ---------- | -------- | ----- | ------------------------------------------------------------------------------------------------------------------------ |
-| JavaScript | 7        | 36    | six mechanics treated in depth — closures, array-method contracts, promises & microtasks, `this`, coercion, hoisting/TDZ |
-| React      | 10       | 45    | starter set: hooks, renders, and the closure problem in a new outfit, with a checkpoint closing every section            |
-| Vue        | 7        | 37    | starter set: refs, reactivity, and where it silently disconnects                                                         |
-| TypeScript | 6        | 34    | starter set: what the types actually do at runtime, graded by the real compiler                                          |
+| Track      | Concepts | Items | What it covers                                                                                                  |
+| ---------- | -------- | ----- | --------------------------------------------------------------------------------------------------------------- |
+| JavaScript | 7        | 36    | closures, `this`, array methods, promises, type coercion and hoisting                                           |
+| React      | 10       | 45    | state updates, refs, effects, dependency arrays, cleanup and memoization                                        |
+| Vue        | 7        | 37    | refs, destructuring, computed values, watchers, deep and shallow tracking, and DOM update timing                |
+| TypeScript | 6        | 34    | type guards, discriminated unions, exhaustiveness, structural typing and `unknown`, graded by the real compiler |
 
 Each concept is a lesson, one intro challenge, and 2–6 review variants; 43 of
 the 152 items are predict-the-output. Track counts include the checkpoints: one

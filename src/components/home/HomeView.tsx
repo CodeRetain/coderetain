@@ -36,11 +36,10 @@ function HeroIntro() {
         )}
       >
         Retention practice for frontend developers who have learned this material before —
-        it assumes you know functions, objects, callbacks, components, and hooks. Six
-        JavaScript mechanics treated in depth plus starter tracks for React, Vue, and
-        TypeScript: a short refresher, a real challenge graded by tests, then review
-        variants scheduled with spaced repetition — shaky concepts come back sooner, solid
-        ones later.
+        it assumes you know functions, objects, callbacks, components, and hooks. There
+        are four tracks: JavaScript, React, Vue and TypeScript. Each lesson gives you a
+        short refresher, a real challenge graded by tests, then review variants scheduled
+        with spaced repetition — shaky concepts come back sooner, solid ones later.
       </p>
     </div>
   );
