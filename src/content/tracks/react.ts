@@ -518,7 +518,7 @@ export const REACT_CONCEPTS: Concept[] = [
   // ── 07 · Stale closures in effects ────────────────────────────
   {
     id: 'r-stale', num: '07', track: 'react', title: 'Stale closures in effects',
-    short: 'Why the interval sees count = 0 forever — and the updater that ends it.',
+    short: 'An effect callback keeps the values from the render that created it, so an interval can keep reading an old count. Learn three ways to fix it.',
     meta: {
       prerequisites: [],
       recommends: ['closures'],
@@ -890,8 +890,8 @@ setCount(count + 1);    // computed here, from whatever this closure captured`),
   },
   // ── 08 · Dependency arrays & Object.is ────────────────────────
   {
-    id: 'r-deps', num: '08', track: 'react', title: 'Dependency arrays & Object.is',
-    short: 'One Object.is per slot decides every re-run — primitives can win it, fresh objects never do.',
+    id: 'r-deps', num: '08', track: 'react', title: 'Dependency arrays and Object.is',
+    short: 'React compares each dependency with its previous value using Object.is, and runs the effect again if one changed. An object or array rebuilt on every render always counts as changed.',
     meta: {
       prerequisites: ['r-stale'],
       recommends: ['coercion'],
@@ -1190,8 +1190,8 @@ function Watcher({ log, id, n }) {
   },
   // ── 08b · Checkpoint: effects and closures ────────────────────
   {
-    id: 'r-effect-check', num: '08b', track: 'react', title: 'Checkpoint: which render is this effect living in',
-    short: 'Both rules of the section in every item — what the callback captured, and what the dep slot compared.',
+    id: 'r-effect-check', num: '08b', track: 'react', title: 'Checkpoint: React effects',
+    short: 'Problems about React effects that mix this section\'s two lessons, without telling you which ideas apply.',
     sectionCheckpoint: true,
     meta: {
       prerequisites: ['r-stale', 'r-deps'],
@@ -1906,7 +1906,7 @@ setCount((c) => c + 1); // computed when the queue is processed, from the runnin
   // ── 10 · useRef vs useState ───────────────────────────────────
   {
     id: 'r-ref', num: '10', track: 'react', title: 'useRef vs useState',
-    short: 'State re-renders, refs persist in silence, locals reset — pick the box by who reads it.',
+    short: 'Changing state renders the component again, and changing a ref does not. A local variable starts over on every render. Learn when to use each one.',
     meta: {
       prerequisites: [],
       objectives: [
@@ -2242,8 +2242,8 @@ function makeTallies(stats) {
   },
   // ── 10b · Checkpoint: queues and boxes ────────────────────────
   {
-    id: 'r-state-check', num: '10b', track: 'react', title: 'Checkpoint: queues and boxes',
-    short: 'Both rules at once — what a set call is worth in the queue, and which box the value was in.',
+    id: 'r-state-check', num: '10b', track: 'react', title: 'Checkpoint: state fundamentals',
+    short: 'Problems about React state that mix this section\'s two lessons, without telling you which ideas apply.',
     sectionCheckpoint: true,
     meta: {
       prerequisites: ['r-batch', 'r-ref'],
@@ -2570,8 +2570,8 @@ function makeGate(stats) {
   },
   // ── 11 · Effect cleanup ordering ──────────────────────────────
   {
-    id: 'r-cleanup', num: '11', track: 'react', title: 'Effect cleanup ordering',
-    short: 'Cleanup N runs before effect N+1, and the last cleanup runs at unmount — return the release or leak.',
+    id: 'r-cleanup', num: '11', track: 'react', title: 'When effect cleanup runs',
+    short: 'React runs an effect\'s cleanup before that effect runs again, and when the component unmounts. Return a cleanup function for anything the effect starts.',
     meta: {
       prerequisites: ['r-deps'],
       objectives: [
@@ -2894,8 +2894,8 @@ function Feed({ bus, topic }) {
   },
   // ── 12 · useMemo & referential identity ───────────────────────
   {
-    id: 'r-memo', num: '12', track: 'react', title: 'useMemo & referential identity',
-    short: 'Cache by deps: skip the recompute and keep one identity for everything downstream.',
+    id: 'r-memo', num: '12', track: 'react', title: 'useMemo and object identity',
+    short: 'useMemo reuses its cached value while the dependencies stay the same. That skips repeated work, and gives you the same object instead of a new copy on each render.',
     meta: {
       prerequisites: ['r-deps'],
       objectives: [
@@ -3170,8 +3170,8 @@ useMemo(() => rows.filter(f), [[...rows]]); // never matches, never caches`),
   },
   // ── 12b · Checkpoint: lifecycle and identity ──────────────────
   {
-    id: 'r-identity-check', num: '12b', track: 'react', title: 'Checkpoint: what you hold and what you release',
-    short: 'Two rules at once: the identity a memo pins, and the release a cleanup returns.',
+    id: 'r-identity-check', num: '12b', track: 'react', title: 'Checkpoint: lifecycle and identity',
+    short: 'Problems about the React component lifecycle that mix this section\'s two lessons, without telling you which ideas apply.',
     sectionCheckpoint: true,
     meta: {
       prerequisites: ['r-cleanup', 'r-memo'],
@@ -3455,8 +3455,8 @@ function Panel({ hub, rows, scale, tick }) {
   },
   // ── 25 · Checkpoint ───────────────────────────────────────────
   {
-    id: 'react-checkpoint', num: '25', track: 'react', title: 'Checkpoint: hooks under one roof',
-    short: 'Mixed retrieval across the track — every item spans more than one hook rule.',
+    id: 'react-checkpoint', num: '25', track: 'react', title: 'Checkpoint: the whole React track',
+    short: 'Problems that mix topics from across the React track, without telling you which ones apply.',
     checkpoint: true,
     meta: {
       prerequisites: [

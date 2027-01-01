@@ -366,7 +366,7 @@ if (typeof x === 'object') { /* ... */ }`),
   // ── 20 · Discriminated unions ─────────────────────────────────
   {
     id: 't-union', num: '20', track: 'ts', title: 'Discriminated unions',
-    short: 'A shared literal kind field, switched on before any variant field is touched.',
+    short: 'Give every type in a union a shared field, such as kind, with a different literal value in each. Checking that field tells TypeScript which other fields exist.',
     meta: {
       prerequisites: ['t-narrow'],
       objectives: [
@@ -783,8 +783,8 @@ function formatEvent(event: AppEvent): string {
   },
   // ── 21 · Exhaustiveness & never ───────────────────────────────
   {
-    id: 't-exhaust', num: '21', track: 'ts', title: 'Exhaustiveness & never',
-    short: 'The default-throw that turns a forgotten variant into a loud failure instead of undefined.',
+    id: 't-exhaust', num: '21', track: 'ts', title: 'Exhaustiveness checks with never',
+    short: 'Add a never check to a switch, and TypeScript reports an error when a member of the union is not handled. Learn to throw there too, for unexpected values at runtime.',
     meta: {
       prerequisites: ['t-union'],
       objectives: [
@@ -1130,8 +1130,8 @@ function shipLabel(status: Shipment): string {
   },
   // ── 22 · Structural typing ────────────────────────────────────
   {
-    id: 't-structural', num: '22', track: 'ts', title: 'Structural, not nominal',
-    short: 'Shapes match by members, not names — extra properties welcome, constructor names irrelevant.',
+    id: 't-structural', num: '22', track: 'ts', title: 'Structural typing',
+    short: 'TypeScript compares object types by their members, not by their names. Learn when a value with extra properties is accepted and when it is an error.',
     meta: {
       prerequisites: [],
       objectives: [
@@ -1430,8 +1430,8 @@ idOf(row);                       // not fresh -> typo sails through`),
   },
   // ── 23 · unknown vs any ───────────────────────────────────────
   {
-    id: 't-unknown', num: '23', track: 'ts', title: 'unknown vs any is a discipline',
-    short: 'any defers the crash; unknown forces the guard — validate at the boundary, trust inside.',
+    id: 't-unknown', num: '23', track: 'ts', title: 'unknown vs any',
+    short: 'any turns off type checking for a value, so mistakes appear only when the code runs. unknown makes you check the value before you use it.',
     meta: {
       prerequisites: ['t-narrow'],
       objectives: [
@@ -1851,8 +1851,8 @@ function asStringArray(input: unknown): string[] | null {
   },
   // ── 27 · Checkpoint ───────────────────────────────────────────
   {
-    id: 'ts-checkpoint', num: '27', track: 'ts', title: 'Checkpoint: types meet real data',
-    short: 'Mixed retrieval across the track — every item spans more than one thing the checker does or does not promise.',
+    id: 'ts-checkpoint', num: '27', track: 'ts', title: 'Checkpoint: the whole TypeScript track',
+    short: 'Problems that mix topics from across the TypeScript track, without telling you which ones apply.',
     checkpoint: true,
     meta: {
       prerequisites: ['t-narrow', 't-union', 't-exhaust', 't-structural', 't-unknown'],

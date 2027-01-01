@@ -70,7 +70,7 @@ export const TRACKS: TrackMeta[] = [
   {
     id: 'js', label: 'JavaScript',
     blurb: 'How closures, this, array methods, promises, type coercion and hoisting work in JavaScript, and how to fix the bugs they cause.',
-    overview: 'This track has one lesson on each of six topics: closures, this, array methods, promises, type coercion and hoisting. Each lesson explains the rule JavaScript follows, then gives you exercises to practice it. The last lesson is a checkpoint: problems that mix these topics without telling you which one applies.',
+    overview: 'This track has one lesson on each of six topics: closures, this, array methods, promises, type coercion and hoisting. Each lesson explains the rule JavaScript follows, then gives you exercises to practice it. The last lesson is a checkpoint: problems that mix these topics without telling you which ones apply.',
     audience: 'You already write JavaScript, but the same few behaviors still cause bugs you find hard to explain.',
     outcomes: [
       { id: 'js.closure-scope', text: 'Explain which variables a closure can use, and which functions share them' },
@@ -84,13 +84,13 @@ export const TRACKS: TrackMeta[] = [
       { title: 'State and functions', goal: 'Predict which variables a function can use, and what this refers to when it is called.', conceptIds: ['closures', 'this'] },
       { title: 'Data and time', goal: 'Choose the right array method, and predict the order async code runs in.', conceptIds: ['arrays', 'promises'] },
       { title: 'The rules under the syntax', goal: 'Predict how values are converted, and when a variable can be used.', conceptIds: ['coercion', 'tdz'] },
-      { title: 'Checkpoint', goal: 'Solve problems that mix topics from the whole track, without being told which one applies.', conceptIds: ['js-checkpoint'] },
+      { title: 'Checkpoint', goal: 'Solve problems that mix topics from the whole track, without being told which ones apply.', conceptIds: ['js-checkpoint'] },
     ],
   },
   {
     id: 'react', label: 'React',
     blurb: 'How state updates, effects, refs and memoization work in React, and how to fix the bugs they cause.',
-    overview: 'Each time React renders a component, that render gets its own props and state. Setting state does not change them: React queues the update, and a later render applies it. The event handlers and effects created during a render keep reading that render\'s values, even after a newer render, which is why state can look out of date. React also compares dependencies between renders to decide whether to run an effect again or reuse a memoized value. This track covers these rules, along with when to use a ref and how to clean up an effect. Each section ends with a checkpoint, and the last one covers the whole track: problems that mix topics without telling you which one applies.',
+    overview: 'Each time React renders a component, that render gets its own props and state. Setting state does not change them: React queues the update, and a later render applies it. The event handlers and effects created during a render keep reading that render\'s values, even after a newer render, which is why state can look out of date. React also compares dependencies between renders to decide whether to run an effect again or reuse a memoized value. This track covers these rules, along with when to use a ref and how to clean up an effect. Each section ends with a checkpoint, and the last one covers the whole track: problems that mix topics without telling you which ones apply.',
     audience: 'You already build React components, but stale state, dependency arrays or effects still cause bugs you find hard to explain.',
     outcomes: [
       { id: 'react.stale-diagnosis', text: 'Find and fix effects and callbacks that read out-of-date state (stale closures)' },
@@ -104,13 +104,13 @@ export const TRACKS: TrackMeta[] = [
       { title: 'State fundamentals', goal: 'Predict when a state update takes effect, and choose between a local variable, state and a ref.', conceptIds: ['r-batch', 'r-ref', 'r-state-check'] },
       { title: 'Effects and closures', goal: 'Work out which render\'s values an effect reads, and when it runs again.', conceptIds: ['r-stale', 'r-deps', 'r-effect-check'] },
       { title: 'Lifecycle and identity', goal: 'Clean up what an effect starts, and keep memoized values stable between renders.', conceptIds: ['r-cleanup', 'r-memo', 'r-identity-check'] },
-      { title: 'Checkpoint', goal: 'Solve problems that mix topics from the whole track, without being told which one applies.', conceptIds: ['react-checkpoint'] },
+      { title: 'Checkpoint', goal: 'Solve problems that mix topics from the whole track, without being told which ones apply.', conceptIds: ['react-checkpoint'] },
     ],
   },
   {
     id: 'vue', label: 'Vue',
     blurb: 'How refs, computed values and watchers track changes in Vue, and how to fix updates that never arrive.',
-    overview: 'Vue records which reactive data a component\'s render, a computed value or a watcher reads, and responds when that data changes. If you copy a primitive value, such as a number or a string, out of a ref or a reactive object, the copy does not update when the original changes. This track covers refs, destructuring, computed values, watchers, and deep and shallow tracking. It also covers why the DOM updates slightly later than your data. The last lesson is a checkpoint: problems that mix these topics without telling you which one applies.',
+    overview: 'Vue records which reactive data a component\'s render, a computed value or a watcher reads, and responds when that data changes. If you copy a primitive value, such as a number or a string, out of a ref or a reactive object, the copy does not update when the original changes. This track covers refs, destructuring, computed values, watchers, and deep and shallow tracking. It also covers why the DOM updates slightly later than your data. The last lesson is a checkpoint: problems that mix these topics without telling you which ones apply.',
     audience: 'You already use the Composition API, but sometimes a value changes and the page or a watcher does not respond.',
     outcomes: [
       { id: 'vue.reactivity-loss', text: 'Spot code that copies a value and loses reactivity' },
@@ -124,13 +124,13 @@ export const TRACKS: TrackMeta[] = [
       { title: 'Refs and destructuring', goal: 'Keep a value reactive when you pass it around or destructure it.', conceptIds: ['v-ref', 'v-destructure'] },
       { title: 'Derived state and watchers', goal: 'Predict which reads and writes make a computed value or a watcher run.', conceptIds: ['v-computed', 'v-watch'] },
       { title: 'Depth and timing', goal: 'Know which nested changes Vue tracks, and when the DOM updates.', conceptIds: ['v-deep', 'v-flush'] },
-      { title: 'Checkpoint', goal: 'Solve problems that mix topics from the whole track, without being told which one applies.', conceptIds: ['vue-checkpoint'] },
+      { title: 'Checkpoint', goal: 'Solve problems that mix topics from the whole track, without being told which ones apply.', conceptIds: ['vue-checkpoint'] },
     ],
   },
   {
     id: 'ts', label: 'TypeScript',
     blurb: 'How to narrow types, model data with unions and check data from outside your program, so that your types match what arrives at runtime.',
-    overview: 'TypeScript checks your code before it runs, and the types are then removed. It cannot check data that arrives while the program is running, such as an API response. This track covers type guards, discriminated unions, making the compiler report a case you forgot to handle, how TypeScript decides that two types are compatible, and the unknown type. The last lesson is a checkpoint: problems that mix these topics without telling you which one applies.',
+    overview: 'TypeScript checks your code before it runs, and the types are then removed. It cannot check data that arrives while the program is running, such as an API response. This track covers type guards, discriminated unions, making the compiler report a case you forgot to handle, how TypeScript decides that two types are compatible, and the unknown type. The last lesson is a checkpoint: problems that mix these topics without telling you which ones apply.',
     audience: 'You already write TypeScript, but data that does not match its declared type still causes errors at runtime.',
     outcomes: [
       { id: 'ts.guards-trusted', text: 'Write type guards that narrow correctly' },
@@ -143,7 +143,7 @@ export const TRACKS: TrackMeta[] = [
     sections: [
       { title: 'Guards and unions', goal: 'Write runtime checks that narrow a type, and handle every case of a union.', conceptIds: ['t-narrow', 't-union', 't-exhaust'] },
       { title: 'Structural types and unknown data', goal: 'Know when two types are compatible, and check data whose type you cannot rely on.', conceptIds: ['t-structural', 't-unknown'] },
-      { title: 'Checkpoint', goal: 'Solve problems that mix topics from the whole track, without being told which one applies.', conceptIds: ['ts-checkpoint'] },
+      { title: 'Checkpoint', goal: 'Solve problems that mix topics from the whole track, without being told which ones apply.', conceptIds: ['ts-checkpoint'] },
     ],
   },
 ];
