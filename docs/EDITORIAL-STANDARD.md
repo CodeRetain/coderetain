@@ -147,9 +147,14 @@ Rules:
   concept does not need. If an example needs a helper such as `render` or
   `act`, write the code a developer would write first and put the harness
   last, under a `// harness:` comment that says what it does.
-- When the learner has to follow a value through several steps, lay the steps
-  out in a `table` block, one row per step, after the reveal that asks for the
-  result. `r-batch`'s queue walk is the model.
+- When the learner has to follow several values at once through a program, use
+  a `trace` block: the code stepped line by line beside the state each line
+  changes. It asks for the prediction itself. Each step gets one or two
+  sentences on what that step does and why, never on what a later step will
+  show. Its `probe` must report every panel the lesson makes a claim about.
+  `r-batch`'s first example is the model.
+- When one value moves through a few steps, a `table` block is enough: one row
+  per step, after the reveal that asks for the result.
 - A lesson's reveal examples are teaching. Review variants must not re-ask
   them: a variant that repeats the lesson's case tests memory of the page, not
   understanding.

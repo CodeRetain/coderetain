@@ -6,6 +6,8 @@ import type {
   NamedTest,
   Orientation,
   Paragraph,
+  QueueCall,
+  Trace,
 } from "../types";
 
 // Output normalization for predict grading: trim, collapse runs.
@@ -29,6 +31,8 @@ export const P = (paras: string[]): Paragraph[] =>
 //   { pitfall, paras, code?, expected? }   warning callout, always open
 //   { deepdive, paras, code?, expected? }  collapsed aside, expanded on demand
 //   { table, head, rows }          a worked trace laid out in rows; `table` is its caption
+//   { trace }                      code stepped line by line beside the state it changes
+//   { queue, start }               set calls to rewrite, predict and walk
 // Every declared `expected`, on a reveal or a callout, is calibrated by the
 // selftest, and run blocks must execute cleanly. Callout code without
 // `expected` is display-only: pitfalls use it for code that throws.
@@ -39,7 +43,9 @@ export type LessonInput =
   | { model: string }
   | { pitfall: string; paras: string[]; code?: string; expected?: string[] }
   | { deepdive: string; paras: string[]; code?: string; expected?: string[] }
-  | { table: string; head: string[]; rows: string[][] };
+  | { table: string; head: string[]; rows: string[][] }
+  | { trace: Trace }
+  | { queue: QueueCall[]; start: number };
 
 export const L = (blocks: LessonInput[]): LessonBlock[] =>
   blocks.map((b): LessonBlock => {
@@ -52,6 +58,8 @@ export const L = (blocks: LessonInput[]): LessonBlock[] =>
         head: P(b.head),
         rows: b.rows.map((r) => P(r)),
       };
+    if ("trace" in b) return { kind: "trace", ...b.trace };
+    if ("queue" in b) return { kind: "queue", start: b.start, calls: b.queue };
     if ("run" in b) return { kind: "run", code: b.run };
     if ("pitfall" in b)
       return {

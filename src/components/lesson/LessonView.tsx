@@ -17,6 +17,8 @@ import {
   RunBlock,
   TableBlock,
 } from "./blocks";
+import { TraceBlock } from "./TraceBlock";
+import { QueueBlock } from "./QueueBlock";
 import ui from "../../styles/ui.module.css";
 
 /**
@@ -157,6 +159,8 @@ export function LessonView() {
             if (b.kind === "run") return <RunBlock key={i} b={b} n={n} />;
             if (b.kind === "callout") return <CalloutBlock key={i} b={b} n={n} />;
             if (b.kind === "table") return <TableBlock key={i} b={b} />;
+            if (b.kind === "trace") return <TraceBlock key={i} b={b} n={n} />;
+            if (b.kind === "queue") return <QueueBlock key={i} b={b} />;
             return (
               <RichText
                 key={i}

@@ -1,0 +1,296 @@
+/* The stepper and the queue sandbox. A step changes state at once: nothing
+   slides, and nothing plays on its own. */
+.frame {
+  margin: 2px 0 18px;
+  background: var(--ed-bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.phases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin: 0;
+  padding: 8px 14px 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line-soft);
+}
+.phases li {
+  padding-bottom: 6px;
+  border-bottom: 2px solid transparent;
+}
+.phases .phaseNow {
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom-color: var(--ac);
+}
+.split {
+  display: grid;
+  grid-template: "code lanes" auto "controls lanes" 1fr / minmax(0, 1.25fr) minmax(0, 1fr);
+}
+.code {
+  grid-area: code;
+  margin: 0;
+  padding: 11px 0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: var(--ed-ink);
+}
+.line {
+  display: block;
+  padding-right: 12px;
+  text-indent: -2ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lineNow {
+  background: var(--ac-wash);
+  box-shadow: inset 3px 0 0 var(--ac);
+}
+.controls {
+  grid-area: controls;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line-soft);
+}
+/* Room for the longest note, so Next stays under the pointer. */
+.note {
+  min-height: 6.4em;
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--body);
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.buttons [aria-disabled="true"],
+.move[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+.lanes {
+  grid-area: lanes;
+  border-left: 1px solid var(--line-soft);
+  background: var(--surface);
+}
+.lane {
+  min-height: 74px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  box-shadow: inset 3px 0 0 transparent;
+}
+.lane:last-child {
+  border-bottom: none;
+}
+.laneLit {
+  box-shadow: inset 3px 0 0 var(--ac);
+  background: var(--surface-2);
+}
+.value {
+  margin-top: 4px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.none {
+  font-family: var(--font-body);
+  color: var(--muted);
+}
+.tag {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chips li {
+  padding: 0 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+}
+.screen,
+.screenLive {
+  display: inline-block;
+  min-width: 44px;
+  padding: 3px 14px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  text-align: center;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+}
+.screenLive {
+  border-color: var(--ac);
+}
+.console {
+  padding: 9px 14px 11px;
+  border-top: 1px solid var(--line-soft);
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.logRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+  line-height: 1.7;
+}
+.logRow > :first-child {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--ed-ink);
+}
+.right {
+  color: var(--pass);
+}
+.wrong {
+  color: var(--fail);
+}
+.gate {
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line-soft);
+  background: var(--surface-2);
+}
+.guess,
+.number {
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ed-ink);
+  background: var(--ed-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 5px 10px;
+}
+.guess {
+  display: block;
+  width: 100%;
+  margin: 6px 0 10px;
+  resize: vertical;
+}
+.number {
+  width: 84px;
+}
+.gate .buttons {
+  margin-top: 6px;
+}
+.gate button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.plain {
+  margin: 0;
+  padding: 0 14px;
+  font: inherit;
+  white-space: pre-wrap;
+}
+.calls {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+.calls li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 14px 3px calc(4ch + 14px);
+}
+.call {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+}
+.pill,
+.move {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  min-height: 24px;
+  min-width: 26px;
+  padding: 1px 7px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.pill:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.pill[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  background: var(--surface);
+  border-color: var(--ac);
+}
+.move {
+  color: var(--body);
+  border-color: var(--line-strong);
+}
+.ribbon {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--ink);
+}
+.ribbon li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.ribbon li:not(:last-child)::after {
+  content: "→";
+  content: "→" / "";
+  color: var(--muted);
+}
+.op {
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.lost {
+  color: var(--muted);
+}
+.verdict {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--body);
+}
+@media (max-width: 700px) {
+  .split {
+    grid-template: "code" "controls" "lanes" / minmax(0, 1fr);
+  }
+  .lanes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-left: none;
+    border-top: 1px solid var(--line-soft);
+  }
+  .calls li {
+    padding-left: 14px;
+  }
+}

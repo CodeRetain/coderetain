@@ -145,6 +145,13 @@ export function conceptText(c: Concept): { where: string; text: string }[] {
         .flat()
         .forEach((p, j) => add(`${c.id}.lesson[${i}].cells[${j}]`, wordsOf(p)));
     }
+    if (b.kind === "trace") {
+      b.phases.forEach((t, j) => add(`${c.id}.lesson[${i}].phases[${j}]`, t));
+      b.lanes.forEach((l) =>
+        add(`${c.id}.lesson[${i}].${l.id}`, `${l.label} ${l.tag ?? ""}`),
+      );
+      b.steps.forEach((s, j) => add(`${c.id}.lesson[${i}].steps[${j}]`, s.note));
+    }
     const code = b.kind === "callout" ? b.code : "code" in b ? b.code : null;
     if (code)
       commentsOf(code).forEach((t, j) => add(`${c.id}.lesson[${i}].comments[${j}]`, t));
