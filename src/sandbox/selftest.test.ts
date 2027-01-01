@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { WORKER_SRC } from "./worker-src";
 import { CONCEPTS } from "../content/concepts";
 import { norm } from "../content/parse";
+import { isShown, sceneStates, sceneText } from "../lib/scene";
 import { laneStates, laneText, queueCode, traceLogs, walkQueue } from "../lib/trace";
 import type { Payload, RunResult, RuntimeAdapter } from "./runtime";
 import { WorkerJsAdapter, snippetRuntime } from "./runtime";
@@ -232,6 +233,53 @@ describe("lesson trace calibration", () => {
         expect(`${id} ${name}: ${laneText(shown[name])}`).toBe(`${id} ${lane}`);
       }
     }
+  });
+});
+
+// A scene's probe is the program it draws, reporting what the picture shows.
+describe("lesson scene calibration", () => {
+  const scenes = CONCEPTS.flatMap((c) =>
+    c.lessonBody.flatMap((b) =>
+      b.kind === "scene"
+        ? b.views.map((view) => ({
+            where: [c.id, view.name].filter(Boolean).join(", "),
+            b,
+            view,
+            runtime: snippetRuntime(c.meta.runtime),
+          }))
+        : [],
+    ),
+  );
+  it.each(scenes)("$where: shows what the program does", async ({ b, view, runtime }) => {
+    const r = await RUNTIMES[runtime].execute(view.probe, { mode: "exec" });
+    expect(r.error).toBeUndefined();
+    const states = sceneStates(view);
+    const parts = [...b.items, ...b.wires];
+    const reports = (r.logs || []).map((l) => l.split(" | "));
+    expect(reports.map(([id]) => id)).toEqual(view.steps.flatMap((s) => s.id ?? []));
+    view.steps.forEach((s, i) => {
+      const said = (
+        reports.find(([id]) => s.id !== undefined && id === s.id) ?? []
+      ).slice(1);
+      for (const line of said) {
+        const part = parts.find((p) => p.id === line.slice(0, line.indexOf(": ")));
+        expect(part, `${s.id} reports an unknown part: ${line}`).toBeDefined();
+        expect(`${s.id} ${part!.id}: ${sceneText(part!, states[i])}`).toBe(
+          `${s.id} ${line}`,
+        );
+      }
+      // whatever a step makes the picture claim, the probe has to report
+      for (const part of parts) {
+        if ("kind" in part && (part.kind === "dot" || part.kind === "pointer")) continue;
+        const before = i ? states[i - 1] : {};
+        if (sceneText(part, before) !== sceneText(part, states[i]))
+          expect(
+            said.some((l) => l.startsWith(`${part.id}: `)),
+            `the probe never reports ${part.id} where "${s.note}" changes it`,
+          ).toBe(true);
+      }
+    });
+    expect(b.items.some((item) => isShown(item, states[0]))).toBe(true);
   });
 });
 

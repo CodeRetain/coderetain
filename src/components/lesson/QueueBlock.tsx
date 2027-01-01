@@ -6,9 +6,9 @@ import css from "../../styles/visuals.module.css";
 
 const FORMS: QueueForm[] = ["value", "captured", "updater"];
 
-/** A queue of set calls to rewrite, predict and walk. The walk is computed;
+/** A queue of set calls to rewrite and walk. The walk is computed;
  * the selftest runs every arrangement this can reach on React and compares.
- * Any change clears the result, so there is always a prediction to make. */
+ * Any change clears the result. A guess is optional. */
 export function QueueBlock({ b }: { b: Extract<LessonBlock, { kind: "queue" }> }) {
   const [calls, setCalls] = useState(() => b.calls.map((c, id) => ({ ...c, id })));
   const [guess, setGuess] = useState("");
@@ -95,11 +95,11 @@ export function QueueBlock({ b }: { b: Extract<LessonBlock, { kind: "queue" }> }
         className={css.gate}
         onSubmit={(e) => {
           e.preventDefault();
-          if (guess.trim()) setWalked(true);
+          setWalked(true);
         }}
       >
         <label htmlFor={guessId} className={ui.label}>
-          What does the button show after one click?
+          What does the button show after one click? Guess first if you like
         </label>
         <div className={css.buttons}>
           <input
@@ -115,9 +115,7 @@ export function QueueBlock({ b }: { b: Extract<LessonBlock, { kind: "queue" }> }
             }}
             className={css.number}
           />
-          <button className={`hbright ${ui.accentBtn}`} disabled={!guess.trim()}>
-            Walk queue
-          </button>
+          <button className={`hbright ${ui.accentBtn}`}>Walk queue</button>
         </div>
       </form>
       <div role="status" aria-live="polite">
@@ -136,9 +134,11 @@ export function QueueBlock({ b }: { b: Extract<LessonBlock, { kind: "queue" }> }
               ))}
             </ol>
             <p className={css.verdict}>
-              <span className={right ? css.right : css.wrong}>
-                {right ? "✓" : "✗"} You predicted {guess.trim()}.
-              </span>{" "}
+              {guess.trim() && (
+                <span className={right ? css.right : css.wrong}>
+                  {right ? "✓" : "✗"} You guessed {guess.trim()}.{" "}
+                </span>
+              )}
               The button shows {result}.
             </p>
           </div>

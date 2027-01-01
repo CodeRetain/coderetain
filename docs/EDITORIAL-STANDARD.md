@@ -147,9 +147,17 @@ Rules:
   concept does not need. If an example needs a helper such as `render` or
   `act`, write the code a developer would write first and put the harness
   last, under a `// harness:` comment that says what it does.
+- Open with a picture where the mechanism can be drawn: a `scene` block, first
+  in the lesson, which moves one step at a time and asks for nothing. Draw the
+  thing that moves, connects or stays put, not boxes of text. Each step gets
+  one to three short sentences. The prose after it covers what the picture
+  doesn't show; it does not narrate the picture again. Every value, connection
+  and light in it must be reported by its `probe`.
+- Never make the learner type a program's output to go on reading. Recall is
+  graded in items; a lesson may offer a guess, and has to work without one.
 - When the learner has to follow several values at once through a program, use
   a `trace` block: the code stepped line by line beside the state each line
-  changes. It asks for the prediction itself. Each step gets one or two
+  changes. Each step gets one or two
   sentences on what that step does and why, never on what a later step will
   show. Its `probe` must report every panel the lesson makes a claim about.
   `r-batch`'s first example is the model.

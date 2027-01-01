@@ -20,7 +20,7 @@
 - Elevation: light=hairline borders + a faint card shadow · dark=tonal ramp + hairline, no shadow
 - Density: compact on the practice screen; roomier type on home and track pages
 - Motion: Snap restrained
-- Imagery/data role: no imagery; the evidence region (test results, expected vs actual) is the only data surface
+- Imagery/data role: no imagery beyond lesson pictures; the evidence region (test results, expected vs actual) is the only data surface
 - Signature move: one inspectable evidence region that ties run status to the specific failing assertion
 - Locked: 2026-12-13 (replaces the 2026-08-11 lock)
 
@@ -61,6 +61,9 @@ regenerating with `ss-resolve`, which was not installed when this lock was writt
 
 - CRAFT_LEVEL 8 — polish pass runs.
 - MOTION_INTENSITY 3 — hover and state change only; nothing animates while results are updating.
+  The exception is a lesson's picture (the `scene` block), which the owner asked for on
+  2027-01-01: its parts move between steps, only after the reader presses a button, and not at
+  all under reduced motion.
 - VISUAL_DENSITY 7 — compact instrument on the practice screen, not a dashboard wall.
 - DESIGN_VARIANCE 4 — the practice screen is a tool used daily; layout risk belongs in marketing,
   not here.

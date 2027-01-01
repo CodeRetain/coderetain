@@ -17,6 +17,7 @@ import {
   RunBlock,
   TableBlock,
 } from "./blocks";
+import { SceneBlock } from "./SceneBlock";
 import { TraceBlock } from "./TraceBlock";
 import { QueueBlock } from "./QueueBlock";
 import ui from "../../styles/ui.module.css";
@@ -113,6 +114,8 @@ export function LessonView() {
     openRecord && openRecord.mode !== "review" && openRecord.conceptId === c.id
       ? openRecord
       : null;
+  // a lesson's picture comes before its words
+  const opening = c.lessonBody[0];
   // Each snippet's accessible name is numbered in reading order, collapsed
   // callouts included, so a number stays put when a deep dive opens.
   let snippets = 0;
@@ -150,9 +153,11 @@ export function LessonView() {
           >
             {c.lessonTitle}
           </h1>
+          {opening.kind === "scene" && <SceneBlock b={opening} />}
           <Orientation concept={c} />
           {c.lessonBody.map((b, i) => {
             const n = snippetNo[i];
+            if (b.kind === "scene") return null;
             if (b.kind === "code") return <CodeBlock key={i} code={b.code} n={n} />;
             if (b.kind === "model") return <ModelLine key={i} b={b} />;
             if (b.kind === "reveal") return <RevealBlock key={i} b={b} n={n} />;

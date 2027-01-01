@@ -3,6 +3,28 @@
 Approved by the owner on 2026-12-31. `r-batch` goes first, on its own, because
 any change to a block after that means redoing every lesson that uses it.
 
+**Revised 2027-01-01.** The owner asked for illustration and animation rather
+than more text or typing out what the console logs, and approved a prototype of
+the first three pictures. What changed: the `scene` block below, no prediction
+gate on the stepper, an optional guess in the sandbox, and movement inside a
+scene. Where the older text below says otherwise, this wins.
+
+## `scene`
+
+A picture that opens the lesson: boxes, chips, wires, lights and a pointer in a
+360-wide drawing, and steps that change them. Play, Back and Next move it;
+nothing moves by itself. A scene can have more than one view of the same
+picture (`r-cleanup` with and without its cleanup).
+
+Each view has a `probe`, run by the selftest: the program being drawn,
+reporting what each part should show at each step. A step that changes what the
+picture claims without the probe reporting it fails. Position, highlighting and
+the notes are checked by a reviewer.
+
+Built for `closures`, `r-batch` and `r-cleanup`. In the table at the end, read
+"Stepper" and "Reference picture" as "a scene, plus a stepper only where the
+lines of code matter". Lessons about types may suit a still picture.
+
 ## Why
 
 `r-batch` asks the learner to hold three things at once: the `count` one render
