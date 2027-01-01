@@ -83,7 +83,7 @@ typed yourself.
 
 - `src/engine` — the review scheduler, pure functions, no React. FSRS-6.
 - `src/sandbox` — the worker that runs and grades code off the main thread.
-- `src/content` — the curriculum, one file per track. **Separately licensed.**
+- `src/content` — the curriculum, one file per track.
 - `src/state` — the store, localStorage persistence, export/import.
 - `src/components` — home / lesson / challenge / skill-map / privacy views.
 
@@ -91,6 +91,4 @@ Decisions worth remembering are in `docs/decisions.md`.
 
 ## Licence
 
-Mixed, deliberately. The code is MIT. The curriculum under `src/content/` is all
-rights reserved — source-visible so the app builds and the grading can be
-audited, not licensed for reuse. See `LICENSE` and `src/content/LICENSE`.
+MIT, for the code and the curriculum. See `LICENSE`.

@@ -29,7 +29,7 @@ post before then.
 
 **1. Name — SETTLED: CodeRetain.** Zero public collisions, clean SEO and socials. Only remaining action: buy the domain — coderetain.com is already taken (registered June 2026), but **coderetain.dev** is available (.app and .io as alternates; npm package name and GitHub org also unclaimed as of today). ~$10-15/yr, the plan's one unavoidable spend. All assets are already written as CodeRetain.
 
-**2. Open-source or closed — SETTLED: open-core, mixed licence in one repo.** The app code is MIT; the curriculum under `src/content/` is all rights reserved, source-visible so the app builds and the grading can be audited. `LICENSE` states the split and `src/content/LICENSE` spells out the reservation. That keeps the free channels open (GitHub stars/trending, awesome-list PRs, HN goodwill, Accelerator eligibility, OSS tiers at Sentry) without handing away the thing that took the longest to write. Splitting content into a private package stays available later if reuse becomes a real problem; it isn't one yet.
+**2. Open-source or closed — SETTLED: open source.** On 2027-01-01 Randall put the whole repository under MIT, curriculum included. This replaces the earlier split, where the code was MIT and `src/content/` was all rights reserved.
 
 ---
 
