@@ -285,7 +285,7 @@ describe("chaining through a walk", () => {
     expect(s.nextColdTarget("js")).toBeNull();
   });
 
-  it("a hint during the walk still chains, but does not count as clean", async () => {
+  it("a hint during the walk still chains, but stays out of the clean tally", async () => {
     const s = makeStore();
     started(s);
     s.openTrack("js");

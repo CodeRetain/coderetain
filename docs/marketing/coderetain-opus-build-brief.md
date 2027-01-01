@@ -80,7 +80,7 @@ Decision already made: keep analytics, fix the language.
 - The footer currently shows a **demo clock** (time-travel) and a **"wipe demo data"** button (`src/components/Footer.tsx`, clock state in store) — prototype tooling, not launch UI. Gate both behind a `?demo=1` query flag; ship a normal footer (privacy link, version, GitHub link if public).
 - Mobile: `App.tsx` uses `height:100vh` → change to `100dvh`; the two-column challenge grid is desktop-only (per TODO.md) — make it single-column under ~700px.
 - Scheduler naming: the engine self-describes as a "simplified SM-2-ish model" — all public copy says **"SM-2-inspired"**, never bare "SM-2" (marketing docs already updated; check app copy).
-- **Licensing:** the repo is MIT and contains the proprietary curriculum in `src/content/tracks/`. Before the repo goes public, either move content to a private package or add explicit mixed licensing (code MIT, content all-rights-reserved) in LICENSE + README. Do not publish as-is.
+- **Licensing — SETTLED:** the whole repo is MIT, curriculum included (2027-01-01). `LICENSE` and the README say so; nothing left to do before launch.
 
 ### Task 7 — Part B triggers, staged (plan doc edit)
 

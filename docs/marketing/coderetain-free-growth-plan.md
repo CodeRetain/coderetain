@@ -29,7 +29,7 @@ post before then.
 
 **1. Name — SETTLED: CodeRetain.** Zero public collisions, clean SEO and socials. Only remaining action: buy the domain — coderetain.com is already taken (registered June 2026), but **coderetain.dev** is available (.app and .io as alternates; npm package name and GitHub org also unclaimed as of today). ~$10-15/yr, the plan's one unavoidable spend. All assets are already written as CodeRetain.
 
-**2. Open-source or closed — SETTLED: open source.** On 2027-01-01 Randall put the whole repository under MIT, curriculum included. This replaces the earlier split, where the code was MIT and `src/content/` was all rights reserved.
+**2. Open-source or closed — SETTLED: open source.** On 2027-01-01 Randall put the whole repository under MIT, curriculum included. This replaces the earlier split, where only the code was MIT and `src/content/` was held back.
 
 ---
 
@@ -43,7 +43,7 @@ The app is local-only with no public URL. Nothing can be promoted until this exi
 - [ ] PostHog free tier, already wired to an explicit event allowlist — `visit`, `lesson_open`, `challenge_start`, `challenge_pass`, `challenge_fail`, `review_return`, `email_submit`. No autocapture, no session replay, opt-out toggle, DNT respected. Set `VITE_POSTHOG_KEY` on the deploy; unset means it sends nothing
 - [ ] Verify the deploy: CSP headers live (a `fetch` from challenge code must fail — see `docs/SANDBOX.md`), zero Google Fonts requests, privacy page reachable, export → clear site data → import round-trips
 - [ ] Add OG/social share image, title/meta description, favicon
-- [x] README rewritten for four tracks, with the licence split and the env vars
+- [x] README rewritten for four tracks, with the licence and the env vars
 - [x] Landing page carries the 5-step how-it-works (learn → write code → test
       feedback → rate → variant returns), the per-track counts, and the honesty
       note: "Early experiment; the scheduler is FSRS-based and will keep being
